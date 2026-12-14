@@ -19,7 +19,7 @@ public enum NeuroTokenizer {
         "most", "some", "very", "vs", "ft", "feat", "official", "video", "videos", "new", "full", "hd", "4k",
         "1080p", "part", "episode", "ep", "pt", "watch", "best", "first", "one", "here", "now", "every",
         "ever", "never", "really", "made", "make", "making", "day", "days", "time", "youtube", "channel",
-        "subscribe", "shorts", "short", "live", "stream", "w", "s", "t",
+        "subscribe", "shorts", "short", "live", "stream", "w", "s", "t", "http", "https", "www", "com",
     ]
 
     static let highPacingWords = ["compilation", "tiktok", "highlights", "speedrun", "trailer", "shorts",
@@ -29,7 +29,9 @@ public enum NeuroTokenizer {
 
     /// Splits text into lowercase words, dropping punctuation and stop words.
     public static func tokenize(_ text: String) -> [String] {
+        // Links in descriptions would otherwise add "https", "www" and "com".
         let lowered = text.lowercased()
+            .replacing(#/(https?://|www\.)\S+/#, with: " ")
         var words: [String] = []
         var current = ""
         for character in lowered {
@@ -41,7 +43,8 @@ public enum NeuroTokenizer {
             }
         }
         if !current.isEmpty { words.append(current) }
-        return words.map(stem).filter { $0.count > 1 && !stopWords.contains($0) }
+        // Bare numbers ("10", "2024") say little about a topic.
+        return words.map(stem).filter { $0.count > 1 && !stopWords.contains($0) && !$0.allSatisfy(\.isNumber) }
     }
 
     /// A very light plural stem: "games" -> "game", but not "boss" or "news".

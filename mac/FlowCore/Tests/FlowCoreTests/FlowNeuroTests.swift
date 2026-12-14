@@ -7,7 +7,7 @@ final class FlowNeuroTests: XCTestCase {
     }
 
     func testTokenizerDropsStopWordsAndStemsPlurals() {
-        XCTAssertEqual(NeuroTokenizer.tokenize("The BEST Minecraft Builds of 2026!"), ["minecraft", "build", "2026"])
+        XCTAssertEqual(NeuroTokenizer.tokenize("The BEST Minecraft Builds of 2026!"), ["minecraft", "build"])
         XCTAssertEqual(NeuroTokenizer.keys("Minecraft speedrun world record").phrases,
                        ["minecraft speedrun", "speedrun world", "world record"])
     }
@@ -95,5 +95,10 @@ final class FlowNeuroTests: XCTestCase {
         XCTAssertEqual(interests.first, "redstone")
         XCTAssertFalse(interests.contains("infinitely powerful"), "a phrase from one video isn't an interest yet")
         XCTAssertEqual(neuro.discoveryQueries(limit: 1), ["redstone"])
+    }
+
+    func testTokenizerDropsLinksAndBareNumbers() {
+        let words = NeuroTokenizer.tokenize("10 Most SATISFYING Redstone Machines https://www.patreon.com/purplers 2024")
+        XCTAssertEqual(words, ["satisfying", "redstone", "machine"])
     }
 }
