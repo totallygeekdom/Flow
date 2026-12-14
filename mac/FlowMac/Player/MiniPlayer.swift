@@ -51,11 +51,16 @@ struct MiniPlayer: View {
                 .contentShape(Rectangle())
                 .onTapGesture { expand(video) }
             }
+            // A linear ProgressView takes all the width it's offered, which
+            // stretched the card across the window. Pin the whole card.
+            .frame(width: 320)
+            .fixedSize()
             .background(.regularMaterial)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
             .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
-            .onHover { isHovering = $0 }
+            // SwiftUI's onHover doesn't fire over the video layer; track the mouse in AppKit.
+            .background(MouseMoveTracker(onMove: { isHovering = true }, onExit: { isHovering = false }))
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .help("Click to return to the video")
         }

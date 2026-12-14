@@ -322,21 +322,25 @@ struct SlimSlider: View {
 /// Calls `onMove` whenever the mouse moves or enters over this view.
 /// SwiftUI's `onContinuousHover` stops firing over the video once the
 /// controls hide, so this uses an AppKit tracking area instead.
-private struct MouseMoveTracker: NSViewRepresentable {
+struct MouseMoveTracker: NSViewRepresentable {
     let onMove: () -> Void
+    var onExit: () -> Void = {}
 
     func makeNSView(context: Context) -> TrackingView {
         let view = TrackingView()
         view.onMove = onMove
+        view.onExit = onExit
         return view
     }
 
     func updateNSView(_ view: TrackingView, context: Context) {
         view.onMove = onMove
+        view.onExit = onExit
     }
 
     final class TrackingView: NSView {
         var onMove: () -> Void = {}
+        var onExit: () -> Void = {}
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
@@ -350,6 +354,7 @@ private struct MouseMoveTracker: NSViewRepresentable {
 
         override func mouseMoved(with event: NSEvent) { onMove() }
         override func mouseEntered(with event: NSEvent) { onMove() }
+        override func mouseExited(with event: NSEvent) { onExit() }
         // Let clicks pass through to the SwiftUI views on top.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
