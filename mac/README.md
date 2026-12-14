@@ -56,7 +56,8 @@ review and merge. `project.yml` is a short text file that describes the same thi
 | `InnerTube.swift` | `actor`, `async`/`await`, `URLSession` | A network client whose state is safe to use from many tasks |
 | `JSON.swift` | `enum` with associated values | Reads YouTube's huge responses without a struct for every field |
 | `PlayerController.swift` | `@MainActor`, `AVPlayer`, `MPRemoteCommandCenter` | Playback, media keys and the Now Playing widget |
-| `PlayerView.swift` | `NSViewRepresentable` | Hosts AppKit's `AVPlayerView` (PiP, full screen) in SwiftUI |
+| `PlayerSurface.swift` | `NSViewRepresentable`, `AVPlayerLayer` | Hosts AppKit views in SwiftUI; bare video with no built-in controls |
+| `PlayerOverlay.swift` | `ZStack`, `.onContinuousHover`, `Menu` | Floating Apple TV style controls that fade out while you watch |
 | `ContentView.swift` | `NavigationStack`, `navigationDestination` | Click a video to push its page; Back returns |
 | `VideoDetailView.swift` | `.task(id:)` | Starts async work when a view appears, cancels it when it goes |
 

@@ -12,7 +12,10 @@ struct ContentView: View {
         // `@Bindable` lets us create two-way bindings ($...) into an @Observable object.
         @Bindable var appState = appState
 
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: Binding(
+            get: { appState.isTheaterMode ? .detailOnly : .automatic },
+            set: { if $0 != .detailOnly { appState.isTheaterMode = false } }
+        )) {
             List(SidebarItem.allCases, selection: $appState.selectedSection) { item in
                 Label(item.title, systemImage: item.systemImage)
                     .tag(item)

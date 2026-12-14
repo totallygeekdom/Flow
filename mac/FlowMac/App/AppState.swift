@@ -9,4 +9,6 @@ import FlowCore
 final class AppState {
     var selectedSection: SidebarItem? = .home
     var searchText = ""
+    /// Theater mode hides the sidebar and video details so the player fills the window.
+    var isTheaterMode = false
 }

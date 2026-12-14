@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import MediaPlayer
 import FlowCore
 
@@ -16,17 +17,55 @@ final class PlayerController {
     private(set) var isLoading = false
     private(set) var errorMessage: String?
     private(set) var isPlaying = false
+    /// Playback position, updated four times a second while playing.
+    private(set) var currentTime: Double = 0
+    private(set) var duration: Double = 0
+    var isLooping = false
+    var volume: Float = 1 { didSet { player.volume = volume } }
+    var rate: Float = 1 { didSet { if isPlaying { player.rate = rate } } }
+    /// Maximum video height, e.g. 1080. Changing it applies to the current video right away.
+    var maxHeight: Int = PlayerController.preferredMaxHeight {
+        didSet {
+            UserDefaults.standard.set("\(maxHeight)p", forKey: "preferredQuality")
+            applyQualityCap(to: player.currentItem)
+        }
+    }
+
+    static let qualityOptions = [2160, 1440, 1080, 720, 480, 360]
+    static let rateOptions: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+    /// Set by `PlayerSurface` once the video layer exists.
+    @ObservationIgnored var pictureInPicture: AVPictureInPictureController?
 
     private var timeObserver: Any?
     private var rateObserver: NSKeyValueObservation?
+    private var endObserver: NSObjectProtocol?
 
     init() {
         setUpRemoteCommands()
         timeObserver = player.addPeriodicTimeObserver(
-            forInterval: CMTime(seconds: 1, preferredTimescale: 1),
+            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
             queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.updateNowPlayingTime() }
+        ) { [weak self] time in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.currentTime = time.seconds.isFinite ? time.seconds : 0
+                if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
+                    self.duration = itemDuration
+                }
+                // Now Playing only needs whole seconds.
+                if Int(self.currentTime * 4) % 4 == 0 { self.updateNowPlayingTime() }
+            }
+        }
+        endObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, let item = note.object as? AVPlayerItem,
+                      item === self.player.currentItem, self.isLooping else { return }
+                self.player.seek(to: .zero)
+                self.player.rate = self.rate
+            }
         }
         rateObserver = player.observe(\.rate) { [weak self] player, _ in
             let playing = player.rate != 0
@@ -50,16 +89,16 @@ final class PlayerController {
 
         do {
             let info = try await InnerTube.shared.player(videoId: video.id)
-            guard let source = info.bestSource(maxHeight: Self.preferredMaxHeight) else {
+            guard let source = info.bestSource(maxHeight: maxHeight) else {
                 throw InnerTubeError.noPlayableStream
             }
             let item = try await Self.makeItem(for: source, fallback: info)
-            // HLS picks its own quality as bandwidth allows; this caps it at the setting.
-            let maxHeight = Double(Self.preferredMaxHeight)
-            item.preferredMaximumResolution = CGSize(width: maxHeight * 16 / 9, height: maxHeight)
+            applyQualityCap(to: item)
             self.info = info
+            currentTime = 0
+            duration = info.video.duration ?? 0
             player.replaceCurrentItem(with: item)
-            player.play()
+            player.rate = rate
             updateNowPlayingInfo()
         } catch is CancellationError {
             // The user navigated away before loading finished. Nothing to report.
@@ -69,8 +108,15 @@ final class PlayerController {
     }
 
     /// Reads the "Preferred quality" setting ("1080p" -> 1080).
+    /// HLS picks its own quality as bandwidth allows; this caps it.
+    private func applyQualityCap(to item: AVPlayerItem?) {
+        let height = Double(maxHeight)
+        item?.preferredMaximumResolution = CGSize(width: height * 16 / 9, height: height)
+    }
+
     private static var preferredMaxHeight: Int {
         let setting = UserDefaults.standard.string(forKey: "preferredQuality") ?? "1080p"
+        // Settings stores "1080p"; strip the "p".
         return Int(setting.dropLast()) ?? 1080
     }
 
@@ -126,7 +172,21 @@ final class PlayerController {
 
     func togglePlayPause() {
         guard player.currentItem != nil else { return }
-        if player.rate == 0 { player.play() } else { player.pause() }
+        if player.rate == 0 { player.rate = rate } else { player.pause() }
+    }
+
+    func togglePictureInPicture() {
+        guard let pictureInPicture else { return }
+        if pictureInPicture.isPictureInPictureActive {
+            pictureInPicture.stopPictureInPicture()
+        } else {
+            pictureInPicture.startPictureInPicture()
+        }
+    }
+
+    func seek(to seconds: Double) {
+        currentTime = seconds
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     func skip(by seconds: Double) {
