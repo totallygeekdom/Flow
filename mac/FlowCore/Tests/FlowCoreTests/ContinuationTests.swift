@@ -10,7 +10,8 @@ final class ContinuationTests: XCTestCase {
         XCTAssertEqual(ContinuationParser.token(in: renderer), "NEXT1")
 
         let viewModel = try JSON(data: Data(#"""
-        {"items":[{"continuationItemViewModel":{"continuationCommand":{"innertubeCommand":{"continuationCommand":{"token":"NEXT2"}}}}}]}
+        {"items":[{"playlistVideoRenderer":{"videoId":"b"}},
+          {"continuationItemViewModel":{"continuationCommand":{"innertubeCommand":{"continuationCommand":{"token":"NEXT2"}}}}}]}
         """#.utf8))
         XCTAssertEqual(ContinuationParser.token(in: viewModel), "NEXT2")
 

@@ -52,7 +52,9 @@ struct HomeView: View {
             .disabled(library.isLoadingHome)
         }
         .task {
-            if library.homeFeed.isEmpty || library.homeIsStale { await library.refreshHome() }
+            // Not awaited: at launch the view is rebuilt right after it appears,
+            // which cancels its task and would cancel every request in the load.
+            if library.homeFeed.isEmpty || library.homeIsStale { Task { await library.refreshHome() } }
         }
     }
 }
@@ -138,7 +140,11 @@ struct SearchView: View {
             guard !text.isEmpty, text != lastQuery else { suggestions = []; return }
             try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled else { return }
-            suggestions = (try? await InnerTube.shared.suggestions(for: text)) ?? []
+            let found = (try? await InnerTube.shared.suggestions(for: text)) ?? []
+            // Picking a suggestion changes the text and searches at once; don't
+            // reopen the list for a query that's already been searched.
+            guard !Task.isCancelled, text != lastQuery else { return }
+            suggestions = found
         }
     }
 

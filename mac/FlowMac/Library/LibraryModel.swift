@@ -86,23 +86,33 @@ final class LibraryModel {
         let seeds = data.history.prefix(3).map(\.video.id)
         let queries = neuro.discoveryQueries(limit: 3)
 
-        let found = await withTaskGroup(of: [Video].self) { group in
+        let (found, firstError) = await withTaskGroup(of: Result<[Video], Error>.self) { group in
             for id in seeds {
-                group.addTask { (try? await InnerTube.shared.related(videoId: id)) ?? [] }
+                group.addTask {
+                    do { return .success(try await InnerTube.shared.related(videoId: id)) } catch { return .failure(error) }
+                }
             }
             for query in queries {
-                group.addTask { (try? await InnerTube.shared.search(query)) ?? [] }
+                group.addTask {
+                    do { return .success(try await InnerTube.shared.search(query)) } catch { return .failure(error) }
+                }
             }
             var all: [Video] = []
-            for await videos in group { all += videos }
-            return all
+            var firstError: Error?
+            for await result in group {
+                switch result {
+                case .success(let videos): all += videos
+                case .failure(let error): firstError = firstError ?? error
+                }
+            }
+            return (all, firstError)
         }
 
         // Videos you've already started are in Library; Home is for new ones.
         let watched = Set(data.history.map(\.video.id))
         let candidates = (subscriptionFeed + found).filter { !watched.contains($0.id) }
         if candidates.isEmpty, !(seeds.isEmpty && queries.isEmpty) {
-            lastError = "Couldn't reach YouTube."
+            lastError = firstError.map { "Couldn't reach YouTube: \($0.localizedDescription)" } ?? "Couldn't reach YouTube."
         }
         homeFeed = Array(neuro.rank(candidates, subscribedChannels: Set(data.subscriptions.map(\.id))).prefix(60))
     }

@@ -7,14 +7,37 @@ import Foundation
 /// holding a token; posting that token back to the same endpoint returns
 /// the next page. Same logic as `continuationToken()` in the Android app.
 enum ContinuationParser {
+    /// A page can hold several tokens: the channel header's "About" panel,
+    /// the sort chips above a channel's grid, a second section under a
+    /// playlist. The one that loads more of the list is the last item of the
+    /// longest list, so pick that.
     static func token(in json: JSON) -> String? {
-        let renderers = json.all("continuationItemRenderer").compactMap {
-            $0["continuationEndpoint"]?["continuationCommand"]?["token"]?.string
+        var best: (length: Int, token: String)?
+        visitLists(json) { items in
+            // A list holding only the load-more item (the About panel) has nothing to extend.
+            guard items.count > 1, let last = items.last, let token = ownToken(last), !token.isEmpty,
+                  items.count > (best?.length ?? 0) else { return }
+            best = (items.count, token)
         }
-        let viewModels = json.all("continuationItemViewModel").compactMap {
-            $0["continuationCommand"]?["innertubeCommand"]?["continuationCommand"]?["token"]?.string
+        return best?.token
+    }
+
+    /// The token of a list item that is itself a "load more" item.
+    private static func ownToken(_ item: JSON) -> String? {
+        item["continuationItemRenderer"]?["continuationEndpoint"]?["continuationCommand"]?["token"]?.string
+            ?? item["continuationItemViewModel"]?["continuationCommand"]?["innertubeCommand"]?["continuationCommand"]?["token"]?.string
+    }
+
+    private static func visitLists(_ json: JSON, _ body: ([JSON]) -> Void) {
+        switch json {
+        case .object(let dict):
+            for value in dict.values { visitLists(value, body) }
+        case .array(let items):
+            body(items)
+            for item in items { visitLists(item, body) }
+        default:
+            break
         }
-        return (renderers + viewModels).last { !$0.isEmpty }
     }
 }
 

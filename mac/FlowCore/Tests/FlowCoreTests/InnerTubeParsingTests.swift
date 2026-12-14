@@ -174,4 +174,28 @@ final class SearchKindsTests: XCTestCase {
         """#.utf8))
         XCTAssertEqual(SearchParser.results(from: json).playlists.map(\.id), ["PLxyz"])
     }
+
+    func testContinuationTokenComesFromTheLongestList() throws {
+        // A channel page: the About panel's token sits alone in the header,
+        // the sort chips carry tokens too, and the grid ends with the real one.
+        let json = try JSON(data: Data(#"""
+        {"header": {"panel": {"contents": [
+            {"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "about"}}}}]}},
+         "contents": {"richGridRenderer": {
+            "header": {"chips": [{"tapCommand": {"continuationCommand": {"token": "chip"}}}]},
+            "contents": [
+              {"richItemRenderer": {}}, {"richItemRenderer": {}}, {"richItemRenderer": {}},
+              {"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "grid"}}}}]}},
+         "sections": [
+            {"itemSectionRenderer": {}},
+            {"continuationItemViewModel": {"continuationCommand": {"innertubeCommand": {"continuationCommand": {"token": "section"}}}}}]}
+        """#.utf8))
+        XCTAssertEqual(ContinuationParser.token(in: json), "grid")
+
+        let aboutOnly = try JSON(data: Data(#"""
+        {"header": {"contents": [
+            {"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "about"}}}}]}}
+        """#.utf8))
+        XCTAssertNil(ContinuationParser.token(in: aboutOnly))
+    }
 }
