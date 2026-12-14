@@ -13,16 +13,20 @@ struct PlayerOverlay: View {
     @State private var isVisible = true
     @State private var hideTask: Task<Void, Never>?
     @State private var isScrubbing = false
+    /// After a click hides the controls, the small mouse movement that follows
+    /// shouldn't bring them straight back.
+    @State private var ignoreHoverUntil = Date.distantPast
 
     var body: some View {
         @Bindable var controller = controller
 
         ZStack {
-            // Catches clicks on the video: single click toggles play, double click goes full screen.
+            // Clicks on the video itself (not a button) show or hide the controls,
+            // like the Apple TV app. Double click goes full screen.
             Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) { toggleFullScreen() }
-                .onTapGesture { controller.togglePlayPause() }
+                .onTapGesture { toggleControls() }
 
             if isVisible {
                 controls(volume: $controller.volume)
@@ -31,7 +35,7 @@ struct PlayerOverlay: View {
         }
         .environment(\.colorScheme, .dark)
         .onContinuousHover { phase in
-            if case .active = phase { showControls() }
+            if case .active = phase, Date.now > ignoreHoverUntil { showControls() }
         }
         .onChange(of: controller.isPlaying) { showControls() }
         .onAppear { showControls() }
@@ -193,6 +197,16 @@ struct PlayerOverlay: View {
             guard !Task.isCancelled, controller.isPlaying, !isScrubbing else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
+        }
+    }
+
+    private func toggleControls() {
+        if isVisible {
+            hideTask?.cancel()
+            isVisible = false
+            ignoreHoverUntil = .now.addingTimeInterval(1)
+        } else {
+            showControls()
         }
     }
 
