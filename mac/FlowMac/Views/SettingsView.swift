@@ -14,7 +14,7 @@ struct SettingsView: View {
         TabView {
             Form {
                 Picker("Preferred quality", selection: $preferredQuality) {
-                    ForEach(PlayerController.qualityOptions, id: \.self) { Text("\($0)p").tag("\($0)p") }
+                    ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag("\($0)p") }
                 }
                 Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
             }

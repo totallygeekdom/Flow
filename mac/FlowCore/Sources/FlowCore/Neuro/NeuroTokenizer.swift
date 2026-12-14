@@ -20,6 +20,8 @@ public enum NeuroTokenizer {
         "1080p", "part", "episode", "ep", "pt", "watch", "best", "first", "one", "here", "now", "every",
         "ever", "never", "really", "made", "make", "making", "day", "days", "time", "youtube", "channel",
         "subscribe", "shorts", "short", "live", "stream", "w", "s", "t", "http", "https", "www", "com",
+        "include", "includes", "including", "intro", "outro", "chapter", "chapters", "timestamp", "timestamps",
+        "link", "links", "follow", "patreon", "discord", "twitter", "instagram", "tiktok", "merch",
     ]
 
     static let highPacingWords = ["compilation", "tiktok", "highlights", "speedrun", "trailer", "shorts",
