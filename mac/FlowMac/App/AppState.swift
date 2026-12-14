@@ -13,4 +13,15 @@ final class AppState {
     var path = NavigationPath()
     /// Theater mode hides the sidebar and video details so the player fills the window.
     var isTheaterMode = false
+
+    var canGoBack: Bool { !path.isEmpty }
+
+    /// Leaves the current page: theater mode first, then the page itself.
+    func goBack() {
+        if isTheaterMode {
+            isTheaterMode = false
+        } else if !path.isEmpty {
+            path.removeLast()
+        }
+    }
 }

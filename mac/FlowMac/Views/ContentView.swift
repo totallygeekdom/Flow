@@ -47,12 +47,13 @@ struct ContentView: View {
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)
             .onChange(of: appState.selectedSection) { appState.path = NavigationPath() }
-            .backNavigation()
             .overlay(alignment: .bottomTrailing) {
                 MiniPlayer()
                     .padding(16)
             }
         }
+        // Two-finger swipe right and the mouse back button go back a page.
+        .backGesture(appState)
     }
 }
 
