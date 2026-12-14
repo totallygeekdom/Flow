@@ -8,12 +8,16 @@ import AVKit
 /// layer. We hand it back to `PlayerController` so the PiP button can use it.
 struct PlayerSurface: NSViewRepresentable {
     let playerController: PlayerController
+    /// Only the main video page owns Picture in Picture; the mini player doesn't.
+    var ownsPictureInPicture = true
 
     func makeNSView(context: Context) -> PlayerLayerView {
         let view = PlayerLayerView()
         view.playerLayer.player = playerController.player
         view.playerLayer.videoGravity = .resizeAspect
-        playerController.pictureInPicture = AVPictureInPictureController(playerLayer: view.playerLayer)
+        if ownsPictureInPicture {
+            playerController.pictureInPicture = AVPictureInPictureController(playerLayer: view.playerLayer)
+        }
         return view
     }
 

@@ -134,10 +134,17 @@ final class PlayerController {
     /// Reads the "Preferred quality" setting ("1080p" -> 1080).
     /// Reports how much of the current video was watched, so FlowNeuro can learn.
     /// Called when switching videos and when the app quits.
-    /// Stops playback when you leave the video page, unless the video is in
-    /// Picture in Picture, where you're still watching it.
-    func stopUnlessInPictureInPicture() {
-        guard pictureInPicture?.isPictureInPictureActive != true else { return }
+    /// Whether the full video page is showing. When it isn't, the video keeps
+    /// playing in the mini player, like Flow on Android.
+    var isOnVideoPage = false
+
+    var showsMiniPlayer: Bool {
+        info != nil && !isOnVideoPage && pictureInPicture?.isPictureInPictureActive != true
+    }
+
+    /// Ends playback entirely (the mini player's close button).
+    func stop() {
+        pictureInPicture?.stopPictureInPicture()
         finishCurrentVideo()
         player.pause()
         player.replaceCurrentItem(with: nil)
