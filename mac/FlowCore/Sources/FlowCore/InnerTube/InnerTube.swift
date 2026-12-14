@@ -53,7 +53,32 @@ public actor InnerTube {
         let json = try await post("search", client: .web, body: ["query": query])
         var results = SearchParser.results(from: json)
         results.playlists = SearchParser.unique((await playlists ?? []) + results.playlists)
+        results.continuation = ContinuationParser.token(in: json)
         return results
+    }
+
+    /// The next page of a search, from `SearchResults.continuation`.
+    public func searchMore(_ token: String) async throws -> SearchResults {
+        let json = try await post("search", client: .web, body: ["continuation": token])
+        var results = SearchParser.results(from: json)
+        results.continuation = ContinuationParser.token(in: json)
+        return results
+    }
+
+    /// Up to 10 completions for what you've typed so far.
+    public func suggestions(for query: String) async throws -> [String] {
+        var components = URLComponents(string: "https://suggestqueries-clients6.youtube.com/complete/search")!
+        components.queryItems = [
+            URLQueryItem(name: "client", value: "youtube"),
+            URLQueryItem(name: "ds", value: "yt"),
+            URLQueryItem(name: "hl", value: hl),
+            URLQueryItem(name: "gl", value: gl),
+            URLQueryItem(name: "q", value: query),
+        ]
+        var request = URLRequest(url: components.url!)
+        request.setValue(ClientProfile.web.userAgent, forHTTPHeaderField: "User-Agent")
+        let (data, _) = try await session.data(for: request)
+        return SuggestionParser.suggestions(from: data)
     }
 
     /// Playlists only: the same search with YouTube's "Type: Playlist" filter.
@@ -65,13 +90,31 @@ public actor InnerTube {
     /// One tab of a channel's page, with its name, avatar and subscriber count.
     public func channel(id: String, tab: ChannelTab) async throws -> ChannelPage {
         let json = try await post("browse", client: .web, body: ["browseId": id, "params": tab.params])
-        return ChannelPageParser.parse(json, channelId: id, tab: tab)
+        var page = ChannelPageParser.parse(json, channelId: id, tab: tab)
+        page.continuation = ContinuationParser.token(in: json)
+        return page
     }
 
-    /// A playlist's details and its videos (the first 100 or so).
-    public func playlist(id: String) async throws -> (playlist: Playlist, videos: [Video]) {
+    /// The next page of a channel tab, from `ChannelPage.continuation`.
+    public func channelMore(_ channel: Channel, tab: ChannelTab, token: String) async throws -> ChannelPage {
+        let json = try await post("browse", client: .web, body: ["continuation": token])
+        var page = ChannelPageParser.parse(json, channelId: channel.id, tab: tab, knownName: channel.name)
+        page.continuation = ContinuationParser.token(in: json)
+        return page
+    }
+
+    /// A playlist's details and its first 100 videos.
+    public func playlist(id: String) async throws -> PlaylistPage {
         let json = try await post("browse", client: .web, body: ["browseId": "VL" + id])
-        return PlaylistParser.parse(json, id: id)
+        let parsed = PlaylistParser.parse(json, id: id)
+        return PlaylistPage(playlist: parsed.playlist, videos: parsed.videos, continuation: ContinuationParser.token(in: json))
+    }
+
+    /// The next 100 videos of a playlist, from `PlaylistPage.continuation`.
+    public func playlistMore(_ token: String) async throws -> PlaylistPage {
+        let json = try await post("browse", client: .web, body: ["continuation": token])
+        let parsed = PlaylistParser.parse(json, id: "")
+        return PlaylistPage(playlist: parsed.playlist, videos: parsed.videos, continuation: ContinuationParser.token(in: json))
     }
 
     /// Fetches everything needed to play a video: details and stream URLs.

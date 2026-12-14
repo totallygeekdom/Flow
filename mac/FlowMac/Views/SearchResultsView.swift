@@ -5,6 +5,8 @@ import FlowCore
 /// playlists in horizontal shelves, then videos.
 struct SearchResultsView: View {
     let results: SearchResults
+    /// Loads the next page; called when you scroll to the end.
+    var loadMore: (() async -> Void)?
 
     var body: some View {
         ScrollView {
@@ -41,6 +43,10 @@ struct SearchResultsView: View {
                                 .buttonStyle(.plain)
                         }
                     }
+                }
+                if results.continuation != nil, let loadMore {
+                    // `.id` gives each page's spinner a fresh task.
+                    LoadMoreRow(load: loadMore).id(results.continuation)
                 }
             }
             .padding(.vertical)

@@ -96,6 +96,7 @@ struct SearchView: View {
     @State private var isSearching = false
     @State private var errorMessage: String?
     @State private var lastQuery = ""
+    @State private var suggestions: [String] = []
 
     var body: some View {
         @Bindable var appState = appState
@@ -114,15 +115,40 @@ struct SearchView: View {
             } else if results.isEmpty {
                 ContentUnavailableView.search(text: lastQuery)
             } else {
-                SearchResultsView(results: results)
+                SearchResultsView(results: results, loadMore: loadMore)
             }
         }
         .navigationTitle(lastQuery.isEmpty ? "Search" : lastQuery)
         // Puts a native search field in the window's toolbar.
         .searchable(text: $appState.searchText, placement: .toolbar)
+        // Suggestions drop down under the search field as you type.
+        .searchSuggestions {
+            ForEach(suggestions, id: \.self) { suggestion in
+                Label(suggestion, systemImage: "magnifyingglass").searchCompletion(suggestion)
+            }
+        }
         .onSubmit(of: .search) {
+            suggestions = []
             Task { await search(appState.searchText) }
         }
+        // Waits for a pause in typing before asking, and cancels the
+        // previous request when you type again.
+        .task(id: appState.searchText) {
+            let text = appState.searchText.trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty, text != lastQuery else { suggestions = []; return }
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
+            suggestions = (try? await InnerTube.shared.suggestions(for: text)) ?? []
+        }
+    }
+
+    private func loadMore() async {
+        guard let token = results.continuation,
+              let more = try? await InnerTube.shared.searchMore(token) else {
+            results.continuation = nil
+            return
+        }
+        results.append(more)
     }
 
     private func search(_ query: String) async {
@@ -152,10 +178,26 @@ struct LibraryView: View {
                 }
                 ForEach(library.data.subscriptions) { channel in
                     NavigationLink(value: channel) {
-                        Label(channel.name, systemImage: "person.crop.circle")
+                        HStack {
+                            ChannelAvatar(channel: channel, size: 24)
+                            Text(channel.name)
+                        }
                     }
                 }
             }
+            if !library.data.savedPlaylists.isEmpty {
+                Section("Playlists") {
+                    ForEach(library.data.savedPlaylists) { playlist in
+                        NavigationLink(value: playlist) {
+                            Label(playlist.title, systemImage: "list.bullet.rectangle")
+                        }
+                    }
+                }
+            }
+            videoSection("Watch Later", videos: library.data.watchLater,
+                         empty: "Click the clock on a video to save it for later.")
+            videoSection("Liked Videos", videos: library.data.liked,
+                         empty: "Videos you like will appear here.")
             Section("History") {
                 if library.data.history.isEmpty {
                     Text("Videos you watch will appear here.").foregroundStyle(.secondary)
@@ -184,6 +226,17 @@ struct LibraryView: View {
             Button("Clear History", role: .destructive) { library.clearHistory() }
         } message: {
             Text("Your recommendations keep what they've learned. To reset those too, use Settings.")
+        }
+    }
+
+    private func videoSection(_ title: String, videos: [Video], empty: String) -> some View {
+        Section(title) {
+            if videos.isEmpty {
+                Text(empty).foregroundStyle(.secondary)
+            }
+            ForEach(videos) { video in
+                NavigationLink(value: video) { VideoRow(video: video) }
+            }
         }
     }
 }

@@ -23,15 +23,25 @@ public struct ChannelPage: Sendable {
     public var videos: [Video] = []
     public var shorts: [Video] = []
     public var playlists: [Playlist] = []
+    /// Token for the next page, if there is one.
+    public var continuation: String?
+}
+
+/// A page of a playlist.
+public struct PlaylistPage: Sendable {
+    public var playlist: Playlist
+    public var videos: [Video]
+    public var continuation: String?
 }
 
 /// Reads a channel page (WEB `browse` with the channel id and a tab's params).
 enum ChannelPageParser {
-    static func parse(_ json: JSON, channelId: String, tab: ChannelTab) -> ChannelPage {
+    static func parse(_ json: JSON, channelId: String, tab: ChannelTab, knownName: String? = nil) -> ChannelPage {
         let metadata = json["metadata"]?["channelMetadataRenderer"]
         let header = json["header"]
         let name = metadata?["title"]?.string
             ?? header?.all("pageHeaderViewModel").first?["title"]?.all("content").first?.string
+            ?? knownName
             ?? ""
         let avatar = SearchParser.bestThumbnail(metadata?["avatar"])
             ?? SearchParser.largestSource(header?.all("avatarViewModel").first?.all("sources").first)
@@ -40,7 +50,8 @@ enum ChannelPageParser {
 
         var page = ChannelPage(channel: Channel(id: channelId, name: name, thumbnailURL: avatar,
                                                 subscriberText: subscriberText))
-        let contents = json["contents"] ?? .null
+        // A first page puts items under "contents"; later pages under "onResponseReceivedActions".
+        let contents = json["contents"] ?? json["onResponseReceivedActions"] ?? .null
         switch tab {
         case .videos:
             page.videos = SearchParser.unique(contents.all("videoRenderer").compactMap(SearchParser.video(from:))

@@ -137,6 +137,30 @@ final class LibraryModel {
         data.history.first { $0.id == videoId }?.progress ?? 0
     }
 
+    // MARK: Liked, Watch Later, saved playlists
+
+    func isLiked(_ video: Video) -> Bool { data.isLiked(video.id) }
+    func isInWatchLater(_ video: Video) -> Bool { data.isInWatchLater(video.id) }
+    func isSaved(_ playlist: Playlist) -> Bool { data.isSaved(playlist.id) }
+
+    func toggleLike(_ video: Video, description: String? = nil) {
+        if data.toggleLike(video) {
+            neuro.record(.liked, video: video, description: description)
+            homeIsStale = true
+        }
+        save()
+    }
+
+    func toggleWatchLater(_ video: Video) {
+        data.toggleWatchLater(video)
+        save()
+    }
+
+    func toggleSaved(_ playlist: Playlist) {
+        data.toggleSaved(playlist)
+        save()
+    }
+
     func notInterested(_ video: Video) {
         neuro.record(.notInterested, video: video)
         homeFeed.removeAll { $0.id == video.id }
