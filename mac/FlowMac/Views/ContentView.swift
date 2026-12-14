@@ -49,6 +49,8 @@ struct ContentView: View {
                     .padding(16)
             }
         }
+        // Two-finger swipe right and the mouse back button go back a page.
+        .backGesture(appState)
     }
 }
 

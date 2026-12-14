@@ -9,6 +9,10 @@ struct GoCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Go") {
+            Button("Back") { appState.goBack() }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(!appState.canGoBack)
+            Divider()
             ForEach(SidebarItem.allCases) { item in
                 Button(item.title) {
                     appState.selectedSection = item
