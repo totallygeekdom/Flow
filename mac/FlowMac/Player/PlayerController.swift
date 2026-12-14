@@ -107,13 +107,12 @@ final class PlayerController {
         defer { isLoading = false }
 
         do {
-            let info = try await InnerTube.shared.player(videoId: video.id)
+            var info = try await InnerTube.shared.player(videoId: video.id)
             guard let source = info.bestSource(maxHeight: maxHeight) else {
                 throw InnerTubeError.noPlayableStream
             }
             let item = try await Self.makeItem(for: source, fallback: info)
             applyQualityCap(to: item)
-            var info = info
             // The list's copy may have details the player response lacks.
             info.video.thumbnailURL = info.video.thumbnailURL ?? video.thumbnailURL
             info.video.channelId = info.video.channelId ?? video.channelId

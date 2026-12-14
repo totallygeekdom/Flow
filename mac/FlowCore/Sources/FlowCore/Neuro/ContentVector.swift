@@ -51,7 +51,7 @@ public enum NeuroMath {
     static let complexitySimilarityWeight = 0.10
     static let scalarOnlyDamp = 0.3
     static let evidencePruneThreshold = 0.005
-    static let recentShare = 0.25
+    public static let recentShare = 0.25
     static let maxWeight = 0.999999
 
     /// Adds a positive event of `strength` (1 = one full watch) to `current`.

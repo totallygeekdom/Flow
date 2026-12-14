@@ -79,6 +79,12 @@ final class LibraryAndFeedTests: XCTestCase {
         data.subscriptions = [Channel(id: "UC1", name: "One")]
         data.recordWatch(Video(id: "v", title: "V", channelName: "One", publishedAt: Date(timeIntervalSince1970: 1_700_000_000)))
         try store.save(data)
-        XCTAssertEqual(store.load(), data)
+        // ISO 8601 keeps whole seconds, so compare dates to the second.
+        let loaded = try XCTUnwrap(store.load())
+        XCTAssertEqual(loaded.subscriptions, data.subscriptions)
+        XCTAssertEqual(loaded.history.map(\.video), data.history.map(\.video))
+        XCTAssertEqual(loaded.history.map(\.progress), data.history.map(\.progress))
+        XCTAssertEqual(loaded.history[0].watchedAt.timeIntervalSince1970,
+                       data.history[0].watchedAt.timeIntervalSince1970, accuracy: 1)
     }
 }
