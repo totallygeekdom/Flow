@@ -162,18 +162,38 @@ public struct FlowNeuro: Sendable {
 
     // MARK: Discovery
 
-    /// Search queries that may find new videos you'd like: your strongest
-    /// phrases first, then strongest single words.
+    /// Search queries that may find new videos you'd like, from your
+    /// strongest recurring interests.
     public func discoveryQueries(limit: Int = 3) -> [String] {
         let taste = NeuroMath.blend(longTerm: brain.globalVector, recent: brain.recentVector)
-        let sorted = taste.topics.sorted { $0.value > $1.value }.map(\.key)
-        let phrases = sorted.filter { $0.contains(" ") }
-        let words = sorted.filter { !$0.contains(" ") && !phrases.prefix(limit).joined(separator: " ").contains($0) }
-        return Array((phrases + words).prefix(limit))
+        return recurringTopics(in: taste, limit: limit)
     }
 
     /// Your top interests, for showing on the Home page.
     public func topInterests(limit: Int = 8) -> [String] {
-        brain.globalVector.topics.sorted { $0.value > $1.value }.prefix(limit).map(\.key)
+        recurringTopics(in: brain.globalVector, limit: limit)
+    }
+
+    /// Topics ranked by weight times how many watched videos share them, so
+    /// "redstone" from three videos beats "infinitely powerful" from one.
+    /// A two-word phrase only counts once it shows up in at least two
+    /// videos; until then the single words stand in for it. Words already
+    /// covered by a chosen phrase are skipped.
+    func recurringTopics(in vector: ContentVector, limit: Int) -> [String] {
+        func documents(_ key: String) -> Int { max(brain.idfWordFrequency[key] ?? 1, 1) }
+        let ranked = vector.topics
+            .filter { !$0.key.contains(" ") || documents($0.key) >= 2 }
+            .sorted { $0.value * Double(min(documents($0.key), 5)) > $1.value * Double(min(documents($1.key), 5)) }
+            .map(\.key)
+        var chosen: [String] = []
+        for key in ranked where chosen.count < limit {
+            let words = Set(key.split(separator: " ").map(String.init))
+            let covered = chosen.contains { existing in
+                let existingWords = Set(existing.split(separator: " ").map(String.init))
+                return !words.isDisjoint(with: existingWords)
+            }
+            if !covered { chosen.append(key) }
+        }
+        return chosen
     }
 }

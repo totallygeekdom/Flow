@@ -85,4 +85,15 @@ final class FlowNeuroTests: XCTestCase {
         XCTAssertFalse(queries.isEmpty)
         XCTAssertTrue(queries.allSatisfy { $0.contains("chess") || $0.contains("opening") || $0.contains("trap") })
     }
+
+    func testInterestsPreferTopicsSharedAcrossVideos() {
+        var neuro = FlowNeuro()
+        neuro.record(.watched(progress: 0.5), video: video("a", "42 Weird Minecraft Redstone Tricks"))
+        neuro.record(.watched(progress: 0.5), video: video("b", "I made redstone infinitely powerful"))
+        neuro.record(.watched(progress: 0.5), video: video("c", "10 Most SATISFYING Redstone Machines"))
+        let interests = neuro.topInterests(limit: 3)
+        XCTAssertEqual(interests.first, "redstone")
+        XCTAssertFalse(interests.contains("infinitely powerful"), "a phrase from one video isn't an interest yet")
+        XCTAssertEqual(neuro.discoveryQueries(limit: 1), ["redstone"])
+    }
 }

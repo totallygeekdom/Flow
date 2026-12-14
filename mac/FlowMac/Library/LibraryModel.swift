@@ -95,7 +95,9 @@ final class LibraryModel {
             return all
         }
 
-        let candidates = subscriptionFeed + found
+        // Videos you've already started are in Library; Home is for new ones.
+        let watched = Set(data.history.map(\.video.id))
+        let candidates = (subscriptionFeed + found).filter { !watched.contains($0.id) }
         if candidates.isEmpty, !(seeds.isEmpty && queries.isEmpty) {
             lastError = "Couldn't reach YouTube."
         }
