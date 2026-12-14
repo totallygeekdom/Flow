@@ -15,6 +15,8 @@ struct ShortsPlayerView: View {
 
     @Environment(PlayerController.self) private var controller
     @State private var currentID: String?
+    /// Keyboard focus, so ↑ ↓ and space reach this page without a click first.
+    @FocusState private var isFocused: Bool
 
     init(selection: ShortsSelection) {
         self.selection = selection
@@ -45,6 +47,7 @@ struct ShortsPlayerView: View {
             .padding(.trailing, 20)
         }
         .focusable()
+        .focused($isFocused)
         .focusEffectDisabled()
         .onKeyPress(.upArrow) { move(by: -1); return .handled }
         .onKeyPress(.downArrow) { move(by: 1); return .handled }
@@ -52,6 +55,7 @@ struct ShortsPlayerView: View {
         .navigationTitle("Shorts")
         .task(id: currentID) { await playCurrent() }
         .onAppear {
+            isFocused = true
             controller.isOnVideoPage = true
             controller.loopsCurrentVideo = true
         }
@@ -72,6 +76,7 @@ struct ShortsPlayerView: View {
         guard let index = selection.shorts.firstIndex(where: { $0.id == currentID }),
               let next = selection.shorts[safe: index + offset] else { return }
         withAnimation(.easeInOut(duration: 0.3)) { currentID = next.id }
+        isFocused = true
     }
 
     private func arrowButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {

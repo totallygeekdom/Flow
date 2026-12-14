@@ -37,7 +37,6 @@ struct VideoGrid: View {
 /// One video in a grid: big thumbnail with duration, then title and channel.
 struct VideoCard: View {
     let video: Video
-    @Environment(LibraryModel.self) private var library
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -50,19 +49,7 @@ struct VideoCard: View {
                         Rectangle().fill(.quaternary)
                     }
                 }
-                .overlay(alignment: .bottom) {
-                    // Red bar showing how much you've watched, like YouTube and Flow.
-                    let watched = library.watchedFraction(video.id)
-                    if watched > 0.02 {
-                        GeometryReader { geometry in
-                            ZStack(alignment: .leading) {
-                                Rectangle().fill(.white.opacity(0.35))
-                                Rectangle().fill(.red).frame(width: geometry.size.width * watched)
-                            }
-                        }
-                        .frame(height: 4)
-                    }
-                }
+                .overlay(alignment: .bottom) { WatchedBar(videoId: video.id) }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(alignment: .bottomTrailing) {
                     if let duration = video.formattedDuration {

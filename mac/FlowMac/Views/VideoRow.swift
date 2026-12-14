@@ -13,6 +13,7 @@ struct VideoRow: View {
                 Rectangle().fill(.quaternary)
             }
             .frame(width: 168, height: 94)
+            .overlay(alignment: .bottom) { WatchedBar(videoId: video.id) }
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(alignment: .bottomTrailing) {
                 if let duration = video.formattedDuration {
