@@ -35,7 +35,17 @@ final class PlayerController {
     static let rateOptions: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
     /// Set by `PlayerSurface` once the video layer exists.
-    @ObservationIgnored var pictureInPicture: AVPictureInPictureController?
+    @ObservationIgnored var pictureInPicture: AVPictureInPictureController? {
+        didSet {
+            pipObserver = pictureInPicture?.observe(\.isPictureInPictureActive, options: [.initial, .new]) { [weak self] pip, _ in
+                let active = pip.isPictureInPictureActive
+                Task { @MainActor in self?.isPictureInPictureActive = active }
+            }
+        }
+    }
+    /// True while the video is in the floating Picture in Picture window.
+    private(set) var isPictureInPictureActive = false
+    @ObservationIgnored private var pipObserver: NSKeyValueObservation?
 
     private var timeObserver: Any?
     private var rateObserver: NSKeyValueObservation?

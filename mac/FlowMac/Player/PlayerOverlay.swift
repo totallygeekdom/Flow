@@ -48,7 +48,11 @@ struct PlayerOverlay: View {
                 volumePill(volume: volume)
             }
             Spacer()
-            centerButtons
+            // While in Picture in Picture the system draws its own
+            // "playing in Picture in Picture" picture here.
+            if !controller.isPictureInPictureActive {
+                centerButtons
+            }
             Spacer()
             HStack(alignment: .bottom) {
                 Text(title)
@@ -83,7 +87,7 @@ struct PlayerOverlay: View {
     private var topLeftPill: some View {
         HStack(spacing: 14) {
             Button { controller.togglePictureInPicture() } label: {
-                Image(systemName: "pip.enter")
+                Image(systemName: controller.isPictureInPictureActive ? "pip.exit" : "pip.enter")
             }
             .help("Picture in Picture")
             AirPlayButton(player: controller.player)
@@ -241,7 +245,10 @@ private extension View {
     @ViewBuilder
     func glassBackground(in shape: some Shape, interactive: Bool = false) -> some View {
         if #available(macOS 26, *) {
-            glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+            // A light dark tint keeps the white icons readable over bright
+            // frames (sky, snow) without losing the glass look.
+            let glass = Glass.regular.tint(.black.opacity(0.22))
+            glassEffect(interactive ? glass.interactive() : glass, in: shape)
         } else {
             background(.ultraThinMaterial, in: shape)
         }
