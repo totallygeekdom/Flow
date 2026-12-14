@@ -159,4 +159,19 @@ final class SearchKindsTests: XCTestCase {
         XCTAssertEqual(page.videos.first?.duration, 605)
         XCTAssertEqual(page.videos.first?.channelId, "UCX")
     }
+
+    func testPlaylistOwnerDropsByPrefixAndMixesAreSkipped() throws {
+        XCTAssertEqual(PlaylistParser.withoutByPrefix("by BBlocks"), "BBlocks")
+        XCTAssertEqual(PlaylistParser.withoutByPrefix("Lofi Girl"), "Lofi Girl")
+
+        let json = try JSON(data: Data(#"""
+        {"contents": [
+          {"lockupViewModel": {"contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST", "contentId": "RDabc",
+            "metadata": {"lockupMetadataViewModel": {"title": {"content": "Mix - Something"}}}}},
+          {"lockupViewModel": {"contentType": "LOCKUP_CONTENT_TYPE_PLAYLIST", "contentId": "PLxyz",
+            "metadata": {"lockupMetadataViewModel": {"title": {"content": "Real playlist"}}}}}
+        ]}
+        """#.utf8))
+        XCTAssertEqual(SearchParser.results(from: json).playlists.map(\.id), ["PLxyz"])
+    }
 }

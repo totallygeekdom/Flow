@@ -12,7 +12,8 @@ enum SearchParser {
             channels: unique(json.all("channelRenderer").compactMap(channel(from:))),
             shorts: shorts(from: json),
             playlists: unique(json.all("playlistRenderer").compactMap(playlist(from:))
-                + json.all("lockupViewModel").compactMap(lockupPlaylist(from:))),
+                + json.all("lockupViewModel").compactMap(lockupPlaylist(from:)))
+                .filter { !isMix($0.id) },
             videos: videos(from: json)
         )
     }
@@ -69,6 +70,12 @@ enum SearchParser {
             videoCount: badges.lazy.compactMap(leadingCount).first,
             thumbnailURL: largestSource(lockup.all("sources").first)
         )
+    }
+
+    /// Mixes ("RD…") are endless radio queues made for each viewer; they have
+    /// no playlist page, so opening one would show nothing.
+    static func isMix(_ playlistId: String) -> Bool {
+        playlistId.hasPrefix("RD")
     }
 
     /// "1,234 videos" -> 1234.

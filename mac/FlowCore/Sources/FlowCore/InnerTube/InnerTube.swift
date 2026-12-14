@@ -47,8 +47,19 @@ public actor InnerTube {
 
     /// Searches YouTube and returns channels, Shorts, playlists and videos.
     public func searchAll(_ query: String) async throws -> SearchResults {
+        // A plain search seldom includes real playlists, only auto-made mixes,
+        // so ask for playlists separately at the same time.
+        async let playlists = try? searchPlaylists(query)
         let json = try await post("search", client: .web, body: ["query": query])
-        return SearchParser.results(from: json)
+        var results = SearchParser.results(from: json)
+        results.playlists = SearchParser.unique((await playlists ?? []) + results.playlists)
+        return results
+    }
+
+    /// Playlists only: the same search with YouTube's "Type: Playlist" filter.
+    public func searchPlaylists(_ query: String) async throws -> [Playlist] {
+        let json = try await post("search", client: .web, body: ["query": query, "params": "EgIQAw=="])
+        return SearchParser.results(from: json).playlists
     }
 
     /// A playlist's details and its videos (the first 100 or so).

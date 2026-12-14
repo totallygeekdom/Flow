@@ -8,9 +8,9 @@ enum PlaylistParser {
         let title = metadata?["title"]?.string
             ?? header?.all("pageHeaderViewModel").first?["title"]?.all("content").first?.string
             ?? "Playlist"
-        let owner = header?.all("ownerText").first?.text
-            ?? header?.all("avatarStackViewModel").first?.all("content").first?.string
-            ?? ""
+        let owner = (header?.all("ownerText").first?.text
+            ?? header?.all("avatarStackViewModel").first?.all("content").first?.string)
+            .map(withoutByPrefix) ?? ""
 
         let videos = SearchParser.unique(
             json.all("playlistVideoRenderer").compactMap(video(from:))
@@ -39,5 +39,10 @@ enum PlaylistParser {
                 ?? renderer["lengthText"]?.text.flatMap(SearchParser.parseDuration),
             thumbnailURL: SearchParser.bestThumbnail(renderer["thumbnail"])
         )
+    }
+
+    /// The new page header writes the owner as "by Name".
+    static func withoutByPrefix(_ text: String) -> String {
+        text.hasPrefix("by ") ? String(text.dropFirst(3)) : text
     }
 }
