@@ -19,13 +19,24 @@ struct ContentView: View {
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
-            switch appState.selectedSection {
-            case .home: HomeView()
-            case .subscriptions: SubscriptionsView()
-            case .search: SearchView()
-            case .library: LibraryView()
-            case nil: Text("Select a section")
+            // Each section gets its own navigation stack, so clicking a video
+            // pushes the video page and the back button returns to the list.
+            NavigationStack {
+                Group {
+                    switch appState.selectedSection {
+                    case .home: HomeView()
+                    case .subscriptions: SubscriptionsView()
+                    case .search: SearchView()
+                    case .library: LibraryView()
+                    case nil: Text("Select a section")
+                    }
+                }
+                .navigationDestination(for: Video.self) { video in
+                    VideoDetailView(video: video)
+                }
             }
+            // A new id resets the stack when you switch sections.
+            .id(appState.selectedSection)
         }
     }
 }
@@ -33,4 +44,5 @@ struct ContentView: View {
 #Preview {
     ContentView()
         .environment(AppState())
+        .environment(PlayerController())
 }

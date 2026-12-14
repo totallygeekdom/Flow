@@ -53,6 +53,22 @@ review and merge. `project.yml` is a short text file that describes the same thi
 | `SectionViews.swift` | `.searchable` | Native toolbar search field |
 | `SettingsView.swift` | `@AppStorage` | Settings saved to UserDefaults automatically |
 | `Video.swift` | `struct`, `Codable`, `Sendable` | Value types that can be saved and passed between threads safely |
+| `InnerTube.swift` | `actor`, `async`/`await`, `URLSession` | A network client whose state is safe to use from many tasks |
+| `JSON.swift` | `enum` with associated values | Reads YouTube's huge responses without a struct for every field |
+| `PlayerController.swift` | `@MainActor`, `AVPlayer`, `MPRemoteCommandCenter` | Playback, media keys and the Now Playing widget |
+| `PlayerView.swift` | `NSViewRepresentable` | Hosts AppKit's `AVPlayerView` (PiP, full screen) in SwiftUI |
+| `ContentView.swift` | `NavigationStack`, `navigationDestination` | Click a video to push its page; Back returns |
+| `VideoDetailView.swift` | `.task(id:)` | Starts async work when a view appears, cancels it when it goes |
+
+## How playback works
+
+1. Search uses the **WEB** client (`InnerTube.search`), the same request youtube.com makes.
+2. Playing a video asks the **VISIONOS** client for stream URLs (`InnerTube.player`). It's the
+   Android app's primary stream client too: no PO token and no signature decoding needed.
+3. `PlayerInfo.bestSource` prefers an HLS playlist, then separate H.264 video + AAC audio at
+   your Preferred quality (stitched together with `AVMutableComposition`), then the 360p file.
+
+`make test` runs offline tests against saved responses. `make live-test` also hits YouTube.
 
 Apple's [SwiftUI tutorials](https://developer.apple.com/tutorials/swiftui) are a
 good companion: the "Creating a macOS app" chapter covers the same ideas.

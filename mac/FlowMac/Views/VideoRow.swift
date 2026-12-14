@@ -1,0 +1,45 @@
+import SwiftUI
+import FlowCore
+
+/// One video in a list: thumbnail with duration, title, channel and views.
+struct VideoRow: View {
+    let video: Video
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            AsyncImage(url: video.thumbnailURL) { image in
+                image.resizable().aspectRatio(contentMode: .fill)
+            } placeholder: {
+                Rectangle().fill(.quaternary)
+            }
+            .frame(width: 168, height: 94)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(alignment: .bottomTrailing) {
+                if let duration = video.formattedDuration {
+                    Text(duration)
+                        .font(.caption2.monospacedDigit())
+                        .padding(.horizontal, 4)
+                        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 3))
+                        .foregroundStyle(.white)
+                        .padding(4)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(video.title)
+                    .font(.headline)
+                    .lineLimit(2)
+                Text(video.channelName)
+                    .foregroundStyle(.secondary)
+                if let views = video.viewCount {
+                    Text("\(views.formatted(.number.notation(.compactName))) views")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+}

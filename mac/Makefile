@@ -1,5 +1,5 @@
 # Shortcuts for working on the Mac app from Terminal.
-.PHONY: project open build test run
+.PHONY: project open build test live-test run
 
 project:            ## Create FlowMac.xcodeproj from project.yml
 	xcodegen generate
@@ -12,6 +12,9 @@ build: project      ## Build the app without opening Xcode
 
 test:               ## Run the FlowCore unit tests
 	cd FlowCore && swift test
+
+live-test:          ## Also run the tests that talk to YouTube
+	cd FlowCore && FLOW_LIVE_TESTS=1 swift test
 
 run: build          ## Build and launch the app
 	open build/Build/Products/Debug/Flow.app

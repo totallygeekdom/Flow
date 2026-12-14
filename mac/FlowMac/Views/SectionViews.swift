@@ -29,24 +29,56 @@ struct SubscriptionsView: View {
 
 struct SearchView: View {
     @Environment(AppState.self) private var appState
+    @State private var results: [Video] = []
+    @State private var isSearching = false
+    @State private var errorMessage: String?
+    @State private var lastQuery = ""
 
     var body: some View {
         @Bindable var appState = appState
 
         Group {
-            if appState.searchText.isEmpty {
+            if isSearching {
+                ProgressView("Searching…")
+            } else if let errorMessage {
+                ContentUnavailableView("Search Failed", systemImage: "wifi.exclamationmark", description: Text(errorMessage))
+            } else if lastQuery.isEmpty {
                 ContentUnavailableView(
                     "Search YouTube",
                     systemImage: "magnifyingglass",
-                    description: Text("Type in the search field in the toolbar.")
+                    description: Text("Type in the search field in the toolbar and press Return.")
                 )
+            } else if results.isEmpty {
+                ContentUnavailableView.search(text: lastQuery)
             } else {
-                ContentUnavailableView.search(text: appState.searchText)
+                List(results) { video in
+                    // Pushes VideoDetailView via ContentView's navigationDestination.
+                    NavigationLink(value: video) {
+                        VideoRow(video: video)
+                    }
+                }
             }
         }
-        .navigationTitle("Search")
+        .navigationTitle(lastQuery.isEmpty ? "Search" : lastQuery)
         // Puts a native search field in the window's toolbar.
         .searchable(text: $appState.searchText, placement: .toolbar)
+        .onSubmit(of: .search) {
+            Task { await search(appState.searchText) }
+        }
+    }
+
+    private func search(_ query: String) async {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return }
+        lastQuery = query
+        isSearching = true
+        errorMessage = nil
+        defer { isSearching = false }
+        do {
+            results = try await InnerTube.shared.search(query)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
 
