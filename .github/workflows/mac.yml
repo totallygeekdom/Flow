@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26  # needs the macOS 26 SDK for Liquid Glass
     defaults:
       run:
         working-directory: mac

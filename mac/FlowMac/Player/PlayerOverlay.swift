@@ -168,7 +168,7 @@ struct PlayerOverlay: View {
         .foregroundStyle(.white.opacity(0.85))
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
-        .background(.ultraThinMaterial, in: Capsule())
+        .glassBackground(in: Capsule())
     }
 
     private func circleButton(_ symbol: String, size: CGFloat, action: @escaping () -> Void) -> some View {
@@ -176,7 +176,7 @@ struct PlayerOverlay: View {
             Image(systemName: symbol)
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .frame(width: size, height: size)
-                .background(.ultraThinMaterial, in: Circle())
+                .glassBackground(in: Circle(), interactive: true)
                 .contentShape(Circle())
         }
     }
@@ -215,11 +215,22 @@ struct PlayerOverlay: View {
 }
 
 private extension View {
-    /// The rounded translucent capsule used for the corner controls.
+    /// The rounded capsule used for the corner controls.
     func pill() -> some View {
         padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: Capsule())
+            .glassBackground(in: Capsule())
+    }
+
+    /// Liquid Glass on macOS 26 and later, a translucent material before that.
+    /// `#available` checks the OS at run time, so one build works on both.
+    @ViewBuilder
+    func glassBackground(in shape: some Shape, interactive: Bool = false) -> some View {
+        if #available(macOS 26, *) {
+            glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+        } else {
+            background(.ultraThinMaterial, in: shape)
+        }
     }
 }
 
