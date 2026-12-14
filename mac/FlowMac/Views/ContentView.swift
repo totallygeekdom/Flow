@@ -24,7 +24,7 @@ struct ContentView: View {
         } detail: {
             // Each section gets its own navigation stack, so clicking a video
             // pushes the video page and the back button returns to the list.
-            NavigationStack {
+            NavigationStack(path: $appState.path) {
                 Group {
                     switch appState.selectedSection {
                     case .home: HomeView()
@@ -43,6 +43,11 @@ struct ContentView: View {
             }
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)
+            .onChange(of: appState.selectedSection) { appState.path = NavigationPath() }
+            .overlay(alignment: .bottomTrailing) {
+                MiniPlayer()
+                    .padding(16)
+            }
         }
     }
 }

@@ -34,9 +34,11 @@ struct VideoDetailView: View {
         .task(id: video.id) {
             await playerController.play(video)
         }
+        .onAppear { playerController.isOnVideoPage = true }
         .onDisappear {
             appState.isTheaterMode = false
-            playerController.stopUnlessInPictureInPicture()
+            // Keeps playing in the mini player.
+            playerController.isOnVideoPage = false
         }
     }
 
