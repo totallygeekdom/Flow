@@ -7,6 +7,8 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = true
     @AppStorage("preferredQuality") private var preferredQuality = "1080p"
+    @Environment(LibraryModel.self) private var library
+    @State private var confirmingReset = false
 
     var body: some View {
         TabView {
@@ -19,12 +21,24 @@ struct SettingsView: View {
             .tabItem { Label("Playback", systemImage: "play.rectangle") }
 
             Form {
+                LabeledContent("Videos learned from", value: library.neuro.brain.totalInteractions.formatted())
+                LabeledContent("Top interests", value: library.neuro.topInterests(limit: 5).joined(separator: ", "))
+                Button("Reset Recommendations…", role: .destructive) { confirmingReset = true }
+            }
+            .tabItem { Label("Recommendations", systemImage: "sparkles") }
+            .confirmationDialog("Reset what FlowNeuro has learned?", isPresented: $confirmingReset) {
+                Button("Reset", role: .destructive) { library.resetRecommendations() }
+            } message: {
+                Text("Your subscriptions and history stay. Home starts learning from scratch.")
+            }
+
+            Form {
                 Text("Link this Mac to the Flow Android app. Coming in step 4.")
                     .foregroundStyle(.secondary)
             }
             .tabItem { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
         }
         .formStyle(.grouped)
-        .frame(width: 450, height: 250)
+        .frame(width: 480, height: 260)
     }
 }

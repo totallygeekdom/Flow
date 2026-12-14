@@ -37,6 +37,9 @@ struct ContentView: View {
                 .navigationDestination(for: Video.self) { video in
                     VideoDetailView(video: video)
                 }
+                .navigationDestination(for: Channel.self) { channel in
+                    ChannelView(channel: channel)
+                }
             }
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)
@@ -47,5 +50,6 @@ struct ContentView: View {
 #Preview {
     ContentView()
         .environment(AppState())
-        .environment(PlayerController())
+        .environment(LibraryModel())
+        .environment(PlayerController(library: LibraryModel()))
 }

@@ -58,7 +58,16 @@ struct VideoDetailView: View {
             .textSelection(.enabled)
 
         HStack {
-            Text(shown.channelName).font(.headline)
+            if let channelId = shown.channelId {
+                NavigationLink(value: Channel(id: channelId, name: shown.channelName)) {
+                    Text(shown.channelName).font(.headline)
+                }
+                .buttonStyle(.plain)
+                SubscribeButton(channel: Channel(id: channelId, name: shown.channelName))
+                    .controlSize(.small)
+            } else {
+                Text(shown.channelName).font(.headline)
+            }
             if let views = shown.viewCount {
                 Text("· \(views.formatted()) views").foregroundStyle(.secondary)
             }

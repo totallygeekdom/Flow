@@ -60,6 +60,24 @@ review and merge. `project.yml` is a short text file that describes the same thi
 | `PlayerOverlay.swift` | `ZStack`, `.onContinuousHover`, `Menu` | Floating Apple TV style controls that fade out while you watch |
 | `ContentView.swift` | `NavigationStack`, `navigationDestination` | Click a video to push its page; Back returns |
 | `VideoDetailView.swift` | `.task(id:)` | Starts async work when a view appears, cancels it when it goes |
+| `LibraryModel.swift` | `withTaskGroup` | Fetches many feeds at once and waits for them all |
+| `JSONFileStore.swift` | Generics, `Codable` | Saves any `Codable` value to a file in one line |
+| `FlowNeuro.swift` | `mutating` methods on a `struct` | A value type that changes itself; the app saves it after |
+| `VideoGrid.swift` | `LazyVGrid`, `.contextMenu` | Responsive grid; right-click menu on each video |
+
+## How subscriptions and recommendations work
+
+- **Subscriptions** are saved in `library.json`, with your watch history. The Subscriptions
+  feed reads each channel's public RSS feed (its 15 newest uploads), like the Android app does.
+- **FlowNeuro** (`FlowCore/Neuro`) is a Swift port of the core of the Android engine. Each video
+  becomes a `ContentVector`: weighted words and two-word phrases from its title, plus duration,
+  pacing and complexity. Watching a video *learns* it into your long-term and recent taste
+  vectors (the same formulas as `NeuroVectorMath.learn`). Home gathers candidates from your
+  subscriptions, videos related to what you watched last, and searches for your top interests,
+  then ranks them: 60% taste match, 25% channel affinity, 10% freshness, 5% subscribed.
+  What it learns is saved in `brain.json` and never leaves your Mac.
+- Not ported yet: the Android engine's full tokenizer (domain disambiguation, phrase grammar,
+  multilingual handling), time-of-day vectors, personas, co-watch graph and Shorts.
 
 ## How playback works
 

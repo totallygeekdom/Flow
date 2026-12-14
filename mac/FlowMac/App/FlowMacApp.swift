@@ -10,14 +10,26 @@ import FlowCore
 struct FlowMacApp: App {
     /// Shared app state. `@State` keeps one instance alive for the app's lifetime.
     @State private var appState = AppState()
-    @State private var playerController = PlayerController()
+    @State private var library: LibraryModel
+    @State private var playerController: PlayerController
+
+    init() {
+        // The player tells the library what you watched, so both share one instance.
+        let library = LibraryModel()
+        _library = State(initialValue: library)
+        _playerController = State(initialValue: PlayerController(library: library))
+    }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environment(appState)
                 .environment(playerController)
+                .environment(library)
                 .frame(minWidth: 800, minHeight: 500)
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    playerController.finishCurrentVideo()
+                }
         }
         .commands {
             SidebarCommands()
@@ -27,6 +39,7 @@ struct FlowMacApp: App {
 
         Settings {
             SettingsView()
+                .environment(library)
         }
     }
 }

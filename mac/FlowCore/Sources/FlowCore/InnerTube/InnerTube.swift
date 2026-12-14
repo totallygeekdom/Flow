@@ -56,6 +56,23 @@ public actor InnerTube {
         return try PlayerParser.info(from: json)
     }
 
+    /// The channel's newest uploads (up to 15) and its name, from its RSS feed.
+    public func channelFeed(channelId: String) async throws -> (name: String, videos: [Video]) {
+        var components = URLComponents(string: "https://www.youtube.com/feeds/videos.xml")!
+        components.queryItems = [URLQueryItem(name: "channel_id", value: channelId)]
+        let (data, response) = try await session.data(from: components.url!)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw InnerTubeError.http(status: http.statusCode)
+        }
+        return ChannelFeedParser.parse(data, channelId: channelId)
+    }
+
+    /// Videos YouTube suggests next to `videoId`.
+    public func related(videoId: String) async throws -> [Video] {
+        let json = try await post("next", client: .web, body: ["videoId": videoId])
+        return RelatedParser.videos(from: json).filter { $0.id != videoId }
+    }
+
     // MARK: Plumbing
 
     private func mintVisitorData() async throws {

@@ -49,11 +49,16 @@ final class PlayerController {
     private(set) var isPictureInPictureActive = false
     @ObservationIgnored private var pipObserver: NSKeyValueObservation?
 
+    private let library: LibraryModel
+    /// The furthest point reached in the current video, for watch history.
+    private var furthestTime: Double = 0
+
     private var timeObserver: Any?
     private var rateObserver: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
 
-    init() {
+    init(library: LibraryModel) {
+        self.library = library
         setUpRemoteCommands()
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
@@ -62,6 +67,7 @@ final class PlayerController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.currentTime = time.seconds.isFinite ? time.seconds : 0
+                self.furthestTime = max(self.furthestTime, self.currentTime)
                 if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
                     self.duration = itemDuration
                 }
@@ -94,6 +100,7 @@ final class PlayerController {
     func play(_ video: Video) async {
         if info?.video.id == video.id, player.currentItem != nil { return }
 
+        finishCurrentVideo()
         isLoading = true
         errorMessage = nil
         player.pause()
@@ -106,8 +113,14 @@ final class PlayerController {
             }
             let item = try await Self.makeItem(for: source, fallback: info)
             applyQualityCap(to: item)
+            var info = info
+            // The list's copy may have details the player response lacks.
+            info.video.thumbnailURL = info.video.thumbnailURL ?? video.thumbnailURL
+            info.video.channelId = info.video.channelId ?? video.channelId
             self.info = info
+            library.didStartWatching(info.video)
             currentTime = 0
+            furthestTime = 0
             duration = info.video.duration ?? 0
             player.replaceCurrentItem(with: item)
             player.rate = rate
@@ -120,6 +133,17 @@ final class PlayerController {
     }
 
     /// Reads the "Preferred quality" setting ("1080p" -> 1080).
+    /// Reports how much of the current video was watched, so FlowNeuro can learn.
+    /// Called when switching videos and when the app quits.
+    func finishCurrentVideo() {
+        guard let info, info.video.id != "" else { return }
+        let length = duration > 0 ? duration : (info.video.duration ?? 0)
+        let progress = length > 0 ? min(furthestTime / length, 1) : 0
+        library.didFinishWatching(info.video, progress: progress, description: info.description)
+        self.info = nil
+        furthestTime = 0
+    }
+
     /// HLS picks its own quality as bandwidth allows; this caps it.
     private func applyQualityCap(to item: AVPlayerItem?) {
         let height = Double(maxHeight)
