@@ -28,10 +28,22 @@ enum SearchParser {
         return TimeInterval(parts.reduce(0) { $0 * 60 + $1! })
     }
 
-    /// "1,234,567 views" -> 1234567. Abbreviated forms ("1.2M views") return nil.
+    /// "1,234,567 views" -> 1234567, "1.2M views" -> 1200000, "22K views" -> 22000.
+    /// Related videos give just the number ("6.6K", "8.6M"), which is accepted too.
+    /// Text that isn't a view count (such as "2 years ago" or "1h ago") returns nil.
     static func parseViewCount(_ text: String) -> Int? {
-        let digits = text.prefix { $0.isNumber || $0 == "," || $0 == "." || $0 == "\u{202F}" || $0 == " " }
-            .filter(\.isNumber)
+        let isBareCount = text.range(of: #"^[0-9][0-9.,]*[KkMmBb]?$"#, options: .regularExpression) != nil
+        guard isBareCount || text.lowercased().contains("view") else { return nil }
+        let numberChars = text.prefix { $0.isNumber || $0 == "," || $0 == "." || $0 == "\u{202F}" || $0 == "\u{00A0}" || $0 == " " }
+        let rest = text.dropFirst(numberChars.count)
+        let multipliers: [Character: Double] = ["K": 1_000, "M": 1_000_000, "B": 1_000_000_000]
+        if let suffix = rest.first, let multiplier = multipliers[Character(suffix.uppercased())] {
+            // Abbreviated: "." or "," is the decimal point.
+            let number = numberChars.filter { $0.isNumber || $0 == "." || $0 == "," }
+                .replacingOccurrences(of: ",", with: ".")
+            return Double(number).map { Int(($0 * multiplier).rounded()) }
+        }
+        let digits = numberChars.filter(\.isNumber)
         return digits.isEmpty ? nil : Int(digits)
     }
 

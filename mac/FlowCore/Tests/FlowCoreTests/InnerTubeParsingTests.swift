@@ -90,4 +90,17 @@ final class InnerTubeParsingTests: XCTestCase {
         info.hlsManifestURL = URL(string: "https://manifest.example/hls.m3u8")
         XCTAssertEqual(info.bestSource(), .hls(URL(string: "https://manifest.example/hls.m3u8")!))
     }
+
+    func testParseViewCount() {
+        XCTAssertEqual(SearchParser.parseViewCount("1,234,567 views"), 1_234_567)
+        XCTAssertEqual(SearchParser.parseViewCount("22M views"), 22_000_000)
+        XCTAssertEqual(SearchParser.parseViewCount("1.2M views"), 1_200_000)
+        XCTAssertEqual(SearchParser.parseViewCount("850K views"), 850_000)
+        XCTAssertEqual(SearchParser.parseViewCount("3 views"), 3)
+        XCTAssertEqual(SearchParser.parseViewCount("6.6K"), 6_600)
+        XCTAssertEqual(SearchParser.parseViewCount("8.6M"), 8_600_000)
+        XCTAssertNil(SearchParser.parseViewCount("1h ago"))
+        XCTAssertNil(SearchParser.parseViewCount("2 years ago"))
+        XCTAssertNil(SearchParser.parseViewCount("No views"))
+    }
 }
