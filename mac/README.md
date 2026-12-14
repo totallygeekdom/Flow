@@ -1,0 +1,67 @@
+# Flow for Mac
+
+A native macOS version of Flow, written in Swift with SwiftUI. It lives next to the
+Android app in this repo and is being built in four steps:
+
+1. **Project setup** (this folder): app shell, sidebar, menus, settings, CI.
+2. **Playback**: a Swift InnerTube client and an AVKit player.
+3. **Subscriptions and recommendations**: local storage, subscription feed, FlowNeuro.
+4. **Sync**: link the Mac to the Android app with the sync2 protocol.
+
+## Getting started
+
+You need Xcode 15.3 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen):
+
+```sh
+brew install xcodegen
+cd mac
+make open      # generates FlowMac.xcodeproj and opens it in Xcode
+```
+
+In Xcode press **⌘R** to build and run. From Terminal, `make run` does the same
+and `make test` runs the FlowCore tests.
+
+## How it is laid out
+
+```
+mac/
+├── project.yml          XcodeGen spec: the source of truth for the Xcode project
+├── FlowCore/            Swift package with everything that isn't UI
+│   ├── Sources/FlowCore     models now; YouTube client, FlowNeuro and sync later
+│   └── Tests/FlowCoreTests  unit tests, run with `swift test`
+└── FlowMac/             the app itself (SwiftUI)
+    ├── App/                 entry point, shared state, menu commands
+    └── Views/               the screens
+```
+
+**Why two parts?** FlowCore has no UI code, so it builds and tests fast, and the
+logic ported from the Android app (which is mostly plain Kotlin) maps onto it cleanly.
+FlowMac only draws screens and reacts to the user.
+
+**Why XcodeGen?** An `.xcodeproj` is a large generated file that is painful to
+review and merge. `project.yml` is a short text file that describes the same thing.
+
+## Swift and SwiftUI concepts used so far
+
+| Where | Concept | What it does |
+|---|---|---|
+| `FlowMacApp.swift` | `@main`, `App`, `Scene` | Entry point; declares the main window and the Settings window |
+| `AppState.swift` | `@Observable` | Shared state; views redraw when a property they read changes |
+| `ContentView.swift` | `NavigationSplitView` | The standard Mac sidebar + detail layout |
+| `ContentView.swift` | `@Environment`, `@Bindable` | Pass state down the view tree and bind controls to it |
+| `GoCommands.swift` | `Commands`, `keyboardShortcut` | The Go menu and ⌘1–⌘4 |
+| `SectionViews.swift` | `.searchable` | Native toolbar search field |
+| `SettingsView.swift` | `@AppStorage` | Settings saved to UserDefaults automatically |
+| `Video.swift` | `struct`, `Codable`, `Sendable` | Value types that can be saved and passed between threads safely |
+
+Apple's [SwiftUI tutorials](https://developer.apple.com/tutorials/swiftui) are a
+good companion: the "Creating a macOS app" chapter covers the same ideas.
+
+## Mapping to the Android code
+
+| Mac (planned) | Android source |
+|---|---|
+| `FlowCore/InnerTube` | `app/src/main/java/io/github/aedev/flow/innertube/` |
+| Player (AVKit) | `.../flow/player/` |
+| `FlowCore/Neuro` | `.../flow/data/recommendation/Neuro*` |
+| `FlowCore/Sync` | `.../flow/sync2/` |

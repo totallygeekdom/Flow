@@ -1,0 +1,46 @@
+import Foundation
+
+/// A single video as the app shows it in lists and on the video page.
+///
+/// This mirrors the fields the Android app's InnerTube layer returns.
+/// Step 2 of the plan fills these in from real YouTube responses.
+public struct Video: Identifiable, Hashable, Sendable, Codable {
+    public let id: String
+    public var title: String
+    public var channelName: String
+    public var channelId: String?
+    public var duration: TimeInterval?
+    public var viewCount: Int?
+    public var thumbnailURL: URL?
+
+    public init(
+        id: String,
+        title: String,
+        channelName: String,
+        channelId: String? = nil,
+        duration: TimeInterval? = nil,
+        viewCount: Int? = nil,
+        thumbnailURL: URL? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.channelName = channelName
+        self.channelId = channelId
+        self.duration = duration
+        self.viewCount = viewCount
+        self.thumbnailURL = thumbnailURL
+    }
+
+    /// Formats the duration like YouTube does: "4:05" or "1:02:03".
+    public var formattedDuration: String? {
+        guard let duration, duration >= 0 else { return nil }
+        let total = Int(duration.rounded())
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let seconds = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, seconds)
+        }
+        return String(format: "%d:%02d", minutes, seconds)
+    }
+}

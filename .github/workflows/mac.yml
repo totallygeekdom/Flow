@@ -1,0 +1,30 @@
+name: Mac app
+
+on:
+  push:
+    paths: [ 'mac/**', '.github/workflows/mac.yml' ]
+  pull_request:
+    paths: [ 'mac/**', '.github/workflows/mac.yml' ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: mac
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+      - name: Test FlowCore
+        run: make test
+      - name: Build app
+        run: make build

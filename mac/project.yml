@@ -1,0 +1,44 @@
+# XcodeGen spec. Run `xcodegen generate` in this folder to create FlowMac.xcodeproj.
+# We keep this text file in git instead of the .xcodeproj, which is hard to read and merge.
+name: FlowMac
+options:
+  bundleIdPrefix: io.github.aedev
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+packages:
+  FlowCore:
+    path: FlowCore
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  FlowMac:
+    type: application
+    platform: macOS
+    sources:
+      - FlowMac
+    dependencies:
+      - package: FlowCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.aedev.flow.mac
+        PRODUCT_NAME: Flow
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Flow
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+        ENABLE_INCOMING_NETWORK_CONNECTIONS: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+schemes:
+  FlowMac:
+    build:
+      targets:
+        FlowMac: all
+    run:
+      config: Debug
