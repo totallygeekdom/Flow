@@ -27,6 +27,8 @@ public enum Interaction: Sendable {
     case watched(progress: Double)
     /// Left within the first 10% of a video.
     case skipped
+    /// Liked or saved for later: strong positive evidence.
+    case liked
     case notInterested
     case subscribed
     case unsubscribed
@@ -66,6 +68,14 @@ public struct FlowNeuro: Sendable {
             nudgeChannel(channel, towards: 1, rate: 0.1 * strength)
             countDocument(vector)
             brain.totalInteractions += 1
+        case .liked:
+            // Like Android's LIKED: stronger than one full watch.
+            let vector = vector(for: video, description: description)
+            brain.globalVector = NeuroMath.learn(brain.globalVector, video: vector, strength: 1.5,
+                                                 horizon: .longTerm, scalarRate: Self.scalarRate)
+            brain.recentVector = NeuroMath.learn(brain.recentVector, video: vector, strength: 1.5,
+                                                 horizon: .recent, scalarRate: Self.scalarRate)
+            nudgeChannel(channel, towards: 1, rate: 0.15)
         case .skipped:
             nudgeChannel(channel, towards: 0, rate: 0.05)
             brain.totalInteractions += 1

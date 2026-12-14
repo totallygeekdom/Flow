@@ -9,6 +9,8 @@ struct PlaylistView: View {
     @State private var videos: [Video] = []
     @State private var isLoading = true
     @State private var errorMessage: String?
+    @State private var continuation: String?
+    @Environment(LibraryModel.self) private var library
 
     private var shown: Playlist { loaded ?? playlist }
 
@@ -19,6 +21,19 @@ struct PlaylistView: View {
                 let details = [shown.channelName, videos.isEmpty ? nil : "\(videos.count) videos"]
                     .compactMap { $0 }.filter { !$0.isEmpty }
                 Text(details.joined(separator: " · ")).foregroundStyle(.secondary)
+                HStack {
+                    if let first = videos.first {
+                        NavigationLink(value: first) { Label("Play", systemImage: "play.fill") }
+                            .buttonStyle(.borderedProminent)
+                    }
+                    Button {
+                        library.toggleSaved(shown)
+                    } label: {
+                        Label(library.isSaved(shown) ? "Saved" : "Save to Library",
+                              systemImage: library.isSaved(shown) ? "checkmark" : "plus")
+                    }
+                }
+                .padding(.top, 6)
             }
             .padding(.vertical, 8)
 
@@ -38,18 +53,45 @@ struct PlaylistView: View {
                         }
                     }
                 }
+                if let token = continuation {
+                    LoadMoreRow { await loadMore(token) }
+                }
             }
         }
         .navigationTitle(shown.title)
         .task(id: playlist.id) {
             do {
                 let page = try await InnerTube.shared.playlist(id: playlist.id)
-                loaded = page.playlist
+                var details = page.playlist
+                details.thumbnailURL = details.thumbnailURL ?? playlist.thumbnailURL
+                loaded = details
                 videos = page.videos
+                continuation = page.continuation
             } catch {
                 errorMessage = error.localizedDescription
             }
             isLoading = false
         }
+    }
+
+    private func loadMore(_ token: String) async {
+        guard let page = try? await InnerTube.shared.playlistMore(token) else { continuation = nil; return }
+        let known = Set(videos.map(\.id))
+        videos += page.videos.filter { !known.contains($0.id) }
+        continuation = page.continuation
+    }
+}
+
+/// Shown at the end of a list that has more pages. When it scrolls into
+/// view it loads the next page, so lists grow as you scroll.
+struct LoadMoreRow: View {
+    let load: () async -> Void
+
+    var body: some View {
+        ProgressView()
+            .controlSize(.small)
+            .frame(maxWidth: .infinity)
+            .padding()
+            .task { await load() }
     }
 }

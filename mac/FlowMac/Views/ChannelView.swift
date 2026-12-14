@@ -44,6 +44,10 @@ struct ChannelView: View {
             .padding(.top, 8)
 
             content
+
+            if let token = pages[tab]?.continuation {
+                LoadMoreRow { await loadMore(tab, token: token) }.id(token)
+            }
         }
         .navigationTitle(resolved.name)
         .task(id: tab) { await load(tab) }
@@ -93,6 +97,24 @@ struct ChannelView: View {
 
     private func empty(_ text: String) -> some View {
         Text(text).foregroundStyle(.secondary).padding(40)
+    }
+
+    /// Adds the next page of a tab as you reach the bottom.
+    private func loadMore(_ tab: ChannelTab, token: String) async {
+        guard var page = pages[tab] else { return }
+        guard let more = try? await InnerTube.shared.channelMore(resolved, tab: tab, token: token) else {
+            page.continuation = nil
+            pages[tab] = page
+            return
+        }
+        let knownVideos = Set(page.videos.map(\.id))
+        let knownShorts = Set(page.shorts.map(\.id))
+        let knownPlaylists = Set(page.playlists.map(\.id))
+        page.videos += more.videos.filter { !knownVideos.contains($0.id) }
+        page.shorts += more.shorts.filter { !knownShorts.contains($0.id) }
+        page.playlists += more.playlists.filter { !knownPlaylists.contains($0.id) }
+        page.continuation = more.continuation
+        pages[tab] = page
     }
 
     /// Loads a tab the first time it's shown, then keeps it.

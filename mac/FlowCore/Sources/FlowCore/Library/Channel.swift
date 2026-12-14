@@ -47,7 +47,19 @@ public struct SearchResults: Sendable, Equatable {
         self.videos = videos
     }
 
+    /// Token for the next page of results, if there is one.
+    public var continuation: String?
+
     public var isEmpty: Bool { channels.isEmpty && shorts.isEmpty && playlists.isEmpty && videos.isEmpty }
+
+    /// Adds a later page, skipping anything already shown.
+    public mutating func append(_ more: SearchResults) {
+        channels = SearchParser.unique(channels + more.channels)
+        shorts = SearchParser.unique(shorts + more.shorts)
+        playlists = SearchParser.unique(playlists + more.playlists)
+        videos = SearchParser.unique(videos + more.videos)
+        continuation = more.continuation
+    }
 }
 
 /// One video in your watch history.
@@ -72,8 +84,46 @@ public struct LibraryData: Codable, Sendable, Equatable {
     public var subscriptions: [Channel] = []
     /// Newest first.
     public var history: [HistoryEntry] = []
+    /// Videos you liked, newest first. Kept on this Mac; Flow uses no Google account.
+    public var liked: [Video] = []
+    public var watchLater: [Video] = []
+    /// Playlists you saved to your library.
+    public var savedPlaylists: [Playlist] = []
 
     public init() {}
+
+    /// Reads every field if present, so files saved by older versions still load.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        subscriptions = try container.decodeIfPresent([Channel].self, forKey: .subscriptions) ?? []
+        history = try container.decodeIfPresent([HistoryEntry].self, forKey: .history) ?? []
+        liked = try container.decodeIfPresent([Video].self, forKey: .liked) ?? []
+        watchLater = try container.decodeIfPresent([Video].self, forKey: .watchLater) ?? []
+        savedPlaylists = try container.decodeIfPresent([Playlist].self, forKey: .savedPlaylists) ?? []
+    }
+
+    public func isLiked(_ videoId: String) -> Bool { liked.contains { $0.id == videoId } }
+    public func isInWatchLater(_ videoId: String) -> Bool { watchLater.contains { $0.id == videoId } }
+    public func isSaved(_ playlistId: String) -> Bool { savedPlaylists.contains { $0.id == playlistId } }
+
+    /// Adds or removes `video` from Liked. Returns true if it's now liked.
+    @discardableResult
+    public mutating func toggleLike(_ video: Video) -> Bool {
+        if isLiked(video.id) { liked.removeAll { $0.id == video.id }; return false }
+        liked.insert(video, at: 0)
+        return true
+    }
+
+    @discardableResult
+    public mutating func toggleWatchLater(_ video: Video) -> Bool {
+        if isInWatchLater(video.id) { watchLater.removeAll { $0.id == video.id }; return false }
+        watchLater.insert(video, at: 0)
+        return true
+    }
+
+    public mutating func toggleSaved(_ playlist: Playlist) {
+        if isSaved(playlist.id) { savedPlaylists.removeAll { $0.id == playlist.id } } else { savedPlaylists.insert(playlist, at: 0) }
+    }
 
     public static let maxHistory = 2_000
 
