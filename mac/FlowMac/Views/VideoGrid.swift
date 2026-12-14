@@ -37,6 +37,7 @@ struct VideoGrid: View {
 /// One video in a grid: big thumbnail with duration, then title and channel.
 struct VideoCard: View {
     let video: Video
+    @Environment(LibraryModel.self) private var library
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -47,6 +48,19 @@ struct VideoCard: View {
                         image.resizable().aspectRatio(contentMode: .fill)
                     } placeholder: {
                         Rectangle().fill(.quaternary)
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    // Red bar showing how much you've watched, like YouTube and Flow.
+                    let watched = library.watchedFraction(video.id)
+                    if watched > 0.02 {
+                        GeometryReader { geometry in
+                            ZStack(alignment: .leading) {
+                                Rectangle().fill(.white.opacity(0.35))
+                                Rectangle().fill(.red).frame(width: geometry.size.width * watched)
+                            }
+                        }
+                        .frame(height: 4)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -77,7 +91,11 @@ struct VideoCard: View {
     private var subtitle: String {
         var parts = [video.channelName]
         if let views = video.viewCount { parts.append("\(views.formatted(.number.notation(.compactName))) views") }
-        if let published = video.publishedAt { parts.append(published.formatted(.relative(presentation: .named))) }
+        if let published = video.publishedAt {
+            parts.append(published.formatted(.relative(presentation: .named)))
+        } else if let text = video.publishedText {
+            parts.append(text)
+        }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }

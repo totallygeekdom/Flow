@@ -62,6 +62,12 @@ public actor InnerTube {
         return SearchParser.results(from: json).playlists
     }
 
+    /// One tab of a channel's page, with its name, avatar and subscriber count.
+    public func channel(id: String, tab: ChannelTab) async throws -> ChannelPage {
+        let json = try await post("browse", client: .web, body: ["browseId": id, "params": tab.params])
+        return ChannelPageParser.parse(json, channelId: id, tab: tab)
+    }
+
     /// A playlist's details and its videos (the first 100 or so).
     public func playlist(id: String) async throws -> (playlist: Playlist, videos: [Video]) {
         let json = try await post("browse", client: .web, body: ["browseId": "VL" + id])

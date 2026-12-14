@@ -43,6 +43,9 @@ struct ContentView: View {
                 .navigationDestination(for: Playlist.self) { playlist in
                     PlaylistView(playlist: playlist)
                 }
+                .navigationDestination(for: ShortsSelection.self) { selection in
+                    ShortsPlayerView(selection: selection)
+                }
             }
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)

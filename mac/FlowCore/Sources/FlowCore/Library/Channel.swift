@@ -57,6 +57,8 @@ public struct HistoryEntry: Identifiable, Hashable, Sendable, Codable {
     public var watchedAt: Date
     /// How much of the video you watched, from 0 to 1.
     public var progress: Double
+    /// Where you stopped, in seconds, for resuming. Optional so older files still load.
+    public var position: Double?
 
     public init(video: Video, watchedAt: Date = .now, progress: Double = 0) {
         self.video = video
@@ -83,12 +85,22 @@ public struct LibraryData: Codable, Sendable, Equatable {
     public mutating func recordWatch(_ video: Video, at date: Date = .now) {
         let previous = history.first { $0.id == video.id }
         history.removeAll { $0.id == video.id }
-        history.insert(HistoryEntry(video: video, watchedAt: date, progress: previous?.progress ?? 0), at: 0)
+        var entry = HistoryEntry(video: video, watchedAt: date, progress: previous?.progress ?? 0)
+        entry.position = previous?.position
+        history.insert(entry, at: 0)
         if history.count > Self.maxHistory { history.removeLast(history.count - Self.maxHistory) }
     }
 
-    public mutating func updateProgress(videoId: String, progress: Double) {
+    public mutating func updateProgress(videoId: String, progress: Double, position: Double? = nil) {
         guard let index = history.firstIndex(where: { $0.id == videoId }) else { return }
         history[index].progress = max(history[index].progress, min(max(progress, 0), 1))
+        if let position { history[index].position = position }
+    }
+
+    /// Where to resume `videoId`: nil if never watched, barely started, or nearly finished.
+    public func resumePosition(videoId: String, duration: Double) -> Double? {
+        guard let position = history.first(where: { $0.id == videoId })?.position,
+              position >= 10, duration <= 0 || position < duration - 15 else { return nil }
+        return position
     }
 }

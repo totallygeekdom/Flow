@@ -33,6 +33,9 @@ final class PlayerController {
         }
     }
 
+    /// Shorts always loop, whatever the Loop setting says.
+    var loopsCurrentVideo = false
+
     static let qualityOptions = [2160, 1440, 1080, 720, 480, 360]
     static let rateOptions: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
@@ -80,7 +83,7 @@ final class PlayerController {
         ) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self, let item = note.object as? AVPlayerItem,
-                      item === self.player.currentItem, self.isLooping else { return }
+                      item === self.player.currentItem, self.isLooping || self.loopsCurrentVideo else { return }
                 self.player.seek(to: .zero)
                 self.player.rate = self.rate
             }
@@ -122,6 +125,12 @@ final class PlayerController {
             furthestTime = 0
             duration = info.video.duration ?? 0
             player.replaceCurrentItem(with: item)
+            // Pick up where you left off, like Flow on Android.
+            if let resume = library.resumePosition(for: info.video) {
+                await player.seek(to: CMTime(seconds: resume, preferredTimescale: 600))
+                currentTime = resume
+                furthestTime = resume
+            }
             player.rate = rate
             updateNowPlayingInfo()
         } catch is CancellationError {
@@ -131,9 +140,6 @@ final class PlayerController {
         }
     }
 
-    /// Reads the "Preferred quality" setting ("1080p" -> 1080).
-    /// Reports how much of the current video was watched, so FlowNeuro can learn.
-    /// Called when switching videos and when the app quits.
     /// Whether the full video page is showing. When it isn't, the video keeps
     /// playing in the mini player, like Flow on Android.
     var isOnVideoPage = false
@@ -152,11 +158,13 @@ final class PlayerController {
         MPNowPlayingInfoCenter.default().playbackState = .stopped
     }
 
+    /// Reports how much of the current video was watched, so FlowNeuro can learn
+    /// and the video can resume later. Called when switching videos and on quit.
     func finishCurrentVideo() {
         guard let info, info.video.id != "" else { return }
         let length = duration > 0 ? duration : (info.video.duration ?? 0)
         let progress = length > 0 ? min(furthestTime / length, 1) : 0
-        library.didFinishWatching(info.video, progress: progress, description: info.description)
+        library.didFinishWatching(info.video, progress: progress, position: currentTime, description: info.description)
         self.info = nil
         furthestTime = 0
     }

@@ -18,9 +18,11 @@ struct SearchResultsView: View {
                 }
                 if !results.shorts.isEmpty {
                     shelf("Shorts") {
-                        ForEach(results.shorts) { short in
-                            NavigationLink(value: short) { ShortCard(video: short) }
-                                .buttonStyle(.plain)
+                        ForEach(Array(results.shorts.enumerated()), id: \.element.id) { index, short in
+                            NavigationLink(value: ShortsSelection(shorts: results.shorts, index: index)) {
+                                ShortCard(video: short)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }

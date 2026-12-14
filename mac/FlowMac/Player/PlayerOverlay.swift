@@ -241,7 +241,7 @@ struct PlayerOverlay: View {
     }
 }
 
-private extension View {
+extension View {
     /// The rounded capsule used for the corner controls.
     func pill() -> some View {
         padding(.horizontal, 12)

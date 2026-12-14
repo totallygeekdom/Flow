@@ -137,7 +137,8 @@ enum SearchParser {
             channelId: owner?["runs"]?[0]?["navigationEndpoint"]?["browseEndpoint"]?["browseId"]?.string,
             duration: renderer["lengthText"]?.text.flatMap(parseDuration),
             viewCount: renderer["viewCountText"]?.text.flatMap(parseViewCount),
-            thumbnailURL: bestThumbnail(renderer["thumbnail"])
+            thumbnailURL: bestThumbnail(renderer["thumbnail"]),
+            publishedText: renderer["publishedTimeText"]?.text
         )
     }
 

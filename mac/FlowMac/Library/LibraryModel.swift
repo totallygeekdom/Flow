@@ -14,6 +14,8 @@ final class LibraryModel {
     private(set) var isLoadingSubscriptions = false
     private(set) var isLoadingHome = false
     private(set) var lastError: String?
+    /// Set after you watch something, so Home refreshes itself next time it appears.
+    private(set) var homeIsStale = false
 
     private let dataStore = JSONFileStore<LibraryData>(filename: "library.json")
     private let brainStore = JSONFileStore<UserBrain>(filename: "brain.json")
@@ -76,6 +78,7 @@ final class LibraryModel {
     func refreshHome() async {
         guard !isLoadingHome else { return }
         isLoadingHome = true
+        homeIsStale = false
         lastError = nil
         defer { isLoadingHome = false }
 
@@ -112,8 +115,10 @@ final class LibraryModel {
     }
 
     /// Called when you leave a video. Teaches FlowNeuro how much you liked it.
-    func didFinishWatching(_ video: Video, progress: Double, description: String?) {
-        data.updateProgress(videoId: video.id, progress: progress)
+    func didFinishWatching(_ video: Video, progress: Double, position: Double, description: String?) {
+        data.updateProgress(videoId: video.id, progress: progress, position: position)
+        // What you just watched changes your recommendations; Home rebuilds when next shown.
+        homeIsStale = true
         let watchedSeconds = progress * (video.duration ?? 0)
         if progress < 0.1 && watchedSeconds < 30 {
             neuro.record(.skipped, video: video)
@@ -121,6 +126,15 @@ final class LibraryModel {
             neuro.record(.watched(progress: progress), video: video, description: description)
         }
         save()
+    }
+
+    func resumePosition(for video: Video) -> Double? {
+        data.resumePosition(videoId: video.id, duration: video.duration ?? 0)
+    }
+
+    /// How much of `videoId` you've watched (0...1), for the red bar on thumbnails.
+    func watchedFraction(_ videoId: String) -> Double {
+        data.history.first { $0.id == videoId }?.progress ?? 0
     }
 
     func notInterested(_ video: Video) {

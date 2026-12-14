@@ -52,7 +52,7 @@ struct HomeView: View {
             .disabled(library.isLoadingHome)
         }
         .task {
-            if library.homeFeed.isEmpty { await library.refreshHome() }
+            if library.homeFeed.isEmpty || library.homeIsStale { await library.refreshHome() }
         }
     }
 }
