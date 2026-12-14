@@ -40,10 +40,14 @@ struct ContentView: View {
                 .navigationDestination(for: Channel.self) { channel in
                     ChannelView(channel: channel)
                 }
+                .navigationDestination(for: Playlist.self) { playlist in
+                    PlaylistView(playlist: playlist)
+                }
             }
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)
             .onChange(of: appState.selectedSection) { appState.path = NavigationPath() }
+            .backNavigation()
             .overlay(alignment: .bottomTrailing) {
                 MiniPlayer()
                     .padding(16)

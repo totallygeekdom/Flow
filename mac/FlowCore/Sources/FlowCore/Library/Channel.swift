@@ -5,12 +5,49 @@ public struct Channel: Identifiable, Hashable, Sendable, Codable {
     public let id: String
     public var name: String
     public var thumbnailURL: URL?
+    /// e.g. "1.2M subscribers". Only known from search results.
+    public var subscriberText: String?
 
-    public init(id: String, name: String, thumbnailURL: URL? = nil) {
+    public init(id: String, name: String, thumbnailURL: URL? = nil, subscriberText: String? = nil) {
         self.id = id
         self.name = name
         self.thumbnailURL = thumbnailURL
+        self.subscriberText = subscriberText
     }
+}
+
+/// A YouTube playlist.
+public struct Playlist: Identifiable, Hashable, Sendable, Codable {
+    public let id: String
+    public var title: String
+    public var channelName: String
+    public var videoCount: Int?
+    public var thumbnailURL: URL?
+
+    public init(id: String, title: String, channelName: String = "", videoCount: Int? = nil, thumbnailURL: URL? = nil) {
+        self.id = id
+        self.title = title
+        self.channelName = channelName
+        self.videoCount = videoCount
+        self.thumbnailURL = thumbnailURL
+    }
+}
+
+/// Everything a search can return, grouped by kind.
+public struct SearchResults: Sendable, Equatable {
+    public var channels: [Channel] = []
+    public var shorts: [Video] = []
+    public var playlists: [Playlist] = []
+    public var videos: [Video] = []
+
+    public init(channels: [Channel] = [], shorts: [Video] = [], playlists: [Playlist] = [], videos: [Video] = []) {
+        self.channels = channels
+        self.shorts = shorts
+        self.playlists = playlists
+        self.videos = videos
+    }
+
+    public var isEmpty: Bool { channels.isEmpty && shorts.isEmpty && playlists.isEmpty && videos.isEmpty }
 }
 
 /// One video in your watch history.

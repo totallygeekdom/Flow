@@ -45,6 +45,18 @@ public actor InnerTube {
         return SearchParser.videos(from: json)
     }
 
+    /// Searches YouTube and returns channels, Shorts, playlists and videos.
+    public func searchAll(_ query: String) async throws -> SearchResults {
+        let json = try await post("search", client: .web, body: ["query": query])
+        return SearchParser.results(from: json)
+    }
+
+    /// A playlist's details and its videos (the first 100 or so).
+    public func playlist(id: String) async throws -> (playlist: Playlist, videos: [Video]) {
+        let json = try await post("browse", client: .web, body: ["browseId": "VL" + id])
+        return PlaylistParser.parse(json, id: id)
+    }
+
     /// Fetches everything needed to play a video: details and stream URLs.
     public func player(videoId: String) async throws -> PlayerInfo {
         if visitorData == nil { try? await mintVisitorData() }

@@ -104,3 +104,59 @@ final class InnerTubeParsingTests: XCTestCase {
         XCTAssertNil(SearchParser.parseViewCount("No views"))
     }
 }
+
+final class SearchKindsTests: XCTestCase {
+    func testSearchResultsIncludeChannelsPlaylistsAndShorts() throws {
+        let json = try JSON(data: Data(#"""
+        {"contents":[
+          {"channelRenderer":{"channelId":"UCX","title":{"simpleText":"Mumbo Jumbo"},
+            "thumbnail":{"thumbnails":[{"url":"//yt3.ggpht.com/a.jpg","width":88},{"url":"//yt3.ggpht.com/b.jpg","width":176}]},
+            "subscriberCountText":{"simpleText":"@ThatMumboJumbo"},"videoCountText":{"simpleText":"9.8M subscribers"}}},
+          {"lockupViewModel":{"contentId":"PL123","contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST",
+            "contentImage":{"collectionThumbnailViewModel":{"primaryThumbnail":{"thumbnailViewModel":{
+              "image":{"sources":[{"url":"https://i.ytimg.com/p.jpg","width":480}]},
+              "overlays":[{"thumbnailOverlayBadgeViewModel":{"thumbnailBadges":[{"thumbnailBadgeViewModel":{"text":"42 videos"}}]}}]}}}},
+            "metadata":{"lockupMetadataViewModel":{"title":{"content":"Redstone basics"},
+              "metadata":{"contentMetadataViewModel":{"metadataRows":[{"metadataParts":[{"text":{"content":"Mumbo Jumbo"}}]}]}}}}}},
+          {"reelShelfRenderer":{"items":[
+            {"shortsLockupViewModel":{"entityId":"shorts-shelf-item-SHORT1",
+              "onTap":{"innertubeCommand":{"reelWatchEndpoint":{"videoId":"SHORT1"}}},
+              "thumbnailViewModel":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/s.jpg","width":405}]}}},
+              "overlayMetadata":{"primaryText":{"content":"Tiny farm"},"secondaryText":{"content":"2.1M views"}}}}]}},
+          {"videoRenderer":{"videoId":"SHORT1","title":{"runs":[{"text":"Tiny farm"}]}}},
+          {"videoRenderer":{"videoId":"VID1","title":{"runs":[{"text":"A long video"}]}}}
+        ]}
+        """#.utf8))
+        let results = SearchParser.results(from: json)
+
+        XCTAssertEqual(results.channels.map(\.name), ["Mumbo Jumbo"])
+        XCTAssertEqual(results.channels.first?.subscriberText, "9.8M subscribers")
+        XCTAssertEqual(results.channels.first?.thumbnailURL?.absoluteString, "https://yt3.ggpht.com/b.jpg")
+
+        XCTAssertEqual(results.playlists.map(\.id), ["PL123"])
+        XCTAssertEqual(results.playlists.first?.videoCount, 42)
+        XCTAssertEqual(results.playlists.first?.channelName, "Mumbo Jumbo")
+
+        XCTAssertEqual(results.shorts.map(\.id), ["SHORT1"])
+        XCTAssertEqual(results.shorts.first?.viewCount, 2_100_000)
+        XCTAssertTrue(results.shorts.first?.isShort == true)
+
+        XCTAssertEqual(results.videos.map(\.id), ["VID1"], "Shorts aren't repeated as videos")
+    }
+
+    func testPlaylistPageParsesVideos() throws {
+        let json = try JSON(data: Data(#"""
+        {"metadata":{"playlistMetadataRenderer":{"title":"Redstone basics"}},
+         "contents":{"playlistVideoListRenderer":{"contents":[
+           {"playlistVideoRenderer":{"videoId":"a","title":{"runs":[{"text":"Part 1"}]},"lengthSeconds":"605",
+             "shortBylineText":{"runs":[{"text":"Mumbo Jumbo","navigationEndpoint":{"browseEndpoint":{"browseId":"UCX"}}}]}}},
+           {"playlistVideoRenderer":{"videoId":"b","title":{"runs":[{"text":"Part 2"}]},"isPlayable":false}}
+         ]}}}
+        """#.utf8))
+        let page = PlaylistParser.parse(json, id: "PL123")
+        XCTAssertEqual(page.playlist.title, "Redstone basics")
+        XCTAssertEqual(page.videos.map(\.id), ["a"])
+        XCTAssertEqual(page.videos.first?.duration, 605)
+        XCTAssertEqual(page.videos.first?.channelId, "UCX")
+    }
+}

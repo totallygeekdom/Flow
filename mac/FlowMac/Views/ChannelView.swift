@@ -10,18 +10,19 @@ struct ChannelView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
 
-    private var resolved: Channel { Channel(id: channel.id, name: name ?? channel.name) }
+    private var resolved: Channel {
+        var channel = channel
+        channel.name = name ?? channel.name
+        return channel
+    }
 
     var body: some View {
         ScrollView {
             HStack(spacing: 16) {
-                Text(String(resolved.name.prefix(1)).uppercased())
-                    .font(.largeTitle.bold())
-                    .frame(width: 64, height: 64)
-                    .background(.quaternary, in: Circle())
+                ChannelAvatar(channel: resolved, size: 64)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(resolved.name).font(.title.bold())
-                    Text("Latest uploads").foregroundStyle(.secondary)
+                    Text(resolved.subscriberText ?? "Latest uploads").foregroundStyle(.secondary)
                 }
                 Spacer()
                 SubscribeButton(channel: resolved)

@@ -92,7 +92,7 @@ struct SubscriptionsView: View {
 
 struct SearchView: View {
     @Environment(AppState.self) private var appState
-    @State private var results: [Video] = []
+    @State private var results = SearchResults()
     @State private var isSearching = false
     @State private var errorMessage: String?
     @State private var lastQuery = ""
@@ -114,12 +114,7 @@ struct SearchView: View {
             } else if results.isEmpty {
                 ContentUnavailableView.search(text: lastQuery)
             } else {
-                List(results) { video in
-                    // Pushes VideoDetailView via ContentView's navigationDestination.
-                    NavigationLink(value: video) {
-                        VideoRow(video: video)
-                    }
-                }
+                SearchResultsView(results: results)
             }
         }
         .navigationTitle(lastQuery.isEmpty ? "Search" : lastQuery)
@@ -138,7 +133,7 @@ struct SearchView: View {
         errorMessage = nil
         defer { isSearching = false }
         do {
-            results = try await InnerTube.shared.search(query)
+            results = try await InnerTube.shared.searchAll(query)
         } catch {
             errorMessage = error.localizedDescription
         }

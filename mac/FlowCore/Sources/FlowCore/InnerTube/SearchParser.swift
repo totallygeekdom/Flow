@@ -3,7 +3,120 @@ import Foundation
 /// Turns a WEB search response into `Video`s.
 enum SearchParser {
     static func videos(from json: JSON) -> [Video] {
-        json.all("videoRenderer").compactMap(video(from:))
+        let shortIds = Set(shorts(from: json).map(\.id))
+        return json.all("videoRenderer").compactMap(video(from:)).filter { !shortIds.contains($0.id) }
+    }
+
+    static func results(from json: JSON) -> SearchResults {
+        SearchResults(
+            channels: unique(json.all("channelRenderer").compactMap(channel(from:))),
+            shorts: shorts(from: json),
+            playlists: unique(json.all("playlistRenderer").compactMap(playlist(from:))
+                + json.all("lockupViewModel").compactMap(lockupPlaylist(from:))),
+            videos: videos(from: json)
+        )
+    }
+
+    static func unique<T: Identifiable>(_ items: [T]) -> [T] {
+        var seen = Set<T.ID>()
+        return items.filter { seen.insert($0.id).inserted }
+    }
+
+    // MARK: Channels
+
+    static func channel(from renderer: JSON) -> Channel? {
+        guard let id = renderer["channelId"]?.string, let name = renderer["title"]?.text else { return nil }
+        // YouTube puts the @handle in subscriberCountText and the subscriber count in
+        // videoCountText for channels that have a handle.
+        let texts = [renderer["subscriberCountText"]?.text, renderer["videoCountText"]?.text].compactMap { $0 }
+        return Channel(
+            id: id,
+            name: name,
+            thumbnailURL: bestThumbnail(renderer["thumbnail"]),
+            subscriberText: texts.first { $0.localizedCaseInsensitiveContains("subscriber") }
+        )
+    }
+
+    // MARK: Playlists
+
+    static func playlist(from renderer: JSON) -> Playlist? {
+        guard let id = renderer["playlistId"]?.string, let title = renderer["title"]?.text else { return nil }
+        let thumbnail = bestThumbnail(renderer["thumbnail"])
+            ?? bestThumbnail(renderer["thumbnails"]?[0])
+            ?? bestThumbnail(renderer["thumbnailRenderer"]?["playlistVideoThumbnailRenderer"]?["thumbnail"])
+        return Playlist(
+            id: id,
+            title: title,
+            channelName: (renderer["shortBylineText"] ?? renderer["longBylineText"])?.text ?? "",
+            videoCount: renderer["videoCount"]?.int ?? renderer["videoCountText"]?.text.flatMap(leadingCount),
+            thumbnailURL: thumbnail
+        )
+    }
+
+    static func lockupPlaylist(from lockup: JSON) -> Playlist? {
+        guard lockup["contentType"]?.string == "LOCKUP_CONTENT_TYPE_PLAYLIST",
+              let id = lockup["contentId"]?.string,
+              let metadata = lockup["metadata"]?["lockupMetadataViewModel"],
+              let title = metadata["title"]?["content"]?.string else { return nil }
+        let parts = (metadata["metadata"]?["contentMetadataViewModel"]?["metadataRows"]?.array ?? [])
+            .flatMap { $0["metadataParts"]?.array ?? [] }
+            .compactMap { $0["text"]?["content"]?.string }
+        let badges = lockup.all("thumbnailBadgeViewModel").compactMap { $0["text"]?.string }
+        return Playlist(
+            id: id,
+            title: title,
+            channelName: parts.first ?? "",
+            videoCount: badges.lazy.compactMap(leadingCount).first,
+            thumbnailURL: largestSource(lockup.all("sources").first)
+        )
+    }
+
+    /// "1,234 videos" -> 1234.
+    static func leadingCount(_ text: String) -> Int? {
+        let digits = text.prefix { $0.isNumber || $0 == "," || $0 == "." }.filter(\.isNumber)
+        return digits.isEmpty ? nil : Int(digits)
+    }
+
+    // MARK: Shorts
+
+    static func shorts(from json: JSON) -> [Video] {
+        unique(json.all("shortsLockupViewModel").compactMap(shortsLockup(from:))
+            + json.all("reelItemRenderer").compactMap(reelItem(from:)))
+    }
+
+    static func shortsLockup(from lockup: JSON) -> Video? {
+        let watch = lockup["onTap"]?["innertubeCommand"]?["reelWatchEndpoint"]
+        let id = watch?["videoId"]?.string
+            ?? lockup["entityId"]?.string.map { $0.replacingOccurrences(of: "shorts-shelf-item-", with: "") }
+        guard let id, !id.isEmpty else { return nil }
+        let overlay = lockup["overlayMetadata"]
+        return Video(
+            id: id,
+            title: overlay?["primaryText"]?["content"]?.string ?? "",
+            channelName: "",
+            viewCount: overlay?["secondaryText"]?["content"]?.string.flatMap(parseViewCount),
+            thumbnailURL: largestSource(lockup.all("sources").first) ?? bestThumbnail(watch?["thumbnail"]),
+            isShort: true
+        )
+    }
+
+    static func reelItem(from renderer: JSON) -> Video? {
+        guard let id = renderer["videoId"]?.string else { return nil }
+        return Video(
+            id: id,
+            title: renderer["headline"]?.text ?? "",
+            channelName: "",
+            viewCount: renderer["viewCountText"]?.text.flatMap(parseViewCount),
+            thumbnailURL: bestThumbnail(renderer["thumbnail"]),
+            isShort: true
+        )
+    }
+
+    static func largestSource(_ sources: JSON?) -> URL? {
+        let best = sources?.array.max { ($0["width"]?.int ?? 0) < ($1["width"]?.int ?? 0) }
+        guard var string = best?["url"]?.string else { return nil }
+        if string.hasPrefix("//") { string = "https:" + string }
+        return URL(string: string)
     }
 
     static func video(from renderer: JSON) -> Video? {

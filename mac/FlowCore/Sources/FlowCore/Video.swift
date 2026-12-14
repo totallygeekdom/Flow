@@ -14,6 +14,8 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     public var thumbnailURL: URL?
     /// When the video was uploaded. Known for subscription feed items.
     public var publishedAt: Date?
+    /// A YouTube Short (vertical, under a minute or so).
+    public var isShort: Bool = false
 
     public init(
         id: String,
@@ -23,7 +25,8 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         duration: TimeInterval? = nil,
         viewCount: Int? = nil,
         thumbnailURL: URL? = nil,
-        publishedAt: Date? = nil
+        publishedAt: Date? = nil,
+        isShort: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -33,6 +36,7 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         self.viewCount = viewCount
         self.thumbnailURL = thumbnailURL
         self.publishedAt = publishedAt
+        self.isShort = isShort
     }
 
     /// The key FlowNeuro and the library use for this video's channel.
