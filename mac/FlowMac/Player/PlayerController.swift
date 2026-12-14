@@ -54,6 +54,9 @@ final class PlayerController {
                 throw InnerTubeError.noPlayableStream
             }
             let item = try await Self.makeItem(for: source, fallback: info)
+            // HLS picks its own quality as bandwidth allows; this caps it at the setting.
+            let maxHeight = Double(Self.preferredMaxHeight)
+            item.preferredMaximumResolution = CGSize(width: maxHeight * 16 / 9, height: maxHeight)
             self.info = info
             player.replaceCurrentItem(with: item)
             player.play()
