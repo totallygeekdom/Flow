@@ -160,7 +160,11 @@ struct PlayerOverlay: View {
                 }
                 .pickerStyle(.inline)
             } label: {
-                Image(systemName: "gauge.with.dots.needle.50percent")
+                if controller.rate == 1 {
+                    Image(systemName: "gauge.with.dots.needle.50percent")
+                } else {
+                    Text("\(controller.rate.formatted())×").font(.caption.weight(.semibold))
+                }
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)

@@ -20,7 +20,9 @@ final class PlayerController {
     /// Playback position, updated four times a second while playing.
     private(set) var currentTime: Double = 0
     private(set) var duration: Double = 0
-    var isLooping = false
+    var isLooping = UserDefaults.standard.bool(forKey: "loopVideos") {
+        didSet { UserDefaults.standard.set(isLooping, forKey: "loopVideos") }
+    }
     var volume: Float = 1 { didSet { player.volume = volume } }
     var rate: Float = 1 { didSet { if isPlaying { player.rate = rate } } }
     /// Maximum video height, e.g. 1080. Changing it applies to the current video right away.
