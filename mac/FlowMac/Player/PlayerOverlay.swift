@@ -25,14 +25,16 @@ struct PlayerOverlay: View {
                 .onTapGesture { controller.togglePlayPause() }
 
             if isVisible {
+                scrim
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
                 controls(volume: $controller.volume)
                     .transition(.opacity)
             }
         }
         .environment(\.colorScheme, .dark)
-        .onContinuousHover { phase in
-            if case .active = phase { showControls() }
-        }
+        // Any mouse movement over the player brings the controls back.
+        .background(MouseMoveTracker { showControls() })
         .onChange(of: controller.isPlaying) { showControls() }
         .onAppear { showControls() }
         .animation(.easeInOut(duration: 0.25), value: isVisible)
@@ -65,6 +67,18 @@ struct PlayerOverlay: View {
     }
 
     // MARK: Pieces
+
+    /// Soft dark fades at the top and bottom, like the Apple TV app, so the
+    /// white title and controls stay readable over bright video.
+    private var scrim: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 90)
+            Spacer()
+            LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 140)
+        }
+    }
 
     private var topLeftPill: some View {
         HStack(spacing: 14) {
@@ -120,11 +134,11 @@ struct PlayerOverlay: View {
         HStack(spacing: 14) {
             Menu {
                 Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
-                    ForEach(PlayerController.qualityOptions, id: \.self) { Text("\($0)p").tag($0) }
+                    ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
                 }
                 .pickerStyle(.inline)
             } label: {
-                Text("\(controller.maxHeight)p").font(.caption.weight(.semibold))
+                Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
@@ -276,5 +290,41 @@ struct SlimSlider: View {
         .frame(height: 14)
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovering || isDragging)
+    }
+}
+
+/// Calls `onMove` whenever the mouse moves or enters over this view.
+/// SwiftUI's `onContinuousHover` stops firing over the video once the
+/// controls hide, so this uses an AppKit tracking area instead.
+private struct MouseMoveTracker: NSViewRepresentable {
+    let onMove: () -> Void
+
+    func makeNSView(context: Context) -> TrackingView {
+        let view = TrackingView()
+        view.onMove = onMove
+        return view
+    }
+
+    func updateNSView(_ view: TrackingView, context: Context) {
+        view.onMove = onMove
+    }
+
+    final class TrackingView: NSView {
+        var onMove: () -> Void = {}
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(
+                rect: .zero,
+                options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                owner: self
+            ))
+        }
+
+        override func mouseMoved(with event: NSEvent) { onMove() }
+        override func mouseEntered(with event: NSEvent) { onMove() }
+        // Let clicks pass through to the SwiftUI views on top.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
