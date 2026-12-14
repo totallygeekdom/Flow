@@ -145,6 +145,21 @@ public actor InnerTube {
         return RelatedParser.videos(from: json).filter { $0.id != videoId }
     }
 
+    /// Up next and the comments token for a video page, in one request.
+    public func watchNext(videoId: String) async throws -> WatchNext {
+        let json = try await post("next", client: .web, body: ["videoId": videoId])
+        return WatchNext(
+            related: RelatedParser.videos(from: json).filter { $0.id != videoId },
+            commentsToken: CommentParser.firstToken(in: json)
+        )
+    }
+
+    /// A page of comments, from `WatchNext.commentsToken` or `CommentsPage.continuation`.
+    public func comments(_ token: String) async throws -> CommentsPage {
+        let json = try await post("next", client: .web, body: ["continuation": token])
+        return CommentParser.page(from: json)
+    }
+
     // MARK: Plumbing
 
     private func mintVisitorData() async throws {

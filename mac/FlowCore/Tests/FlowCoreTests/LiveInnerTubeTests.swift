@@ -22,4 +22,15 @@ final class LiveInnerTubeTests: XCTestCase {
               "adaptive:", info.adaptiveFormats.map(\.itag))
         XCTAssertNotNil(info.bestSource())
     }
+
+    func testWatchNextHasRelatedAndComments() async throws {
+        let client = InnerTube()
+        let next = try await client.watchNext(videoId: "jNQXAC9IVRw")
+        XCTAssertFalse(next.related.isEmpty)
+        let token = try XCTUnwrap(next.commentsToken, "no comments token")
+        let page = try await client.comments(token)
+        print("Comments:", page.countText ?? "?", page.comments.prefix(3).map(\.text))
+        XCTAssertFalse(page.comments.isEmpty)
+        XCTAssertNotNil(page.continuation)
+    }
 }

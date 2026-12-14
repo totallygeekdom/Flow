@@ -34,8 +34,11 @@ enum RelatedParser {
 
         let rows = metadata["metadata"]?["contentMetadataViewModel"]?["metadataRows"]?.array ?? []
         let parts = rows.flatMap { $0["metadataParts"]?.array ?? [] }.compactMap { $0["text"]?["content"]?.string }
-        let channelName = parts.first ?? ""
-        let viewCount = parts.dropFirst().lazy.compactMap(SearchParser.parseViewCount).first
+        // Rows mix the channel name, views and age in no fixed order; a channel's
+        // own tab leaves the name out. Sort each part by what it looks like.
+        let viewCount = parts.lazy.compactMap(SearchParser.parseViewCount).first
+        let publishedText = parts.first(where: isAgeText)
+        let channelName = parts.first { SearchParser.parseViewCount($0) == nil && !isAgeText($0) } ?? ""
 
         let badge = lockup.all("thumbnailBadgeViewModel").first?["text"]?.string
         let sources = lockup["contentImage"]?["thumbnailViewModel"]?["image"]?["sources"]?.array ?? []
@@ -50,7 +53,15 @@ enum RelatedParser {
             channelId: channelId?.hasPrefix("UC") == true ? channelId : nil,
             duration: badge.flatMap(SearchParser.parseDuration),
             viewCount: viewCount,
-            thumbnailURL: thumbnail.flatMap(URL.init(string:))
+            thumbnailURL: thumbnail.flatMap(URL.init(string:)),
+            publishedText: publishedText
         )
+    }
+
+    /// "3 days ago", "Streamed 2 weeks ago", "Premiered 1 year ago".
+    static func isAgeText(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return lower.hasSuffix(" ago") || lower.hasPrefix("streamed") || lower.hasPrefix("premiered")
+            || lower.hasPrefix("scheduled")
     }
 }

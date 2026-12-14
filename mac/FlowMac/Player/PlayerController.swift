@@ -36,6 +36,22 @@ final class PlayerController {
     /// Shorts always loop, whatever the Loop setting says.
     var loopsCurrentVideo = false
 
+    /// Play the first Up next video when one ends, like Flow on Android.
+    var autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(autoplay, forKey: "autoplay") }
+    }
+    /// Up next for the current video, and the token that loads its comments.
+    private(set) var related: [Video] = []
+    private(set) var commentsToken: String?
+    /// Set when a video ends and autoplay picked the next one. `ContentView`
+    /// opens it (or the mini player just plays it) and clears this.
+    var autoplayRequest: Video?
+
+    /// The video autoplay would pick: the first Up next you haven't mostly watched.
+    var upNext: Video? {
+        related.first { !$0.isShort && library.watchedFraction($0.id) < 0.9 } ?? related.first
+    }
+
     static let qualityOptions = [2160, 1440, 1080, 720, 480, 360]
     static let rateOptions: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
@@ -83,9 +99,13 @@ final class PlayerController {
         ) { [weak self] note in
             MainActor.assumeIsolated {
                 guard let self, let item = note.object as? AVPlayerItem,
-                      item === self.player.currentItem, self.isLooping || self.loopsCurrentVideo else { return }
-                self.player.seek(to: .zero)
-                self.player.rate = self.rate
+                      item === self.player.currentItem else { return }
+                if self.isLooping || self.loopsCurrentVideo {
+                    self.player.seek(to: .zero)
+                    self.player.rate = self.rate
+                } else if self.autoplay, let next = self.upNext {
+                    self.autoplayRequest = next
+                }
             }
         }
         rateObserver = player.observe(\.rate) { [weak self] player, _ in
@@ -104,6 +124,8 @@ final class PlayerController {
         if info?.video.id == video.id, player.currentItem != nil { return }
 
         finishCurrentVideo()
+        related = []
+        commentsToken = nil
         isLoading = true
         errorMessage = nil
         player.pause()
@@ -133,11 +155,21 @@ final class PlayerController {
             }
             player.rate = rate
             updateNowPlayingInfo()
+            await loadWatchNext(for: info.video.id)
         } catch is CancellationError {
             // The user navigated away before loading finished. Nothing to report.
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Up next and the comments token. Kept here rather than on the video page
+    /// so autoplay also works from the mini player.
+    private func loadWatchNext(for videoId: String) async {
+        guard let next = try? await InnerTube.shared.watchNext(videoId: videoId),
+              info?.video.id == videoId else { return }
+        related = next.related
+        commentsToken = next.commentsToken
     }
 
     /// Whether the full video page is showing. When it isn't, the video keeps

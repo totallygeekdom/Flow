@@ -58,8 +58,9 @@ enum ChannelPageParser {
                 + contents.all("lockupViewModel").compactMap(RelatedParser.lockupVideo(from:)))
                 .map { video in
                     var video = video
-                    if video.channelName.isEmpty { video.channelName = name }
-                    if video.channelId == nil { video.channelId = channelId }
+                    // It's the channel's own page, so every video is theirs.
+                    if !name.isEmpty { video.channelName = name }
+                    video.channelId = channelId
                     return video
                 }
         case .shorts:

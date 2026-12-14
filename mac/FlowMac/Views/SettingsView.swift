@@ -7,6 +7,7 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = true
     @AppStorage("preferredQuality") private var preferredQuality = "1080p"
+    @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
     @State private var confirmingReset = false
 
@@ -16,6 +17,10 @@ struct SettingsView: View {
                 Picker("Preferred quality", selection: $preferredQuality) {
                     ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag("\($0)p") }
                 }
+                Toggle("Autoplay next video", isOn: Binding(
+                    get: { playerController.autoplay },
+                    set: { playerController.autoplay = $0 }
+                ))
                 Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }

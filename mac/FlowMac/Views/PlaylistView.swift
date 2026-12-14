@@ -18,7 +18,7 @@ struct PlaylistView: View {
         List {
             VStack(alignment: .leading, spacing: 4) {
                 Text(shown.title).font(.title.bold())
-                let details = [shown.channelName, videos.isEmpty ? nil : "\(videos.count) videos"]
+                let details = [shown.channelName, videos.isEmpty ? nil : "\(max(shown.videoCount ?? 0, videos.count)) videos"]
                     .compactMap { $0 }.filter { !$0.isEmpty }
                 Text(details.joined(separator: " · ")).foregroundStyle(.secondary)
                 HStack {

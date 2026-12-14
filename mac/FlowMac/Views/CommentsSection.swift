@@ -1,0 +1,115 @@
+import SwiftUI
+import FlowCore
+
+/// Comments under a video, a page at a time.
+///
+/// YouTube doesn't send comments with the video page; it sends a token, and
+/// posting that token back returns the first page. Each page ends with the
+/// token for the next one, which `LoadMoreRow` fetches as you scroll down.
+struct CommentsSection: View {
+    let videoId: String
+    let token: String?
+
+    @State private var comments: [Comment] = []
+    @State private var countText: String?
+    @State private var nextToken: String?
+    @State private var failed = false
+    @State private var isExpanded = true
+
+    var body: some View {
+        if let token {
+            DisclosureGroup(isExpanded: $isExpanded) {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(comments) { CommentRow(comment: $0) }
+                    if let nextToken {
+                        LoadMoreRow { await load(nextToken, first: false) }
+                            .id(nextToken)
+                    } else if failed {
+                        Text("Couldn't load comments.").foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.top, 8)
+            } label: {
+                Text(countText ?? "Comments").font(.title3.bold())
+            }
+            // Start over when the video changes (autoplay reuses this view).
+            .task(id: token) {
+                comments = []
+                countText = nil
+                failed = false
+                nextToken = nil
+                await load(token, first: true)
+            }
+            .padding(.top, 8)
+        }
+    }
+
+    private func load(_ token: String, first: Bool) async {
+        do {
+            let page = try await InnerTube.shared.comments(token)
+            var seen = Set(comments.map(\.id))
+            comments += page.comments.filter { seen.insert($0.id).inserted }
+            if first { countText = page.countText }
+            // An empty page means the end, even if YouTube sent another token.
+            nextToken = page.comments.isEmpty ? nil : page.continuation
+        } catch is CancellationError {
+        } catch {
+            failed = true
+            nextToken = nil
+        }
+    }
+}
+
+private struct CommentRow: View {
+    let comment: Comment
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            AsyncImage(url: comment.avatarURL) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                Circle().fill(.quaternary)
+            }
+            .frame(width: 32, height: 32)
+            .clipShape(Circle())
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    authorName
+                    if let published = comment.publishedText {
+                        Text(published).foregroundStyle(.secondary)
+                    }
+                }
+                .font(.subheadline)
+
+                Text(comment.text)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 12) {
+                    if let likes = comment.likeText {
+                        Label(likes, systemImage: "hand.thumbsup")
+                    }
+                    if comment.replyCount > 0 {
+                        Text(comment.replyCount == 1 ? "1 reply" : "\(comment.replyCount) replies")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var authorName: some View {
+        let name = Text(comment.author).fontWeight(.semibold)
+        if let channelId = comment.authorChannelId {
+            NavigationLink(value: Channel(id: channelId, name: comment.author.hasPrefix("@") ? String(comment.author.dropFirst()) : comment.author)) {
+                name
+            }
+            .buttonStyle(.plain)
+        } else {
+            name
+        }
+    }
+}

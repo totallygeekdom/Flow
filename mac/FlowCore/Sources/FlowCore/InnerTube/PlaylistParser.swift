@@ -20,7 +20,7 @@ enum PlaylistParser {
             id: id,
             title: title,
             channelName: owner,
-            videoCount: videos.count,
+            videoCount: totalCount(in: header) ?? videos.count,
             thumbnailURL: videos.first?.thumbnailURL
         )
         return (playlist, videos)
@@ -39,6 +39,19 @@ enum PlaylistParser {
                 ?? renderer["lengthText"]?.text.flatMap(SearchParser.parseDuration),
             thumbnailURL: SearchParser.bestThumbnail(renderer["thumbnail"])
         )
+    }
+
+    /// The playlist's full length ("162 videos") from the header. The page
+    /// itself only holds the first 100.
+    static func totalCount(in header: JSON?) -> Int? {
+        guard let header else { return nil }
+        let texts = header.all("numVideosText").compactMap(\.text)
+            + header.all("stats").flatMap(\.array).compactMap(\.text)
+            + header.all("content").compactMap(\.string)
+        return texts.lazy
+            .filter { $0.range(of: #"^[0-9][0-9.,\x{202F}\x{00A0}]* videos?$"#, options: .regularExpression) != nil }
+            .compactMap(SearchParser.leadingCount)
+            .first
     }
 
     /// The new page header writes the owner as "by Name".

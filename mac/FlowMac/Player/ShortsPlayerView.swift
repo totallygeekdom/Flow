@@ -34,7 +34,11 @@ struct ShortsPlayerView: View {
                 }
                 .scrollTargetLayout()
             }
-            .scrollTargetBehavior(.paging)
+            // Snap to each Short's own top edge. `.paging` pages by the scroll
+            // view's height, which includes the area under the toolbar, so pages
+            // drifted and a strip of the previous Short showed at the top.
+            .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+            .contentMargins(.vertical, 0, for: .scrollContent)
             .scrollPosition(id: $currentID)
             .scrollIndicators(.hidden)
         }

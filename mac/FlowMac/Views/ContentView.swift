@@ -7,6 +7,7 @@ import FlowCore
 /// the toggle button and the translucent sidebar material.
 struct ContentView: View {
     @Environment(AppState.self) private var appState
+    @Environment(PlayerController.self) private var playerController
 
     var body: some View {
         // `@Bindable` lets us create two-way bindings ($...) into an @Observable object.
@@ -53,6 +54,18 @@ struct ContentView: View {
             .overlay(alignment: .bottomTrailing) {
                 MiniPlayer()
                     .padding(16)
+            }
+        }
+        // Autoplay: swap the finished video's page for the next one, so Back
+        // still returns to where you came from. In the mini player, just play it.
+        .onChange(of: playerController.autoplayRequest) { _, next in
+            guard let next else { return }
+            playerController.autoplayRequest = nil
+            if playerController.isOnVideoPage, !appState.path.isEmpty {
+                appState.path.removeLast()
+                appState.path.append(next)
+            } else {
+                Task { await playerController.play(next) }
             }
         }
         // Two-finger swipe right and the mouse back button go back a page.

@@ -8,7 +8,13 @@ struct VideoDetailView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
-    @State private var related: [Video] = []
+    /// Up next loads with the video, so it only shows once this page's video is playing.
+    private var related: [Video] {
+        playerController.info?.video.id == video.id ? playerController.related : []
+    }
+    private var commentsToken: String? {
+        playerController.info?.video.id == video.id ? playerController.commentsToken : nil
+    }
 
     /// Prefer the full details from the player response once they've loaded.
     private var shown: Video {
@@ -32,6 +38,7 @@ struct VideoDetailView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
                                 details
                                 if !wide { upNext }
+                                CommentsSection(videoId: video.id, token: commentsToken)
                             }
                             if wide {
                                 upNext.frame(width: 380)
@@ -46,9 +53,6 @@ struct VideoDetailView: View {
         // `.task(id:)` runs when the view appears and again if the id changes.
         .task(id: video.id) {
             await playerController.play(video)
-        }
-        .task(id: video.id) {
-            related = (try? await InnerTube.shared.related(videoId: video.id)) ?? []
         }
         .onAppear { playerController.isOnVideoPage = true }
         .onDisappear {
@@ -135,7 +139,16 @@ struct VideoDetailView: View {
     private var upNext: some View {
         if !related.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Up next").font(.title3.bold())
+                HStack {
+                    Text("Up next").font(.title3.bold())
+                    Spacer()
+                    Toggle("Autoplay", isOn: Binding(
+                        get: { playerController.autoplay },
+                        set: { playerController.autoplay = $0 }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                }
                 ForEach(related) { video in
                     NavigationLink(value: video) { VideoRow(video: video) }
                         .buttonStyle(.plain)
