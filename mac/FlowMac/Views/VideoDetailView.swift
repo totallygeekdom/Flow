@@ -34,7 +34,10 @@ struct VideoDetailView: View {
         .task(id: video.id) {
             await playerController.play(video)
         }
-        .onDisappear { appState.isTheaterMode = false }
+        .onDisappear {
+            appState.isTheaterMode = false
+            playerController.stopUnlessInPictureInPicture()
+        }
     }
 
     private var player: some View {
