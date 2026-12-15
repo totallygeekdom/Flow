@@ -22,7 +22,7 @@ struct HomeView: View {
                 }
             } else {
                 ScrollView {
-                    let interests = library.neuro.topInterests()
+                    let interests = library.topInterests()
                     if !interests.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {
@@ -93,6 +93,7 @@ struct SubscriptionsView: View {
 }
 
 struct SearchView: View {
+    @Environment(LibraryModel.self) private var library
     @Environment(AppState.self) private var appState
     @State private var results = SearchResults()
     @State private var isSearching = false
@@ -174,6 +175,7 @@ struct SearchView: View {
         let query = query.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return }
         lastQuery = query
+        library.didSearch(query)
         isSearching = true
         errorMessage = nil
         defer { isSearching = false }

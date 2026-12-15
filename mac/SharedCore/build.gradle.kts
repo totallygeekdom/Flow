@@ -22,10 +22,7 @@ plugins {
 
 val androidSources = rootDir.resolve("../../app/src/main/java")
 
-/**
- * FlowNeuro (phase 3), the recommendation logic; storage stays per platform. Still being
- * ported, so it only builds with -PflowNeuro until it compiles.
- */
+/** FlowNeuro (phase 3), the recommendation logic. SharedNeuro is its Swift-facing facade. */
 val flowNeuroFiles = listOf(
     "io/github/aedev/flow/data/recommendation/Neuro*.kt",
     "io/github/aedev/flow/data/recommendation/InterestChips.kt",
@@ -68,7 +65,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/utils/protobuf/**",
     "io/github/aedev/flow/player/sabr/proto/ProtobufReader.kt",
     "io/github/aedev/flow/data/profile/StoreScope.kt",
-) + if (providers.gradleProperty("flowNeuro").isPresent) flowNeuroFiles else emptyList()
+) + flowNeuroFiles
 
 
 /**
@@ -294,8 +291,6 @@ kotlin {
     sourceSets {
         commonMain {
             kotlin.srcDir(portableAndroidSources)
-            // The Swift-facing FlowNeuro facade, once FlowNeuro is part of the build.
-            if (providers.gradleProperty("flowNeuro").isPresent) kotlin.srcDir("src/neuroMain/kotlin")
             dependencies {
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
@@ -305,7 +300,6 @@ kotlin {
                 implementation("io.ktor:ktor-client-encoding:3.5.2")
             }
         }
-        if (providers.gradleProperty("flowNeuro").isPresent) jvmTest.get().kotlin.srcDir("src/neuroTest/kotlin")
         commonTest.dependencies {
             implementation(kotlin("test"))
         }

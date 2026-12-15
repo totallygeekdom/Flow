@@ -23,17 +23,18 @@ struct SettingsView: View {
                     set: { playerController.autoplay = $0 }
                 ))
                 Toggle("Use Flow's Android YouTube engine (beta)", isOn: $useSharedEngine)
-                    .help("Search, related videos, comments and playlists use the Android app's own YouTube code, built for the Mac from mac/SharedCore.")
+                    .help("Search, related videos, comments, playlists, channels and Home recommendations use the Android app's own code, built for the Mac from mac/SharedCore.")
                 Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }
 
             Form {
-                LabeledContent("Videos learned from", value: library.neuro.brain.totalInteractions.formatted())
-                LabeledContent("Top interests", value: library.neuro.topInterests(limit: 5).joined(separator: ", "))
+                LabeledContent("Videos learned from", value: library.totalInteractions.formatted())
+                LabeledContent("Top interests", value: library.topInterests(limit: 5).joined(separator: ", "))
                 Button("Reset Recommendations…", role: .destructive) { confirmingReset = true }
             }
             .tabItem { Label("Recommendations", systemImage: "sparkles") }
+            .onAppear { library.refreshSharedStats() }
             .confirmationDialog("Reset what FlowNeuro has learned?", isPresented: $confirmingReset) {
                 Button("Reset", role: .destructive) { library.resetRecommendations() }
             } message: {

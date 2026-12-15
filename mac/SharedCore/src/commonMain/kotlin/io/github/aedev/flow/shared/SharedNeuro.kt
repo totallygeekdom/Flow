@@ -20,7 +20,7 @@ object SharedNeuro {
 
     /** Loads the brain kept under [directory]. Call once, before anything else. */
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun start(directory: String) =
+    suspend fun start(directory: String): Unit =
         lock.withLock {
             if (context != null) return@withLock
             val ctx = Context(File(directory))
@@ -35,18 +35,18 @@ object SharedNeuro {
 
     /** Learns from what the viewer did with [video]; [percentWatched] runs 0 to 100. */
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun record(video: SharedVideo, interaction: SharedInteraction, percentWatched: Float, description: String) =
+    suspend fun record(video: SharedVideo, interaction: SharedInteraction, percentWatched: Float, description: String): Unit =
         lock.withLock { FlowNeuroEngine.onVideoInteraction(androidVideo(video, description), interaction.type, percentWatched) }
 
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun notInterested(video: SharedVideo) = lock.withLock { FlowNeuroEngine.markNotInterested(androidVideo(video)) }
+    suspend fun notInterested(video: SharedVideo): Unit = lock.withLock { FlowNeuroEngine.markNotInterested(androidVideo(video)) }
 
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun subscriptionChanged(channelId: String, channelName: String, subscribed: Boolean) =
+    suspend fun subscriptionChanged(channelId: String, channelName: String, subscribed: Boolean): Unit =
         lock.withLock { FlowNeuroEngine.onChannelSubscriptionChanged(requireContext(), channelId, channelName, subscribed) }
 
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun searched(query: String) = lock.withLock { FlowNeuroEngine.onSearchQuery(requireContext(), query) }
+    suspend fun searched(query: String): Unit = lock.withLock { FlowNeuroEngine.onSearchQuery(requireContext(), query) }
 
     /** Searches that would find more of what the viewer likes, for filling Home. */
     @Throws(Throwable::class, CancellationException::class)
@@ -60,7 +60,7 @@ object SharedNeuro {
     suspend fun totalInteractions(): Int = lock.withLock { FlowNeuroEngine.getBrainSnapshot().totalInteractions }
 
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun reset() = lock.withLock { FlowNeuroEngine.resetBrain() }
+    suspend fun reset(): Unit = lock.withLock { FlowNeuroEngine.resetBrain() }
 
     private fun requireContext(): Context = context ?: error("SharedNeuro.start wasn't called")
 }

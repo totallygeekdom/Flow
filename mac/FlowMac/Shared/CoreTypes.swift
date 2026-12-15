@@ -13,3 +13,4 @@ typealias CoreCommentsPage = CommentsPage
 typealias CorePlaylistPage = PlaylistPage
 typealias CoreChannel = Channel
 typealias CoreChannelPage = ChannelPage
+typealias CoreInteraction = Interaction

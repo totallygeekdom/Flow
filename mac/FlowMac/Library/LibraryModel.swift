@@ -16,6 +16,9 @@ final class LibraryModel {
     private(set) var lastError: String?
     /// Set after you watch something, so Home refreshes itself next time it appears.
     private(set) var homeIsStale = false
+    /// What Android's FlowNeuro has learned, read after each change while the shared engine is on.
+    private var sharedInterests: [String]?
+    private var sharedTotalInteractions: Int?
 
     private let dataStore = JSONFileStore<LibraryData>(filename: "library.json")
     private let brainStore = JSONFileStore<UserBrain>(filename: "brain.json")
@@ -37,11 +40,11 @@ final class LibraryModel {
         if data.isSubscribed(channel.id) {
             data.subscriptions.removeAll { $0.id == channel.id }
             subscriptionFeed.removeAll { $0.channelId == channel.id }
-            neuro.record(.unsubscribed, video: probe)
+            learn(.unsubscribed, video: probe)
         } else {
             data.subscriptions.append(channel)
             data.subscriptions.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-            neuro.record(.subscribed, video: probe)
+            learn(.subscribed, video: probe)
             Task { await refreshSubscriptions() }
         }
         save()
@@ -84,7 +87,7 @@ final class LibraryModel {
 
         if subscriptionFeed.isEmpty, !data.subscriptions.isEmpty { await refreshSubscriptions() }
         let seeds = data.history.prefix(3).map(\.video.id)
-        let queries = neuro.discoveryQueries(limit: 3)
+        let queries = await discoveryQueries(limit: 3)
 
         let (found, firstError) = await withTaskGroup(of: Result<[Video], Error>.self) { group in
             for id in seeds {
@@ -114,13 +117,78 @@ final class LibraryModel {
         if candidates.isEmpty, !(seeds.isEmpty && queries.isEmpty) {
             lastError = firstError.map { "Couldn't reach YouTube: \($0.localizedDescription)" } ?? "Couldn't reach YouTube."
         }
-        homeFeed = Array(neuro.rank(candidates, subscribedChannels: Set(data.subscriptions.map(\.id))).prefix(60))
+        homeFeed = Array(await rank(candidates).prefix(60))
+        refreshSharedStats()
+    }
+
+    private func discoveryQueries(limit: Int) async -> [String] {
+        if SharedRecommendations.isEnabled {
+            do { return try await SharedRecommendations.discoveryQueries(limit: limit) } catch {
+                print("Shared FlowNeuro: discovery queries failed, using the Swift engine: \(error)")
+            }
+        }
+        return neuro.discoveryQueries(limit: limit)
+    }
+
+    private func rank(_ candidates: [Video]) async -> [Video] {
+        let subscribed = Set(data.subscriptions.map(\.id))
+        if SharedRecommendations.isEnabled {
+            do { return try await SharedRecommendations.rank(candidates, subscribedChannels: subscribed) } catch {
+                print("Shared FlowNeuro: ranking failed, using the Swift engine: \(error)")
+            }
+        }
+        return neuro.rank(candidates, subscribedChannels: subscribed)
+    }
+
+    // MARK: Recommendations
+
+    /// Your top interests, from whichever FlowNeuro is building Home.
+    func topInterests(limit: Int = 8) -> [String] {
+        if SharedRecommendations.isEnabled, let sharedInterests { return Array(sharedInterests.prefix(limit)) }
+        return neuro.topInterests(limit: limit)
+    }
+
+    /// How many videos FlowNeuro has learned from.
+    var totalInteractions: Int {
+        if SharedRecommendations.isEnabled, let sharedTotalInteractions { return sharedTotalInteractions }
+        return neuro.brain.totalInteractions
+    }
+
+    /// Teaches both engines. The Swift one always learns, so turning the shared engine
+    /// off later still leaves a trained Home.
+    private func learn(_ interaction: Interaction, video: Video, description: String? = nil) {
+        neuro.record(interaction, video: video, description: description)
+        sharedNeuro("record") { try await SharedRecommendations.record(interaction, video: video, description: description) }
+    }
+
+    /// Runs `work` on Android's FlowNeuro when the shared engine is on, then rereads what it shows.
+    private func sharedNeuro(_ what: String, _ work: @escaping @Sendable () async throws -> Void) {
+        guard SharedRecommendations.isEnabled else { return }
+        Task {
+            do {
+                try await work()
+                sharedInterests = try await SharedRecommendations.interests(limit: 8)
+                sharedTotalInteractions = try await SharedRecommendations.totalInteractions()
+            } catch {
+                print("Shared FlowNeuro: \(what) failed: \(error)")
+            }
+        }
+    }
+
+    /// Reads the shared engine's interests, for Settings and Home's chips.
+    func refreshSharedStats() {
+        sharedNeuro("load") {}
+    }
+
+    func didSearch(_ query: String) {
+        sharedNeuro("search") { try await SharedRecommendations.searched(query) }
     }
 
     // MARK: Watching
 
     func didStartWatching(_ video: Video) {
         data.recordWatch(video)
+        sharedNeuro("open") { try await SharedRecommendations.opened(video) }
         save()
     }
 
@@ -131,9 +199,9 @@ final class LibraryModel {
         homeIsStale = true
         let watchedSeconds = progress * (video.duration ?? 0)
         if progress < 0.1 && watchedSeconds < 30 {
-            neuro.record(.skipped, video: video)
+            learn(.skipped, video: video)
         } else {
-            neuro.record(.watched(progress: progress), video: video, description: description)
+            learn(.watched(progress: progress), video: video, description: description)
         }
         save()
     }
@@ -155,7 +223,7 @@ final class LibraryModel {
 
     func toggleLike(_ video: Video, description: String? = nil) {
         if data.toggleLike(video) {
-            neuro.record(.liked, video: video, description: description)
+            learn(.liked, video: video, description: description)
             homeIsStale = true
         }
         save()
@@ -172,7 +240,7 @@ final class LibraryModel {
     }
 
     func notInterested(_ video: Video) {
-        neuro.record(.notInterested, video: video)
+        learn(.notInterested, video: video)
         homeFeed.removeAll { $0.id == video.id }
         save()
     }
@@ -184,6 +252,7 @@ final class LibraryModel {
 
     func resetRecommendations() {
         neuro.reset()
+        sharedNeuro("reset") { try await SharedRecommendations.reset() }
         homeFeed = []
         save()
     }
