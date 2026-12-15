@@ -33,6 +33,18 @@ val flowNeuroFiles = listOf(
     "io/github/aedev/flow/data/recommendation/RankTrace.kt",
     "io/github/aedev/flow/data/recommendation/ChannelMemory.kt",
     "io/github/aedev/flow/data/recommendation/GraphSeedSelector.kt",
+    "io/github/aedev/flow/data/recommendation/FlowNeuroEngine.kt",
+    "io/github/aedev/flow/data/recommendation/FeedExclusions.kt",
+    "io/github/aedev/flow/data/recommendation/NeighbourChannels.kt",
+    "io/github/aedev/flow/data/recommendation/ShortsSeedSelector.kt",
+    "io/github/aedev/flow/data/recommendation/FeedImpressionLedger.kt",
+    "io/github/aedev/flow/data/recommendation/ChannelMatch.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListMatcher.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListFormats.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiHandle.kt",
+    "io/github/aedev/flow/data/music/model/**",
+    "io/github/aedev/flow/data/images/MusicArtwork.kt",
+    "io/github/aedev/flow/utils/SearchFolding.kt",
 )
 
 /** Android files the Mac builds, relative to app/src/main/java. */
@@ -63,8 +75,6 @@ val sharedFiles = listOf(
  * next step; remove each one from this list as it is fixed.
  */
 val notYetPortable = listOf<String>(
-    // The brain's own store: Hilt, org.json and a migration from older files.
-    "io/github/aedev/flow/data/recommendation/NeuroStorage.kt",
 )
 
 /**
@@ -113,6 +123,9 @@ val compatImports = mapOf(
     "java.io.InputStream" to "io.github.aedev.flow.shared.compat.InputStream",
     "java.io.OutputStream" to "io.github.aedev.flow.shared.compat.OutputStream",
     "java.io.File" to "io.github.aedev.flow.shared.compat.File",
+    "android.content.ComponentCallbacks2" to "io.github.aedev.flow.shared.compat.ComponentCallbacks2",
+    "android.content.res.Configuration" to "io.github.aedev.flow.shared.compat.Configuration",
+    "java.util.Random" to "io.github.aedev.flow.shared.compat.Random",
     "java.nio.ByteBuffer" to "io.github.aedev.flow.shared.compat.ByteBuffer",
     "java.nio.ByteOrder" to "io.github.aedev.flow.shared.compat.ByteOrder",
     "javax.inject.Singleton" to "io.github.aedev.flow.shared.compat.Singleton",
@@ -153,6 +166,8 @@ val implicitImports = listOf(
     Regex("""\bsortedSetOf\(""") to "io.github.aedev.flow.shared.compat.sortedSetOf",
     Regex("""\bThreadLocal\.""") to "io.github.aedev.flow.shared.compat.ThreadLocal",
     Regex("""::class\.java\b""") to "io.github.aedev.flow.shared.compat.java",
+    Regex("""removeEldestEntry""") to "io.github.aedev.flow.shared.compat.LinkedHashMap",
+    Regex("""\.replaceAll \{""") to "io.github.aedev.flow.shared.compat.replaceAll",
     Regex("""\.getOrDefault\(""") to "io.github.aedev.flow.shared.compat.getOrDefault",
     Regex("""\bInteger\.""") to "io.github.aedev.flow.shared.compat.Integer",
     Regex("""\.bufferedReader\(""") to "io.github.aedev.flow.shared.compat.bufferedReader",

@@ -54,7 +54,32 @@ class OutputStream internal constructor() {
 }
 
 /** `android.content.Context`: on the Mac, only where the app keeps its files. */
-class Context(val filesDir: File)
+class Context(val filesDir: File) {
+    val applicationContext: Context get() = this
+
+    /** The Mac has no memory-trim callbacks; FlowNeuro saves on its own timer instead. */
+    @Suppress("UNUSED_PARAMETER")
+    fun registerComponentCallbacks(callbacks: ComponentCallbacks2) = Unit
+
+    @Suppress("UNUSED_PARAMETER")
+    fun unregisterComponentCallbacks(callbacks: ComponentCallbacks2) = Unit
+}
+
+/** `android.content.ComponentCallbacks2`. */
+interface ComponentCallbacks2 {
+    fun onTrimMemory(level: Int)
+
+    fun onConfigurationChanged(newConfig: Configuration)
+
+    fun onLowMemory()
+
+    companion object {
+        const val TRIM_MEMORY_UI_HIDDEN = 20
+    }
+}
+
+/** `android.content.res.Configuration`. */
+class Configuration
 
 /** `androidx.datastore.core.Serializer`. */
 interface Serializer<T> {

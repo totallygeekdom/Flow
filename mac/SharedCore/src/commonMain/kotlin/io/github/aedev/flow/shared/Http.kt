@@ -8,5 +8,8 @@ internal expect fun platformHttpEngine(): HttpClientEngineFactory<HttpClientEngi
 
 /** Settings that live in Android's preferences; the Mac app sets these from its own Settings. */
 object SharedSettings {
+    /** FlowNeuro's "search by watched titles" switch (Diagnostics on Android). */
+    var neuroTitleSearches = false
+
     var returnYouTubeDislikeEnabled: Boolean = false
 }
