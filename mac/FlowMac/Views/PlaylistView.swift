@@ -75,7 +75,16 @@ struct PlaylistView: View {
     }
 
     private func loadMore(_ token: String) async {
-        guard let page = try? await SharedEngine.playlist(id: playlist.id, continuation: token) else { continuation = nil; return }
+        let page: PlaylistPage
+        do {
+            page = try await SharedEngine.playlist(id: playlist.id, continuation: token)
+        } catch is CancellationError {
+            return // Scrolled away; the row asks again when it reappears.
+        } catch {
+            print("Playlist \(playlist.id): next page failed: \(error)")
+            continuation = nil
+            return
+        }
         let known = Set(videos.map(\.id))
         videos += page.videos.filter { !known.contains($0.id) }
         continuation = page.continuation

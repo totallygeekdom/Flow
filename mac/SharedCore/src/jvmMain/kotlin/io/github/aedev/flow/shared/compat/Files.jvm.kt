@@ -19,3 +19,5 @@ internal actual fun platformWriteFile(path: String, text: String): Boolean =
         Files.writeString(temp, text)
         Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }.isSuccess
+
+internal actual fun platformListDirectory(path: String): List<String>? = java.io.File(path).list()?.toList()

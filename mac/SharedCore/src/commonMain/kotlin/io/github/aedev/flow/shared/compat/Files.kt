@@ -28,6 +28,9 @@ class File(val path: String) {
 
     fun resolve(child: String): File = File(this, child)
 
+    fun listFiles(filter: (File) -> Boolean = { true }): Array<File>? =
+        platformListDirectory(path)?.map { File(this, it) }?.filter(filter)?.toTypedArray()
+
     override fun toString(): String = path
 }
 
@@ -39,6 +42,9 @@ internal expect fun platformDeleteFile(path: String): Boolean
 
 internal expect fun platformReadFile(path: String): String?
 
+/** The names in a directory, or null when it isn't one. */
+internal expect fun platformListDirectory(path: String): List<String>?
+
 /** Replaces the file in one step, so a crash never leaves half a store behind. */
 internal expect fun platformWriteFile(path: String, text: String): Boolean
 
@@ -49,6 +55,8 @@ class OutputStream internal constructor() {
     fun write(data: ByteArray) {
         bytes += data
     }
+
+    fun flush() = Unit
 
     internal fun text(): String = bytes.fold(ByteArray(0)) { all, part -> all + part }.decodeToString()
 }
@@ -137,3 +145,37 @@ private class FileDataStore<T>(private val serializer: Serializer<T>, produceFil
 }
 
 private suspend fun <T> kotlinx.coroutines.flow.FlowCollector<T>.emitAll(flow: Flow<T>) = flow.collect { emit(it) }
+
+/** `androidx.core.util.AtomicFile`: write to a buffer, then replace the file in one step. */
+class AtomicFile(val baseFile: File) {
+    fun readFully(): ByteArray = baseFile.readText().encodeToByteArray()
+
+    fun startWrite(): OutputStream = OutputStream()
+
+    fun finishWrite(stream: OutputStream) = baseFile.writeText(stream.text())
+
+    @Suppress("UNUSED_PARAMETER")
+    fun failWrite(stream: OutputStream) = Unit
+}
+
+/** `java.io.ByteArrayOutputStream`. */
+class ByteArrayOutputStream {
+    private var bytes = ByteArray(0)
+
+    fun write(byte: Int) {
+        bytes += byte.toByte()
+    }
+
+    fun size(): Int = bytes.size
+
+    fun reset() {
+        bytes = ByteArray(0)
+    }
+
+    fun toByteArray(): ByteArray = bytes.copyOf()
+}
+
+/** `java.nio.charset.CodingErrorAction`; the patched callers decode strictly with Kotlin instead. */
+object CodingErrorAction {
+    val REPORT = Any()
+}

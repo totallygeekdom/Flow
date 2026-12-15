@@ -54,6 +54,10 @@ object Character {
 
     fun isTitleCase(codePoint: Int): Boolean = codePoint < 0x10000 && codePoint.toChar().isTitleCase()
 
+    fun isLetterOrDigit(codePoint: Int): Boolean = isLetter(codePoint) || getType(codePoint) == DECIMAL_DIGIT_NUMBER.toInt()
+
+    fun digit(c: Char, radix: Int): Int = c.digitToIntOrNull(radix) ?: -1
+
     fun charCount(codePoint: Int): Int = if (codePoint >= 0x10000) 2 else 1
 
     fun codePointAt(text: CharSequence, index: Int): Int {
@@ -465,4 +469,16 @@ fun codePointString(codePoints: IntArray, offset: Int, count: Int): String {
     val out = StringBuilder(count)
     for (i in offset until offset + count) out.appendCodePoint(codePoints[i])
     return out.toString()
+}
+
+/** The code points of [text], for `text.codePoints()` in Java. */
+fun codePointList(text: CharSequence): List<Int> {
+    val out = ArrayList<Int>(text.length)
+    var i = 0
+    while (i < text.length) {
+        val point = text.codePointAt(i)
+        out += point
+        i += Character.charCount(point)
+    }
+    return out
 }

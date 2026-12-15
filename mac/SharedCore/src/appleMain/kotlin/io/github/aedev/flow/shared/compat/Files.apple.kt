@@ -24,3 +24,7 @@ internal actual fun platformReadFile(path: String): String? = NSString.stringWit
 @OptIn(BetaInteropApi::class, ExperimentalForeignApi::class)
 internal actual fun platformWriteFile(path: String, text: String): Boolean =
     NSString.create(string = text).writeToFile(path, atomically = true, encoding = NSUTF8StringEncoding, error = null)
+
+@OptIn(ExperimentalForeignApi::class)
+internal actual fun platformListDirectory(path: String): List<String>? =
+    NSFileManager.defaultManager.contentsOfDirectoryAtPath(path, error = null)?.map { it as String }

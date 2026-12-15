@@ -1,0 +1,21 @@
+Java's charset decoder and IntStream have no common Kotlin form: decode strictly with
+decodeToString, and walk code points as a list.
+<<<<<<< FIND
+            handle.codePoints().allMatch { point ->
+=======
+            io.github.aedev.flow.shared.compat.codePointList(handle).all { point ->
+>>>>>>>
+<<<<<<< FIND
+        try {
+            Charsets.UTF_8
+                .newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(toByteArray()))
+                .toString()
+        } catch (_: CharacterCodingException) {
+=======
+        try {
+            toByteArray().decodeToString(throwOnInvalidSequence = true)
+        } catch (_: CharacterCodingException) {
+>>>>>>>
