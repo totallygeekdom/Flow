@@ -15,7 +15,25 @@ enum SharedEngine {
     static func searchVideos(_ query: String, continuation: String? = nil) async throws -> CoreSearchResults {
         let page = try await FlowYouTube.shared.searchVideos(query: query, continuation: continuation)
         var results = CoreSearchResults(
+            channels: page.channels.map {
+                CoreChannel(
+                    id: $0.id,
+                    name: $0.name,
+                    thumbnailURL: URL(string: $0.thumbnailUrl),
+                    subscriberText: $0.subscriberCount > 0
+                        ? "\(Int($0.subscriberCount).formatted(.number.notation(.compactName))) subscribers" : nil
+                )
+            },
             shorts: page.videos.filter(\.isShort).map(video(from:)),
+            playlists: page.playlists.map {
+                CorePlaylist(
+                    id: $0.id,
+                    title: $0.title,
+                    channelName: "",
+                    videoCount: $0.videoCount > 0 ? Int($0.videoCount) : nil,
+                    thumbnailURL: URL(string: $0.thumbnailUrl)
+                )
+            },
             videos: page.videos.filter { !$0.isShort }.map(video(from:))
         )
         results.continuation = page.continuation
@@ -120,7 +138,7 @@ enum SharedEngine {
         )
     }
 
-    private static func video(from shared: SharedVideo) -> CoreVideo {
+    static func video(from shared: SharedVideo) -> CoreVideo {
         CoreVideo(
             id: shared.id,
             title: shared.title,
