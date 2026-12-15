@@ -294,6 +294,8 @@ kotlin {
     sourceSets {
         commonMain {
             kotlin.srcDir(portableAndroidSources)
+            // The Swift-facing FlowNeuro facade, once FlowNeuro is part of the build.
+            if (providers.gradleProperty("flowNeuro").isPresent) kotlin.srcDir("src/neuroMain/kotlin")
             dependencies {
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
@@ -303,6 +305,7 @@ kotlin {
                 implementation("io.ktor:ktor-client-encoding:3.5.2")
             }
         }
+        if (providers.gradleProperty("flowNeuro").isPresent) jvmTest.get().kotlin.srcDir("src/neuroTest/kotlin")
         commonTest.dependencies {
             implementation(kotlin("test"))
         }

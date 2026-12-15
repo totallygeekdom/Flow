@@ -1,0 +1,90 @@
+package io.github.aedev.flow.shared
+
+import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
+import io.github.aedev.flow.data.recommendation.InteractionType
+import io.github.aedev.flow.shared.compat.Context
+import io.github.aedev.flow.shared.compat.File
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Android's FlowNeuro recommendation engine, for the Mac app. Swift sees each function as
+ * `async throws`. Calls are serialised through one mutex, because the engine's @Synchronized
+ * methods don't lock on the Mac (see compat/Android.kt).
+ */
+object SharedNeuro {
+    private val lock = Mutex()
+    private var context: Context? = null
+
+    /** Loads the brain kept under [directory]. Call once, before anything else. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun start(directory: String) =
+        lock.withLock {
+            if (context != null) return@withLock
+            val ctx = Context(File(directory))
+            FlowNeuroEngine.initialize(ctx)
+            context = ctx
+        }
+
+    /** [candidates]' ids, best first, as Android's Home ranks them. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun rank(candidates: List<SharedVideo>, subscribedChannelIds: List<String>): List<String> =
+        lock.withLock { FlowNeuroEngine.rank(candidates.map(::androidVideo), subscribedChannelIds.toSet()).map { it.id } }
+
+    /** Learns from what the viewer did with [video]; [percentWatched] runs 0 to 100. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun record(video: SharedVideo, interaction: SharedInteraction, percentWatched: Float, description: String) =
+        lock.withLock { FlowNeuroEngine.onVideoInteraction(androidVideo(video, description), interaction.type, percentWatched) }
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun notInterested(video: SharedVideo) = lock.withLock { FlowNeuroEngine.markNotInterested(androidVideo(video)) }
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun subscriptionChanged(channelId: String, channelName: String, subscribed: Boolean) =
+        lock.withLock { FlowNeuroEngine.onChannelSubscriptionChanged(requireContext(), channelId, channelName, subscribed) }
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun searched(query: String) = lock.withLock { FlowNeuroEngine.onSearchQuery(requireContext(), query) }
+
+    /** Searches that would find more of what the viewer likes, for filling Home. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun discoveryQueries(): List<String> = lock.withLock { FlowNeuroEngine.generateDiscoveryQueries() }
+
+    /** The interests Home shows as chips, by label. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun interests(): List<String> = lock.withLock { FlowNeuroEngine.interestChips().map { it.label } }
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun totalInteractions(): Int = lock.withLock { FlowNeuroEngine.getBrainSnapshot().totalInteractions }
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun reset() = lock.withLock { FlowNeuroEngine.resetBrain() }
+
+    private fun requireContext(): Context = context ?: error("SharedNeuro.start wasn't called")
+}
+
+enum class SharedInteraction(internal val type: InteractionType) {
+    CLICK(InteractionType.CLICK),
+    LIKED(InteractionType.LIKED),
+    WATCHED(InteractionType.WATCHED),
+    SKIPPED(InteractionType.SKIPPED),
+    DISLIKED(InteractionType.DISLIKED),
+    SAVED(InteractionType.SAVED),
+}
+
+internal fun androidVideo(video: SharedVideo, description: String = "") =
+    Video(
+        id = video.id,
+        title = video.title,
+        channelName = video.channelName,
+        channelId = video.channelId,
+        thumbnailUrl = video.thumbnailUrl,
+        duration = video.durationSeconds,
+        viewCount = video.viewCount,
+        uploadDate = video.uploadDate,
+        description = description,
+        isShort = video.isShort,
+        isLive = video.isLive,
+    )

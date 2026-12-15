@@ -1,0 +1,36 @@
+package neuro
+
+import io.github.aedev.flow.shared.SharedInteraction
+import io.github.aedev.flow.shared.SharedNeuro
+import io.github.aedev.flow.shared.SharedVideo
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+
+/** Android's FlowNeuro, run through the Mac facade on the JVM, learning and ranking offline. */
+class SharedNeuroTests {
+    private fun video(id: String, title: String, channel: String) =
+        SharedVideo(id, title, channel, "UC$channel", "", 600, 10_000, "1 day ago", false, false)
+
+    @Test
+    fun learnsAndRanks() = runBlocking {
+        val dir = Files.createTempDirectory("neuro").toString()
+        SharedNeuro.start(dir)
+        val redstone = (1..6).map { video("r$it", "Minecraft redstone computer tutorial part $it", "Redstoner") }
+        redstone.forEach { SharedNeuro.record(it, SharedInteraction.WATCHED, 95f, "Building logic gates with redstone in Minecraft survival") }
+        SharedNeuro.record(video("c1", "Easy pasta carbonara recipe", "Chef"), SharedInteraction.SKIPPED, 3f, "")
+        assertTrue(SharedNeuro.totalInteractions() >= 6, "interactions ${SharedNeuro.totalInteractions()}")
+
+        val candidates = listOf(
+            video("x1", "Italian cooking: lasagna at home", "Kitchen"),
+            video("x2", "Redstone piston door tutorial Minecraft", "Builder"),
+            video("x3", "Stock market news today", "Finance"),
+        )
+        val ranked = SharedNeuro.rank(candidates, emptyList())
+        println("NEURO ranked $ranked, queries ${SharedNeuro.discoveryQueries()}, interests ${SharedNeuro.interests()}")
+        assertEquals("x2", ranked.first())
+        assertTrue(java.io.File("$dir/datastore").exists() || java.io.File(dir).list()!!.isNotEmpty(), "nothing saved under $dir")
+    }
+}
