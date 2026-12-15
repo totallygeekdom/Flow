@@ -9,6 +9,10 @@ import io.github.aedev.flow.innertube.pages.WatchRelatedEntry
 import io.github.aedev.flow.innertube.pages.WatchRelatedResults
 import io.github.aedev.flow.innertube.pages.parseYouTubeViewCount
 import io.github.aedev.flow.innertube.pages.relatedContinuationResults
+import io.github.aedev.flow.innertube.pages.channel.ChannelTabContent
+import io.github.aedev.flow.innertube.pages.channel.ChannelTabKind
+import io.github.aedev.flow.innertube.pages.renderer.FeedItem
+import io.github.aedev.flow.innertube.pages.renderer.FeedItemOwner
 import io.github.aedev.flow.innertube.pages.search.resultVideos
 import io.github.aedev.flow.innertube.pages.watchRelatedResults
 import io.github.aedev.flow.utils.ThumbnailUrlResolver
@@ -75,7 +79,67 @@ object FlowYouTube {
             continuation = page.continuation,
         )
     }
+
+    /**
+     * A channel tab's first page when [continuation] is null, otherwise the page it points to.
+     * The first page also reads the landing page for the header, like Android's channel screen.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun channelTab(
+        channelId: String,
+        channelName: String,
+        tab: SharedChannelTab,
+        continuation: String?,
+    ): SharedChannelPage {
+        val owner = FeedItemOwner(id = channelId, name = channelName)
+        if (continuation != null) {
+            val content = YouTube.channelTabContinuation(continuation, owner, tab.kind).getOrThrow()
+            return content.toSharedChannelPage(header = null)
+        }
+        val header = YouTube.channelLanding(channelId).getOrNull()?.header
+        val content =
+            YouTube
+                .channelTab(channelId, tab.params, header?.let { FeedItemOwner(it.id, it.title, it.avatarUrl, it.handle) } ?: owner, tab.kind)
+                .getOrThrow()
+        return content.toSharedChannelPage(header)
+    }
 }
+
+private fun ChannelTabContent.toSharedChannelPage(header: io.github.aedev.flow.innertube.pages.channel.ChannelHeader?): SharedChannelPage {
+    val all = items + sections.flatMap { it.items }
+    return SharedChannelPage(
+        channelName = header?.title,
+        avatarUrl = header?.avatarUrl?.takeIf { it.isNotBlank() },
+        subscriberText = header?.subscriberCountText,
+        videos = all.filterIsInstance<FeedItem.VideoItem>().map { sharedVideo(it.video) },
+        shorts = all.filterIsInstance<FeedItem.ShortItem>().map { sharedVideo(it.video) },
+        playlists =
+            all.filterIsInstance<FeedItem.PlaylistItem>().map {
+                SharedPlaylist(it.playlist.id, it.playlist.name, it.playlist.thumbnailUrl, it.playlist.videoCount)
+            },
+        continuation = continuation,
+    )
+}
+
+/** The channel tabs the Mac app shows. */
+enum class SharedChannelTab(internal val kind: ChannelTabKind, internal val params: String) {
+    VIDEOS(ChannelTabKind.Videos, "EgZ2aWRlb3PyBgQKAjoA"),
+    SHORTS(ChannelTabKind.Shorts, "EgZzaG9ydHPyBgUKA5oBAA=="),
+    PLAYLISTS(ChannelTabKind.Playlists, "EglwbGF5bGlzdHPyBgoKCEIGCgIQaCIA"),
+}
+
+class SharedChannelPage(
+    /** Only on a first page: the header comes from the channel's landing page. */
+    val channelName: String?,
+    val avatarUrl: String?,
+    val subscriberText: String?,
+    val videos: List<SharedVideo>,
+    val shorts: List<SharedVideo>,
+    val playlists: List<SharedPlaylist>,
+    val continuation: String?,
+)
+
+class SharedPlaylist(val id: String, val title: String, val thumbnailUrl: String, val videoCount: Int)
 
 class SharedWatchNext(
     val related: List<SharedVideo>,

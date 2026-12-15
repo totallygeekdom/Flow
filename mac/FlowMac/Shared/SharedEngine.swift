@@ -76,6 +76,50 @@ enum SharedEngine {
         return CorePlaylistPage(playlist: details, videos: page.videos.map(video(from:)), continuation: page.continuation)
     }
 
+    /// A channel tab's first page.
+    static func channel(id: String, tab: ChannelTab, knownName: String = "") async throws -> CoreChannelPage {
+        guard isEnabled else { return try await InnerTube.shared.channel(id: id, tab: tab) }
+        let page = try await FlowYouTube.shared.channelTab(channelId: id, channelName: knownName, tab: sharedTab(tab), continuation: nil)
+        return channelPage(page, channel: CoreChannel(id: id, name: knownName))
+    }
+
+    /// The next page of a channel tab.
+    static func channelMore(_ channel: CoreChannel, tab: ChannelTab, token: String) async throws -> CoreChannelPage {
+        guard isEnabled else { return try await InnerTube.shared.channelMore(channel, tab: tab, token: token) }
+        let page = try await FlowYouTube.shared.channelTab(channelId: channel.id, channelName: channel.name, tab: sharedTab(tab), continuation: token)
+        return channelPage(page, channel: channel)
+    }
+
+    private static func sharedTab(_ tab: ChannelTab) -> SharedChannelTab {
+        switch tab {
+        case .videos: .videos
+        case .shorts: .shorts
+        case .playlists: .playlists
+        }
+    }
+
+    private static func channelPage(_ page: SharedChannelPage, channel: CoreChannel) -> CoreChannelPage {
+        var header = channel
+        if let name = page.channelName, !name.isEmpty { header.name = name }
+        if let avatar = page.avatarUrl { header.thumbnailURL = URL(string: avatar) }
+        if let subscribers = page.subscriberText { header.subscriberText = subscribers }
+        return CoreChannelPage(
+            channel: header,
+            videos: page.videos.map(video(from:)),
+            shorts: page.shorts.map { var short = video(from: $0); short.isShort = true; return short },
+            playlists: page.playlists.map {
+                CorePlaylist(
+                    id: $0.id,
+                    title: $0.title,
+                    channelName: header.name,
+                    videoCount: $0.videoCount > 0 ? Int($0.videoCount) : nil,
+                    thumbnailURL: URL(string: $0.thumbnailUrl)
+                )
+            },
+            continuation: page.continuation
+        )
+    }
+
     private static func video(from shared: SharedVideo) -> CoreVideo {
         CoreVideo(
             id: shared.id,

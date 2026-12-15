@@ -11,3 +11,5 @@ typealias CoreSearchResults = SearchResults
 typealias CoreWatchNext = WatchNext
 typealias CoreCommentsPage = CommentsPage
 typealias CorePlaylistPage = PlaylistPage
+typealias CoreChannel = Channel
+typealias CoreChannelPage = ChannelPage

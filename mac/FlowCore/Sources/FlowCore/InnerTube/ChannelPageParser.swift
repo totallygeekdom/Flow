@@ -25,6 +25,14 @@ public struct ChannelPage: Sendable {
     public var playlists: [Playlist] = []
     /// Token for the next page, if there is one.
     public var continuation: String?
+
+    public init(channel: Channel, videos: [Video] = [], shorts: [Video] = [], playlists: [Playlist] = [], continuation: String? = nil) {
+        self.channel = channel
+        self.videos = videos
+        self.shorts = shorts
+        self.playlists = playlists
+        self.continuation = continuation
+    }
 }
 
 /// A page of a playlist.
