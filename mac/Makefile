@@ -1,13 +1,19 @@
 # Shortcuts for working on the Mac app from Terminal.
-.PHONY: project open build test live-test run
+.PHONY: project shared open build test shared-test live-test run
 
 project:            ## Create FlowMac.xcodeproj from project.yml
 	xcodegen generate
 
-open: project       ## Create the project and open it in Xcode
+shared:             ## Build the shared Kotlin core (Android's YouTube code) as FlowShared.xcframework
+	cd .. && ./gradlew -p mac/SharedCore assembleFlowSharedDebugXCFramework --console=plain
+
+shared-test:        ## Run the shared core's tests on the JVM
+	cd .. && ./gradlew -p mac/SharedCore jvmTest --console=plain
+
+open: project shared       ## Create the project and open it in Xcode
 	open FlowMac.xcodeproj
 
-build: project      ## Build the app without opening Xcode
+build: project shared ## Build the app without opening Xcode
 	xcodebuild -project FlowMac.xcodeproj -scheme FlowMac -configuration Debug -derivedDataPath build build
 
 test:               ## Run the FlowCore unit tests

@@ -2,9 +2,11 @@ name: Mac app
 
 on:
   push:
-    paths: [ 'mac/**', '.github/workflows/mac.yml' ]
+    # The shared core compiles Android's source, so Android changes are checked here too.
+    paths: [ 'mac/**', 'app/src/main/java/**', '.github/workflows/mac.yml' ]
   pull_request:
-    paths: [ 'mac/**', '.github/workflows/mac.yml' ]
+    # The shared core compiles Android's source, so Android changes are checked here too.
+    paths: [ 'mac/**', 'app/src/main/java/**', '.github/workflows/mac.yml' ]
   workflow_dispatch:
 
 concurrency:
@@ -22,6 +24,12 @@ jobs:
         working-directory: mac
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Test shared core
+        run: make shared-test
       - name: Install XcodeGen
         run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
       - name: Test FlowCore

@@ -140,7 +140,12 @@ struct SearchView: View {
             guard !text.isEmpty, text != lastQuery else { suggestions = []; return }
             try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled else { return }
-            let found = (try? await InnerTube.shared.suggestions(for: text)) ?? []
+            let found: [String]
+            if SharedEngine.isEnabled {
+                found = (try? await SharedEngine.suggestions(for: text)) ?? []
+            } else {
+                found = (try? await InnerTube.shared.suggestions(for: text)) ?? []
+            }
             // Picking a suggestion changes the text and searches at once; don't
             // reopen the list for a query that's already been searched.
             guard !Task.isCancelled, text != lastQuery else { return }
@@ -150,11 +155,19 @@ struct SearchView: View {
 
     private func loadMore() async {
         guard let token = results.continuation,
-              let more = try? await InnerTube.shared.searchMore(token) else {
+              let more = try? await nextPage(token) else {
             results.continuation = nil
             return
         }
         results.append(more)
+    }
+
+    private func nextPage(_ token: String) async throws -> SearchResults {
+        if SharedEngine.isEnabled {
+            try await SharedEngine.searchVideos(lastQuery, continuation: token)
+        } else {
+            try await InnerTube.shared.searchMore(token)
+        }
     }
 
     private func search(_ query: String) async {
@@ -165,7 +178,12 @@ struct SearchView: View {
         errorMessage = nil
         defer { isSearching = false }
         do {
-            results = try await InnerTube.shared.searchAll(query)
+            // Settings > Playback can switch search to the Android app's own YouTube code.
+            if SharedEngine.isEnabled {
+                results = try await SharedEngine.searchVideos(query)
+            } else {
+                results = try await InnerTube.shared.searchAll(query)
+            }
         } catch {
             errorMessage = error.localizedDescription
         }

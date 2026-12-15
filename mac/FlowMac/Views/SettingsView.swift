@@ -7,6 +7,7 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = true
     @AppStorage("preferredQuality") private var preferredQuality = "1080p"
+    @AppStorage("useSharedEngine") private var useSharedEngine = false
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
     @State private var confirmingReset = false
@@ -21,6 +22,8 @@ struct SettingsView: View {
                     get: { playerController.autoplay },
                     set: { playerController.autoplay = $0 }
                 ))
+                Toggle("Search with Flow's Android YouTube engine (beta)", isOn: $useSharedEngine)
+                    .help("Uses the Android app's own YouTube code, built for the Mac from mac/SharedCore.")
                 Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }
