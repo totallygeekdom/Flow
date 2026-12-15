@@ -7,6 +7,12 @@ struct ShortsSelection: Hashable {
     let index: Int
 }
 
+/// Where more Shorts come from when you near the end of the list. Only the Shorts feed has one.
+struct ShortsSource {
+    var continuation: String?
+    var load: (String?) async throws -> (shorts: [Video], continuation: String?)
+}
+
 /// A vertical Shorts player like Flow on Android: one Short fills the
 /// height, and you scroll or swipe up and down (or press ↑ ↓) to move
 /// between them. Each Short loops, and leaving the page stops playback.
@@ -14,12 +20,19 @@ struct ShortsPlayerView: View {
     let selection: ShortsSelection
 
     @Environment(PlayerController.self) private var controller
+    @State private var shorts: [Video]
+    @State private var source: ShortsSource?
+    @State private var isLoadingMore = false
+    /// Titles and channels looked up for Shorts that came without them, by id.
+    @State private var details: [String: Video] = [:]
     @State private var currentID: String?
     /// Keyboard focus, so ↑ ↓ and space reach this page without a click first.
     @FocusState private var isFocused: Bool
 
-    init(selection: ShortsSelection) {
+    init(selection: ShortsSelection, source: ShortsSource? = nil) {
         self.selection = selection
+        _shorts = State(initialValue: selection.shorts)
+        _source = State(initialValue: source)
         _currentID = State(initialValue: selection.shorts[safe: selection.index]?.id)
     }
 
@@ -27,8 +40,8 @@ struct ShortsPlayerView: View {
         GeometryReader { geometry in
             ScrollView(.vertical) {
                 LazyVStack(spacing: 0) {
-                    ForEach(selection.shorts) { short in
-                        ShortPage(video: short, isActive: short.id == currentID, size: geometry.size)
+                    ForEach(shorts) { short in
+                        ShortPage(video: details[short.id] ?? short, isActive: short.id == currentID, size: geometry.size)
                             .id(short.id)
                     }
                 }
@@ -72,13 +85,33 @@ struct ShortsPlayerView: View {
     }
 
     private func playCurrent() async {
-        guard let id = currentID, let short = selection.shorts.first(where: { $0.id == id }) else { return }
-        await controller.play(short)
+        guard let id = currentID, let index = shorts.firstIndex(where: { $0.id == id }) else { return }
+        let short = shorts[index]
+        if short.title.isEmpty, details[id] == nil {
+            Task { if let found = await SharedEngine.shortDetails(id: id) { details[id] = found } }
+        }
+        if index >= shorts.count - 3 { Task { await loadMore() } }
+        await controller.play(details[id] ?? short)
+    }
+
+    /// Appends the next stretch of the feed, when there is a feed to page.
+    private func loadMore() async {
+        guard let source, source.continuation != nil, !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        do {
+            let page = try await source.load(source.continuation)
+            let known = Set(shorts.map(\.id))
+            shorts += page.shorts.filter { !known.contains($0.id) }
+            self.source?.continuation = page.continuation
+        } catch {
+            print("Shorts: next stretch failed: \(error)")
+        }
     }
 
     private func move(by offset: Int) {
-        guard let index = selection.shorts.firstIndex(where: { $0.id == currentID }),
-              let next = selection.shorts[safe: index + offset] else { return }
+        guard let index = shorts.firstIndex(where: { $0.id == currentID }),
+              let next = shorts[safe: index + offset] else { return }
         withAnimation(.easeInOut(duration: 0.3)) { currentID = next.id }
         isFocused = true
     }
@@ -148,5 +181,46 @@ private struct ShortPage: View {
 extension Array {
     subscript(safe index: Int) -> Element? {
         indices.contains(index) ? self[index] : nil
+    }
+}
+
+/// The Shorts section: YouTube's endless Shorts feed in the vertical player, like Flow's
+/// Shorts tab on Android. More Shorts load as you near the end.
+struct ShortsFeedView: View {
+    @State private var first: (shorts: [Video], continuation: String?)?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Group {
+            if let first {
+                ShortsPlayerView(
+                    selection: ShortsSelection(shorts: first.shorts, index: 0),
+                    source: ShortsSource(continuation: first.continuation) { token in
+                        try await SharedEngine.shortsFeed(continuation: token)
+                    }
+                )
+            } else if let errorMessage {
+                ContentUnavailableView {
+                    Label("Couldn't Load Shorts", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(errorMessage)
+                } actions: {
+                    Button("Try Again") { Task { await load() } }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        errorMessage = nil
+        do {
+            let page = try await SharedEngine.shortsFeed()
+            if page.shorts.isEmpty { errorMessage = "YouTube sent no Shorts." } else { first = page }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }

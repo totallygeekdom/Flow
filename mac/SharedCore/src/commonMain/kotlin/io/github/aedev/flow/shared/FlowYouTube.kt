@@ -84,6 +84,49 @@ object FlowYouTube {
         return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, page.totalText)
     }
 
+    /**
+     * The Shorts feed, or its next stretch when [continuation] is set. YouTube's sequence names
+     * each Short and its poster frame only; [shortDetails] fills in the rest for one Short.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun shortsFeed(continuation: String?): SharedVideoPage {
+        val page = YouTube.shorts(continuation).getOrThrow()
+        val videos =
+            page.entries.distinctBy { it.videoId }.map {
+                SharedVideo(
+                    id = it.videoId,
+                    title = "",
+                    channelName = "",
+                    channelId = "",
+                    thumbnailUrl = it.posterUrl ?: "https://i.ytimg.com/vi/${it.videoId}/oar2.jpg",
+                    durationSeconds = 0,
+                    viewCount = 0,
+                    uploadDate = "",
+                    isShort = true,
+                    isLive = false,
+                )
+            }
+        return SharedVideoPage(videos, page.continuation)
+    }
+
+    /** One Short's title and channel, which the feed leaves out; null when YouTube won't say. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun shortDetails(videoId: String): SharedVideo? {
+        val overlay = YouTube.reelItem(videoId).getOrNull()?.overlay ?: return null
+        return SharedVideo(
+            id = videoId,
+            title = overlay.title.orEmpty(),
+            channelName = overlay.channelName.orEmpty(),
+            channelId = overlay.channelId.orEmpty(),
+            thumbnailUrl = "https://i.ytimg.com/vi/$videoId/oar2.jpg",
+            durationSeconds = 0,
+            viewCount = 0,
+            uploadDate = overlay.relativeTimestamp.orEmpty(),
+            isShort = true,
+            isLive = false,
+        )
+    }
+
     /** Replies under a comment, from [SharedComment.repliesToken], or their next page. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun commentReplies(token: String): SharedCommentPage {

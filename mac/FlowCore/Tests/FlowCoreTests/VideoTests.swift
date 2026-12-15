@@ -18,6 +18,6 @@ final class VideoTests: XCTestCase {
     }
 
     func testSidebarShortcutsAreSequential() {
-        XCTAssertEqual(SidebarItem.allCases.map(\.shortcutNumber), [1, 2, 3, 4, 5])
+        XCTAssertEqual(SidebarItem.allCases.map(\.shortcutNumber), [1, 2, 3, 4, 5, 6])
     }
 }

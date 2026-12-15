@@ -30,6 +30,7 @@ struct ContentView: View {
                     switch appState.selectedSection {
                     case .home: HomeView()
                     case .explore: ExploreView()
+                    case .shorts: ShortsFeedView()
                     case .subscriptions: SubscriptionsView()
                     case .search: SearchView()
                     case .library: LibraryView()

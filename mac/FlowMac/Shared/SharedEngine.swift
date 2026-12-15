@@ -67,6 +67,18 @@ enum SharedEngine {
         return commentsPage(from: try await FlowYouTube.shared.comments(token: token))
     }
 
+    /// The Shorts feed, or its next stretch. Always the shared engine: FlowCore has no Shorts feed.
+    static func shortsFeed(continuation: String? = nil) async throws -> (shorts: [CoreVideo], continuation: String?) {
+        let page = try await FlowYouTube.shared.shortsFeed(continuation: continuation)
+        return (page.videos.map(video(from:)), page.continuation)
+    }
+
+    /// A Short's title and channel, for Shorts that arrived without them.
+    static func shortDetails(id: String) async -> CoreVideo? {
+        guard let details = try? await FlowYouTube.shared.shortDetails(videoId: id) else { return nil }
+        return video(from: details)
+    }
+
     /// Replies under a comment, or their next page. Only the shared engine gives
     /// comments a `repliesToken`, so this always uses it.
     static func commentReplies(_ token: String) async throws -> CoreCommentsPage {

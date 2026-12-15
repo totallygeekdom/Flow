@@ -5,6 +5,7 @@
 public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
     case home
     case explore
+    case shorts
     case subscriptions
     case search
     case library
@@ -15,6 +16,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .home: "Home"
         case .explore: "Explore"
+        case .shorts: "Shorts"
         case .subscriptions: "Subscriptions"
         case .search: "Search"
         case .library: "Library"
@@ -26,6 +28,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .home: "house"
         case .explore: "safari"
+        case .shorts: "play.rectangle.on.rectangle"
         case .subscriptions: "play.square.stack"
         case .search: "magnifyingglass"
         case .library: "books.vertical"
