@@ -57,7 +57,9 @@ inline fun <T> synchronized(lock: Any, block: () -> T): T {
 
 @PublishedApi internal expect fun globalUnlock()
 
-open class IOException(message: String? = null, cause: Throwable? = null) : Exception(message, cause)
+// Ktor's engines throw kotlinx.io's IOException (java.io's on the JVM, DarwinHttpRequestException on
+// the Mac), so the stand-in must be that type for InnerTubeRetry to retry a dropped connection.
+typealias IOException = kotlinx.io.IOException
 
 open class InterruptedIOException(message: String? = null) : IOException(message)
 
