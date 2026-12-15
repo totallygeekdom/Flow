@@ -29,7 +29,6 @@ val sharedFiles = listOf(
  * next step; remove each one from this list as it is fixed.
  */
 val notYetPortable = listOf<String>(
-    "io/github/aedev/flow/data/model/Models.kt",
     "io/github/aedev/flow/innertube/ChannelBrowseCache.kt",
     "io/github/aedev/flow/innertube/InnerTube.kt",
     "io/github/aedev/flow/innertube/InnerTubeBodyGate.kt",
