@@ -1,0 +1,326 @@
+import SwiftUI
+import FlowCore
+
+// Placeholder screens. Each one becomes a real feature in later steps:
+// Home and Subscriptions in step 3, Search in step 2, Library in step 3.
+// `ContentUnavailableView` is Apple's built-in "nothing here yet" layout.
+
+struct HomeView: View {
+    @Environment(LibraryModel.self) private var library
+
+    var body: some View {
+        Group {
+            if library.homeFeed.isEmpty && library.isLoadingHome {
+                ProgressView("Finding videos for you…")
+            } else if library.homeFeed.isEmpty {
+                ContentUnavailableView {
+                    Label("Nothing Here Yet", systemImage: "sparkles")
+                } description: {
+                    Text(library.lastError ?? "Search for something and watch a few videos, or subscribe to channels. FlowNeuro learns what you like, right here on your Mac.")
+                } actions: {
+                    Button("Refresh") { Task { await library.refreshHome() } }
+                }
+            } else {
+                ScrollView {
+                    let interests = library.topInterests()
+                    if !interests.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack {
+                                ForEach(interests, id: \.self) { interest in
+                                    Text(interest)
+                                        .font(.callout)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(.quaternary, in: Capsule())
+                                }
+                            }
+                            .padding(.horizontal)
+                        }
+                        .padding(.top)
+                        .help("What FlowNeuro thinks you're into")
+                    }
+                    VideoGrid(videos: library.homeFeed, showsNotInterested: true)
+                }
+            }
+        }
+        .navigationTitle("Home")
+        .toolbar {
+            Button { Task { await library.refreshHome() } } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+            .keyboardShortcut("r", modifiers: .command)
+            .disabled(library.isLoadingHome)
+        }
+        .task {
+            // Not awaited: at launch the view is rebuilt right after it appears,
+            // which cancels its task and would cancel every request in the load.
+            if library.homeFeed.isEmpty || library.homeIsStale { Task { await library.refreshHome() } }
+        }
+    }
+}
+
+struct SubscriptionsView: View {
+    @Environment(LibraryModel.self) private var library
+
+    var body: some View {
+        Group {
+            if library.data.subscriptions.isEmpty {
+                ContentUnavailableView(
+                    "No Subscriptions Yet",
+                    systemImage: "play.square.stack",
+                    description: Text("Open a video and click Subscribe next to the channel name.")
+                )
+            } else if library.subscriptionFeed.isEmpty && library.isLoadingSubscriptions {
+                ProgressView("Loading your subscriptions…")
+            } else {
+                ScrollView {
+                    VideoGrid(videos: library.subscriptionFeed)
+                }
+            }
+        }
+        .navigationTitle("Subscriptions")
+        .toolbar {
+            Button { Task { await library.refreshSubscriptions() } } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+            .keyboardShortcut("r", modifiers: .command)
+            .disabled(library.isLoadingSubscriptions)
+        }
+        .task {
+            if library.subscriptionFeed.isEmpty { await library.refreshSubscriptions() }
+        }
+    }
+}
+
+struct SearchView: View {
+    @Environment(LibraryModel.self) private var library
+    @Environment(AppState.self) private var appState
+    @State private var results = SearchResults()
+    @State private var isSearching = false
+    @State private var errorMessage: String?
+    @State private var lastQuery = ""
+    @State private var suggestions: [String] = []
+    /// The filter chosen from the toolbar menu; nil searches unfiltered.
+    @State private var filterParams: String?
+    /// The menu comes with the first page and stays while you page or refilter.
+    @State private var filterGroups: [SearchFilterGroup] = []
+
+    var body: some View {
+        @Bindable var appState = appState
+
+        Group {
+            if isSearching {
+                ProgressView("Searching…")
+            } else if let errorMessage {
+                ContentUnavailableView("Search Failed", systemImage: "wifi.exclamationmark", description: Text(errorMessage))
+            } else if lastQuery.isEmpty {
+                ContentUnavailableView(
+                    "Search YouTube",
+                    systemImage: "magnifyingglass",
+                    description: Text("Type in the search field in the toolbar and press Return.")
+                )
+            } else if results.isEmpty {
+                ContentUnavailableView.search(text: lastQuery)
+            } else {
+                SearchResultsView(results: results, loadMore: loadMore)
+            }
+        }
+        .navigationTitle(lastQuery.isEmpty ? "Search" : lastQuery)
+        .toolbar {
+            if !filterGroups.isEmpty {
+                ToolbarItem {
+                    Menu {
+                        ForEach(filterGroups, id: \.title) { group in
+                            Section(group.title) {
+                                ForEach(group.options, id: \.params) { option in
+                                    Button {
+                                        // Picking the chosen option again clears the filter.
+                                        filterParams = option.isSelected || option.params.isEmpty ? nil : option.params
+                                        Task { await search(lastQuery, keepingFilter: true) }
+                                    } label: {
+                                        if option.isSelected {
+                                            Label(option.label, systemImage: "checkmark")
+                                        } else {
+                                            Text(option.label)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
+                    }
+                    .help("Filter by upload date, type, duration or sort order")
+                }
+            }
+        }
+        // Puts a native search field in the window's toolbar.
+        .searchable(text: $appState.searchText, placement: .toolbar)
+        // Suggestions drop down under the search field as you type.
+        .searchSuggestions {
+            ForEach(suggestions, id: \.self) { suggestion in
+                Label(suggestion, systemImage: "magnifyingglass").searchCompletion(suggestion)
+            }
+        }
+        .onSubmit(of: .search) {
+            suggestions = []
+            Task { await search(appState.searchText) }
+        }
+        // Waits for a pause in typing before asking, and cancels the
+        // previous request when you type again.
+        .task(id: appState.searchText) {
+            let text = appState.searchText.trimmingCharacters(in: .whitespaces)
+            guard !text.isEmpty, text != lastQuery else { suggestions = []; return }
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
+            let found: [String]
+            if SharedEngine.isEnabled {
+                found = (try? await SharedEngine.suggestions(for: text)) ?? []
+            } else {
+                found = (try? await InnerTube.shared.suggestions(for: text)) ?? []
+            }
+            // Picking a suggestion changes the text and searches at once; don't
+            // reopen the list for a query that's already been searched.
+            guard !Task.isCancelled, text != lastQuery else { return }
+            suggestions = found
+        }
+    }
+
+    private func loadMore() async {
+        guard let token = results.continuation,
+              let more = try? await nextPage(token) else {
+            results.continuation = nil
+            return
+        }
+        results.append(more)
+    }
+
+    private func nextPage(_ token: String) async throws -> SearchResults {
+        if SharedEngine.isEnabled {
+            try await SharedEngine.searchVideos(lastQuery, continuation: token, params: filterParams)
+        } else {
+            try await InnerTube.shared.searchMore(token)
+        }
+    }
+
+    private func search(_ query: String, keepingFilter: Bool = false) async {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return }
+        if !keepingFilter {
+            filterParams = nil
+            filterGroups = []
+        }
+        lastQuery = query
+        library.didSearch(query)
+        isSearching = true
+        errorMessage = nil
+        defer { isSearching = false }
+        do {
+            // Settings > Playback can switch search to the Android app's own YouTube code.
+            if SharedEngine.isEnabled {
+                results = try await SharedEngine.searchVideos(query, params: filterParams)
+                if !results.filterGroups.isEmpty { filterGroups = results.filterGroups }
+            } else {
+                results = try await InnerTube.shared.searchAll(query)
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct LibraryView: View {
+    @Environment(LibraryModel.self) private var library
+    @State private var confirmingClear = false
+
+    var body: some View {
+        List {
+            Section("Subscriptions") {
+                if library.data.subscriptions.isEmpty {
+                    Text("None yet").foregroundStyle(.secondary)
+                }
+                ForEach(library.data.subscriptions) { channel in
+                    NavigationLink(value: channel) {
+                        HStack {
+                            ChannelAvatar(channel: channel, size: 24)
+                            Text(channel.name)
+                        }
+                    }
+                }
+            }
+            Section("My Playlists") {
+                if library.data.userPlaylists.isEmpty {
+                    Text("Make a playlist from the ⋯ menu on a video, or here.").foregroundStyle(.secondary)
+                }
+                ForEach(library.data.userPlaylists) { playlist in
+                    NavigationLink(value: playlist) {
+                        Label {
+                            Text(playlist.name)
+                            Text("\(playlist.videos.count) videos").foregroundStyle(.secondary)
+                        } icon: {
+                            Image(systemName: "music.note.list")
+                        }
+                    }
+                    .contextMenu {
+                        Button("Rename…") { library.nameRequest = PlaylistNameRequest(renaming: playlist) }
+                        Button("Delete", role: .destructive) { library.deletePlaylist(playlist.id) }
+                    }
+                }
+                Button("New Playlist…", systemImage: "plus") { library.nameRequest = PlaylistNameRequest() }
+                    .buttonStyle(.link)
+            }
+            if !library.data.savedPlaylists.isEmpty {
+                Section("Saved Playlists") {
+                    ForEach(library.data.savedPlaylists) { playlist in
+                        NavigationLink(value: playlist) {
+                            Label(playlist.title, systemImage: "list.bullet.rectangle")
+                        }
+                    }
+                }
+            }
+            videoSection("Watch Later", videos: library.data.watchLater,
+                         empty: "Click the clock on a video to save it for later.")
+            videoSection("Liked Videos", videos: library.data.liked,
+                         empty: "Videos you like will appear here.")
+            Section("History") {
+                if library.data.history.isEmpty {
+                    Text("Videos you watch will appear here.").foregroundStyle(.secondary)
+                }
+                ForEach(library.data.history.prefix(200)) { entry in
+                    NavigationLink(value: entry.video) {
+                        VideoRow(video: entry.video)
+                            .overlay(alignment: .bottomLeading) {
+                                if entry.progress > 0 {
+                                    ProgressView(value: entry.progress)
+                                        .tint(.red)
+                                        .frame(width: 168)
+                                        .controlSize(.mini)
+                                }
+                            }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Library")
+        .toolbar {
+            Button("Clear History", systemImage: "trash") { confirmingClear = true }
+                .disabled(library.data.history.isEmpty)
+        }
+        .confirmationDialog("Clear your watch history?", isPresented: $confirmingClear) {
+            Button("Clear History", role: .destructive) { library.clearHistory() }
+        } message: {
+            Text("Your recommendations keep what they've learned. To reset those too, use Settings.")
+        }
+    }
+
+    private func videoSection(_ title: String, videos: [Video], empty: String) -> some View {
+        Section(title) {
+            if videos.isEmpty {
+                Text(empty).foregroundStyle(.secondary)
+            }
+            ForEach(videos) { video in
+                NavigationLink(value: video) { VideoRow(video: video) }
+            }
+        }
+    }
+}

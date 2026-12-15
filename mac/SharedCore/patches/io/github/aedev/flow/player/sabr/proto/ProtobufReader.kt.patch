@@ -1,0 +1,7 @@
+# UTF-8 decoding without java.nio Charsets.
+
+<<<<<<< FIND
+bytesValue.toString(Charsets.UTF_8)
+=======
+bytesValue.decodeToString()
+>>>>>>>

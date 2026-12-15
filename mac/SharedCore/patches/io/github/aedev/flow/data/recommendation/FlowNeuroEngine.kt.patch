@@ -1,0 +1,7 @@
+A fully qualified Java atomic split over two lines, which the import rewrite can't follow.
+<<<<<<< FIND
+        java.util.concurrent.atomic
+            .AtomicBoolean(false)
+=======
+        io.github.aedev.flow.shared.compat.AtomicBoolean(false)
+>>>>>>>

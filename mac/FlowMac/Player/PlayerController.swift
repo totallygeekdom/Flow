@@ -1,0 +1,351 @@
+import AVFoundation
+import AVKit
+import MediaPlayer
+import FlowCore
+
+/// Owns the one `AVPlayer` the app uses and everything about what's playing.
+///
+/// `@MainActor` means all of this runs on the main thread, which SwiftUI and
+/// AVKit both expect. Network calls still happen in the background because
+/// `await InnerTube.shared...` hops off the main thread while it waits.
+@MainActor
+@Observable
+final class PlayerController {
+    let player = AVPlayer()
+
+    private(set) var info: PlayerInfo?
+    private(set) var isLoading = false
+    /// False from the moment a video is chosen until it has really started drawing frames, so the
+    /// Shorts page can cover the player with the poster instead of showing the last video's frame.
+    private(set) var hasShownFrames = false
+    private(set) var errorMessage: String?
+    private(set) var isPlaying = false
+    /// Playback position, updated four times a second while playing.
+    private(set) var currentTime: Double = 0
+    private(set) var duration: Double = 0
+    var isLooping = UserDefaults.standard.bool(forKey: "loopVideos") {
+        didSet { UserDefaults.standard.set(isLooping, forKey: "loopVideos") }
+    }
+    var volume: Float = 1 { didSet { player.volume = volume } }
+    var rate: Float = 1 { didSet { if isPlaying { player.rate = rate } } }
+    /// Maximum video height, e.g. 1080. Changing it applies to the current video right away.
+    var maxHeight: Int = PlayerController.preferredMaxHeight {
+        didSet {
+            UserDefaults.standard.set("\(maxHeight)p", forKey: "preferredQuality")
+            applyQualityCap(to: player.currentItem)
+        }
+    }
+
+    /// Shorts always loop, whatever the Loop setting says.
+    var loopsCurrentVideo = false
+
+    /// Play the first Up next video when one ends, like Flow on Android.
+    var autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(autoplay, forKey: "autoplay") }
+    }
+    /// Up next for the current video, and the token that loads its comments.
+    private(set) var related: [Video] = []
+    private(set) var commentsToken: String?
+    /// The video's chapters (shared engine only), in order.
+    private(set) var chapters: [Chapter] = []
+    var currentChapter: Chapter? { Chapter.current(in: chapters, at: currentTime) }
+    /// Set when a video ends and autoplay picked the next one. `ContentView`
+    /// opens it (or the mini player just plays it) and clears this.
+    var autoplayRequest: Video?
+
+    /// The video autoplay would pick: the first Up next you haven't mostly watched.
+    var upNext: Video? {
+        related.first { !$0.isShort && library.watchedFraction($0.id) < 0.9 } ?? related.first
+    }
+
+    static let qualityOptions = [2160, 1440, 1080, 720, 480, 360]
+    static let rateOptions: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
+    /// Set by `PlayerSurface` once the video layer exists.
+    @ObservationIgnored var pictureInPicture: AVPictureInPictureController? {
+        didSet {
+            pipObserver = pictureInPicture?.observe(\.isPictureInPictureActive, options: [.initial, .new]) { [weak self] pip, _ in
+                let active = pip.isPictureInPictureActive
+                Task { @MainActor in self?.isPictureInPictureActive = active }
+            }
+        }
+    }
+    /// True while the video is in the floating Picture in Picture window.
+    private(set) var isPictureInPictureActive = false
+    @ObservationIgnored private var pipObserver: NSKeyValueObservation?
+
+    private let library: LibraryModel
+    /// The furthest point reached in the current video, for watch history.
+    private var furthestTime: Double = 0
+
+    private var timeObserver: Any?
+    private var rateObserver: NSKeyValueObservation?
+    private var endObserver: NSObjectProtocol?
+
+    init(library: LibraryModel) {
+        self.library = library
+        setUpRemoteCommands()
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+            queue: .main
+        ) { [weak self] time in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.currentTime = time.seconds.isFinite ? time.seconds : 0
+                self.furthestTime = max(self.furthestTime, self.currentTime)
+                if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 { self.hasShownFrames = true }
+                if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
+                    self.duration = itemDuration
+                }
+                // Now Playing only needs whole seconds.
+                if Int(self.currentTime * 4) % 4 == 0 { self.updateNowPlayingTime() }
+            }
+        }
+        endObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, let item = note.object as? AVPlayerItem,
+                      item === self.player.currentItem else { return }
+                if self.isLooping || self.loopsCurrentVideo {
+                    self.player.seek(to: .zero)
+                    self.player.rate = self.rate
+                } else if self.autoplay, let next = self.upNext {
+                    self.autoplayRequest = next
+                }
+            }
+        }
+        rateObserver = player.observe(\.rate) { [weak self] player, _ in
+            let playing = player.rate != 0
+            Task { @MainActor in
+                self?.isPlaying = playing
+                self?.updateNowPlayingTime()
+            }
+        }
+    }
+
+    // MARK: Loading
+
+    /// Fetches stream URLs for `video` and starts playing it.
+    func play(_ video: Video) async {
+        if info?.video.id == video.id, player.currentItem != nil { return }
+
+        finishCurrentVideo()
+        related = []
+        commentsToken = nil
+        chapters = []
+        isLoading = true
+        errorMessage = nil
+        hasShownFrames = false
+        player.pause()
+        // Shorts swap videos in the same spot, so drop the old picture rather than flash its last frame.
+        if loopsCurrentVideo { player.replaceCurrentItem(with: nil) }
+        defer { isLoading = false }
+
+        do {
+            var info = try await InnerTube.shared.player(videoId: video.id)
+            guard let source = info.bestSource(maxHeight: maxHeight) else {
+                throw InnerTubeError.noPlayableStream
+            }
+            let item = try await Self.makeItem(for: source, fallback: info)
+            applyQualityCap(to: item)
+            // The list's copy may have details the player response lacks.
+            info.video.thumbnailURL = info.video.thumbnailURL ?? video.thumbnailURL
+            info.video.channelId = info.video.channelId ?? video.channelId
+            self.info = info
+            library.didStartWatching(info.video)
+            currentTime = 0
+            furthestTime = 0
+            duration = info.video.duration ?? 0
+            player.replaceCurrentItem(with: item)
+            // Pick up where you left off, like Flow on Android.
+            if let resume = library.resumePosition(for: info.video) {
+                await player.seek(to: CMTime(seconds: resume, preferredTimescale: 600))
+                currentTime = resume
+                furthestTime = resume
+            }
+            player.rate = rate
+            updateNowPlayingInfo()
+            await loadWatchNext(for: info.video.id)
+        } catch is CancellationError {
+            // The user navigated away before loading finished. Nothing to report.
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Up next and the comments token. Kept here rather than on the video page
+    /// so autoplay also works from the mini player.
+    private func loadWatchNext(for videoId: String) async {
+        guard let next = try? await SharedEngine.watchNext(videoId: videoId),
+              info?.video.id == videoId else { return }
+        related = next.related
+        commentsToken = next.commentsToken
+        chapters = next.chapters
+    }
+
+    /// Whether the full video page is showing. When it isn't, the video keeps
+    /// playing in the mini player, like Flow on Android.
+    var isOnVideoPage = false
+
+    var showsMiniPlayer: Bool {
+        info != nil && !isOnVideoPage && pictureInPicture?.isPictureInPictureActive != true
+    }
+
+    /// Ends playback entirely (the mini player's close button).
+    func stop() {
+        pictureInPicture?.stopPictureInPicture()
+        finishCurrentVideo()
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
+    }
+
+    /// Reports how much of the current video was watched, so FlowNeuro can learn
+    /// and the video can resume later. Called when switching videos and on quit.
+    func finishCurrentVideo() {
+        guard let info, info.video.id != "" else { return }
+        let length = duration > 0 ? duration : (info.video.duration ?? 0)
+        let progress = length > 0 ? min(furthestTime / length, 1) : 0
+        library.didFinishWatching(info.video, progress: progress, position: currentTime, description: info.description)
+        self.info = nil
+        furthestTime = 0
+    }
+
+    /// HLS picks its own quality as bandwidth allows; this caps it.
+    private func applyQualityCap(to item: AVPlayerItem?) {
+        let height = Double(maxHeight)
+        item?.preferredMaximumResolution = CGSize(width: height * 16 / 9, height: height)
+    }
+
+    private static var preferredMaxHeight: Int {
+        let setting = UserDefaults.standard.string(forKey: "preferredQuality") ?? "1080p"
+        // Settings stores "1080p"; strip the "p".
+        return Int(setting.dropLast()) ?? 1080
+    }
+
+    /// YouTube's stream servers expect the same user agent that asked for the URLs.
+    private static func asset(for url: URL) -> AVURLAsset {
+        AVURLAsset(url: url, options: [
+            "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": ClientProfile.visionOS.userAgent],
+        ])
+    }
+
+    private static func makeItem(for source: PlaybackSource, fallback info: PlayerInfo) async throws -> AVPlayerItem {
+        switch source {
+        case .hls(let url):
+            return AVPlayerItem(asset: asset(for: url))
+        case .muxed(let format):
+            return AVPlayerItem(asset: asset(for: format.url))
+        case .separate(let videoFormat, let audioFormat):
+            do {
+                return AVPlayerItem(asset: try await combine(video: videoFormat.url, audio: audioFormat.url))
+            } catch {
+                // If AVFoundation can't stitch the two streams, fall back to the single 360p file.
+                guard let muxed = info.bestMuxed else { throw error }
+                return AVPlayerItem(asset: asset(for: muxed.url))
+            }
+        }
+    }
+
+    /// YouTube sends HD video and audio as two separate files. An
+    /// `AVMutableComposition` lays both tracks on one timeline so AVPlayer
+    /// plays them as a single item.
+    private static func combine(video videoURL: URL, audio audioURL: URL) async throws -> AVComposition {
+        let videoAsset = asset(for: videoURL)
+        let audioAsset = asset(for: audioURL)
+        async let videoTracks = videoAsset.loadTracks(withMediaType: .video)
+        async let audioTracks = audioAsset.loadTracks(withMediaType: .audio)
+        async let videoDuration = videoAsset.load(.duration)
+
+        guard let videoTrack = try await videoTracks.first,
+              let audioTrack = try await audioTracks.first else {
+            throw InnerTubeError.noPlayableStream
+        }
+        let range = CMTimeRange(start: .zero, duration: try await videoDuration)
+
+        let composition = AVMutableComposition()
+        try composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)?
+            .insertTimeRange(range, of: videoTrack, at: .zero)
+        try composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)?
+            .insertTimeRange(range, of: audioTrack, at: .zero)
+        return composition
+    }
+
+    // MARK: Controls
+
+    func togglePlayPause() {
+        guard player.currentItem != nil else { return }
+        if player.rate == 0 { player.rate = rate } else { player.pause() }
+    }
+
+    func togglePictureInPicture() {
+        guard let pictureInPicture else { return }
+        if pictureInPicture.isPictureInPictureActive {
+            pictureInPicture.stopPictureInPicture()
+        } else {
+            pictureInPicture.startPictureInPicture()
+        }
+    }
+
+    func seek(to seconds: Double) {
+        currentTime = seconds
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    func skip(by seconds: Double) {
+        let target = player.currentTime() + CMTime(seconds: seconds, preferredTimescale: 600)
+        player.seek(to: max(target, .zero))
+    }
+
+    // MARK: Now Playing and media keys
+
+    /// Hooks up the keyboard's media keys, AirPods controls and Control Center.
+    private func setUpRemoteCommands() {
+        let center = MPRemoteCommandCenter.shared()
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.togglePlayPause() }
+            return .success
+        }
+        center.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.player.play() }
+            return .success
+        }
+        center.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.player.pause() }
+            return .success
+        }
+        center.skipForwardCommand.preferredIntervals = [10]
+        center.skipForwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.skip(by: 10) }
+            return .success
+        }
+        center.skipBackwardCommand.preferredIntervals = [10]
+        center.skipBackwardCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.skip(by: -10) }
+            return .success
+        }
+    }
+
+    private func updateNowPlayingInfo() {
+        guard let video = info?.video else { return }
+        var nowPlaying: [String: Any] = [
+            MPMediaItemPropertyTitle: video.title,
+            MPMediaItemPropertyArtist: video.channelName,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.video.rawValue,
+        ]
+        if let duration = video.duration { nowPlaying[MPMediaItemPropertyPlaybackDuration] = duration }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nowPlaying
+        updateNowPlayingTime()
+    }
+
+    private func updateNowPlayingTime() {
+        let center = MPNowPlayingInfoCenter.default()
+        guard var nowPlaying = center.nowPlayingInfo else { return }
+        nowPlaying[MPNowPlayingInfoPropertyElapsedPlaybackTime] = player.currentTime().seconds
+        nowPlaying[MPNowPlayingInfoPropertyPlaybackRate] = player.rate
+        center.nowPlayingInfo = nowPlaying
+        center.playbackState = player.rate == 0 ? .paused : .playing
+    }
+}

@@ -1,0 +1,419 @@
+package io.github.aedev.flow.shared
+
+import io.github.aedev.flow.data.model.Comment
+import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.innertube.YouTube
+import io.github.aedev.flow.innertube.models.response.VideoChaptersParser
+import io.github.aedev.flow.innertube.models.response.WatchMetadataResponse
+import io.github.aedev.flow.innertube.pages.VideoCommentsSection
+import io.github.aedev.flow.innertube.pages.WatchRelatedEntry
+import io.github.aedev.flow.innertube.pages.WatchRelatedResults
+import io.github.aedev.flow.innertube.pages.parseYouTubeViewCount
+import io.github.aedev.flow.innertube.pages.relatedContinuationResults
+import io.github.aedev.flow.innertube.pages.channel.ChannelTabContent
+import io.github.aedev.flow.innertube.pages.channel.ChannelTabKind
+import io.github.aedev.flow.innertube.pages.renderer.CommunityPost
+import io.github.aedev.flow.innertube.pages.renderer.FeedItem
+import io.github.aedev.flow.innertube.pages.renderer.PostAttachment
+import io.github.aedev.flow.innertube.pages.renderer.FeedItemOwner
+import io.github.aedev.flow.innertube.pages.renderer.videoOrNull
+import io.github.aedev.flow.innertube.pages.search.SearchSection
+import io.github.aedev.flow.innertube.pages.search.resultVideos
+import io.github.aedev.flow.innertube.pages.watchRelatedResults
+import io.github.aedev.flow.utils.ThumbnailUrlResolver
+import kotlin.coroutines.cancellation.CancellationException
+
+/**
+ * What the Mac app calls. Swift sees each function as `async throws` and gets plain
+ * value types back, so the Android models never leak into the SwiftUI code.
+ */
+object FlowYouTube {
+    /**
+     * A search's results, or the next page of one when [continuation] is set: videos and
+     * Shorts, plus the channels and playlists YouTube ranks among them.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun searchVideos(query: String, continuation: String?, params: String?): SharedVideoPage {
+        val page = YouTube.videoSearch(query, params = params, continuation = continuation).getOrThrow()
+        // Channels and playlists can sit in a results row or in a strip of suggestions; take both.
+        val items =
+            page.sections.flatMap {
+                when (it) {
+                    is SearchSection.Result -> listOf(it.item)
+                    is SearchSection.Strip -> it.shelf.items
+                }
+            }
+        return SharedVideoPage(
+            // A filtered search (Type: Shorts) can put its videos in strips rather than result rows.
+            videos = page.resultVideos().ifEmpty { items.mapNotNull(FeedItem::videoOrNull) }.map(::sharedVideo),
+            continuation = page.continuation,
+            filterGroups =
+                page.header.filterGroups.map { group ->
+                    SharedFilterGroup(
+                        group.title,
+                        // An option with no token is the default (or the one in force): empty params clears the filter.
+                        group.options.map { SharedFilterOption(it.label, it.selected, it.params.orEmpty()) },
+                    )
+                },
+            channels =
+                items.filterIsInstance<FeedItem.RelatedChannelItem>().map {
+                    SharedChannel(it.channel.id, it.channel.name, it.channel.thumbnailUrl, it.channel.subscriberCount)
+                },
+            playlists =
+                items.filterIsInstance<FeedItem.PlaylistItem>().map {
+                    SharedPlaylist(it.playlist.id, it.playlist.name, it.playlist.thumbnailUrl, it.playlist.videoCount)
+                },
+        )
+    }
+
+    /** Completions for what's been typed so far. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun suggestions(query: String): List<String> =
+        YouTube.videoSearchSuggestions(query).getOrThrow().map { it.text }
+
+    /**
+     * What sits beside a video on its watch page: the related lane, and where its comments
+     * load from. Both come from the one `next` response, like on Android.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun watchNext(videoId: String): SharedWatchNext {
+        val json = YouTube.watchNextJson(videoId).getOrThrow()
+        val related = json.watchRelatedResults(YouTube.locale.hl)
+        val section = YouTube.commentsSection(json)
+        return SharedWatchNext(
+            related = related.videos().filter { it.id != videoId }.map(::sharedVideo),
+            relatedContinuation = related.continuation,
+            commentsToken = (section as? VideoCommentsSection.Open)?.token,
+            commentsTurnedOff = section is VideoCommentsSection.TurnedOff,
+            chapters = VideoChaptersParser.parse(json).map { SharedChapter(it.title, it.startTimeSeconds, it.thumbnailUrl) },
+        )
+    }
+
+    /** More of the related lane, from [SharedWatchNext.relatedContinuation]. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun moreRelated(continuation: String): SharedVideoPage {
+        val related = YouTube.relatedContinuationJson(continuation).getOrThrow().relatedContinuationResults(YouTube.locale.hl)
+        return SharedVideoPage(related.videos().map(::sharedVideo), related.continuation)
+    }
+
+    /** A page of comments, from a watch page's comments token or a page's continuation. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun comments(token: String): SharedCommentPage {
+        val page = YouTube.comments(token, ownVideoId = null).getOrThrow()
+        return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, page.totalText)
+    }
+
+    /**
+     * The Shorts feed, or its next stretch when [continuation] is set. YouTube's sequence names
+     * each Short and its poster frame only; [shortDetails] fills in the rest for one Short.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun shortsFeed(continuation: String?): SharedVideoPage {
+        var page = YouTube.shorts(continuation).getOrThrow()
+        // The first page can hold a single Short (the seed), which would leave the player empty
+        // until the next page lands; like Android, read a second page straight away.
+        var entries = page.entries
+        if (continuation == null && entries.size < 5 && page.continuation != null) {
+            val second = YouTube.shorts(page.continuation).getOrNull()
+            if (second != null) {
+                entries = entries + second.entries
+                page = second
+            }
+        }
+        val videos =
+            entries.distinctBy { it.videoId }.map {
+                SharedVideo(
+                    id = it.videoId,
+                    title = "",
+                    channelName = "",
+                    channelId = "",
+                    thumbnailUrl = it.posterUrl ?: "https://i.ytimg.com/vi/${it.videoId}/oar2.jpg",
+                    durationSeconds = 0,
+                    viewCount = 0,
+                    uploadDate = "",
+                    isShort = true,
+                    isLive = false,
+                )
+            }
+        return SharedVideoPage(videos, page.continuation)
+    }
+
+    /** One Short's title and channel, which the feed leaves out; null when YouTube won't say. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun shortDetails(videoId: String): SharedVideo? {
+        val overlay = YouTube.reelItem(videoId).getOrNull()?.overlay ?: return null
+        return SharedVideo(
+            id = videoId,
+            title = overlay.title.orEmpty(),
+            channelName = overlay.channelName.orEmpty(),
+            channelId = overlay.channelId.orEmpty(),
+            thumbnailUrl = "https://i.ytimg.com/vi/$videoId/oar2.jpg",
+            durationSeconds = 0,
+            viewCount = 0,
+            uploadDate = overlay.relativeTimestamp.orEmpty(),
+            isShort = true,
+            isLive = false,
+        )
+    }
+
+    /** A channel's community posts, or the next page when [continuation] is set. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun channelPosts(channelId: String, channelName: String, avatarUrl: String, continuation: String?): SharedPostPage {
+        val page =
+            if (continuation == null) {
+                YouTube.communityPosts(channelId, channelName, avatarUrl).getOrThrow()
+            } else {
+                YouTube.communityPostsContinuation(continuation, channelName, avatarUrl).getOrThrow()
+            }
+        return SharedPostPage(page.posts.map(::sharedPost), page.continuation)
+    }
+
+    /** Replies under a comment, from [SharedComment.repliesToken], or their next page. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun commentReplies(token: String): SharedCommentPage {
+        val page = YouTube.commentReplies(token, ownVideoId = null).getOrThrow()
+        return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, page.totalText)
+    }
+
+    /** A playlist's first page when [continuation] is null, otherwise the page it points to. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun playlist(playlistId: String, continuation: String?): SharedPlaylistPage {
+        val page = YouTube.videoPlaylistPage(playlistId, continuation).getOrThrow()
+        return SharedPlaylistPage(
+            title = page.title,
+            ownerName = page.ownerName,
+            thumbnailUrl = page.thumbnailUrl,
+            videoCount = page.videoCount ?: -1,
+            videos = page.videos.map(::sharedVideo),
+            continuation = page.continuation,
+        )
+    }
+
+    /**
+     * A channel tab's first page when [continuation] is null, otherwise the page it points to.
+     * The first page also reads the landing page for the header, like Android's channel screen.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun channelTab(
+        channelId: String,
+        channelName: String,
+        tab: SharedChannelTab,
+        continuation: String?,
+    ): SharedChannelPage {
+        val owner = FeedItemOwner(id = channelId, name = channelName)
+        if (continuation != null) {
+            val content = YouTube.channelTabContinuation(continuation, owner, tab.kind).getOrThrow()
+            return content.toSharedChannelPage(header = null)
+        }
+        val header = YouTube.channelLanding(channelId).getOrNull()?.header
+        val content =
+            YouTube
+                .channelTab(channelId, tab.params, header?.let { FeedItemOwner(it.id, it.title, it.avatarUrl, it.handle) } ?: owner, tab.kind)
+                .getOrThrow()
+        return content.toSharedChannelPage(header)
+    }
+}
+
+private fun ChannelTabContent.toSharedChannelPage(header: io.github.aedev.flow.innertube.pages.channel.ChannelHeader?): SharedChannelPage {
+    val all = items + sections.flatMap { it.items }
+    return SharedChannelPage(
+        channelName = header?.title,
+        avatarUrl = header?.avatarUrl?.takeIf { it.isNotBlank() },
+        subscriberText = header?.subscriberCountText,
+        videos = all.filterIsInstance<FeedItem.VideoItem>().map { sharedVideo(it.video) },
+        shorts = all.filterIsInstance<FeedItem.ShortItem>().map { sharedVideo(it.video) },
+        playlists =
+            all.filterIsInstance<FeedItem.PlaylistItem>().map {
+                SharedPlaylist(it.playlist.id, it.playlist.name, it.playlist.thumbnailUrl, it.playlist.videoCount)
+            },
+        continuation = continuation,
+    )
+}
+
+/** The channel tabs the Mac app shows. */
+enum class SharedChannelTab(internal val kind: ChannelTabKind, internal val params: String) {
+    VIDEOS(ChannelTabKind.Videos, "EgZ2aWRlb3PyBgQKAjoA"),
+    SHORTS(ChannelTabKind.Shorts, "EgZzaG9ydHPyBgUKA5oBAA=="),
+    PLAYLISTS(ChannelTabKind.Playlists, "EglwbGF5bGlzdHPyBgoKCEIGCgIQaCIA"),
+}
+
+class SharedChannelPage(
+    /** Only on a first page: the header comes from the channel's landing page. */
+    val channelName: String?,
+    val avatarUrl: String?,
+    val subscriberText: String?,
+    val videos: List<SharedVideo>,
+    val shorts: List<SharedVideo>,
+    val playlists: List<SharedPlaylist>,
+    val continuation: String?,
+)
+
+class SharedPlaylist(val id: String, val title: String, val thumbnailUrl: String, val videoCount: Int)
+
+class SharedWatchNext(
+    val related: List<SharedVideo>,
+    val relatedContinuation: String?,
+    /** Null when the video has no comment section, or [commentsTurnedOff]. */
+    val commentsToken: String?,
+    val commentsTurnedOff: Boolean,
+    /** The uploader's chapters, or YouTube's generated ones; empty when there are none. */
+    val chapters: List<SharedChapter> = emptyList(),
+)
+
+class SharedChapter(val title: String, val startSeconds: Int, val thumbnailUrl: String?)
+
+class SharedCommentPage(val comments: List<SharedComment>, val continuation: String?, val totalText: String?)
+
+class SharedComment(
+    val id: String,
+    val author: String,
+    val authorChannelId: String,
+    val avatarUrl: String,
+    val text: String,
+    val publishedTime: String,
+    val likeCountText: String,
+    val replyCount: Int,
+    val isPinned: Boolean,
+    /** Loads this comment's replies through [FlowYouTube.commentReplies]; null when it has none. */
+    val repliesToken: String? = null,
+)
+
+class SharedPlaylistPage(
+    val title: String?,
+    val ownerName: String?,
+    val thumbnailUrl: String?,
+    /** -1 when the header gives no count, or on a continuation. */
+    val videoCount: Int,
+    val videos: List<SharedVideo>,
+    val continuation: String?,
+)
+
+class SharedVideoPage(
+    val videos: List<SharedVideo>,
+    val continuation: String?,
+    val channels: List<SharedChannel> = emptyList(),
+    val playlists: List<SharedPlaylist> = emptyList(),
+    /** Search's filter menu (upload date, type, duration, sort), first page only. */
+    val filterGroups: List<SharedFilterGroup> = emptyList(),
+)
+
+class SharedPostPage(val posts: List<SharedPost>, val continuation: String?)
+
+/** A community post. [imageUrls] are its pictures; [video] is the video it shares, if any. */
+class SharedPost(
+    val id: String,
+    val authorName: String,
+    val authorChannelId: String,
+    val authorAvatarUrl: String,
+    val text: String,
+    val imageUrls: List<String>,
+    val video: SharedVideo?,
+    val pollChoices: List<String>,
+    val likeCountText: String,
+    val commentCountText: String,
+    val publishedTimeText: String,
+)
+
+internal fun sharedPost(post: CommunityPost): SharedPost {
+    val attachment = post.attachment
+    return SharedPost(
+        id = post.id,
+        authorName = post.authorName,
+        authorChannelId = post.authorChannelId.orEmpty(),
+        authorAvatarUrl = post.authorAvatarUrl,
+        text = post.text,
+        imageUrls = (attachment as? PostAttachment.Images)?.urls.orEmpty(),
+        video = (attachment as? PostAttachment.SharedVideo)?.video?.let(::sharedVideo),
+        pollChoices = (attachment as? PostAttachment.Poll)?.choices?.map { it.text }.orEmpty(),
+        likeCountText = post.likeCountText,
+        commentCountText = post.commentCountText,
+        publishedTimeText = post.publishedTimeText,
+    )
+}
+
+class SharedFilterGroup(val title: String, val options: List<SharedFilterOption>)
+
+/** [params] is the search token that applies this option on top of the current ones; empty clears it. */
+class SharedFilterOption(val label: String, val selected: Boolean, val params: String)
+
+/** A channel in search results; [subscriberCount] is 0 when YouTube doesn't say. */
+class SharedChannel(val id: String, val name: String, val thumbnailUrl: String, val subscriberCount: Long)
+
+/** The fields of Android's Video that the Mac app shows. */
+class SharedVideo(
+    val id: String,
+    val title: String,
+    val channelName: String,
+    val channelId: String,
+    val thumbnailUrl: String,
+    val durationSeconds: Int,
+    val viewCount: Long,
+    val uploadDate: String,
+    val isShort: Boolean,
+    val isLive: Boolean,
+)
+
+internal fun sharedVideo(video: Video) = SharedVideo(
+    id = video.id,
+    title = video.title,
+    channelName = video.channelName,
+    channelId = video.channelId,
+    thumbnailUrl = video.thumbnailUrl,
+    durationSeconds = video.duration,
+    viewCount = video.viewCount,
+    uploadDate = video.uploadDate,
+    isShort = video.isShort,
+    isLive = video.isLive,
+)
+
+internal fun sharedComment(comment: Comment) = SharedComment(
+    id = comment.id,
+    author = comment.author,
+    authorChannelId = comment.authorChannelId,
+    avatarUrl = comment.authorThumbnail,
+    text = comment.text,
+    publishedTime = comment.publishedTime,
+    likeCountText = comment.likeCountText,
+    replyCount = comment.replyCount,
+    isPinned = comment.isPinned,
+    repliesToken = comment.continuationToken,
+)
+
+/** The related lane's videos, Shorts shelves included, in YouTube's order. */
+private fun WatchRelatedResults.videos(): List<Video> =
+    entries.flatMap { entry ->
+        when (entry) {
+            is WatchRelatedEntry.Videos -> entry.videos.mapNotNull(::relatedVideo)
+            is WatchRelatedEntry.ShortsShelf -> entry.shorts
+            is WatchRelatedEntry.PlaylistCard -> emptyList()
+        }
+    }
+
+/**
+ * Android maps related videos in its repository layer (WatchMetadataVideoMapper), which
+ * isn't shared yet; this is the same mapping, trimmed to what the Mac shows.
+ */
+private fun relatedVideo(cv: WatchMetadataResponse.CompactVideo): Video? {
+    val id = cv.videoId ?: return null
+    return Video(
+        id = id,
+        title = cv.title?.text().orEmpty(),
+        channelName = cv.longBylineText?.text().orEmpty(),
+        channelId = cv.channelId().orEmpty(),
+        thumbnailUrl =
+            cv.thumbnail?.bestUrl()?.let { ThumbnailUrlResolver.normalizeVideoThumbnail(id, it) }
+                ?: ThumbnailUrlResolver.buildHighQualityYoutubeThumbnail(id),
+        duration = if (cv.isLive) 0 else durationSeconds(cv.lengthText?.text()),
+        viewCount = parseYouTubeViewCount(cv.viewCountText?.text()),
+        uploadDate = cv.publishedTimeText?.text().orEmpty(),
+        isLive = cv.isLive,
+        isShort = cv.isShort,
+    )
+}
+
+/** "1:02:03" or "4:05" as seconds; 0 when it isn't a duration. */
+internal fun durationSeconds(text: String?): Int {
+    val parts = text?.trim()?.split(':')?.map { it.toIntOrNull() ?: return 0 } ?: return 0
+    if (parts.isEmpty() || parts.size > 3) return 0
+    return parts.fold(0) { total, part -> total * 60 + part }
+}

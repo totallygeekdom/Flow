@@ -1,0 +1,315 @@
+import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
+
+// Flow's shared core for the Mac app.
+//
+// Instead of copying the Android app's Kotlin, this build reads the Android
+// files where they live (app/src/main/java) at build time. A YouTube fix merged
+// from upstream reaches the Mac on the next build, with no porting.
+//
+// On the way in, each file goes through a portability step (the
+// `portableAndroidSources` task):
+//   1. Per-file text patches from patches/<path>.patch swap Java-only calls the
+//      compat layer can't cover, or cut code the Mac can't build yet. They're written
+//      against upstream's text.
+//   2. Java imports are pointed at small stand-ins in io.github.aedev.flow.shared.compat
+//      (Base64, URLDecoder, Log, Locale, IOException...), see `compatImports`.
+// Files that are mostly Java- or Android-only get a hand-written twin instead.
+
+plugins {
+    kotlin("multiplatform") version "2.4.10"
+    kotlin("plugin.serialization") version "2.4.10"
+}
+
+val androidSources = rootDir.resolve("../../app/src/main/java")
+
+/** FlowNeuro (phase 3), the recommendation logic. SharedNeuro is its Swift-facing facade. */
+val flowNeuroFiles = listOf(
+    "io/github/aedev/flow/data/recommendation/Neuro*.kt",
+    "io/github/aedev/flow/data/recommendation/InterestChips.kt",
+    "io/github/aedev/flow/data/recommendation/BrainRevert.kt",
+    "io/github/aedev/flow/data/recommendation/RankTrace.kt",
+    "io/github/aedev/flow/data/recommendation/ChannelMemory.kt",
+    "io/github/aedev/flow/data/recommendation/GraphSeedSelector.kt",
+    "io/github/aedev/flow/data/recommendation/FlowNeuroEngine.kt",
+    "io/github/aedev/flow/data/recommendation/FeedExclusions.kt",
+    "io/github/aedev/flow/data/recommendation/NeighbourChannels.kt",
+    "io/github/aedev/flow/data/recommendation/ShortsSeedSelector.kt",
+    "io/github/aedev/flow/data/recommendation/FeedImpressionLedger.kt",
+    "io/github/aedev/flow/data/recommendation/ChannelMatch.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListMatcher.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListFormats.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiHandle.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/ChannelHandleIndex.kt",
+    "io/github/aedev/flow/data/images/ImageSizeSteps.kt",
+    "io/github/aedev/flow/data/music/model/**",
+    "io/github/aedev/flow/data/images/MusicArtwork.kt",
+    "io/github/aedev/flow/utils/SearchFolding.kt",
+)
+
+/** Android files the Mac builds, relative to app/src/main/java. */
+val sharedFiles = listOf(
+    "io/github/aedev/flow/innertube/**",
+    "io/github/aedev/flow/data/model/Models.kt",
+    "io/github/aedev/flow/data/model/RichText.kt",
+    "io/github/aedev/flow/data/model/PlaylistInfo.kt",
+    "io/github/aedev/flow/data/model/WatchRelatedPage.kt",
+    "io/github/aedev/flow/data/images/ThumbnailTierPolicy.kt",
+    "io/github/aedev/flow/data/images/YouTubeThumbnail.kt",
+    "io/github/aedev/flow/data/images/DrawnSizeImage.kt",
+    "io/github/aedev/flow/data/local/ThumbnailQuality.kt",
+    "io/github/aedev/flow/utils/ThumbnailUrlResolver.kt",
+    "io/github/aedev/flow/utils/YouTubeLink.kt",
+    "io/github/aedev/flow/utils/AvatarImageIdentity.kt",
+    "io/github/aedev/flow/utils/ExpiringLruCache.kt",
+    "io/github/aedev/flow/utils/relativedate/**",
+    "io/github/aedev/flow/utils/protobuf/**",
+    "io/github/aedev/flow/player/sabr/proto/ProtobufReader.kt",
+    "io/github/aedev/flow/data/profile/StoreScope.kt",
+) + flowNeuroFiles
+
+
+/**
+ * Files inside `sharedFiles` that don't build for the Mac yet: they use Android or
+ * Java-only APIs, or depend on a file that does. Making these portable is the
+ * next step; remove each one from this list as it is fixed.
+ */
+val notYetPortable = listOf<String>(
+)
+
+/**
+ * Android files replaced on the Mac by a hand-written twin in src/commonMain/kotlin/twins,
+ * because most of their code needs Java or Android APIs. When upstream changes one of
+ * these, mirror the change in its twin.
+ */
+val twinned = listOf(
+    "io/github/aedev/flow/innertube/models/YouTubeLocale.kt",
+    "io/github/aedev/flow/innertube/pages/CompactNumberSuffixes.kt",
+    "io/github/aedev/flow/data/localmedia/LocalMediaIds.kt",
+    "io/github/aedev/flow/data/profile/ProfileFiles.kt",
+)
+
+/** Java and Android imports, and the Mac stand-ins they're pointed at. */
+val compatImports = mapOf(
+    "android.util.Log" to "io.github.aedev.flow.shared.compat.Log",
+    "java.util.Base64" to "io.github.aedev.flow.shared.compat.Base64",
+    "java.util.Locale" to "io.github.aedev.flow.shared.compat.Locale",
+    "java.net.URLDecoder" to "io.github.aedev.flow.shared.compat.URLDecoder",
+    "java.net.URI" to "io.github.aedev.flow.shared.compat.URI",
+    "java.net.URLEncoder" to "io.github.aedev.flow.shared.compat.URLEncoder",
+    "java.io.IOException" to "io.github.aedev.flow.shared.compat.IOException",
+    "java.io.InterruptedIOException" to "io.github.aedev.flow.shared.compat.InterruptedIOException",
+    "java.net.SocketTimeoutException" to "io.github.aedev.flow.shared.compat.SocketTimeoutException",
+    "java.net.UnknownHostException" to "io.github.aedev.flow.shared.compat.UnknownHostException",
+    "java.util.concurrent.ConcurrentHashMap" to "io.github.aedev.flow.shared.compat.ConcurrentHashMap",
+    "java.util.concurrent.atomic.AtomicInteger" to "io.github.aedev.flow.shared.compat.AtomicInteger",
+    "java.util.concurrent.atomic.AtomicLong" to "io.github.aedev.flow.shared.compat.AtomicLong",
+    "java.util.concurrent.atomic.AtomicBoolean" to "io.github.aedev.flow.shared.compat.AtomicBoolean",
+    "androidx.annotation.VisibleForTesting" to "io.github.aedev.flow.shared.compat.VisibleForTesting",
+    "androidx.collection.LruCache" to "io.github.aedev.flow.shared.compat.LruCache",
+    "java.net.Proxy" to "io.github.aedev.flow.shared.compat.Proxy",
+    "androidx.compose.runtime.Immutable" to "io.github.aedev.flow.shared.compat.Immutable",
+    "androidx.compose.runtime.Stable" to "io.github.aedev.flow.shared.compat.Stable",
+    "java.util.Calendar" to "io.github.aedev.flow.shared.compat.Calendar",
+    "java.text.Normalizer" to "io.github.aedev.flow.shared.compat.Normalizer",
+    "java.text.BreakIterator" to "io.github.aedev.flow.shared.compat.BreakIterator",
+    "androidx.annotation.StringRes" to "io.github.aedev.flow.shared.compat.StringRes",
+    // Generated from app/src/main/res/values/strings.xml, see portableAndroidSources.
+    "io.github.aedev.flow.R" to "io.github.aedev.flow.shared.compat.R",
+    "android.content.Context" to "io.github.aedev.flow.shared.compat.Context",
+    "androidx.datastore.core.DataStore" to "io.github.aedev.flow.shared.compat.DataStore",
+    "androidx.datastore.core.DataStoreFactory" to "io.github.aedev.flow.shared.compat.DataStoreFactory",
+    "androidx.datastore.core.Serializer" to "io.github.aedev.flow.shared.compat.Serializer",
+    "java.io.InputStream" to "io.github.aedev.flow.shared.compat.InputStream",
+    "java.io.OutputStream" to "io.github.aedev.flow.shared.compat.OutputStream",
+    "java.io.File" to "io.github.aedev.flow.shared.compat.File",
+    "android.content.ComponentCallbacks2" to "io.github.aedev.flow.shared.compat.ComponentCallbacks2",
+    "android.content.res.Configuration" to "io.github.aedev.flow.shared.compat.Configuration",
+    "java.util.Random" to "io.github.aedev.flow.shared.compat.Random",
+    "androidx.core.util.AtomicFile" to "io.github.aedev.flow.shared.compat.AtomicFile",
+    "java.io.ByteArrayOutputStream" to "io.github.aedev.flow.shared.compat.ByteArrayOutputStream",
+    "java.nio.charset.CodingErrorAction" to "io.github.aedev.flow.shared.compat.CodingErrorAction",
+    "java.nio.charset.CharacterCodingException" to "kotlin.text.CharacterCodingException",
+    "org.json.JSONObject" to "io.github.aedev.flow.shared.compat.JSONObject",
+    "org.json.JSONArray" to "io.github.aedev.flow.shared.compat.JSONArray",
+    "kotlinx.serialization.json.encodeToStream" to "io.github.aedev.flow.shared.compat.encodeToStream",
+    "java.nio.ByteBuffer" to "io.github.aedev.flow.shared.compat.ByteBuffer",
+    "java.nio.ByteOrder" to "io.github.aedev.flow.shared.compat.ByteOrder",
+    "javax.inject.Singleton" to "io.github.aedev.flow.shared.compat.Singleton",
+    "javax.inject.Inject" to "io.github.aedev.flow.shared.compat.Inject",
+    "dagger.hilt.android.qualifiers.ApplicationContext" to "io.github.aedev.flow.shared.compat.ApplicationContext",
+)
+
+/** Names the JVM gives every file without an import, and where the Mac finds them. */
+val implicitImports = listOf(
+    Regex("""\bSystem(\.|::)(currentTimeMillis|nanoTime)\b""") to "io.github.aedev.flow.shared.compat.System",
+    Regex("""\bCharsets\.""") to "io.github.aedev.flow.shared.compat.Charsets",
+    Regex("""\.toByteArray\((Charsets|\))""") to "io.github.aedev.flow.shared.compat.toByteArray",
+    Regex("""\.toString\(Charsets""") to "io.github.aedev.flow.shared.compat.toString",
+    Regex("""\bString\([^)]*Charsets""") to "io.github.aedev.flow.shared.compat.String",
+    Regex("""(?<![.\w])synchronized\(""") to "io.github.aedev.flow.shared.compat.synchronized",
+    Regex("""\.(lowercase|uppercase)\(Locale""") to "io.github.aedev.flow.shared.compat.lowercase",
+    Regex("""\.(lowercase|uppercase)\(Locale""") to "io.github.aedev.flow.shared.compat.uppercase",
+    Regex("""(?<![.\w])assert\(""") to "io.github.aedev.flow.shared.compat.assert",
+    Regex(""""\.format\(""") to "io.github.aedev.flow.shared.compat.format",
+    Regex("""@Volatile\b""") to "kotlin.concurrent.Volatile",
+    Regex("""@JvmName\b""") to "kotlin.jvm.JvmName",
+    Regex("""@JvmStatic\b""") to "kotlin.jvm.JvmStatic",
+    Regex("""@JvmField\b""") to "kotlin.jvm.JvmField",
+    Regex("""@JvmOverloads\b""") to "kotlin.jvm.JvmOverloads",
+    Regex("""@JvmInline\b""") to "kotlin.jvm.JvmInline",
+    Regex("""\bDispatchers\.IO\b""") to "kotlinx.coroutines.IO",
+    // Kotlin/Native has no @Synchronized; the stand-in is a marker (see compat/Android.kt).
+    Regex("""@Synchronized\b""") to "io.github.aedev.flow.shared.compat.Synchronized",
+    Regex("""\bCharacter\.""") to "io.github.aedev.flow.shared.compat.Character",
+    Regex("""\.codePointAt\(""") to "io.github.aedev.flow.shared.compat.codePointAt",
+    Regex("""\.codePointBefore\(""") to "io.github.aedev.flow.shared.compat.codePointBefore",
+    Regex("""\.codePointCount\(""") to "io.github.aedev.flow.shared.compat.codePointCount",
+    Regex("""\.appendCodePoint\(""") to "io.github.aedev.flow.shared.compat.appendCodePoint",
+    Regex("""\.merge\(""") to "io.github.aedev.flow.shared.compat.merge",
+    Regex("""\.putIfAbsent\(""") to "io.github.aedev.flow.shared.compat.putIfAbsent",
+    Regex("""\.removeIf\b""") to "io.github.aedev.flow.shared.compat.removeIf",
+    Regex("""\.toSortedMap\(""") to "io.github.aedev.flow.shared.compat.toSortedMap",
+    Regex("""\bsortedSetOf\(""") to "io.github.aedev.flow.shared.compat.sortedSetOf",
+    Regex("""\bThreadLocal\.""") to "io.github.aedev.flow.shared.compat.ThreadLocal",
+    Regex("""::class\.java\b""") to "io.github.aedev.flow.shared.compat.java",
+    Regex("""removeEldestEntry""") to "io.github.aedev.flow.shared.compat.LinkedHashMap",
+    Regex("""\.replaceAll \{""") to "io.github.aedev.flow.shared.compat.replaceAll",
+    Regex("""\.getOrDefault\(""") to "io.github.aedev.flow.shared.compat.getOrDefault",
+    Regex("""\bInteger\.""") to "io.github.aedev.flow.shared.compat.Integer",
+    Regex("""\.bufferedReader\(""") to "io.github.aedev.flow.shared.compat.bufferedReader",
+)
+
+val patchDir = projectDir.resolve("patches")
+val portableOutput = layout.buildDirectory.dir("portable")
+
+val portableAndroidSources by tasks.registering {
+    val sourceRoot = androidSources
+    val patchRoot = patchDir
+    val includes = sharedFiles
+    val skip = (notYetPortable + twinned).toSet()
+    val imports = compatImports
+    val implicit = implicitImports
+    inputs.dir(sourceRoot)
+    inputs.dir(patchRoot)
+    inputs.file(rootDir.resolve("../../app/src/main/res/values/strings.xml"))
+    inputs.property("files", includes + skip)
+    outputs.dir(portableOutput)
+    doLast {
+        val out = portableOutput.get().asFile
+        out.deleteRecursively()
+        // "dir/**" matches everything under dir, "*" anything within one folder.
+        val usedStrings = sortedSetOf<String>()
+        val matchers = includes.map { pattern ->
+            Regex(pattern.split("**").joinToString(".*") { part -> part.split("*").joinToString("[^/]*") { Regex.escape(it) } })
+        }
+        sourceRoot.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+            val path = file.relativeTo(sourceRoot).invariantSeparatorsPath
+            if (path in skip || matchers.none { it.matches(path) }) return@forEach
+            var text = file.readText()
+
+            val patch = patchRoot.resolve("$path.patch")
+            if (patch.exists()) {
+                val patchText = patch.readText()
+                val finds = Regex("""<<<<<<< FIND\n(.*?)\n=======\n(.*?)\n?>>>>>>>""", RegexOption.DOT_MATCHES_ALL)
+                for (block in finds.findAll(patchText)) {
+                    val (find, replace) = block.destructured
+                    check(find in text) { "patches/$path.patch no longer matches upstream: can't find\n$find" }
+                    text = text.replace(find, replace)
+                }
+                // "<<<<<<< CUT FROM / ======= UP TO / >>>>>>>" drops code the Mac can't build yet.
+                val cuts = Regex("""<<<<<<< CUT FROM\n(.*?)\n======= UP TO\n(.*?)\n>>>>>>>""", RegexOption.DOT_MATCHES_ALL)
+                for (cut in cuts.findAll(patchText)) {
+                    val (from, upTo) = cut.destructured
+                    val start = text.indexOf(from)
+                    val end = text.indexOf(upTo, startIndex = maxOf(start, 0))
+                    check(start >= 0 && end > start) { "patches/$path.patch no longer matches upstream: can't cut from\n$from" }
+                    text = text.removeRange(start, end)
+                }
+            }
+            for ((from, to) in imports) {
+                text = text.replace(Regex("""(?m)^import ${Regex.escape(from)}$"""), "import $to")
+                // Fully qualified uses, e.g. java.net.URLDecoder.decode(...).
+                text = text.replace(Regex("""(?<![\w.])${Regex.escape(from)}(?=\W)"""), to)
+            }
+            val added = implicit.filter { (pattern, name) ->
+                pattern.containsMatchIn(text) && !Regex("""(?m)^import ${Regex.escape(name)}$""").containsMatchIn(text)
+            }.map { it.second }.distinct()
+            if (added.isNotEmpty()) {
+                text = text.replaceFirst(Regex("""(?m)^(package [\w.]+)$"""), "$1\n\n" + added.joinToString("\n") { "import $it" })
+            }
+
+            out.resolve(path).apply { parentFile.mkdirs() }.writeText(text)
+            usedStrings += Regex("""\bR\.string\.(\w+)""").findAll(text).map { it.groupValues[1] }
+        }
+        writeStringResources(out, usedStrings.sorted())
+    }
+}
+
+/**
+ * The shared files name Android string resources (R.string.x). The Mac gets an R with the
+ * same names, whose ids index the app's English strings.xml; R.text(id) reads one.
+ */
+fun writeStringResources(out: File, names: List<String>) {
+    val xml = rootDir.resolve("../../app/src/main/res/values/strings.xml").readText()
+    val texts = names.map { name ->
+        val raw = Regex("""<string name="${Regex.escape(name)}"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+            .find(xml)?.groupValues?.get(1) ?: error("strings.xml has no string named $name")
+        raw.replace("\\'", "'").replace("\\\"", "\"").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    }
+    fun literal(text: String) = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$").replace("\n", "\\n") + "\""
+    val code = buildString {
+        appendLine("// Generated by portableAndroidSources from app/src/main/res/values/strings.xml.")
+        appendLine("package io.github.aedev.flow.shared.compat")
+        appendLine()
+        appendLine("object R {")
+        appendLine("    object string {")
+        names.forEachIndexed { index, name -> appendLine("        const val $name = $index") }
+        appendLine("    }")
+        appendLine()
+        appendLine("    private val texts = arrayOf<String>(")
+        texts.forEach { appendLine("        ${literal(it)},") }
+        appendLine("    )")
+        appendLine()
+        appendLine("    /** The English text of a string id. */")
+        appendLine("    fun text(id: Int): String = texts[id]")
+        appendLine("}")
+    }
+    out.resolve("io/github/aedev/flow/shared/compat/R.kt").apply { parentFile.mkdirs() }.writeText(code)
+}
+
+kotlin {
+    jvm()
+    val xcf = XCFramework("FlowShared")
+    listOf(macosArm64(), macosX64()).forEach { target ->
+        target.binaries.framework {
+            baseName = "FlowShared"
+            isStatic = true
+            xcf.add(this)
+        }
+    }
+
+    sourceSets {
+        commonMain {
+            kotlin.srcDir(portableAndroidSources)
+            dependencies {
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+                implementation("io.ktor:ktor-client-core:3.5.2")
+                implementation("io.ktor:ktor-client-content-negotiation:3.5.2")
+                implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
+                implementation("io.ktor:ktor-client-encoding:3.5.2")
+            }
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+        // FlowNeuro's word lists. The Mac app bundles the same folder (see project.yml).
+        jvmMain.get().resources.srcDir(rootDir.resolve("../../app/src/main/resources"))
+        jvmMain.dependencies {
+            implementation("io.ktor:ktor-client-okhttp:3.5.2")
+        }
+        appleMain.dependencies {
+            implementation("io.ktor:ktor-client-darwin:3.5.2")
+        }
+    }
+}

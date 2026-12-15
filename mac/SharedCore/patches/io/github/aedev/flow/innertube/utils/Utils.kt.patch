@@ -1,0 +1,32 @@
+# Portable hex and SHA-1.
+
+<<<<<<< FIND
+import java.security.MessageDigest
+=======
+import io.github.aedev.flow.shared.Sha1
+>>>>>>>
+
+<<<<<<< FIND
+eachByte -> "%02x".format(eachByte)
+=======
+eachByte -> (eachByte.toInt() and 0xff).toString(16).padStart(2, '0')
+>>>>>>>
+
+<<<<<<< FIND
+MessageDigest.getInstance("SHA-1").digest(str.toByteArray())
+=======
+Sha1.digest(str.encodeToByteArray())
+>>>>>>>
+
+# completed() needs YouTube.kt, which doesn't build for the Mac yet.
+<<<<<<< CUT FROM
+@JvmName("completedLibrary")
+======= UP TO
+fun ByteArray.toHex()
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.innertube.YouTube
+import io.github.aedev.flow.innertube.pages.LibraryPage
+import io.github.aedev.flow.innertube.pages.PlaylistPage
+=======
+>>>>>>>

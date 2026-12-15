@@ -1,0 +1,359 @@
+import SwiftUI
+import FlowCore
+
+/// Floating controls drawn over the video, in the style of the Apple TV app:
+/// small pills in the top corners, play/pause in the middle, and the title
+/// and a slim scrubber along the bottom. They fade out while you watch and
+/// come back when the mouse moves.
+struct PlayerOverlay: View {
+    @Environment(PlayerController.self) private var controller
+    @Environment(AppState.self) private var appState
+    let title: String
+
+    @State private var isVisible = true
+    @State private var hideTask: Task<Void, Never>?
+    @State private var isScrubbing = false
+
+    var body: some View {
+        @Bindable var controller = controller
+
+        ZStack {
+            // A click on the video plays or pauses it and shows the controls.
+            // Double click goes full screen.
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { toggleFullScreen() }
+                .onTapGesture {
+                    controller.togglePlayPause()
+                    showControls()
+                }
+
+            if isVisible {
+                scrim
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                controls(volume: $controller.volume)
+                    .transition(.opacity)
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        // Any mouse movement over the player brings the controls back,
+        // except just after a click hid them on purpose.
+        .background(MouseMoveTracker { showControls() })
+        .onChange(of: controller.isPlaying) { showControls() }
+        .onAppear { showControls() }
+        .animation(.easeInOut(duration: 0.25), value: isVisible)
+    }
+
+    private func controls(volume: Binding<Float>) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top) {
+                topLeftPill
+                Spacer()
+                volumePill(volume: volume)
+            }
+            Spacer()
+            // While in Picture in Picture the system draws its own
+            // "playing in Picture in Picture" picture here.
+            if !controller.isPictureInPictureActive {
+                centerButtons
+            }
+            Spacer()
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(1)
+                    if let chapter = controller.currentChapter {
+                        Text(chapter.title)
+                            .font(.callout)
+                            .foregroundStyle(.white.opacity(0.8))
+                            .lineLimit(1)
+                    }
+                }
+                .shadow(radius: 4)
+                Spacer(minLength: 16)
+                optionsPill
+            }
+            .padding(.bottom, 8)
+            scrubber
+        }
+        .padding(12)
+        .foregroundStyle(.white)
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Pieces
+
+    /// Soft dark fades at the top and bottom, like the Apple TV app, so the
+    /// white title and controls stay readable over bright video.
+    private var scrim: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: 90)
+            Spacer()
+            LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 140)
+        }
+    }
+
+    private var topLeftPill: some View {
+        HStack(spacing: 14) {
+            Button { controller.togglePictureInPicture() } label: {
+                Image(systemName: controller.isPictureInPictureActive ? "pip.exit" : "pip.enter")
+            }
+            .help("Picture in Picture")
+            AirPlayButton(player: controller.player)
+                .frame(width: 18, height: 18)
+                .help("AirPlay")
+            Button { appState.isTheaterMode.toggle() } label: {
+                Image(systemName: appState.isTheaterMode ? "rectangle.inset.filled.and.person.filled" : "rectangle.inset.filled")
+            }
+            .help(appState.isTheaterMode ? "Exit Theater Mode" : "Theater Mode")
+            Button { toggleFullScreen() } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+            }
+            .help("Full Screen")
+        }
+        .font(.system(size: 13, weight: .medium))
+        .pill()
+    }
+
+    private func volumePill(volume: Binding<Float>) -> some View {
+        HStack(spacing: 8) {
+            SlimSlider(value: Binding(
+                get: { Double(volume.wrappedValue) },
+                set: { volume.wrappedValue = Float($0) }
+            ), range: 0...1)
+            .frame(width: 90)
+            Button {
+                volume.wrappedValue = volume.wrappedValue > 0 ? 0 : 1
+            } label: {
+                Image(systemName: volumeIcon(volume.wrappedValue))
+                    .frame(width: 20)
+            }
+        }
+        .font(.system(size: 13, weight: .medium))
+        .pill()
+    }
+
+    private var centerButtons: some View {
+        HStack(spacing: 36) {
+            circleButton("gobackward.10", size: 40) { controller.skip(by: -10) }
+            circleButton(controller.isPlaying ? "pause.fill" : "play.fill", size: 60) {
+                controller.togglePlayPause()
+            }
+            circleButton("goforward.10", size: 40) { controller.skip(by: 10) }
+        }
+    }
+
+    private var optionsPill: some View {
+        HStack(spacing: 14) {
+            Menu {
+                Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
+                    ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Quality")
+
+            Menu {
+                Picker("Speed", selection: Binding(get: { controller.rate }, set: { controller.rate = $0 })) {
+                    ForEach(PlayerController.rateOptions, id: \.self) { Text(rateLabel($0)).tag($0) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                if controller.rate == 1 {
+                    Image(systemName: "gauge.with.dots.needle.50percent")
+                } else {
+                    Text("\(controller.rate.formatted())×").font(.caption.weight(.semibold))
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Playback Speed")
+
+            Button { controller.isLooping.toggle() } label: {
+                Image(systemName: "repeat")
+                    .foregroundStyle(controller.isLooping ? Color.accentColor : .white)
+            }
+            .help(controller.isLooping ? "Loop On" : "Loop Off")
+        }
+        .font(.system(size: 13, weight: .medium))
+        .pill()
+    }
+
+    private var scrubber: some View {
+        HStack(spacing: 10) {
+            Text(Video.format(seconds: controller.currentTime) ?? "0:00")
+            SlimSlider(
+                value: Binding(get: { controller.currentTime }, set: { controller.seek(to: $0) }),
+                range: 0...max(controller.duration, 1),
+                onEditingChanged: { isScrubbing = $0; showControls() }
+            )
+            Text("-" + (Video.format(seconds: max(controller.duration - controller.currentTime, 0)) ?? "0:00"))
+        }
+        .font(.caption.monospacedDigit().weight(.medium))
+        .foregroundStyle(.white.opacity(0.85))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .glassBackground(in: Capsule())
+    }
+
+    private func circleButton(_ symbol: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.42, weight: .semibold))
+                .frame(width: size, height: size)
+                .glassBackground(in: Circle(), interactive: true)
+                .contentShape(Circle())
+        }
+    }
+
+    // MARK: Behaviour
+
+    /// Shows the controls, then hides them after 2.5 seconds without mouse
+    /// movement, but only while playing and not scrubbing.
+    private func showControls() {
+        isVisible = true
+        hideTask?.cancel()
+        hideTask = Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing else { return }
+            isVisible = false
+            NSCursor.setHiddenUntilMouseMoves(true)
+        }
+    }
+
+    private func toggleFullScreen() {
+        NSApp.keyWindow?.toggleFullScreen(nil)
+    }
+
+    private func volumeIcon(_ volume: Float) -> String {
+        switch volume {
+        case 0: "speaker.slash.fill"
+        case ..<0.34: "speaker.wave.1.fill"
+        case ..<0.67: "speaker.wave.2.fill"
+        default: "speaker.wave.3.fill"
+        }
+    }
+
+    private func rateLabel(_ rate: Float) -> String {
+        rate == 1 ? "Normal" : "\(rate.formatted())×"
+    }
+}
+
+extension View {
+    /// The rounded capsule used for the corner controls.
+    func pill() -> some View {
+        padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .glassBackground(in: Capsule())
+    }
+
+    /// Liquid Glass on macOS 26 and later, a translucent material before that.
+    /// `#available` checks the OS at run time, so one build works on both.
+    @ViewBuilder
+    func glassBackground(in shape: some Shape, interactive: Bool = false) -> some View {
+        if #available(macOS 26, *) {
+            // A light dark tint keeps the white icons readable over bright
+            // frames (sky, snow) without losing the glass look.
+            let glass = Glass.regular.tint(.black.opacity(0.22))
+            glassEffect(interactive ? glass.interactive() : glass, in: shape)
+        } else {
+            background(.ultraThinMaterial, in: shape)
+        }
+    }
+}
+
+/// A thin track with a knob, used for the scrubber and volume.
+/// macOS's standard `Slider` is taller and doesn't suit an overlay on video.
+struct SlimSlider: View {
+    @Binding var value: Double
+    var range: ClosedRange<Double>
+    var onEditingChanged: (Bool) -> Void = { _ in }
+
+    @State private var isHovering = false
+    @State private var isDragging = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            let span = range.upperBound - range.lowerBound
+            let fraction = span > 0 ? min(max((value - range.lowerBound) / span, 0), 1) : 0
+            let knob: CGFloat = isHovering || isDragging ? 12 : 8
+
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.25)).frame(height: 4)
+                Capsule().fill(.white).frame(width: geometry.size.width * fraction, height: 4)
+                Circle()
+                    .fill(.white)
+                    .frame(width: knob, height: knob)
+                    .offset(x: geometry.size.width * fraction - knob / 2)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        if !isDragging { isDragging = true; onEditingChanged(true) }
+                        let x = min(max(drag.location.x / max(geometry.size.width, 1), 0), 1)
+                        value = range.lowerBound + x * span
+                    }
+                    .onEnded { _ in
+                        isDragging = false
+                        onEditingChanged(false)
+                    }
+            )
+        }
+        .frame(height: 14)
+        .onHover { isHovering = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovering || isDragging)
+    }
+}
+
+/// Calls `onMove` whenever the mouse moves or enters over this view.
+/// SwiftUI's `onContinuousHover` stops firing over the video once the
+/// controls hide, so this uses an AppKit tracking area instead.
+struct MouseMoveTracker: NSViewRepresentable {
+    let onMove: () -> Void
+    var onExit: () -> Void = {}
+
+    func makeNSView(context: Context) -> TrackingView {
+        let view = TrackingView()
+        view.onMove = onMove
+        view.onExit = onExit
+        return view
+    }
+
+    func updateNSView(_ view: TrackingView, context: Context) {
+        view.onMove = onMove
+        view.onExit = onExit
+    }
+
+    final class TrackingView: NSView {
+        var onMove: () -> Void = {}
+        var onExit: () -> Void = {}
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(
+                rect: .zero,
+                options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                owner: self
+            ))
+        }
+
+        override func mouseMoved(with event: NSEvent) { onMove() }
+        override func mouseEntered(with event: NSEvent) { onMove() }
+        override func mouseExited(with event: NSEvent) { onExit() }
+        // Let clicks pass through to the SwiftUI views on top.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
