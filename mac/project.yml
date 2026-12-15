@@ -20,6 +20,10 @@ targets:
     platform: macOS
     sources:
       - FlowMac
+      # FlowNeuro's word lists, read by the shared core from Contents/Resources/neuro.
+      - path: ../app/src/main/resources/neuro
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: FlowCore
       # Flow's shared Kotlin core; `make shared` builds it.
