@@ -118,6 +118,10 @@ fun String.lowercase(locale: Locale): String = lowercase()
 
 fun String.uppercase(locale: Locale): String = uppercase()
 
+// Only Kotlin calls this. Exported to Objective-C, its DEBUG constant collides
+// with the DEBUG=1 macro Xcode defines in Debug builds and the header won't compile.
+@OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+@kotlin.native.HiddenFromObjC
 object Log {
     fun v(tag: String?, message: String?, error: Throwable? = null): Int = 0
 
