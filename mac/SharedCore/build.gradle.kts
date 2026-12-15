@@ -64,9 +64,6 @@ val notYetPortable = listOf<String>(
     "io/github/aedev/flow/data/recommendation/NeuroNeighbourStore.kt",
     "io/github/aedev/flow/data/recommendation/NeuroCoWatchStore.kt",
     "io/github/aedev/flow/data/recommendation/NeuroContentStore.kt",
-    // Needs the Snowball stemmer, a Java library.
-    "io/github/aedev/flow/data/recommendation/NeuroStemmer.kt",
-    "io/github/aedev/flow/data/recommendation/NeuroTitleVectors.kt",
 )
 
 /**
