@@ -15,6 +15,9 @@ final class PlayerController {
 
     private(set) var info: PlayerInfo?
     private(set) var isLoading = false
+    /// False from the moment a video is chosen until it has really started drawing frames, so the
+    /// Shorts page can cover the player with the poster instead of showing the last video's frame.
+    private(set) var hasShownFrames = false
     private(set) var errorMessage: String?
     private(set) var isPlaying = false
     /// Playback position, updated four times a second while playing.
@@ -90,6 +93,7 @@ final class PlayerController {
                 guard let self else { return }
                 self.currentTime = time.seconds.isFinite ? time.seconds : 0
                 self.furthestTime = max(self.furthestTime, self.currentTime)
+                if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 { self.hasShownFrames = true }
                 if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
                     self.duration = itemDuration
                 }
@@ -132,7 +136,10 @@ final class PlayerController {
         chapters = []
         isLoading = true
         errorMessage = nil
+        hasShownFrames = false
         player.pause()
+        // Shorts swap videos in the same spot, so drop the old picture rather than flash its last frame.
+        if loopsCurrentVideo { player.replaceCurrentItem(with: nil) }
         defer { isLoading = false }
 
         do {

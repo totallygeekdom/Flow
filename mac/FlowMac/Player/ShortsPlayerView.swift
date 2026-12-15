@@ -138,18 +138,27 @@ private struct ShortPage: View {
 
     @Environment(PlayerController.self) private var controller
 
+    private var poster: some View {
+        AsyncImage(url: video.thumbnailURL) { image in
+            image.resizable().aspectRatio(contentMode: .fill)
+        } placeholder: {
+            Color.black
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+    }
+
     var body: some View {
         let height = size.height - 32
         let width = height * 9 / 16
         ZStack(alignment: .bottomLeading) {
             if isActive {
                 PlayerSurface(playerController: controller, ownsPictureInPicture: false)
+                // The poster stays over the player until frames are really playing, which hides the
+                // flicker of the previous Short's last frame and of the black before the first one.
+                if !controller.hasShownFrames { poster.transition(.opacity) }
             } else {
-                AsyncImage(url: video.thumbnailURL) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    Color.black
-                }
+                poster
             }
             if isActive && controller.isLoading {
                 ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -170,6 +179,7 @@ private struct ShortPage: View {
             .shadow(radius: 4)
             .padding(16)
         }
+        .animation(.easeOut(duration: 0.2), value: controller.hasShownFrames)
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .contentShape(Rectangle())
