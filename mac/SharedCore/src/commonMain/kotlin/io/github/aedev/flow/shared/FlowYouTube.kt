@@ -30,8 +30,8 @@ object FlowYouTube {
      * Shorts, plus the channels and playlists YouTube ranks among them.
      */
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun searchVideos(query: String, continuation: String?): SharedVideoPage {
-        val page = YouTube.videoSearch(query, continuation = continuation).getOrThrow()
+    suspend fun searchVideos(query: String, continuation: String?, params: String?): SharedVideoPage {
+        val page = YouTube.videoSearch(query, params = params, continuation = continuation).getOrThrow()
         // Channels and playlists can sit in a results row or in a strip of suggestions; take both.
         val items =
             page.sections.flatMap {
@@ -43,6 +43,15 @@ object FlowYouTube {
         return SharedVideoPage(
             videos = page.resultVideos().map(::sharedVideo),
             continuation = page.continuation,
+            filterGroups =
+                page.header.filterGroups.map { group ->
+                    SharedFilterGroup(
+                        group.title,
+                        group.options.mapNotNull { option ->
+                            option.params?.let { SharedFilterOption(option.label, option.selected, it) }
+                        },
+                    )
+                },
             channels =
                 items.filterIsInstance<FeedItem.RelatedChannelItem>().map {
                     SharedChannel(it.channel.id, it.channel.name, it.channel.thumbnailUrl, it.channel.subscriberCount)
@@ -269,7 +278,14 @@ class SharedVideoPage(
     val continuation: String?,
     val channels: List<SharedChannel> = emptyList(),
     val playlists: List<SharedPlaylist> = emptyList(),
+    /** Search's filter menu (upload date, type, duration, sort), first page only. */
+    val filterGroups: List<SharedFilterGroup> = emptyList(),
 )
+
+class SharedFilterGroup(val title: String, val options: List<SharedFilterOption>)
+
+/** [params] is the search token that applies this option on top of the current ones. */
+class SharedFilterOption(val label: String, val selected: Boolean, val params: String)
 
 /** A channel in search results; [subscriberCount] is 0 when YouTube doesn't say. */
 class SharedChannel(val id: String, val name: String, val thumbnailUrl: String, val subscriberCount: Long)

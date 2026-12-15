@@ -100,6 +100,10 @@ struct SearchView: View {
     @State private var errorMessage: String?
     @State private var lastQuery = ""
     @State private var suggestions: [String] = []
+    /// The filter chosen from the toolbar menu; nil searches unfiltered.
+    @State private var filterParams: String?
+    /// The menu comes with the first page and stays while you page or refilter.
+    @State private var filterGroups: [SearchFilterGroup] = []
 
     var body: some View {
         @Bindable var appState = appState
@@ -122,6 +126,34 @@ struct SearchView: View {
             }
         }
         .navigationTitle(lastQuery.isEmpty ? "Search" : lastQuery)
+        .toolbar {
+            if !filterGroups.isEmpty {
+                ToolbarItem {
+                    Menu {
+                        ForEach(filterGroups, id: \.title) { group in
+                            Section(group.title) {
+                                ForEach(group.options, id: \.params) { option in
+                                    Button {
+                                        // Picking the chosen option again clears the filter.
+                                        filterParams = option.isSelected ? nil : option.params
+                                        Task { await search(lastQuery, keepingFilter: true) }
+                                    } label: {
+                                        if option.isSelected {
+                                            Label(option.label, systemImage: "checkmark")
+                                        } else {
+                                            Text(option.label)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
+                    }
+                    .help("Filter by upload date, type, duration or sort order")
+                }
+            }
+        }
         // Puts a native search field in the window's toolbar.
         .searchable(text: $appState.searchText, placement: .toolbar)
         // Suggestions drop down under the search field as you type.
@@ -165,15 +197,19 @@ struct SearchView: View {
 
     private func nextPage(_ token: String) async throws -> SearchResults {
         if SharedEngine.isEnabled {
-            try await SharedEngine.searchVideos(lastQuery, continuation: token)
+            try await SharedEngine.searchVideos(lastQuery, continuation: token, params: filterParams)
         } else {
             try await InnerTube.shared.searchMore(token)
         }
     }
 
-    private func search(_ query: String) async {
+    private func search(_ query: String, keepingFilter: Bool = false) async {
         let query = query.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else { return }
+        if !keepingFilter {
+            filterParams = nil
+            filterGroups = []
+        }
         lastQuery = query
         library.didSearch(query)
         isSearching = true
@@ -182,7 +218,8 @@ struct SearchView: View {
         do {
             // Settings > Playback can switch search to the Android app's own YouTube code.
             if SharedEngine.isEnabled {
-                results = try await SharedEngine.searchVideos(query)
+                results = try await SharedEngine.searchVideos(query, params: filterParams)
+                if !results.filterGroups.isEmpty { filterGroups = results.filterGroups }
             } else {
                 results = try await InnerTube.shared.searchAll(query)
             }

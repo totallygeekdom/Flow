@@ -34,13 +34,41 @@ public struct Playlist: Identifiable, Hashable, Sendable, Codable {
 }
 
 /// Everything a search can return, grouped by kind.
+/// One heading of search's filter menu (Upload date, Type, Duration, Sort by).
+public struct SearchFilterGroup: Hashable, Sendable {
+    public var title: String
+    public var options: [SearchFilterOption]
+
+    public init(title: String, options: [SearchFilterOption]) {
+        self.title = title
+        self.options = options
+    }
+}
+
+/// `params` is the search token that applies this option on top of the ones already chosen.
+public struct SearchFilterOption: Hashable, Sendable {
+    public var label: String
+    public var params: String
+    public var isSelected: Bool
+
+    public init(label: String, params: String, isSelected: Bool) {
+        self.label = label
+        self.params = params
+        self.isSelected = isSelected
+    }
+}
+
 public struct SearchResults: Sendable, Equatable {
     public var channels: [Channel] = []
     public var shorts: [Video] = []
     public var playlists: [Playlist] = []
     public var videos: [Video] = []
+    /// The filter menu, from the shared engine's first page.
+    public var filterGroups: [SearchFilterGroup] = []
 
-    public init(channels: [Channel] = [], shorts: [Video] = [], playlists: [Playlist] = [], videos: [Video] = []) {
+    public init(channels: [Channel] = [], shorts: [Video] = [], playlists: [Playlist] = [], videos: [Video] = [],
+                filterGroups: [SearchFilterGroup] = []) {
+        self.filterGroups = filterGroups
         self.channels = channels
         self.shorts = shorts
         self.playlists = playlists

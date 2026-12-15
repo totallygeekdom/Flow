@@ -15,3 +15,5 @@ typealias CoreChannel = Channel
 typealias CoreChannelPage = ChannelPage
 typealias CoreInteraction = Interaction
 typealias CoreChapter = Chapter
+typealias CoreSearchFilterGroup = SearchFilterGroup
+typealias CoreSearchFilterOption = SearchFilterOption

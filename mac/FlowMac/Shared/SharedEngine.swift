@@ -12,8 +12,8 @@ enum SharedEngine {
     static var isEnabled: Bool { UserDefaults.standard.bool(forKey: "useSharedEngine") }
 
     /// One page of video results, and the token for the next.
-    static func searchVideos(_ query: String, continuation: String? = nil) async throws -> CoreSearchResults {
-        let page = try await FlowYouTube.shared.searchVideos(query: query, continuation: continuation)
+    static func searchVideos(_ query: String, continuation: String? = nil, params: String? = nil) async throws -> CoreSearchResults {
+        let page = try await FlowYouTube.shared.searchVideos(query: query, continuation: continuation, params: params)
         var results = CoreSearchResults(
             channels: page.channels.map {
                 CoreChannel(
@@ -34,7 +34,13 @@ enum SharedEngine {
                     thumbnailURL: URL(string: $0.thumbnailUrl)
                 )
             },
-            videos: page.videos.filter { !$0.isShort }.map(video(from:))
+            videos: page.videos.filter { !$0.isShort }.map(video(from:)),
+            filterGroups: page.filterGroups.map { group in
+                CoreSearchFilterGroup(
+                    title: group.title,
+                    options: group.options.map { CoreSearchFilterOption(label: $0.label, params: $0.params, isSelected: $0.selected) }
+                )
+            }
         )
         results.continuation = page.continuation
         return results
