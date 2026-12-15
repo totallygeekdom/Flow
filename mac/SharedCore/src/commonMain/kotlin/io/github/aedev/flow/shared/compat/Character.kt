@@ -459,3 +459,10 @@ fun StringBuilder.appendCodePoint(codePoint: Int): StringBuilder {
     append((0xD800 + (offset shr 10)).toChar())
     return append((0xDC00 + (offset and 0x3FF)).toChar())
 }
+
+/** `String(int[] codePoints, offset, count)`. */
+fun codePointString(codePoints: IntArray, offset: Int, count: Int): String {
+    val out = StringBuilder(count)
+    for (i in offset until offset + count) out.appendCodePoint(codePoints[i])
+    return out.toString()
+}

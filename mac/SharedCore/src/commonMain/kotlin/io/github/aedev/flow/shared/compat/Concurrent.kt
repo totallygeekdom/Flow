@@ -70,6 +70,11 @@ class AtomicBoolean(initial: Boolean = false) {
 class ConcurrentHashMap<K, V> : MutableMap<K, V> {
     private val map = HashMap<K, V>()
 
+    companion object {
+        /** A set view in Java; here a plain set behind the same global lock. */
+        fun <T> newKeySet(): MutableSet<T> = SynchronizedSet()
+    }
+
     override val size: Int get() = synchronized(this) { map.size }
     override val keys: MutableSet<K> get() = synchronized(this) { map.keys.toMutableSet() }
     override val values: MutableCollection<V> get() = synchronized(this) { map.values.toMutableList() }
@@ -96,4 +101,18 @@ class ConcurrentHashMap<K, V> : MutableMap<K, V> {
     fun computeIfAbsent(key: K, compute: (K) -> V): V = synchronized(this) { map.getOrPut(key) { compute(key) } }
 
     fun getOrDefault(key: K, default: V): V = synchronized(this) { map[key] ?: default }
+}
+
+private class SynchronizedSet<T> : AbstractMutableSet<T>() {
+    private val set = HashSet<T>()
+
+    override val size: Int get() = synchronized(this) { set.size }
+
+    override fun add(element: T): Boolean = synchronized(this) { set.add(element) }
+
+    override fun contains(element: T): Boolean = synchronized(this) { element in set }
+
+    override fun iterator(): MutableIterator<T> = synchronized(this) { set.toMutableList().iterator() }
+
+    override fun remove(element: T): Boolean = synchronized(this) { set.remove(element) }
 }

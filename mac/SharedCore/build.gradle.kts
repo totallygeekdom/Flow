@@ -29,6 +29,10 @@ val androidSources = rootDir.resolve("../../app/src/main/java")
 val flowNeuroFiles = listOf(
     "io/github/aedev/flow/data/recommendation/Neuro*.kt",
     "io/github/aedev/flow/data/recommendation/InterestChips.kt",
+    "io/github/aedev/flow/data/recommendation/BrainRevert.kt",
+    "io/github/aedev/flow/data/recommendation/RankTrace.kt",
+    "io/github/aedev/flow/data/recommendation/ChannelMemory.kt",
+    "io/github/aedev/flow/data/recommendation/GraphSeedSelector.kt",
 )
 
 /** Android files the Mac builds, relative to app/src/main/java. */
@@ -49,6 +53,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/utils/relativedate/**",
     "io/github/aedev/flow/utils/protobuf/**",
     "io/github/aedev/flow/player/sabr/proto/ProtobufReader.kt",
+    "io/github/aedev/flow/data/profile/StoreScope.kt",
 ) + if (providers.gradleProperty("flowNeuro").isPresent) flowNeuroFiles else emptyList()
 
 
@@ -58,12 +63,8 @@ val sharedFiles = listOf(
  * next step; remove each one from this list as it is fixed.
  */
 val notYetPortable = listOf<String>(
-    // DataStore files; the Mac keeps FlowNeuro's state its own way.
+    // The brain's own store: Hilt, org.json and a migration from older files.
     "io/github/aedev/flow/data/recommendation/NeuroStorage.kt",
-    "io/github/aedev/flow/data/recommendation/NeuroCategoryStore.kt",
-    "io/github/aedev/flow/data/recommendation/NeuroNeighbourStore.kt",
-    "io/github/aedev/flow/data/recommendation/NeuroCoWatchStore.kt",
-    "io/github/aedev/flow/data/recommendation/NeuroContentStore.kt",
 )
 
 /**
@@ -75,6 +76,7 @@ val twinned = listOf(
     "io/github/aedev/flow/innertube/models/YouTubeLocale.kt",
     "io/github/aedev/flow/innertube/pages/CompactNumberSuffixes.kt",
     "io/github/aedev/flow/data/localmedia/LocalMediaIds.kt",
+    "io/github/aedev/flow/data/profile/ProfileFiles.kt",
 )
 
 /** Java and Android imports, and the Mac stand-ins they're pointed at. */
@@ -104,13 +106,25 @@ val compatImports = mapOf(
     "androidx.annotation.StringRes" to "io.github.aedev.flow.shared.compat.StringRes",
     // Generated from app/src/main/res/values/strings.xml, see portableAndroidSources.
     "io.github.aedev.flow.R" to "io.github.aedev.flow.shared.compat.R",
+    "android.content.Context" to "io.github.aedev.flow.shared.compat.Context",
+    "androidx.datastore.core.DataStore" to "io.github.aedev.flow.shared.compat.DataStore",
+    "androidx.datastore.core.DataStoreFactory" to "io.github.aedev.flow.shared.compat.DataStoreFactory",
+    "androidx.datastore.core.Serializer" to "io.github.aedev.flow.shared.compat.Serializer",
+    "java.io.InputStream" to "io.github.aedev.flow.shared.compat.InputStream",
+    "java.io.OutputStream" to "io.github.aedev.flow.shared.compat.OutputStream",
+    "java.io.File" to "io.github.aedev.flow.shared.compat.File",
+    "java.nio.ByteBuffer" to "io.github.aedev.flow.shared.compat.ByteBuffer",
+    "java.nio.ByteOrder" to "io.github.aedev.flow.shared.compat.ByteOrder",
+    "javax.inject.Singleton" to "io.github.aedev.flow.shared.compat.Singleton",
+    "javax.inject.Inject" to "io.github.aedev.flow.shared.compat.Inject",
+    "dagger.hilt.android.qualifiers.ApplicationContext" to "io.github.aedev.flow.shared.compat.ApplicationContext",
 )
 
 /** Names the JVM gives every file without an import, and where the Mac finds them. */
 val implicitImports = listOf(
     Regex("""\bSystem(\.|::)(currentTimeMillis|nanoTime)\b""") to "io.github.aedev.flow.shared.compat.System",
     Regex("""\bCharsets\.""") to "io.github.aedev.flow.shared.compat.Charsets",
-    Regex("""\.toByteArray\(Charsets""") to "io.github.aedev.flow.shared.compat.toByteArray",
+    Regex("""\.toByteArray\((Charsets|\))""") to "io.github.aedev.flow.shared.compat.toByteArray",
     Regex("""\.toString\(Charsets""") to "io.github.aedev.flow.shared.compat.toString",
     Regex("""\bString\([^)]*Charsets""") to "io.github.aedev.flow.shared.compat.String",
     Regex("""(?<![.\w])synchronized\(""") to "io.github.aedev.flow.shared.compat.synchronized",
@@ -125,7 +139,8 @@ val implicitImports = listOf(
     Regex("""@JvmOverloads\b""") to "kotlin.jvm.JvmOverloads",
     Regex("""@JvmInline\b""") to "kotlin.jvm.JvmInline",
     Regex("""\bDispatchers\.IO\b""") to "kotlinx.coroutines.IO",
-    Regex("""@Synchronized\b""") to "kotlin.jvm.Synchronized",
+    // Kotlin/Native has no @Synchronized; the stand-in is a marker (see compat/Android.kt).
+    Regex("""@Synchronized\b""") to "io.github.aedev.flow.shared.compat.Synchronized",
     Regex("""\bCharacter\.""") to "io.github.aedev.flow.shared.compat.Character",
     Regex("""\.codePointAt\(""") to "io.github.aedev.flow.shared.compat.codePointAt",
     Regex("""\.codePointBefore\(""") to "io.github.aedev.flow.shared.compat.codePointBefore",
@@ -137,7 +152,9 @@ val implicitImports = listOf(
     Regex("""\.toSortedMap\(""") to "io.github.aedev.flow.shared.compat.toSortedMap",
     Regex("""\bsortedSetOf\(""") to "io.github.aedev.flow.shared.compat.sortedSetOf",
     Regex("""\bThreadLocal\.""") to "io.github.aedev.flow.shared.compat.ThreadLocal",
-    Regex("""::class\.java\.getResourceAsStream""") to "io.github.aedev.flow.shared.compat.java",
+    Regex("""::class\.java\b""") to "io.github.aedev.flow.shared.compat.java",
+    Regex("""\.getOrDefault\(""") to "io.github.aedev.flow.shared.compat.getOrDefault",
+    Regex("""\bInteger\.""") to "io.github.aedev.flow.shared.compat.Integer",
     Regex("""\.bufferedReader\(""") to "io.github.aedev.flow.shared.compat.bufferedReader",
 )
 

@@ -1,0 +1,10 @@
+The title cache is a LinkedHashMap subclass in access order, which Kotlin/Native's
+LinkedHashMap can't be; the compat LruCache keeps the same newest-N behaviour.
+<<<<<<< FIND
+    private val byTitle =
+        object : LinkedHashMap<String, FloatArray>(CACHE_SIZE, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?): Boolean = size > CACHE_SIZE
+        }
+=======
+    private val byTitle = io.github.aedev.flow.shared.compat.LruCache<String, FloatArray>(CACHE_SIZE)
+>>>>>>>

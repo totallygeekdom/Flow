@@ -25,6 +25,8 @@ object Charsets {
 }
 
 /** UTF-8, or ISO-8859-1 (one byte per character); US-ASCII is a subset of both. */
+fun String.toByteArray(): ByteArray = encodeToByteArray()
+
 fun String.toByteArray(charset: Charset): ByteArray =
     if (charset === Charsets.ISO_8859_1) ByteArray(length) { this[it].code.toByte() } else encodeToByteArray()
 

@@ -39,6 +39,10 @@ open class LruCache<K : Any, V : Any>(private var maxSize: Int) {
         return previous
     }
 
+    operator fun set(key: K, value: V) {
+        put(key, value)
+    }
+
     fun remove(key: K): V? {
         val previous = synchronized(this) { map.remove(key)?.also { size -= safeSizeOf(key, it) } }
         if (previous != null) entryRemoved(false, key, previous, null)
@@ -78,3 +82,20 @@ open class LruCache<K : Any, V : Any>(private var maxSize: Int) {
 
     private fun safeSizeOf(key: K, value: V): Int = sizeOf(key, value).also { check(it >= 0) { "Negative size: $key=$value" } }
 }
+
+/**
+ * Stands in for `@Synchronized`, which Kotlin/Native doesn't support. It doesn't lock:
+ * the Mac calls FlowNeuro from one coroutine at a time (see FlowNeuro.kt).
+ */
+@Target(AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY_GETTER, AnnotationTarget.PROPERTY_SETTER)
+annotation class Synchronized
+
+/** Hilt and javax.inject annotations: the Mac builds its objects by hand. */
+@Target(AnnotationTarget.CLASS)
+annotation class Singleton
+
+@Target(AnnotationTarget.CONSTRUCTOR, AnnotationTarget.FIELD, AnnotationTarget.FUNCTION)
+annotation class Inject
+
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD)
+annotation class ApplicationContext

@@ -60,3 +60,18 @@ class ThreadLocal<T> private constructor(private val initial: () -> T) {
         fun <T> withInitial(initial: () -> T): ThreadLocal<T> = ThreadLocal(initial)
     }
 }
+
+/** `java.util.Map.getOrDefault`. */
+fun <K, V> Map<out K, V>.getOrDefault(key: K, defaultValue: V): V = this[key] ?: defaultValue
+
+/** The `java.lang.Integer` bit helpers. */
+object Integer {
+    fun numberOfTrailingZeros(i: Int): Int = i.countTrailingZeroBits()
+
+    fun numberOfLeadingZeros(i: Int): Int = i.countLeadingZeroBits()
+
+    fun bitCount(i: Int): Int = i.countOneBits()
+
+    const val MAX_VALUE: Int = Int.MAX_VALUE
+    const val MIN_VALUE: Int = Int.MIN_VALUE
+}
