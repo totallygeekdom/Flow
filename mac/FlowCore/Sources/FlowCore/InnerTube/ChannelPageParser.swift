@@ -32,6 +32,12 @@ public struct PlaylistPage: Sendable {
     public var playlist: Playlist
     public var videos: [Video]
     public var continuation: String?
+
+    public init(playlist: Playlist, videos: [Video], continuation: String?) {
+        self.playlist = playlist
+        self.videos = videos
+        self.continuation = continuation
+    }
 }
 
 /// Reads a channel page (WEB `browse` with the channel id and a tab's params).

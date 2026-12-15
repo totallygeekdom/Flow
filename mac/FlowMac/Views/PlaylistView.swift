@@ -61,7 +61,7 @@ struct PlaylistView: View {
         .navigationTitle(shown.title)
         .task(id: playlist.id) {
             do {
-                let page = try await InnerTube.shared.playlist(id: playlist.id)
+                let page = try await SharedEngine.playlist(id: playlist.id)
                 var details = page.playlist
                 details.thumbnailURL = details.thumbnailURL ?? playlist.thumbnailURL
                 loaded = details
@@ -75,7 +75,7 @@ struct PlaylistView: View {
     }
 
     private func loadMore(_ token: String) async {
-        guard let page = try? await InnerTube.shared.playlistMore(token) else { continuation = nil; return }
+        guard let page = try? await SharedEngine.playlist(id: playlist.id, continuation: token) else { continuation = nil; return }
         let known = Set(videos.map(\.id))
         videos += page.videos.filter { !known.contains($0.id) }
         continuation = page.continuation

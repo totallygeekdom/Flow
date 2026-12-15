@@ -12,9 +12,9 @@ enum SharedEngine {
     static var isEnabled: Bool { UserDefaults.standard.bool(forKey: "useSharedEngine") }
 
     /// One page of video results, and the token for the next.
-    static func searchVideos(_ query: String, continuation: String? = nil) async throws -> SearchResults {
+    static func searchVideos(_ query: String, continuation: String? = nil) async throws -> CoreSearchResults {
         let page = try await FlowYouTube.shared.searchVideos(query: query, continuation: continuation)
-        var results = SearchResults(
+        var results = CoreSearchResults(
             shorts: page.videos.filter(\.isShort).map(video(from:)),
             videos: page.videos.filter { !$0.isShort }.map(video(from:))
         )
@@ -26,8 +26,58 @@ enum SharedEngine {
         try await FlowYouTube.shared.suggestions(query: query)
     }
 
-    private static func video(from shared: SharedVideo) -> Video {
-        Video(
+    // MARK: Routed calls
+    // Each of these uses the shared core when the toggle is on and FlowCore's Swift
+    // client otherwise, so views call one function and don't care which engine runs.
+
+    /// Related videos and the comments token for a video.
+    static func watchNext(videoId: String) async throws -> CoreWatchNext {
+        guard isEnabled else { return try await InnerTube.shared.watchNext(videoId: videoId) }
+        let next = try await FlowYouTube.shared.watchNext(videoId: videoId)
+        return CoreWatchNext(related: next.related.map(video(from:)), commentsToken: next.commentsToken)
+    }
+
+    /// A page of comments.
+    static func comments(_ token: String) async throws -> CoreCommentsPage {
+        guard isEnabled else { return try await InnerTube.shared.comments(token) }
+        let page = try await FlowYouTube.shared.comments(token: token)
+        return CoreCommentsPage(
+            comments: page.comments.map { shared in
+                CoreComment(
+                    id: shared.id,
+                    author: shared.author,
+                    authorChannelId: shared.authorChannelId.isEmpty ? nil : shared.authorChannelId,
+                    avatarURL: URL(string: shared.avatarUrl),
+                    text: shared.text,
+                    publishedText: shared.publishedTime.isEmpty ? nil : shared.publishedTime,
+                    likeText: shared.likeCountText.isEmpty || shared.likeCountText == "0" ? nil : shared.likeCountText,
+                    replyCount: Int(shared.replyCount)
+                )
+            },
+            countText: page.totalText,
+            continuation: page.continuation
+        )
+    }
+
+    /// A playlist's first page (`continuation` nil) or a later one.
+    static func playlist(id: String, continuation: String? = nil) async throws -> CorePlaylistPage {
+        guard isEnabled else {
+            if let continuation { return try await InnerTube.shared.playlistMore(continuation) }
+            return try await InnerTube.shared.playlist(id: id)
+        }
+        let page = try await FlowYouTube.shared.playlist(playlistId: id, continuation: continuation)
+        let details = CorePlaylist(
+            id: id,
+            title: page.title ?? "",
+            channelName: page.ownerName ?? "",
+            videoCount: page.videoCount >= 0 ? Int(page.videoCount) : nil,
+            thumbnailURL: page.thumbnailUrl.flatMap(URL.init(string:))
+        )
+        return CorePlaylistPage(playlist: details, videos: page.videos.map(video(from:)), continuation: page.continuation)
+    }
+
+    private static func video(from shared: SharedVideo) -> CoreVideo {
+        CoreVideo(
             id: shared.id,
             title: shared.title,
             channelName: shared.channelName,
