@@ -38,28 +38,18 @@ val notYetPortable = listOf<String>(
     "io/github/aedev/flow/innertube/YouTube.kt",
     "io/github/aedev/flow/innertube/YouTubeSearchParams.kt",
     "io/github/aedev/flow/innertube/models/YouTubeClient.kt",
-    "io/github/aedev/flow/innertube/models/YouTubeLocale.kt",
     "io/github/aedev/flow/innertube/models/response/AudioXTags.kt",
     "io/github/aedev/flow/innertube/models/response/PaidPromotionResponse.kt",
     "io/github/aedev/flow/innertube/models/response/PlayerResponse.kt",
     "io/github/aedev/flow/innertube/models/response/WatchMetadataResponse.kt",
     "io/github/aedev/flow/innertube/models/response/WatchVideoActions.kt",
-    "io/github/aedev/flow/innertube/pages/AlbumPage.kt",
     "io/github/aedev/flow/innertube/pages/ArtistDiscographyParams.kt",
-    "io/github/aedev/flow/innertube/pages/ArtistItemsPage.kt",
     "io/github/aedev/flow/innertube/pages/ArtistPage.kt",
     "io/github/aedev/flow/innertube/pages/ChartsPage.kt",
     "io/github/aedev/flow/innertube/pages/CommentsParsing.kt",
-    "io/github/aedev/flow/innertube/pages/CompactNumberSuffixes.kt",
-    "io/github/aedev/flow/innertube/pages/HistoryPage.kt",
     "io/github/aedev/flow/innertube/pages/JsonParsing.kt",
-    "io/github/aedev/flow/innertube/pages/LibraryPage.kt",
     "io/github/aedev/flow/innertube/pages/LiveMetadataUpdate.kt",
     "io/github/aedev/flow/innertube/pages/MixPlaylistPage.kt",
-    "io/github/aedev/flow/innertube/pages/NextPage.kt",
-    "io/github/aedev/flow/innertube/pages/PlaylistPage.kt",
-    "io/github/aedev/flow/innertube/pages/SearchPage.kt",
-    "io/github/aedev/flow/innertube/pages/SearchSummaryPage.kt",
     "io/github/aedev/flow/innertube/pages/ServerAlert.kt",
     "io/github/aedev/flow/innertube/pages/TimedCommentsPage.kt",
     "io/github/aedev/flow/innertube/pages/VideoCommentsPage.kt",
@@ -69,7 +59,6 @@ val notYetPortable = listOf<String>(
     "io/github/aedev/flow/innertube/pages/WatchPageHeader.kt",
     "io/github/aedev/flow/innertube/pages/WatchPlaylistPanel.kt",
     "io/github/aedev/flow/innertube/pages/WatchRelatedResults.kt",
-    "io/github/aedev/flow/innertube/pages/YouTubeCountParser.kt",
     "io/github/aedev/flow/innertube/pages/channel/ChannelAbout.kt",
     "io/github/aedev/flow/innertube/pages/channel/ChannelFilter.kt",
     "io/github/aedev/flow/innertube/pages/channel/ChannelGridParser.kt",
@@ -100,7 +89,17 @@ val notYetPortable = listOf<String>(
     "io/github/aedev/flow/innertube/pages/renderer/ShelfParser.kt",
     "io/github/aedev/flow/innertube/pages/search/SearchPageParser.kt",
     "io/github/aedev/flow/innertube/pages/search/SearchResultsPage.kt",
+)
+
+/**
+ * Android files replaced on the Mac by a twin in src/commonMain/kotlin/twins, because they
+ * need Java or Android APIs. When upstream changes one of these, mirror the change in its twin.
+ */
+val twinned = listOf(
     "io/github/aedev/flow/innertube/utils/Utils.kt",
+    "io/github/aedev/flow/innertube/models/YouTubeLocale.kt",
+    "io/github/aedev/flow/innertube/pages/CompactNumberSuffixes.kt",
+    "io/github/aedev/flow/innertube/pages/YouTubeCountParser.kt",
 )
 
 kotlin {
@@ -117,8 +116,8 @@ kotlin {
     sourceSets {
         commonMain {
             kotlin.srcDir(androidSources)
-            kotlin.include(sharedFiles + "io/github/aedev/flow/shared/**")
-            kotlin.exclude(notYetPortable)
+            kotlin.include(sharedFiles + "io/github/aedev/flow/shared/**" + "twins/**")
+            kotlin.exclude(notYetPortable + twinned)
             dependencies {
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
@@ -127,6 +126,9 @@ kotlin {
                 implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
                 implementation("io.ktor:ktor-client-encoding:3.5.2")
             }
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
         }
         jvmMain.dependencies {
             implementation("io.ktor:ktor-client-okhttp:3.5.2")
