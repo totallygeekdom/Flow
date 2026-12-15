@@ -35,6 +35,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/data/local/ThumbnailQuality.kt",
     "io/github/aedev/flow/utils/ThumbnailUrlResolver.kt",
     "io/github/aedev/flow/utils/YouTubeLink.kt",
+    "io/github/aedev/flow/utils/AvatarImageIdentity.kt",
     "io/github/aedev/flow/utils/relativedate/**",
     "io/github/aedev/flow/utils/protobuf/**",
     "io/github/aedev/flow/player/sabr/proto/ProtobufReader.kt",
@@ -48,13 +49,9 @@ val sharedFiles = listOf(
 val notYetPortable = listOf<String>(
     "io/github/aedev/flow/innertube/ChannelBrowseCache.kt",
     "io/github/aedev/flow/innertube/InnerTube.kt",
-    "io/github/aedev/flow/innertube/InnerTubeRetry.kt",
     "io/github/aedev/flow/innertube/YouTube.kt",
-    "io/github/aedev/flow/innertube/YouTubeSearchParams.kt",
     "io/github/aedev/flow/innertube/models/response/WatchMetadataResponse.kt",
     "io/github/aedev/flow/innertube/models/response/WatchVideoActions.kt",
-    "io/github/aedev/flow/innertube/pages/ArtistDiscographyParams.kt",
-    "io/github/aedev/flow/innertube/pages/ArtistPage.kt",
     "io/github/aedev/flow/innertube/pages/CommentsParsing.kt",
     "io/github/aedev/flow/innertube/pages/JsonParsing.kt",
     "io/github/aedev/flow/innertube/pages/LiveMetadataUpdate.kt",
@@ -83,7 +80,6 @@ val notYetPortable = listOf<String>(
     "io/github/aedev/flow/innertube/pages/reel/ReelItemPage.kt",
     "io/github/aedev/flow/innertube/pages/reel/ReelLockupParser.kt",
     "io/github/aedev/flow/innertube/pages/reel/ReelOverlayPage.kt",
-    "io/github/aedev/flow/innertube/pages/reel/ReelParams.kt",
     "io/github/aedev/flow/innertube/pages/reel/ReelSequencePage.kt",
     "io/github/aedev/flow/innertube/pages/renderer/CollaboratorDialog.kt",
     "io/github/aedev/flow/innertube/pages/renderer/CommunityPostsPage.kt",
@@ -96,7 +92,6 @@ val notYetPortable = listOf<String>(
     "io/github/aedev/flow/innertube/pages/renderer/ShelfParser.kt",
     "io/github/aedev/flow/innertube/pages/search/SearchPageParser.kt",
     "io/github/aedev/flow/innertube/pages/search/SearchResultsPage.kt",
-    "io/github/aedev/flow/utils/YouTubeLink.kt",
 )
 
 /**
@@ -116,6 +111,7 @@ val compatImports = mapOf(
     "java.util.Base64" to "io.github.aedev.flow.shared.compat.Base64",
     "java.util.Locale" to "io.github.aedev.flow.shared.compat.Locale",
     "java.net.URLDecoder" to "io.github.aedev.flow.shared.compat.URLDecoder",
+    "java.net.URI" to "io.github.aedev.flow.shared.compat.URI",
     "java.net.URLEncoder" to "io.github.aedev.flow.shared.compat.URLEncoder",
     "java.io.IOException" to "io.github.aedev.flow.shared.compat.IOException",
     "java.io.InterruptedIOException" to "io.github.aedev.flow.shared.compat.InterruptedIOException",
@@ -193,7 +189,11 @@ val portableAndroidSources by tasks.registering {
                     text = text.removeRange(start, end)
                 }
             }
-            for ((from, to) in imports) text = text.replace(Regex("""(?m)^import ${Regex.escape(from)}$"""), "import $to")
+            for ((from, to) in imports) {
+                text = text.replace(Regex("""(?m)^import ${Regex.escape(from)}$"""), "import $to")
+                // Fully qualified uses, e.g. java.net.URLDecoder.decode(...).
+                text = text.replace(Regex("""(?<![\w.])${Regex.escape(from)}(?=\W)"""), to)
+            }
             val added = implicit.filter { (pattern, name) ->
                 pattern.containsMatchIn(text) && !Regex("""(?m)^import ${Regex.escape(name)}$""").containsMatchIn(text)
             }.map { it.second }.distinct()

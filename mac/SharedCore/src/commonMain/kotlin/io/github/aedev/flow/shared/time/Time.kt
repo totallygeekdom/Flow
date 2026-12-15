@@ -23,7 +23,7 @@ class ZoneId private constructor(val id: String) {
 }
 
 /** The device's IANA time zone, e.g. "Europe/Berlin". */
-internal expect fun platformTimeZoneId(): String
+expect fun platformTimeZoneId(): String
 
 /** The offset from UTC, in seconds, of zone [id] at [epochMillis]. */
-internal expect fun platformUtcOffsetSeconds(id: String, epochMillis: Long): Int
+expect fun platformUtcOffsetSeconds(id: String, epochMillis: Long): Int

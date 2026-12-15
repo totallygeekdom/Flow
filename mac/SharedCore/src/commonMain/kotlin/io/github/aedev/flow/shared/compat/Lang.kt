@@ -12,8 +12,10 @@ object System {
     fun nanoTime(): Long = start.elapsedNow().inWholeNanoseconds
 }
 
-class Charset internal constructor(val name: String) {
-    override fun toString(): String = name
+class Charset internal constructor(private val charsetName: String) {
+    fun name(): String = charsetName
+
+    override fun toString(): String = charsetName
 }
 
 object Charsets {
@@ -22,17 +24,22 @@ object Charsets {
     val ISO_8859_1 = Charset("ISO-8859-1")
 }
 
-/** UTF-8 only: every charset the YouTube code names is UTF-8 or a subset of it. */
-fun String.toByteArray(charset: Charset): ByteArray = encodeToByteArray()
+/** UTF-8, or ISO-8859-1 (one byte per character); US-ASCII is a subset of both. */
+fun String.toByteArray(charset: Charset): ByteArray =
+    if (charset === Charsets.ISO_8859_1) ByteArray(length) { this[it].code.toByte() } else encodeToByteArray()
 
-fun ByteArray.toString(charset: Charset): String = decodeToString()
+fun ByteArray.toString(charset: Charset): String = String(this, 0, size, charset)
 
 @Suppress("FunctionName")
-fun String(bytes: ByteArray, charset: Charset): String = bytes.decodeToString()
+fun String(bytes: ByteArray, charset: Charset): String = String(bytes, 0, bytes.size, charset)
 
 @Suppress("FunctionName")
 fun String(bytes: ByteArray, offset: Int, length: Int, charset: Charset): String =
-    bytes.decodeToString(offset, offset + length)
+    if (charset === Charsets.ISO_8859_1) {
+        buildString(length) { for (i in offset until offset + length) append((bytes[i].toInt() and 0xff).toChar()) }
+    } else {
+        bytes.decodeToString(offset, offset + length)
+    }
 
 /** Java's synchronized(lock) { }: one process-wide recursive lock, which is coarse but safe. */
 inline fun <T> synchronized(lock: Any, block: () -> T): T {
