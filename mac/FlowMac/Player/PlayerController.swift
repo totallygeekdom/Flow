@@ -43,6 +43,9 @@ final class PlayerController {
     /// Up next for the current video, and the token that loads its comments.
     private(set) var related: [Video] = []
     private(set) var commentsToken: String?
+    /// The video's chapters (shared engine only), in order.
+    private(set) var chapters: [Chapter] = []
+    var currentChapter: Chapter? { Chapter.current(in: chapters, at: currentTime) }
     /// Set when a video ends and autoplay picked the next one. `ContentView`
     /// opens it (or the mini player just plays it) and clears this.
     var autoplayRequest: Video?
@@ -126,6 +129,7 @@ final class PlayerController {
         finishCurrentVideo()
         related = []
         commentsToken = nil
+        chapters = []
         isLoading = true
         errorMessage = nil
         player.pause()
@@ -170,6 +174,7 @@ final class PlayerController {
               info?.video.id == videoId else { return }
         related = next.related
         commentsToken = next.commentsToken
+        chapters = next.chapters
     }
 
     /// Whether the full video page is showing. When it isn't, the video keeps

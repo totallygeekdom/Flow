@@ -100,6 +100,10 @@ struct VideoDetailView: View {
             actions
         }
 
+        if playerController.info?.video.id == video.id, !playerController.chapters.isEmpty {
+            ChaptersStrip()
+        }
+
         if playerController.info?.video.id == video.id,
            let description = playerController.info?.description, !description.isEmpty {
             Text(description)
@@ -155,5 +159,65 @@ struct VideoDetailView: View {
                 }
             }
         }
+    }
+}
+
+/// The video's chapters in a sideways row. Click one to jump there; the one playing is outlined.
+private struct ChaptersStrip: View {
+    @Environment(PlayerController.self) private var playerController
+
+    var body: some View {
+        let current = playerController.currentChapter
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Chapters").font(.headline)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(playerController.chapters) { chapter in
+                            Button {
+                                playerController.seek(to: chapter.start)
+                            } label: {
+                                ChapterCard(chapter: chapter, isCurrent: chapter == current)
+                            }
+                            .buttonStyle(.plain)
+                            .id(chapter.id)
+                        }
+                    }
+                }
+                // Keep the playing chapter in view as the video moves on.
+                .onChange(of: current) { _, chapter in
+                    guard let chapter else { return }
+                    withAnimation { proxy.scrollTo(chapter.id, anchor: .center) }
+                }
+            }
+        }
+    }
+}
+
+private struct ChapterCard: View {
+    let chapter: Chapter
+    let isCurrent: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            AsyncImage(url: chapter.thumbnailURL) { image in
+                image.resizable().aspectRatio(contentMode: .fill)
+            } placeholder: {
+                Rectangle().fill(.quaternary)
+            }
+            .frame(width: 160, height: 90)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: isCurrent ? 3 : 0)
+            }
+            Text(Video.format(seconds: chapter.start) ?? "0:00")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(isCurrent ? Color.accentColor : .secondary)
+            Text(chapter.title)
+                .font(.callout)
+                .lineLimit(2)
+                .frame(width: 160, alignment: .leading)
+        }
+        .contentShape(Rectangle())
     }
 }

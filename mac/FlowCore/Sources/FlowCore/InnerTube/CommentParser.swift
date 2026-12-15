@@ -48,10 +48,33 @@ public struct CommentsPage: Sendable {
 public struct WatchNext: Sendable {
     public var related: [Video]
     public var commentsToken: String?
+    /// Only the shared engine reads chapters; FlowCore's own parser leaves this empty.
+    public var chapters: [Chapter]
 
-    public init(related: [Video], commentsToken: String?) {
+    public init(related: [Video], commentsToken: String?, chapters: [Chapter] = []) {
         self.related = related
         self.commentsToken = commentsToken
+        self.chapters = chapters
+    }
+}
+
+/// A named part of a video, starting at `start` seconds.
+public struct Chapter: Hashable, Sendable, Identifiable {
+    public var title: String
+    public var start: Double
+    public var thumbnailURL: URL?
+
+    public var id: Double { start }
+
+    public init(title: String, start: Double, thumbnailURL: URL? = nil) {
+        self.title = title
+        self.start = start
+        self.thumbnailURL = thumbnailURL
+    }
+
+    /// The chapter playing at `time`: the last one that starts at or before it.
+    public static func current(in chapters: [Chapter], at time: Double) -> Chapter? {
+        chapters.last { $0.start <= time + 0.5 }
     }
 }
 

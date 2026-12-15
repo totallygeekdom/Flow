@@ -52,7 +52,13 @@ enum SharedEngine {
     static func watchNext(videoId: String) async throws -> CoreWatchNext {
         guard isEnabled else { return try await InnerTube.shared.watchNext(videoId: videoId) }
         let next = try await FlowYouTube.shared.watchNext(videoId: videoId)
-        return CoreWatchNext(related: next.related.map(video(from:)), commentsToken: next.commentsToken)
+        return CoreWatchNext(
+            related: next.related.map(video(from:)),
+            commentsToken: next.commentsToken,
+            chapters: next.chapters.map {
+                CoreChapter(title: $0.title, start: Double($0.startSeconds), thumbnailURL: $0.thumbnailUrl.flatMap(URL.init(string:)))
+            }
+        )
     }
 
     /// A page of comments.

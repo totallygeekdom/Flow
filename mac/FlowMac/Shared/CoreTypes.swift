@@ -14,3 +14,4 @@ typealias CorePlaylistPage = PlaylistPage
 typealias CoreChannel = Channel
 typealias CoreChannelPage = ChannelPage
 typealias CoreInteraction = Interaction
+typealias CoreChapter = Chapter

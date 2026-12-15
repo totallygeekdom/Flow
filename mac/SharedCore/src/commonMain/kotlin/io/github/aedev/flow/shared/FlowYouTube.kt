@@ -3,6 +3,7 @@ package io.github.aedev.flow.shared
 import io.github.aedev.flow.data.model.Comment
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.innertube.YouTube
+import io.github.aedev.flow.innertube.models.response.VideoChaptersParser
 import io.github.aedev.flow.innertube.models.response.WatchMetadataResponse
 import io.github.aedev.flow.innertube.pages.VideoCommentsSection
 import io.github.aedev.flow.innertube.pages.WatchRelatedEntry
@@ -65,6 +66,7 @@ object FlowYouTube {
             relatedContinuation = related.continuation,
             commentsToken = (section as? VideoCommentsSection.Open)?.token,
             commentsTurnedOff = section is VideoCommentsSection.TurnedOff,
+            chapters = VideoChaptersParser.parse(json).map { SharedChapter(it.title, it.startTimeSeconds, it.thumbnailUrl) },
         )
     }
 
@@ -170,7 +172,11 @@ class SharedWatchNext(
     /** Null when the video has no comment section, or [commentsTurnedOff]. */
     val commentsToken: String?,
     val commentsTurnedOff: Boolean,
+    /** The uploader's chapters, or YouTube's generated ones; empty when there are none. */
+    val chapters: List<SharedChapter> = emptyList(),
 )
+
+class SharedChapter(val title: String, val startSeconds: Int, val thumbnailUrl: String?)
 
 class SharedCommentPage(val comments: List<SharedComment>, val continuation: String?, val totalText: String?)
 

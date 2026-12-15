@@ -60,10 +60,18 @@ struct PlayerOverlay: View {
             }
             Spacer()
             HStack(alignment: .bottom) {
-                Text(title)
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(1)
-                    .shadow(radius: 4)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.title3.weight(.semibold))
+                        .lineLimit(1)
+                    if let chapter = controller.currentChapter {
+                        Text(chapter.title)
+                            .font(.callout)
+                            .foregroundStyle(.white.opacity(0.8))
+                            .lineLimit(1)
+                    }
+                }
+                .shadow(radius: 4)
                 Spacer(minLength: 16)
                 optionsPill
             }
