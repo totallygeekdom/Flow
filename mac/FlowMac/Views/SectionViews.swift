@@ -135,7 +135,7 @@ struct SearchView: View {
                                 ForEach(group.options, id: \.params) { option in
                                     Button {
                                         // Picking the chosen option again clears the filter.
-                                        filterParams = option.isSelected ? nil : option.params
+                                        filterParams = option.isSelected || option.params.isEmpty ? nil : option.params
                                         Task { await search(lastQuery, keepingFilter: true) }
                                     } label: {
                                         if option.isSelected {

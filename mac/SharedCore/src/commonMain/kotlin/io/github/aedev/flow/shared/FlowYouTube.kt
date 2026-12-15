@@ -14,6 +14,7 @@ import io.github.aedev.flow.innertube.pages.channel.ChannelTabContent
 import io.github.aedev.flow.innertube.pages.channel.ChannelTabKind
 import io.github.aedev.flow.innertube.pages.renderer.FeedItem
 import io.github.aedev.flow.innertube.pages.renderer.FeedItemOwner
+import io.github.aedev.flow.innertube.pages.renderer.videoOrNull
 import io.github.aedev.flow.innertube.pages.search.SearchSection
 import io.github.aedev.flow.innertube.pages.search.resultVideos
 import io.github.aedev.flow.innertube.pages.watchRelatedResults
@@ -41,15 +42,15 @@ object FlowYouTube {
                 }
             }
         return SharedVideoPage(
-            videos = page.resultVideos().map(::sharedVideo),
+            // A filtered search (Type: Shorts) can put its videos in strips rather than result rows.
+            videos = page.resultVideos().ifEmpty { items.mapNotNull(FeedItem::videoOrNull) }.map(::sharedVideo),
             continuation = page.continuation,
             filterGroups =
                 page.header.filterGroups.map { group ->
                     SharedFilterGroup(
                         group.title,
-                        group.options.mapNotNull { option ->
-                            option.params?.let { SharedFilterOption(option.label, option.selected, it) }
-                        },
+                        // An option with no token is the default (or the one in force): empty params clears the filter.
+                        group.options.map { SharedFilterOption(it.label, it.selected, it.params.orEmpty()) },
                     )
                 },
             channels =
@@ -284,7 +285,7 @@ class SharedVideoPage(
 
 class SharedFilterGroup(val title: String, val options: List<SharedFilterOption>)
 
-/** [params] is the search token that applies this option on top of the current ones. */
+/** [params] is the search token that applies this option on top of the current ones; empty clears it. */
 class SharedFilterOption(val label: String, val selected: Boolean, val params: String)
 
 /** A channel in search results; [subscriberCount] is 0 when YouTube doesn't say. */
