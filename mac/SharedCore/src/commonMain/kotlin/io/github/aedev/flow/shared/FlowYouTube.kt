@@ -32,7 +32,14 @@ object FlowYouTube {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun searchVideos(query: String, continuation: String?): SharedVideoPage {
         val page = YouTube.videoSearch(query, continuation = continuation).getOrThrow()
-        val items = page.sections.mapNotNull { (it as? SearchSection.Result)?.item }
+        // Channels and playlists can sit in a results row or in a strip of suggestions; take both.
+        val items =
+            page.sections.flatMap {
+                when (it) {
+                    is SearchSection.Result -> listOf(it.item)
+                    is SearchSection.Strip -> it.shelf.items
+                }
+            }
         return SharedVideoPage(
             videos = page.resultVideos().map(::sharedVideo),
             continuation = page.continuation,
@@ -90,9 +97,19 @@ object FlowYouTube {
      */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun shortsFeed(continuation: String?): SharedVideoPage {
-        val page = YouTube.shorts(continuation).getOrThrow()
+        var page = YouTube.shorts(continuation).getOrThrow()
+        // The first page can hold a single Short (the seed), which would leave the player empty
+        // until the next page lands; like Android, read a second page straight away.
+        var entries = page.entries
+        if (continuation == null && entries.size < 5 && page.continuation != null) {
+            val second = YouTube.shorts(page.continuation).getOrNull()
+            if (second != null) {
+                entries = entries + second.entries
+                page = second
+            }
+        }
         val videos =
-            page.entries.distinctBy { it.videoId }.map {
+            entries.distinctBy { it.videoId }.map {
                 SharedVideo(
                     id = it.videoId,
                     title = "",
