@@ -1,0 +1,27 @@
+# A plain-Kotlin byte buffer instead of java.io.ByteArrayOutputStream.
+
+<<<<<<< FIND
+import java.io.ByteArrayOutputStream
+
+=======
+import io.github.aedev.flow.shared.GrowableBytes
+
+>>>>>>>
+
+<<<<<<< FIND
+ByteArrayOutputStream(256)
+=======
+GrowableBytes(256)
+>>>>>>>
+
+<<<<<<< FIND
+java.lang.Float.floatToIntBits(value)
+=======
+value.toBits()
+>>>>>>>
+
+<<<<<<< FIND
+value.toByteArray(Charsets.UTF_8)
+=======
+value.encodeToByteArray()
+>>>>>>>

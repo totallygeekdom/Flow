@@ -44,7 +44,6 @@ val notYetPortable = listOf<String>(
     "io/github/aedev/flow/innertube/WebClients.kt",
     "io/github/aedev/flow/innertube/YouTube.kt",
     "io/github/aedev/flow/innertube/YouTubeSearchParams.kt",
-    "io/github/aedev/flow/innertube/models/YouTubeClient.kt",
     "io/github/aedev/flow/innertube/models/response/AudioXTags.kt",
     "io/github/aedev/flow/innertube/models/response/PaidPromotionResponse.kt",
     "io/github/aedev/flow/innertube/models/response/PlayerResponse.kt",
@@ -99,19 +98,60 @@ val notYetPortable = listOf<String>(
 )
 
 /**
- * Android files replaced on the Mac by a twin in src/commonMain/kotlin/twins, because they
- * need Java or Android APIs. When upstream changes one of these, mirror the change in its twin.
+ * Android files replaced on the Mac by a hand-written twin in src/commonMain/kotlin/twins,
+ * because most of their code needs Java or Android APIs. When upstream changes one of
+ * these, mirror the change in its twin.
  */
 val twinned = listOf(
-    "io/github/aedev/flow/innertube/utils/Utils.kt",
     "io/github/aedev/flow/innertube/models/YouTubeLocale.kt",
     "io/github/aedev/flow/innertube/pages/CompactNumberSuffixes.kt",
-    "io/github/aedev/flow/innertube/pages/YouTubeCountParser.kt",
-    "io/github/aedev/flow/utils/protobuf/ProtobufWriter.kt",
-    "io/github/aedev/flow/utils/relativedate/RelativeUploadDateParser.kt",
     "io/github/aedev/flow/data/localmedia/LocalMediaIds.kt",
-    "io/github/aedev/flow/player/sabr/proto/ProtobufReader.kt",
 )
+
+/**
+ * Android files compiled with small text patches from patches/<path>.patch, which swap a
+ * Java-only call for a portable one (or cuts code the Mac can't build yet). The rest of the file is upstream's, so most upstream
+ * changes flow through untouched. If upstream rewrites a patched line, the build stops and
+ * names the patch to update.
+ */
+val patchDir = projectDir.resolve("patches")
+val patchedPaths = patchDir.walkTopDown().filter { it.isFile && it.name.endsWith(".kt.patch") }
+    .map { it.relativeTo(patchDir).invariantSeparatorsPath.removeSuffix(".patch") }.toList()
+val patchedOutput = layout.buildDirectory.dir("patched")
+
+val patchAndroidSources by tasks.registering {
+    val sourceRoot = androidSources
+    val patchRoot = patchDir
+    val paths = patchedPaths
+    inputs.dir(patchRoot)
+    inputs.files(paths.map { sourceRoot.resolve(it) })
+    outputs.dir(patchedOutput)
+    doLast {
+        val out = patchedOutput.get().asFile.resolve("patched")
+        out.deleteRecursively()
+        for (path in paths) {
+            var text = sourceRoot.resolve(path).readText()
+            val blocks = Regex("""<<<<<<< FIND\n(.*?)\n=======\n(.*?)\n?>>>>>>>""", RegexOption.DOT_MATCHES_ALL)
+                .findAll(patchRoot.resolve("$path.patch").readText())
+            for (block in blocks) {
+                val (find, replace) = block.destructured
+                check(find in text) { "patches/$path.patch no longer matches upstream: can't find\n$find" }
+                text = text.replace(find, replace)
+            }
+            // "<<<<<<< CUT FROM / ======= UP TO / >>>>>>>" drops code the Mac can't build yet.
+            val cuts = Regex("""<<<<<<< CUT FROM\n(.*?)\n======= UP TO\n(.*?)\n>>>>>>>""", RegexOption.DOT_MATCHES_ALL)
+                .findAll(patchRoot.resolve("$path.patch").readText())
+            for (cut in cuts) {
+                val (from, upTo) = cut.destructured
+                val start = text.indexOf(from)
+                val end = text.indexOf(upTo, startIndex = maxOf(start, 0))
+                check(start >= 0 && end > start) { "patches/$path.patch no longer matches upstream: can't cut from\n$from" }
+                text = text.removeRange(start, end)
+            }
+            out.resolve(path).apply { parentFile.mkdirs() }.writeText(text)
+        }
+    }
+}
 
 kotlin {
     jvm()
@@ -127,8 +167,9 @@ kotlin {
     sourceSets {
         commonMain {
             kotlin.srcDir(androidSources)
-            kotlin.include(sharedFiles + "io/github/aedev/flow/shared/**" + "twins/**")
-            kotlin.exclude(notYetPortable + twinned)
+            kotlin.srcDir(patchAndroidSources)
+            kotlin.include(sharedFiles + "io/github/aedev/flow/shared/**" + "twins/**" + "patched/**")
+            kotlin.exclude(notYetPortable + twinned + patchedPaths)
             dependencies {
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
