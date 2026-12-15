@@ -15,7 +15,10 @@ struct PlaylistView: View {
     private var shown: Playlist { loaded ?? playlist }
 
     var body: some View {
-        List {
+        // A ScrollView with a lazy stack, like the channel page, rather than a List: the
+        // load-more row's task didn't fire dependably as the last row of a Mac List.
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(shown.title).font(.title.bold())
                 let details = [shown.channelName, videos.isEmpty ? nil : "\(max(shown.videoCount ?? 0, videos.count)) videos"]
@@ -36,6 +39,7 @@ struct PlaylistView: View {
                 .padding(.top, 6)
             }
             .padding(.vertical, 8)
+            .padding(.horizontal)
 
             if isLoading {
                 ProgressView().frame(maxWidth: .infinity).padding()
@@ -51,12 +55,19 @@ struct PlaylistView: View {
                                 .frame(width: 28, alignment: .trailing)
                             VideoRow(video: video)
                         }
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal)
                 }
                 if let token = continuation {
-                    LoadMoreRow { await loadMore(token) }
+                    // `.id` gives each page's spinner a fresh task, as in search and channels.
+                    LoadMoreRow { await loadMore(token) }.id(token)
                 }
             }
+          }
+          .padding(.vertical)
         }
         .navigationTitle(shown.title)
         .task(id: playlist.id) {

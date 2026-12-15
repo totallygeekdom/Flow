@@ -34,7 +34,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.aedev.flow.mac
         PRODUCT_NAME: Flow
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Flow
+        INFOPLIST_KEY_CFBundleDisplayName: Flow Mac
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_APP_SANDBOX: YES
