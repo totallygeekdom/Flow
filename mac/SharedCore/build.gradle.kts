@@ -21,6 +21,13 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/data/model/Models.kt",
     "io/github/aedev/flow/data/model/RichText.kt",
     "io/github/aedev/flow/data/model/PlaylistInfo.kt",
+    "io/github/aedev/flow/data/model/WatchRelatedPage.kt",
+    "io/github/aedev/flow/data/images/ThumbnailTierPolicy.kt",
+    "io/github/aedev/flow/data/images/YouTubeThumbnail.kt",
+    "io/github/aedev/flow/data/local/ThumbnailQuality.kt",
+    "io/github/aedev/flow/utils/ThumbnailUrlResolver.kt",
+    "io/github/aedev/flow/data/images/DrawnSizeImage.kt",
+    "io/github/aedev/flow/utils/relativedate/RelativeDatePatterns.kt",
 )
 
 /**
@@ -100,6 +107,10 @@ val twinned = listOf(
     "io/github/aedev/flow/innertube/models/YouTubeLocale.kt",
     "io/github/aedev/flow/innertube/pages/CompactNumberSuffixes.kt",
     "io/github/aedev/flow/innertube/pages/YouTubeCountParser.kt",
+    "io/github/aedev/flow/utils/protobuf/ProtobufWriter.kt",
+    "io/github/aedev/flow/utils/relativedate/RelativeUploadDateParser.kt",
+    "io/github/aedev/flow/data/localmedia/LocalMediaIds.kt",
+    "io/github/aedev/flow/player/sabr/proto/ProtobufReader.kt",
 )
 
 kotlin {
