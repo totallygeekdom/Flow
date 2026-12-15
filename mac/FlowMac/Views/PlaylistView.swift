@@ -10,6 +10,8 @@ struct PlaylistView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var continuation: String?
+    /// Set when the next page failed; the end of the list then offers to try again.
+    @State private var nextPageFailed = false
     @Environment(LibraryModel.self) private var library
 
     private var shown: Playlist { loaded ?? playlist }
@@ -62,8 +64,16 @@ struct PlaylistView: View {
                     .padding(.horizontal)
                 }
                 if let token = continuation {
-                    // `.id` gives each page's spinner a fresh task, as in search and channels.
-                    LoadMoreRow { await loadMore(token) }.id(token)
+                    if nextPageFailed {
+                        Button("Couldn't load more. Try Again") {
+                            nextPageFailed = false
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                    } else {
+                        // `.id` gives each page's spinner a fresh task, as in search and channels.
+                        LoadMoreRow { await loadMore(token) }.id(token)
+                    }
                 }
             }
           }
@@ -93,7 +103,7 @@ struct PlaylistView: View {
             return // Scrolled away; the row asks again when it reappears.
         } catch {
             print("Playlist \(playlist.id): next page failed: \(error)")
-            continuation = nil
+            nextPageFailed = true // Keep the token so Try Again can ask for the same page.
             return
         }
         let known = Set(videos.map(\.id))
