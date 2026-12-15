@@ -1,5 +1,5 @@
 # Shortcuts for working on the Mac app from Terminal.
-.PHONY: project shared open build test shared-test live-test run
+.PHONY: project shared open build test shared-test live-test run install
 
 project:            ## Create FlowMac.xcodeproj from project.yml
 	xcodegen generate
@@ -24,3 +24,12 @@ live-test:          ## Also run the tests that talk to YouTube
 
 run: build          ## Build and launch the app
 	open build/Build/Products/Debug/Flow.app
+
+INSTALL_APP := $(HOME)/Applications/Flow Mac.app
+
+install: build      ## Build, then copy the app to ~/Applications as "Flow Mac" so Raycast and Spotlight find it
+	mkdir -p "$(HOME)/Applications"
+	rm -rf "$(INSTALL_APP)"
+	ditto build/Build/Products/Debug/Flow.app "$(INSTALL_APP)"
+	mdimport "$(INSTALL_APP)" || true
+	@echo "Installed $(INSTALL_APP)"
