@@ -58,8 +58,17 @@ enum SharedEngine {
     /// A page of comments.
     static func comments(_ token: String) async throws -> CoreCommentsPage {
         guard isEnabled else { return try await InnerTube.shared.comments(token) }
-        let page = try await FlowYouTube.shared.comments(token: token)
-        return CoreCommentsPage(
+        return commentsPage(from: try await FlowYouTube.shared.comments(token: token))
+    }
+
+    /// Replies under a comment, or their next page. Only the shared engine gives
+    /// comments a `repliesToken`, so this always uses it.
+    static func commentReplies(_ token: String) async throws -> CoreCommentsPage {
+        commentsPage(from: try await FlowYouTube.shared.commentReplies(token: token))
+    }
+
+    private static func commentsPage(from page: SharedCommentPage) -> CoreCommentsPage {
+        CoreCommentsPage(
             comments: page.comments.map { shared in
                 CoreComment(
                     id: shared.id,
@@ -69,7 +78,8 @@ enum SharedEngine {
                     text: shared.text,
                     publishedText: shared.publishedTime.isEmpty ? nil : shared.publishedTime,
                     likeText: shared.likeCountText.isEmpty || shared.likeCountText == "0" ? nil : shared.likeCountText,
-                    replyCount: Int(shared.replyCount)
+                    replyCount: Int(shared.replyCount),
+                    repliesToken: shared.repliesToken
                 )
             },
             countText: page.totalText,

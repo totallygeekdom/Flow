@@ -11,9 +11,12 @@ public struct Comment: Identifiable, Hashable, Sendable {
     /// As YouTube shows it, e.g. "1.2K". Nil when nobody liked it.
     public var likeText: String?
     public var replyCount: Int
+    /// Loads the replies (shared engine only); nil when there are none or they can't be loaded.
+    public var repliesToken: String?
 
     public init(id: String, author: String, authorChannelId: String? = nil, avatarURL: URL? = nil,
-                text: String, publishedText: String? = nil, likeText: String? = nil, replyCount: Int = 0) {
+                text: String, publishedText: String? = nil, likeText: String? = nil, replyCount: Int = 0,
+                repliesToken: String? = nil) {
         self.id = id
         self.author = author
         self.authorChannelId = authorChannelId
@@ -22,6 +25,7 @@ public struct Comment: Identifiable, Hashable, Sendable {
         self.publishedText = publishedText
         self.likeText = likeText
         self.replyCount = replyCount
+        self.repliesToken = repliesToken
     }
 }
 

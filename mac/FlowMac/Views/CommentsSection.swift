@@ -63,6 +63,11 @@ struct CommentsSection: View {
 private struct CommentRow: View {
     let comment: Comment
 
+    @State private var showsReplies = false
+    @State private var replies: [Comment] = []
+    @State private var nextRepliesToken: String?
+    @State private var repliesFailed = false
+
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             AsyncImage(url: comment.avatarURL) { image in
@@ -91,12 +96,57 @@ private struct CommentRow: View {
                         Label(likes, systemImage: "hand.thumbsup")
                     }
                     if comment.replyCount > 0 {
-                        Text(comment.replyCount == 1 ? "1 reply" : "\(comment.replyCount) replies")
+                        let count = comment.replyCount == 1 ? "1 reply" : "\(comment.replyCount) replies"
+                        if comment.repliesToken != nil {
+                            Button {
+                                withAnimation(.snappy) { showsReplies.toggle() }
+                            } label: {
+                                Label(count, systemImage: showsReplies ? "chevron.up" : "chevron.down")
+                            }
+                            .buttonStyle(.link)
+                        } else {
+                            Text(count)
+                        }
                     }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
+
+                if showsReplies, let token = comment.repliesToken {
+                    repliesList(firstToken: token)
+                }
             }
+        }
+    }
+
+    /// Replies sit under the comment, indented by the avatar column, and load a page at a time.
+    private func repliesList(firstToken: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(replies) { CommentRow(comment: $0) }
+            if repliesFailed {
+                Button("Couldn't load replies. Try Again") { repliesFailed = false }
+                    .buttonStyle(.link)
+            } else if replies.isEmpty {
+                LoadMoreRow { await loadReplies(firstToken) }
+            } else if let next = nextRepliesToken {
+                Button("Show More Replies") { Task { await loadReplies(next) } }
+                    .buttonStyle(.link)
+            }
+        }
+        .padding(.top, 6)
+    }
+
+    private func loadReplies(_ token: String) async {
+        do {
+            let page = try await SharedEngine.commentReplies(token)
+            var seen = Set(replies.map(\.id))
+            replies += page.comments.filter { seen.insert($0.id).inserted }
+            nextRepliesToken = page.comments.isEmpty ? nil : page.continuation
+            if replies.isEmpty { repliesFailed = true }
+        } catch is CancellationError {
+        } catch {
+            print("Comment \(comment.id): replies failed: \(error)")
+            repliesFailed = true
         }
     }
 

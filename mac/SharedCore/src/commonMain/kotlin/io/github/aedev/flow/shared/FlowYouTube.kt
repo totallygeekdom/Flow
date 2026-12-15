@@ -82,6 +82,13 @@ object FlowYouTube {
         return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, page.totalText)
     }
 
+    /** Replies under a comment, from [SharedComment.repliesToken], or their next page. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun commentReplies(token: String): SharedCommentPage {
+        val page = YouTube.commentReplies(token, ownVideoId = null).getOrThrow()
+        return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, page.totalText)
+    }
+
     /** A playlist's first page when [continuation] is null, otherwise the page it points to. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun playlist(playlistId: String, continuation: String?): SharedPlaylistPage {
@@ -177,6 +184,8 @@ class SharedComment(
     val likeCountText: String,
     val replyCount: Int,
     val isPinned: Boolean,
+    /** Loads this comment's replies through [FlowYouTube.commentReplies]; null when it has none. */
+    val repliesToken: String? = null,
 )
 
 class SharedPlaylistPage(
@@ -236,6 +245,7 @@ internal fun sharedComment(comment: Comment) = SharedComment(
     likeCountText = comment.likeCountText,
     replyCount = comment.replyCount,
     isPinned = comment.isPinned,
+    repliesToken = comment.continuationToken,
 )
 
 /** The related lane's videos, Shorts shelves included, in YouTube's order. */
