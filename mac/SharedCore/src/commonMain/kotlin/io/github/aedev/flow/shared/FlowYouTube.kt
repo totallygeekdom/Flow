@@ -12,7 +12,9 @@ import io.github.aedev.flow.innertube.pages.parseYouTubeViewCount
 import io.github.aedev.flow.innertube.pages.relatedContinuationResults
 import io.github.aedev.flow.innertube.pages.channel.ChannelTabContent
 import io.github.aedev.flow.innertube.pages.channel.ChannelTabKind
+import io.github.aedev.flow.innertube.pages.renderer.CommunityPost
 import io.github.aedev.flow.innertube.pages.renderer.FeedItem
+import io.github.aedev.flow.innertube.pages.renderer.PostAttachment
 import io.github.aedev.flow.innertube.pages.renderer.FeedItemOwner
 import io.github.aedev.flow.innertube.pages.renderer.videoOrNull
 import io.github.aedev.flow.innertube.pages.search.SearchSection
@@ -154,6 +156,18 @@ object FlowYouTube {
         )
     }
 
+    /** A channel's community posts, or the next page when [continuation] is set. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun channelPosts(channelId: String, channelName: String, avatarUrl: String, continuation: String?): SharedPostPage {
+        val page =
+            if (continuation == null) {
+                YouTube.communityPosts(channelId, channelName, avatarUrl).getOrThrow()
+            } else {
+                YouTube.communityPostsContinuation(continuation, channelName, avatarUrl).getOrThrow()
+            }
+        return SharedPostPage(page.posts.map(::sharedPost), page.continuation)
+    }
+
     /** Replies under a comment, from [SharedComment.repliesToken], or their next page. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun commentReplies(token: String): SharedCommentPage {
@@ -282,6 +296,40 @@ class SharedVideoPage(
     /** Search's filter menu (upload date, type, duration, sort), first page only. */
     val filterGroups: List<SharedFilterGroup> = emptyList(),
 )
+
+class SharedPostPage(val posts: List<SharedPost>, val continuation: String?)
+
+/** A community post. [imageUrls] are its pictures; [video] is the video it shares, if any. */
+class SharedPost(
+    val id: String,
+    val authorName: String,
+    val authorChannelId: String,
+    val authorAvatarUrl: String,
+    val text: String,
+    val imageUrls: List<String>,
+    val video: SharedVideo?,
+    val pollChoices: List<String>,
+    val likeCountText: String,
+    val commentCountText: String,
+    val publishedTimeText: String,
+)
+
+internal fun sharedPost(post: CommunityPost): SharedPost {
+    val attachment = post.attachment
+    return SharedPost(
+        id = post.id,
+        authorName = post.authorName,
+        authorChannelId = post.authorChannelId.orEmpty(),
+        authorAvatarUrl = post.authorAvatarUrl,
+        text = post.text,
+        imageUrls = (attachment as? PostAttachment.Images)?.urls.orEmpty(),
+        video = (attachment as? PostAttachment.SharedVideo)?.video?.let(::sharedVideo),
+        pollChoices = (attachment as? PostAttachment.Poll)?.choices?.map { it.text }.orEmpty(),
+        likeCountText = post.likeCountText,
+        commentCountText = post.commentCountText,
+        publishedTimeText = post.publishedTimeText,
+    )
+}
 
 class SharedFilterGroup(val title: String, val options: List<SharedFilterOption>)
 

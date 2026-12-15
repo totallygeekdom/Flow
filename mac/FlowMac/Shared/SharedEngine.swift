@@ -79,6 +79,31 @@ enum SharedEngine {
         return (page.videos.map(video(from:)), page.continuation)
     }
 
+    /// A channel's community posts, or the next page. Always the shared engine.
+    static func channelPosts(_ channel: CoreChannel, continuation: String? = nil) async throws -> (posts: [ChannelPost], continuation: String?) {
+        let page = try await FlowYouTube.shared.channelPosts(
+            channelId: channel.id,
+            channelName: channel.name,
+            avatarUrl: channel.thumbnailURL?.absoluteString ?? "",
+            continuation: continuation
+        )
+        let posts = page.posts.map { post in
+            ChannelPost(
+                id: post.id,
+                authorName: post.authorName,
+                avatarURL: URL(string: post.authorAvatarUrl),
+                text: post.text,
+                imageURLs: post.imageUrls.compactMap(URL.init(string:)),
+                video: post.video.map(video(from:)),
+                pollChoices: post.pollChoices,
+                likeText: post.likeCountText,
+                commentText: post.commentCountText,
+                publishedText: post.publishedTimeText
+            )
+        }
+        return (posts, page.continuation)
+    }
+
     /// A Short's title and channel, for Shorts that arrived without them.
     static func shortDetails(id: String) async -> CoreVideo? {
         guard let details = try? await FlowYouTube.shared.shortDetails(videoId: id) else { return nil }

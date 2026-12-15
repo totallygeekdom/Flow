@@ -35,12 +35,18 @@ struct ChannelView: View {
             }
             .padding([.horizontal, .top])
 
-            Picker("Tab", selection: $tab) {
-                ForEach(ChannelTab.allCases) { Text($0.title).tag($0) }
+            HStack {
+                Picker("Tab", selection: $tab) {
+                    ForEach(ChannelTab.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 360)
+                // Community posts are their own page; only Android's code reads them.
+                NavigationLink(value: ChannelPosts(channel: resolved)) {
+                    Label("Posts", systemImage: "text.bubble")
+                }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: 360)
             .padding(.top, 8)
 
             content

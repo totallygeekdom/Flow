@@ -46,6 +46,9 @@ struct ContentView: View {
                 .navigationDestination(for: Playlist.self) { playlist in
                     PlaylistView(playlist: playlist)
                 }
+                .navigationDestination(for: ChannelPosts.self) { posts in
+                    ChannelPostsView(channel: posts.channel)
+                }
                 .navigationDestination(for: ExploreSeeAll.self) { seeAll in
                     ExploreSeeAllView(seeAll: seeAll)
                 }
