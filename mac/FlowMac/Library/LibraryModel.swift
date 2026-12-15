@@ -3,11 +3,20 @@ import FlowCore
 
 /// Your subscriptions, watch history and FlowNeuro brain, plus the feeds
 /// built from them. Everything is saved to disk after each change.
+/// A request to name a playlist: a new one (optionally starting with `adding`), or `renaming` an existing one.
+struct PlaylistNameRequest: Identifiable {
+    let id = UUID()
+    var renaming: UserPlaylist?
+    var adding: Video?
+}
+
 @MainActor
 @Observable
 final class LibraryModel {
     private(set) var data: LibraryData
     private(set) var neuro: FlowNeuro
+    /// Set to ask for a playlist name (new, or renaming); ContentView shows the alert.
+    var nameRequest: PlaylistNameRequest?
 
     private(set) var subscriptionFeed: [Video] = []
     private(set) var homeFeed: [Video] = []
@@ -231,6 +240,31 @@ final class LibraryModel {
 
     func toggleWatchLater(_ video: Video) {
         data.toggleWatchLater(video)
+        save()
+    }
+
+    // MARK: Your own playlists
+
+    @discardableResult
+    func createPlaylist(named name: String, adding video: Video? = nil) -> String {
+        let id = data.createPlaylist(named: name)
+        if let video { data.togglePlaylistMembership(video, in: id) }
+        save()
+        return id
+    }
+
+    func renamePlaylist(_ id: String, to name: String) {
+        data.renamePlaylist(id, to: name)
+        save()
+    }
+
+    func deletePlaylist(_ id: String) {
+        data.deletePlaylist(id)
+        save()
+    }
+
+    func togglePlaylistMembership(_ video: Video, in id: String) {
+        data.togglePlaylistMembership(video, in: id)
         save()
     }
 

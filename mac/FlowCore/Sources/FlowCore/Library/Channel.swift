@@ -107,6 +107,23 @@ public struct HistoryEntry: Identifiable, Hashable, Sendable, Codable {
     }
 }
 
+/// A playlist you made on this Mac, with its videos in order.
+public struct UserPlaylist: Identifiable, Hashable, Sendable, Codable {
+    public let id: String
+    public var name: String
+    public var videos: [Video]
+    public var createdAt: Date
+
+    public init(id: String = UUID().uuidString, name: String, videos: [Video] = [], createdAt: Date = .now) {
+        self.id = id
+        self.name = name
+        self.videos = videos
+        self.createdAt = createdAt
+    }
+
+    public func contains(_ videoId: String) -> Bool { videos.contains { $0.id == videoId } }
+}
+
 /// Everything the library saves: subscriptions and watch history.
 public struct LibraryData: Codable, Sendable, Equatable {
     public var subscriptions: [Channel] = []
@@ -117,6 +134,8 @@ public struct LibraryData: Codable, Sendable, Equatable {
     public var watchLater: [Video] = []
     /// Playlists you saved to your library.
     public var savedPlaylists: [Playlist] = []
+    /// Playlists you made yourself.
+    public var userPlaylists: [UserPlaylist] = []
 
     public init() {}
 
@@ -128,6 +147,37 @@ public struct LibraryData: Codable, Sendable, Equatable {
         liked = try container.decodeIfPresent([Video].self, forKey: .liked) ?? []
         watchLater = try container.decodeIfPresent([Video].self, forKey: .watchLater) ?? []
         savedPlaylists = try container.decodeIfPresent([Playlist].self, forKey: .savedPlaylists) ?? []
+        userPlaylists = try container.decodeIfPresent([UserPlaylist].self, forKey: .userPlaylists) ?? []
+    }
+
+    /// Makes an empty playlist and returns its id.
+    @discardableResult
+    public mutating func createPlaylist(named name: String) -> String {
+        let playlist = UserPlaylist(name: name.trimmingCharacters(in: .whitespacesAndNewlines))
+        userPlaylists.insert(playlist, at: 0)
+        return playlist.id
+    }
+
+    public mutating func renamePlaylist(_ id: String, to name: String) {
+        guard let index = userPlaylists.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { userPlaylists[index].name = trimmed }
+    }
+
+    public mutating func deletePlaylist(_ id: String) {
+        userPlaylists.removeAll { $0.id == id }
+    }
+
+    /// Adds `video` to the end of the playlist, or takes it out if it's already there. Returns true if it's now in.
+    @discardableResult
+    public mutating func togglePlaylistMembership(_ video: Video, in id: String) -> Bool {
+        guard let index = userPlaylists.firstIndex(where: { $0.id == id }) else { return false }
+        if userPlaylists[index].contains(video.id) {
+            userPlaylists[index].videos.removeAll { $0.id == video.id }
+            return false
+        }
+        userPlaylists[index].videos.append(video)
+        return true
     }
 
     public func isLiked(_ videoId: String) -> Bool { liked.contains { $0.id == videoId } }

@@ -248,8 +248,29 @@ struct LibraryView: View {
                     }
                 }
             }
+            Section("My Playlists") {
+                if library.data.userPlaylists.isEmpty {
+                    Text("Make a playlist from the ⋯ menu on a video, or here.").foregroundStyle(.secondary)
+                }
+                ForEach(library.data.userPlaylists) { playlist in
+                    NavigationLink(value: playlist) {
+                        Label {
+                            Text(playlist.name)
+                            Text("\(playlist.videos.count) videos").foregroundStyle(.secondary)
+                        } icon: {
+                            Image(systemName: "music.note.list")
+                        }
+                    }
+                    .contextMenu {
+                        Button("Rename…") { library.nameRequest = PlaylistNameRequest(renaming: playlist) }
+                        Button("Delete", role: .destructive) { library.deletePlaylist(playlist.id) }
+                    }
+                }
+                Button("New Playlist…", systemImage: "plus") { library.nameRequest = PlaylistNameRequest() }
+                    .buttonStyle(.link)
+            }
             if !library.data.savedPlaylists.isEmpty {
-                Section("Playlists") {
+                Section("Saved Playlists") {
                     ForEach(library.data.savedPlaylists) { playlist in
                         NavigationLink(value: playlist) {
                             Label(playlist.title, systemImage: "list.bullet.rectangle")

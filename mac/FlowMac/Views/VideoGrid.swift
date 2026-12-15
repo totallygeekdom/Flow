@@ -20,6 +20,7 @@ struct VideoGrid: View {
                     if let channelId = video.channelId {
                         NavigationLink("Go to Channel", value: Channel(id: channelId, name: video.channelName))
                     }
+                    AddToPlaylistMenu(video: video)
                     if showsNotInterested {
                         Button("Not Interested") { library.notInterested(video) }
                     }

@@ -8,6 +8,8 @@ import FlowCore
 struct ContentView: View {
     @Environment(AppState.self) private var appState
     @Environment(PlayerController.self) private var playerController
+    @Environment(LibraryModel.self) private var library
+    @State private var playlistName = ""
 
     var body: some View {
         // `@Bindable` lets us create two-way bindings ($...) into an @Observable object.
@@ -46,6 +48,9 @@ struct ContentView: View {
                 .navigationDestination(for: Playlist.self) { playlist in
                     PlaylistView(playlist: playlist)
                 }
+                .navigationDestination(for: UserPlaylist.self) { playlist in
+                    UserPlaylistView(playlistId: playlist.id)
+                }
                 .navigationDestination(for: ChannelPosts.self) { posts in
                     ChannelPostsView(channel: posts.channel)
                 }
@@ -75,6 +80,28 @@ struct ContentView: View {
             } else {
                 Task { await playerController.play(next) }
             }
+        }
+        // Asks for a playlist's name when something sets `library.nameRequest`.
+        .alert(
+            library.nameRequest?.renaming == nil ? "New Playlist" : "Rename Playlist",
+            isPresented: Binding(get: { library.nameRequest != nil }, set: { if !$0 { library.nameRequest = nil } })
+        ) {
+            TextField("Name", text: $playlistName)
+            Button("Save") {
+                let name = playlistName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty, let request = library.nameRequest {
+                    if let playlist = request.renaming {
+                        library.renamePlaylist(playlist.id, to: name)
+                    } else {
+                        library.createPlaylist(named: name, adding: request.adding)
+                    }
+                }
+                library.nameRequest = nil
+            }
+            Button("Cancel", role: .cancel) { library.nameRequest = nil }
+        }
+        .onChange(of: library.nameRequest?.id) {
+            playlistName = library.nameRequest?.renaming?.name ?? ""
         }
         // Two-finger swipe right and the mouse back button go back a page.
         .backGesture(appState)

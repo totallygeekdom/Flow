@@ -131,6 +131,10 @@ struct VideoDetailView: View {
             }
             .help(library.isInWatchLater(shown) ? "Remove from Watch Later" : "Save to Watch Later")
 
+            AddToPlaylistMenu(video: shown, label: Label("Add to Playlist", systemImage: "text.badge.plus"))
+                .menuIndicator(.hidden)
+                .fixedSize()
+
             ShareLink(item: URL(string: "https://youtu.be/\(video.id)")!) {
                 Label("Share", systemImage: "square.and.arrow.up")
             }
