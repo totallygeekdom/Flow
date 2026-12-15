@@ -166,7 +166,7 @@ final class PlayerController {
     /// Up next and the comments token. Kept here rather than on the video page
     /// so autoplay also works from the mini player.
     private func loadWatchNext(for videoId: String) async {
-        guard let next = try? await InnerTube.shared.watchNext(videoId: videoId),
+        guard let next = try? await SharedEngine.watchNext(videoId: videoId),
               info?.video.id == videoId else { return }
         related = next.related
         commentsToken = next.commentsToken

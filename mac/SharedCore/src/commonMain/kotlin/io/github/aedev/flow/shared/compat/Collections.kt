@@ -1,0 +1,62 @@
+package io.github.aedev.flow.shared.compat
+
+/** `java.util.Map.merge`: puts [value], or combines it with what's there. */
+fun <K, V : Any> MutableMap<K, V>.merge(key: K, value: V, remapping: (V, V) -> V?): V? {
+    val old = this[key]
+    val new = if (old == null) value else remapping(old, value)
+    if (new == null) remove(key) else this[key] = new
+    return new
+}
+
+/** `java.util.Map.putIfAbsent`. */
+fun <K, V> MutableMap<K, V>.putIfAbsent(key: K, value: V): V? {
+    val old = this[key]
+    if (old == null) this[key] = value
+    return old
+}
+
+/** `java.util.Collection.removeIf`. */
+fun <T> MutableIterable<T>.removeIf(predicate: (T) -> Boolean): Boolean {
+    var removed = false
+    val iterator = iterator()
+    while (iterator.hasNext()) {
+        if (predicate(iterator.next())) {
+            iterator.remove()
+            removed = true
+        }
+    }
+    return removed
+}
+
+/** Kotlin/JVM's `toSortedMap`: a copy iterated in key order (no live TreeMap behaviour). */
+fun <K : Comparable<K>, V> Map<out K, V>.toSortedMap(): Map<K, V> =
+    entries.sortedBy { it.key }.associateTo(LinkedHashMap()) { it.key to it.value }
+
+/** Kotlin/JVM's `sortedSetOf`, for callers that fill the set and then read it in order. */
+fun <T : Comparable<T>> sortedSetOf(): SortedSet<T> = SortedSet()
+
+class SortedSet<T : Comparable<T>> : AbstractMutableSet<T>() {
+    private val items = ArrayList<T>()
+
+    override val size: Int get() = items.size
+
+    override fun add(element: T): Boolean {
+        val at = items.binarySearch(element)
+        if (at >= 0) return false
+        items.add(-(at + 1), element)
+        return true
+    }
+
+    override fun iterator(): MutableIterator<T> = items.iterator()
+}
+
+/** `java.lang.ThreadLocal`: the Mac's callers run on one thread at a time, so one value is enough. */
+class ThreadLocal<T> private constructor(private val initial: () -> T) {
+    private val value by lazy(initial)
+
+    fun get(): T = value
+
+    companion object {
+        fun <T> withInitial(initial: () -> T): ThreadLocal<T> = ThreadLocal(initial)
+    }
+}

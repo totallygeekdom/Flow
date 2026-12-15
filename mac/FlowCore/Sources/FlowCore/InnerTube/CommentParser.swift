@@ -31,6 +31,12 @@ public struct CommentsPage: Sendable {
     /// "1,234 Comments", from the first page only.
     public var countText: String?
     public var continuation: String?
+
+    public init(comments: [Comment], countText: String? = nil, continuation: String? = nil) {
+        self.comments = comments
+        self.countText = countText
+        self.continuation = continuation
+    }
 }
 
 /// What the `next` endpoint gives a video page: Up next, plus the token that
@@ -38,6 +44,11 @@ public struct CommentsPage: Sendable {
 public struct WatchNext: Sendable {
     public var related: [Video]
     public var commentsToken: String?
+
+    public init(related: [Video], commentsToken: String?) {
+        self.related = related
+        self.commentsToken = commentsToken
+    }
 }
 
 /// Reads comments from the `next` endpoint.

@@ -22,6 +22,15 @@ plugins {
 
 val androidSources = rootDir.resolve("../../app/src/main/java")
 
+/**
+ * FlowNeuro (phase 3), the recommendation logic; storage stays per platform. Still being
+ * ported, so it only builds with -PflowNeuro until it compiles.
+ */
+val flowNeuroFiles = listOf(
+    "io/github/aedev/flow/data/recommendation/Neuro*.kt",
+    "io/github/aedev/flow/data/recommendation/InterestChips.kt",
+)
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -40,7 +49,8 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/utils/relativedate/**",
     "io/github/aedev/flow/utils/protobuf/**",
     "io/github/aedev/flow/player/sabr/proto/ProtobufReader.kt",
-)
+) + if (providers.gradleProperty("flowNeuro").isPresent) flowNeuroFiles else emptyList()
+
 
 /**
  * Files inside `sharedFiles` that don't build for the Mac yet: they use Android or
@@ -48,6 +58,15 @@ val sharedFiles = listOf(
  * next step; remove each one from this list as it is fixed.
  */
 val notYetPortable = listOf<String>(
+    // DataStore files; the Mac keeps FlowNeuro's state its own way.
+    "io/github/aedev/flow/data/recommendation/NeuroStorage.kt",
+    "io/github/aedev/flow/data/recommendation/NeuroCategoryStore.kt",
+    "io/github/aedev/flow/data/recommendation/NeuroNeighbourStore.kt",
+    "io/github/aedev/flow/data/recommendation/NeuroCoWatchStore.kt",
+    "io/github/aedev/flow/data/recommendation/NeuroContentStore.kt",
+    // Needs the Snowball stemmer, a Java library.
+    "io/github/aedev/flow/data/recommendation/NeuroStemmer.kt",
+    "io/github/aedev/flow/data/recommendation/NeuroTitleVectors.kt",
 )
 
 /**
@@ -82,6 +101,12 @@ val compatImports = mapOf(
     "java.net.Proxy" to "io.github.aedev.flow.shared.compat.Proxy",
     "androidx.compose.runtime.Immutable" to "io.github.aedev.flow.shared.compat.Immutable",
     "androidx.compose.runtime.Stable" to "io.github.aedev.flow.shared.compat.Stable",
+    "java.util.Calendar" to "io.github.aedev.flow.shared.compat.Calendar",
+    "java.text.Normalizer" to "io.github.aedev.flow.shared.compat.Normalizer",
+    "java.text.BreakIterator" to "io.github.aedev.flow.shared.compat.BreakIterator",
+    "androidx.annotation.StringRes" to "io.github.aedev.flow.shared.compat.StringRes",
+    // Generated from app/src/main/res/values/strings.xml, see portableAndroidSources.
+    "io.github.aedev.flow.R" to "io.github.aedev.flow.shared.compat.R",
 )
 
 /** Names the JVM gives every file without an import, and where the Mac finds them. */
@@ -103,6 +128,20 @@ val implicitImports = listOf(
     Regex("""@JvmOverloads\b""") to "kotlin.jvm.JvmOverloads",
     Regex("""@JvmInline\b""") to "kotlin.jvm.JvmInline",
     Regex("""\bDispatchers\.IO\b""") to "kotlinx.coroutines.IO",
+    Regex("""@Synchronized\b""") to "kotlin.jvm.Synchronized",
+    Regex("""\bCharacter\.""") to "io.github.aedev.flow.shared.compat.Character",
+    Regex("""\.codePointAt\(""") to "io.github.aedev.flow.shared.compat.codePointAt",
+    Regex("""\.codePointBefore\(""") to "io.github.aedev.flow.shared.compat.codePointBefore",
+    Regex("""\.codePointCount\(""") to "io.github.aedev.flow.shared.compat.codePointCount",
+    Regex("""\.appendCodePoint\(""") to "io.github.aedev.flow.shared.compat.appendCodePoint",
+    Regex("""\.merge\(""") to "io.github.aedev.flow.shared.compat.merge",
+    Regex("""\.putIfAbsent\(""") to "io.github.aedev.flow.shared.compat.putIfAbsent",
+    Regex("""\.removeIf\b""") to "io.github.aedev.flow.shared.compat.removeIf",
+    Regex("""\.toSortedMap\(""") to "io.github.aedev.flow.shared.compat.toSortedMap",
+    Regex("""\bsortedSetOf\(""") to "io.github.aedev.flow.shared.compat.sortedSetOf",
+    Regex("""\bThreadLocal\.""") to "io.github.aedev.flow.shared.compat.ThreadLocal",
+    Regex("""::class\.java\.getResourceAsStream""") to "io.github.aedev.flow.shared.compat.java",
+    Regex("""\.bufferedReader\(""") to "io.github.aedev.flow.shared.compat.bufferedReader",
 )
 
 val patchDir = projectDir.resolve("patches")
@@ -117,12 +156,14 @@ val portableAndroidSources by tasks.registering {
     val implicit = implicitImports
     inputs.dir(sourceRoot)
     inputs.dir(patchRoot)
+    inputs.file(rootDir.resolve("../../app/src/main/res/values/strings.xml"))
     inputs.property("files", includes + skip)
     outputs.dir(portableOutput)
     doLast {
         val out = portableOutput.get().asFile
         out.deleteRecursively()
         // "dir/**" matches everything under dir, "*" anything within one folder.
+        val usedStrings = sortedSetOf<String>()
         val matchers = includes.map { pattern ->
             Regex(pattern.split("**").joinToString(".*") { part -> part.split("*").joinToString("[^/]*") { Regex.escape(it) } })
         }
@@ -163,8 +204,42 @@ val portableAndroidSources by tasks.registering {
             }
 
             out.resolve(path).apply { parentFile.mkdirs() }.writeText(text)
+            usedStrings += Regex("""\bR\.string\.(\w+)""").findAll(text).map { it.groupValues[1] }
         }
+        writeStringResources(out, usedStrings.sorted())
     }
+}
+
+/**
+ * The shared files name Android string resources (R.string.x). The Mac gets an R with the
+ * same names, whose ids index the app's English strings.xml; R.text(id) reads one.
+ */
+fun writeStringResources(out: File, names: List<String>) {
+    val xml = rootDir.resolve("../../app/src/main/res/values/strings.xml").readText()
+    val texts = names.map { name ->
+        val raw = Regex("""<string name="${Regex.escape(name)}"[^>]*>(.*?)</string>""", RegexOption.DOT_MATCHES_ALL)
+            .find(xml)?.groupValues?.get(1) ?: error("strings.xml has no string named $name")
+        raw.replace("\\'", "'").replace("\\\"", "\"").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    }
+    fun literal(text: String) = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$").replace("\n", "\\n") + "\""
+    val code = buildString {
+        appendLine("// Generated by portableAndroidSources from app/src/main/res/values/strings.xml.")
+        appendLine("package io.github.aedev.flow.shared.compat")
+        appendLine()
+        appendLine("object R {")
+        appendLine("    object string {")
+        names.forEachIndexed { index, name -> appendLine("        const val $name = $index") }
+        appendLine("    }")
+        appendLine()
+        appendLine("    private val texts = arrayOf<String>(")
+        texts.forEach { appendLine("        ${literal(it)},") }
+        appendLine("    )")
+        appendLine()
+        appendLine("    /** The English text of a string id. */")
+        appendLine("    fun text(id: Int): String = texts[id]")
+        appendLine("}")
+    }
+    out.resolve("io/github/aedev/flow/shared/compat/R.kt").apply { parentFile.mkdirs() }.writeText(code)
 }
 
 kotlin {
@@ -193,6 +268,8 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
+        // FlowNeuro's word lists. The Mac app bundles the same folder (see project.yml).
+        jvmMain.get().resources.srcDir(rootDir.resolve("../../app/src/main/resources"))
         jvmMain.dependencies {
             implementation("io.ktor:ktor-client-okhttp:3.5.2")
         }

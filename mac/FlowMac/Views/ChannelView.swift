@@ -102,7 +102,7 @@ struct ChannelView: View {
     /// Adds the next page of a tab as you reach the bottom.
     private func loadMore(_ tab: ChannelTab, token: String) async {
         guard var page = pages[tab] else { return }
-        guard let more = try? await InnerTube.shared.channelMore(resolved, tab: tab, token: token) else {
+        guard let more = try? await SharedEngine.channelMore(resolved, tab: tab, token: token) else {
             page.continuation = nil
             pages[tab] = page
             return
@@ -122,7 +122,7 @@ struct ChannelView: View {
         guard pages[tab] == nil else { return }
         errorMessage = nil
         do {
-            let page = try await InnerTube.shared.channel(id: channel.id, tab: tab)
+            let page = try await SharedEngine.channel(id: channel.id, tab: tab, knownName: channel.name)
             pages[tab] = page
             if header == nil || header?.thumbnailURL == nil { header = page.channel }
         } catch is CancellationError {

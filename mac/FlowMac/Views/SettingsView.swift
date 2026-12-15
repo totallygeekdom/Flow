@@ -22,8 +22,8 @@ struct SettingsView: View {
                     get: { playerController.autoplay },
                     set: { playerController.autoplay = $0 }
                 ))
-                Toggle("Search with Flow's Android YouTube engine (beta)", isOn: $useSharedEngine)
-                    .help("Uses the Android app's own YouTube code, built for the Mac from mac/SharedCore.")
+                Toggle("Use Flow's Android YouTube engine (beta)", isOn: $useSharedEngine)
+                    .help("Search, related videos, comments and playlists use the Android app's own YouTube code, built for the Mac from mac/SharedCore.")
                 Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }

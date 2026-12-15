@@ -46,7 +46,7 @@ struct CommentsSection: View {
 
     private func load(_ token: String, first: Bool) async {
         do {
-            let page = try await InnerTube.shared.comments(token)
+            let page = try await SharedEngine.comments(token)
             var seen = Set(comments.map(\.id))
             comments += page.comments.filter { seen.insert($0.id).inserted }
             if first { countText = page.countText }
