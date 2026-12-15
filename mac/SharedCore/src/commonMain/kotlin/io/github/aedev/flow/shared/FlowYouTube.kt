@@ -13,6 +13,7 @@ import io.github.aedev.flow.innertube.pages.channel.ChannelTabContent
 import io.github.aedev.flow.innertube.pages.channel.ChannelTabKind
 import io.github.aedev.flow.innertube.pages.renderer.FeedItem
 import io.github.aedev.flow.innertube.pages.renderer.FeedItemOwner
+import io.github.aedev.flow.innertube.pages.search.SearchSection
 import io.github.aedev.flow.innertube.pages.search.resultVideos
 import io.github.aedev.flow.innertube.pages.watchRelatedResults
 import io.github.aedev.flow.utils.ThumbnailUrlResolver
@@ -23,11 +24,26 @@ import kotlin.coroutines.cancellation.CancellationException
  * value types back, so the Android models never leak into the SwiftUI code.
  */
 object FlowYouTube {
-    /** Videos for a search, or the next page of one when [continuation] is set. */
+    /**
+     * A search's results, or the next page of one when [continuation] is set: videos and
+     * Shorts, plus the channels and playlists YouTube ranks among them.
+     */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun searchVideos(query: String, continuation: String?): SharedVideoPage {
         val page = YouTube.videoSearch(query, continuation = continuation).getOrThrow()
-        return SharedVideoPage(page.resultVideos().map(::sharedVideo), page.continuation)
+        val items = page.sections.mapNotNull { (it as? SearchSection.Result)?.item }
+        return SharedVideoPage(
+            videos = page.resultVideos().map(::sharedVideo),
+            continuation = page.continuation,
+            channels =
+                items.filterIsInstance<FeedItem.RelatedChannelItem>().map {
+                    SharedChannel(it.channel.id, it.channel.name, it.channel.thumbnailUrl, it.channel.subscriberCount)
+                },
+            playlists =
+                items.filterIsInstance<FeedItem.PlaylistItem>().map {
+                    SharedPlaylist(it.playlist.id, it.playlist.name, it.playlist.thumbnailUrl, it.playlist.videoCount)
+                },
+        )
     }
 
     /** Completions for what's been typed so far. */
@@ -173,7 +189,15 @@ class SharedPlaylistPage(
     val continuation: String?,
 )
 
-class SharedVideoPage(val videos: List<SharedVideo>, val continuation: String?)
+class SharedVideoPage(
+    val videos: List<SharedVideo>,
+    val continuation: String?,
+    val channels: List<SharedChannel> = emptyList(),
+    val playlists: List<SharedPlaylist> = emptyList(),
+)
+
+/** A channel in search results; [subscriberCount] is 0 when YouTube doesn't say. */
+class SharedChannel(val id: String, val name: String, val thumbnailUrl: String, val subscriberCount: Long)
 
 /** The fields of Android's Video that the Mac app shows. */
 class SharedVideo(
