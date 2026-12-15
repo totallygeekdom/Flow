@@ -4,6 +4,7 @@
 /// lets SwiftUI's `List` track which row is selected.
 public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
     case home
+    case explore
     case subscriptions
     case search
     case library
@@ -13,6 +14,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .home: "Home"
+        case .explore: "Explore"
         case .subscriptions: "Subscriptions"
         case .search: "Search"
         case .library: "Library"
@@ -23,6 +25,7 @@ public enum SidebarItem: String, CaseIterable, Identifiable, Sendable {
     public var systemImage: String {
         switch self {
         case .home: "house"
+        case .explore: "safari"
         case .subscriptions: "play.square.stack"
         case .search: "magnifyingglass"
         case .library: "books.vertical"

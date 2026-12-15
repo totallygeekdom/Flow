@@ -29,6 +29,7 @@ struct ContentView: View {
                 Group {
                     switch appState.selectedSection {
                     case .home: HomeView()
+                    case .explore: ExploreView()
                     case .subscriptions: SubscriptionsView()
                     case .search: SearchView()
                     case .library: LibraryView()
@@ -43,6 +44,9 @@ struct ContentView: View {
                 }
                 .navigationDestination(for: Playlist.self) { playlist in
                     PlaylistView(playlist: playlist)
+                }
+                .navigationDestination(for: ExploreSeeAll.self) { seeAll in
+                    ExploreSeeAllView(seeAll: seeAll)
                 }
                 .navigationDestination(for: ShortsSelection.self) { selection in
                     ShortsPlayerView(selection: selection)

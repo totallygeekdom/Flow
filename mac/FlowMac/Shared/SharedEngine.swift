@@ -138,7 +138,7 @@ enum SharedEngine {
         )
     }
 
-    private static func video(from shared: SharedVideo) -> CoreVideo {
+    static func video(from shared: SharedVideo) -> CoreVideo {
         CoreVideo(
             id: shared.id,
             title: shared.title,
