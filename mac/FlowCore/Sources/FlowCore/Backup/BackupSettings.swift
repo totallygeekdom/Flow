@@ -74,6 +74,9 @@ public enum BackupSettings {
 
     /// Keys the Mac app saves that have nothing to import.
     static let macOnly: Set<String> = [
+        "downloadsSort",     // Android's Downloads page has no saved sort
+        "lastBatchDownloadQuality",      // device-only on Android, never in its backups
+        "lastDownloadSubtitleLanguage",  // device-only on Android, never in its backups
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
         "settingsPage",      // the Settings page you were last on
@@ -91,9 +94,12 @@ public enum BackupSettings {
     static let rules: [Rule] = [
         .toggle("sponsorBlockEnabled", "sponsor_block_enabled"),
         .toggle("commentsEnabled", "comments_enabled"),
+        .toggle("liveChatEnabled", "live_chat_enabled"),
         .toggle("commentsPreviewEnabled", "comments_preview_enabled"),
         .toggle("dearrowEnabled", "dearrow_enabled"),
+        .toggle("dearrowRandomFrame", "dearrow_random_frame"),
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
+        .toggle("dearrowBadge", "dearrow_badge_enabled"),
         .toggle("returnYouTubeDislike", "rytd_enabled"),
         .toggle("autoplay", "autoplay_enabled"),
         .toggle("showRelatedVideos", "show_related_videos"),
@@ -215,6 +221,7 @@ public enum BackupSettings {
         // Captions
         .toggle("autoEnableSubtitles", "auto_enable_subtitles"),
         .text("preferredSubtitleLanguage", "preferred_subtitle_language"),
+        .text("transcriptLanguage", "transcript_language"),
         .number("subtitleFontSize", "subtitle_font_size"),
         .toggle("subtitleBold", "subtitle_bold"),
         .colour("subtitleTextColor", "subtitle_text_color"),
@@ -285,7 +292,6 @@ public enum BackupSettings {
         .toggle("downloadsConfirmDelete", "downloads_confirm_delete"),
         .toggle("notifDownloadsEnabled", "notif_downloads_enabled"),
         .toggle("autoDownloadPlaylistAdditions", "auto_download_playlist_additions"),
-        .toggle("channelAutoDownloadEnabled", "channel_auto_download_enabled"),
         .toggle("channelAutoDownloadShorts", "channel_auto_download_shorts"),
         .toggle("channelAutoDownloadWifiOnly", "channel_auto_download_wifi_only"),
         Rule(mac: "channelAutoDownloadQuality") { $0.strings?["channel_auto_download_quality"].map(Value.string) },

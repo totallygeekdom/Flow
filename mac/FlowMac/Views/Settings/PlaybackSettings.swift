@@ -12,7 +12,7 @@ extension SettingsPage {
             PlaybackSettings.customSpeeds, PlaybackSettings.speedSlider, PlaybackSettings.holdSpeed,
             PlaybackSettings.autoPip, PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage,
             PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
-            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.shortsMode,
+            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.liveChat, PlaybackSettings.shortsMode,
             PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.airPlayButton,
             PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
             PlaybackSettings.sleepTimerButton, PlaybackSettings.speedIndicator,
@@ -47,6 +47,7 @@ struct PlaybackSettings: View {
     static let actionButtons = SettingInfo("Action buttons", "Choose and order the buttons under a video", keywords: ["share", "like", "download", "save", "copy link", "note", "icon-only"])
     static let comments = SettingInfo("Comments", "Show comments under videos")
     static let commentsPreview = SettingInfo("Comments preview", "In a narrow window, fold comments to the latest one until you open them")
+    static let liveChat = SettingInfo("Live chat", "Show the chat of live streams and its replay")
     static let shortsMode = SettingInfo("Shorts Playback Mode")
     static let shortsInterval = SettingInfo("Next Short after", keywords: ["shorts", "auto scroll"])
     static let shortsSpeed = SettingInfo("Shorts speed")
@@ -85,6 +86,7 @@ struct PlaybackSettings: View {
     @AppStorage("showRelatedVideos") private var showRelatedVideos = true
     @AppStorage("commentsEnabled") private var commentsEnabled = true
     @AppStorage("commentsPreviewEnabled") private var commentsPreviewEnabled = true
+    @AppStorage("liveChatEnabled") private var liveChatEnabled = true
     @AppStorage("shortsPlaybackMode") private var shortsPlaybackMode = "loop"
     @AppStorage("shortsAutoScrollSeconds") private var shortsAutoScrollSeconds = 10
     @AppStorage("overlayCastEnabled") private var airPlayButton = true
@@ -217,6 +219,7 @@ struct PlaybackSettings: View {
             SettingToggle(Self.comments, isOn: $commentsEnabled)
             SettingToggle(Self.commentsPreview, isOn: $commentsPreviewEnabled)
                 .disabled(!commentsEnabled)
+            SettingToggle(Self.liveChat, isOn: $liveChatEnabled)
         }
     }
 

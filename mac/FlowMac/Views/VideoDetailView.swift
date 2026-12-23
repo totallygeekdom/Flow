@@ -14,7 +14,9 @@ struct VideoDetailView: View {
     @AppStorage("showRelatedVideos") private var showRelated = true
     /// Android's "Return YouTube Dislike" setting (on by default).
     @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
-    @State private var votes: ReturnYouTubeDislike.Votes?
+    @State private var votes: VoteCounts?
+    @AppStorage("dearrowEnabled") private var dearrowEnabled = false
+    @State private var deArrowTitle: (id: String, title: String?)?
     /// Android's "Comments" and "Comments preview" settings (both on by default).
     @AppStorage("commentsEnabled") private var commentsEnabled = true
     @AppStorage("commentsPreviewEnabled") private var commentsPreview = true
@@ -22,6 +24,9 @@ struct VideoDetailView: View {
     @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
     @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
     @AppStorage("videoQueueOpen") private var queueOpen = true
+    /// Android's "Live chat" setting, on by default.
+    @AppStorage("liveChatEnabled") private var liveChatEnabled = true
+    @State private var chat = LiveChatModel()
     /// The side panel that's open, if any.
     @State private var panel: VideoPanel?
     @State private var descriptionOpen = false
@@ -77,8 +82,17 @@ struct VideoDetailView: View {
             }
         }
         .pageSelection()
-        .navigationTitle(shown.title)
+        .navigationTitle(displayTitle)
         // `.task(id:)` runs when the view appears and again if the id changes.
+        .onChange(of: chatSource?.token, initial: true) { startChat() }
+        .onChange(of: openedPanel == .liveChat) { _, open in chat.setVisible(open) }
+        .onChange(of: playerController.isPlaying) {
+            chat.report(isPlaying: playerController.isPlaying, position: playerController.currentTime)
+        }
+        // Whole seconds, as on Android.
+        .onChange(of: Int(playerController.currentTime)) {
+            chat.report(isPlaying: playerController.isPlaying, position: playerController.currentTime)
+        }
         .onChange(of: video.id) { old, _ in
             if downloads.sheetVideo?.id == old { downloads.sheetVideo = nil }
             hostDownloads()
@@ -106,9 +120,15 @@ struct VideoDetailView: View {
         }
         .task(id: "\(video.id)\(showVoteCounts)") {
             votes = nil
-            if showVoteCounts, !LocalMedia.isLocal(video.id) { votes = await ReturnYouTubeDislike.votes(for: video.id) }
+            if showVoteCounts, !LocalMedia.isLocal(video.id) { votes = await SharedExtras.votes(videoId: video.id) }
+        }
+        .task(id: "\(video.id) \(dearrowEnabled)") {
+            guard dearrowEnabled, !LocalMedia.isLocal(video.id) else { return }
+            deArrowTitle = (video.id, await SharedExtras.deArrowTitle(videoId: video.id))
         }
         .onAppear {
+            // Again after coming back from another page, which stopped it.
+            startChat()
             playerController.setPage(pageID, visible: true)
             pageDepth = appState.path.count
             hostDownloads()
@@ -121,6 +141,7 @@ struct VideoDetailView: View {
             if count == pageDepth { hostDownloads() } else { leaveDownloads() }
         }
         .onDisappear {
+            chat.stop()
             appState.isTheaterMode = false
             leaveDownloads()
             // Keeps playing in the mini player.
@@ -150,6 +171,26 @@ struct VideoDetailView: View {
     /// The chapters belong to this page's video once it's the one loaded.
     private var hasChapters: Bool {
         playerController.info?.video.id == video.id && !playerController.chapters.isEmpty
+    }
+
+    /// A transcript is read from the captions, so it needs a track.
+    private var hasTranscript: Bool {
+        playerController.info?.video.id == video.id && !playerController.captionTracks.isEmpty
+    }
+
+    /// Where this video's chat starts: the live chat of a stream, or the replay of a finished one.
+    private var chatSource: (token: String, isReplay: Bool)? {
+        guard liveChatEnabled, let info = playerController.info, info.video.id == video.id,
+              let token = info.isLive ? playerController.liveChatToken : playerController.chatReplayToken
+        else { return nil }
+        return (token, !info.isLive)
+    }
+
+    private func startChat() {
+        guard let chatSource else { return chat.stop() }
+        chat.start(videoId: video.id, token: chatSource.token, isReplay: chatSource.isReplay,
+                   visible: openedPanel == .liveChat)
+        chat.report(isPlaying: playerController.isPlaying, position: playerController.currentTime)
     }
 
     private var showsComments: Bool {
@@ -208,6 +249,9 @@ struct VideoDetailView: View {
             }
             titleAndActions(width: mainWidth, openSave: wide ? { panel = .save } : nil)
             descriptionBox
+            if let chatSource, openedPanel != .liveChat {
+                chatCard(isReplay: chatSource.isReplay)
+            }
             if !wide {
                 sideContent(asGrid: width >= 600, panelHeight: nil)
             }
@@ -262,9 +306,10 @@ struct VideoDetailView: View {
         .background(.black)
     }
 
-    /// The open panel, unless it's a chapter list this video doesn't have.
+    /// The open panel, unless this video has nothing to put in it.
     private var openedPanel: VideoPanel? {
-        panel == .chapters && !hasChapters ? nil : panel
+        (panel == .chapters && !hasChapters) || (panel == .transcript && !hasTranscript)
+            || (panel == .liveChat && chatSource == nil) ? nil : panel
     }
 
     /// The open panel, or the queue when none is, with related videos below. In one column
@@ -287,6 +332,8 @@ struct VideoDetailView: View {
         switch opened {
         case .queue: EmptyView()
         case .chapters: ChaptersPanel { panel = nil }
+        case .transcript: TranscriptPanel(video: shown) { panel = nil }
+        case .liveChat: LiveChatPanel(chat: chat, isReplay: chatSource?.isReplay == true) { panel = nil }
         case .save: SavePanel(video: shown) { panel = nil }
         case .download: DownloadSheet(video: shown) { panel = nil }.id(video.id)
         case .sleepTimer: SleepTimerSidePanel { panel = nil }
@@ -301,6 +348,11 @@ struct VideoDetailView: View {
         return text
     }
 
+    /// DeArrow's title when it has one, as on Android; what's saved keeps the video's own.
+    private var displayTitle: String {
+        (dearrowEnabled && deArrowTitle?.id == video.id ? deArrowTitle?.title : nil) ?? shown.title
+    }
+
     /// "1,234 views · 2 days ago", with whichever parts are known.
     private var facts: String? {
         let parts = [shown.viewCount.map { "\($0.formatted()) views" }, shown.publishedText].compactMap { $0 }
@@ -310,7 +362,7 @@ struct VideoDetailView: View {
     /// The title, then the channel on the left and the buttons on the right.
     @ViewBuilder
     private func titleAndActions(width: CGFloat, openSave: (() -> Void)?) -> some View {
-        Text(shown.title)
+        Text(displayTitle)
             .font(.title2.bold())
             .selectableText()
         if width >= 640 {
@@ -359,7 +411,12 @@ struct VideoDetailView: View {
             if descriptionOpen, hasChapters {
                 chapterStrip
             }
-            if descriptionText != nil || hasChapters {
+            if descriptionOpen, hasTranscript {
+                Button("Show transcript") { panel = .transcript }
+                    .clickable()
+                    .help("Read along with the captions")
+            }
+            if descriptionText != nil || hasChapters || hasTranscript {
                 Button(descriptionOpen ? "Show less" : "...more") { descriptionOpen.toggle() }
                     .buttonStyle(.plain)
                     .fontWeight(.semibold)
@@ -369,6 +426,25 @@ struct VideoDetailView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    /// Android's card that opens the chat, which starts closed.
+    private func chatCard(isReplay: Bool) -> some View {
+        Button { panel = .liveChat } label: {
+            HStack(spacing: 10) {
+                if !isReplay { Circle().fill(.red).frame(width: 8, height: 8) }
+                Image(systemName: "bubble.left.and.bubble.right")
+                Text(isReplay ? "Chat replay" : "Live chat").font(.headline)
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+            }
+            .padding(12)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .clickable()
+        .help(isReplay ? "Show the chat replay" : "Show the live chat")
     }
 
     private var chapterStrip: some View {

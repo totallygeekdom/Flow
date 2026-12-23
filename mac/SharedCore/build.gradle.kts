@@ -177,6 +177,37 @@ val frameStepFiles = listOf(
     "io/github/aedev/flow/player/FrameStepPolicy.kt",
 )
 
+// DeArrow: what Android asks, how it reads the answer and what a card then shows. FlowDeArrow is the facade.
+val deArrowFiles =
+    listOf(
+        "data/model/DeArrowContent.kt",
+        "data/repository/DeArrowBrandingPolicy.kt",
+        "data/repository/DeArrowRepository.kt",
+        "data/repository/SharedLookups.kt",
+        "ui/components/shared/card/CardThumbnailPolicy.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
+// The transcript: Android's reading of a caption track, its chapter headings and track choice.
+val transcriptFiles =
+    listOf(
+        "data/transcript/VideoTranscript.kt",
+        "player/renderer/subtitle/Srv3Document.kt",
+        "player/stream/CaptionTrackResolver.kt",
+        "ui/components/videoplayer/sheet/TranscriptItems.kt",
+        "ui/components/videoplayer/sheet/TranscriptText.kt",
+        "ui/screens/player/state/TranscriptTrackChoice.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
+// Live chat and chat replay: Android's polling, pacing and reading of the messages.
+val liveChatFiles =
+    listOf(
+        "data/model/LiveChatMessage.kt",
+        "data/repository/LiveChatRepository.kt",
+        "ui/screens/player/LiveChatController.kt",
+        "ui/screens/player/ChatReplayController.kt",
+        "ui/screens/player/ChatReplayTimeline.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -248,7 +279,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + frameStepFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + transcriptFiles + liveChatFiles + frameStepFiles + subscriptionFiles
 
 
 /**

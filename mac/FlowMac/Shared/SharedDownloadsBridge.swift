@@ -152,5 +152,5 @@ final class DownloadRetryWaits {
 
     func clear(_ id: String) { shared.clear(videoId: id) }
     var held: Set<String> { shared.held() }
-    var nextRetry: Duration? { shared.nextRetryInMs().map { .milliseconds($0.int64Value) } }
+    var nextRetry: Swift.Duration? { shared.nextRetryInMs().map { .milliseconds($0.int64Value) } }
 }
