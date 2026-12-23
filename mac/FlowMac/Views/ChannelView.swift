@@ -10,7 +10,8 @@ struct ChannelView: View {
     @State private var header: Channel?
     @State private var pages: [ChannelTab: ChannelPage] = [:]
     @State private var isLoading = false
-    @State private var errorMessage: String?
+    /// Kept per tab, so one tab's failure doesn't show under another.
+    @State private var errors: [ChannelTab: String] = [:]
 
     private var resolved: Channel {
         var shown = header ?? channel
@@ -31,6 +32,11 @@ struct ChannelView: View {
                     }
                 }
                 Spacer()
+                if let link = URL(string: "https://www.youtube.com/channel/\(channel.id)") {
+                    ShareLink(item: link) { Image(systemName: "square.and.arrow.up") }
+                        .tooltip("Share")
+                        .clickable()
+                }
                 SubscribeButton(channel: resolved)
             }
             .padding([.horizontal, .top])
@@ -94,8 +100,12 @@ struct ChannelView: View {
                     .padding()
                 }
             }
-        } else if let errorMessage {
-            ContentUnavailableView("Couldn't Load Channel", systemImage: "wifi.exclamationmark", description: Text(errorMessage))
+        } else if let message = errors[tab] {
+            let failed = tab
+            LoadFailed(title: "Couldn't Load Channel", message: message) {
+                errors[failed] = nil
+                Task { await load(failed) }
+            }
         } else {
             ProgressView().padding(40)
         }
@@ -126,14 +136,15 @@ struct ChannelView: View {
     /// Loads a tab the first time it's shown, then keeps it.
     private func load(_ tab: ChannelTab) async {
         guard pages[tab] == nil else { return }
-        errorMessage = nil
+        errors[tab] = nil
         do {
             let page = try await SharedEngine.channel(id: channel.id, tab: tab, knownName: channel.name)
             pages[tab] = page
             if header == nil || header?.thumbnailURL == nil { header = page.channel }
         } catch is CancellationError {
         } catch {
-            errorMessage = error.localizedDescription
+            if Task.isCancelled { return }
+            errors[tab] = error.localizedDescription
         }
     }
 }

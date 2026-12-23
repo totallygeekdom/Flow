@@ -12,7 +12,11 @@ struct PlaylistView: View {
     @State private var continuation: String?
     /// Set when the next page failed; the end of the list then offers to try again.
     @State private var nextPageFailed = false
+    /// Goes up with each Try Again.
+    @State private var attempt = 0
     @Environment(LibraryModel.self) private var library
+    @Environment(PlayerController.self) private var playerController
+    @Environment(AppState.self) private var appState
 
     private var shown: Playlist { loaded ?? playlist }
 
@@ -27,9 +31,10 @@ struct PlaylistView: View {
                     .compactMap { $0 }.filter { !$0.isEmpty }
                 Text(details.joined(separator: " · ")).foregroundStyle(.secondary)
                 HStack {
-                    if let first = videos.first {
-                        NavigationLink(value: first) { Label("Play", systemImage: "play.fill") }
+                    if !videos.isEmpty {
+                        Button("Play All", systemImage: "play.fill") { play(from: 0) }
                             .buttonStyle(.borderedProminent)
+                        Button("Shuffle", systemImage: "shuffle") { play(from: Int.random(in: videos.indices), shuffle: true) }
                     }
                     Button {
                         library.toggleSaved(shown)
@@ -46,10 +51,10 @@ struct PlaylistView: View {
             if isLoading {
                 ProgressView().frame(maxWidth: .infinity).padding()
             } else if let errorMessage {
-                ContentUnavailableView("Couldn't Load Playlist", systemImage: "wifi.exclamationmark", description: Text(errorMessage))
+                LoadFailed(title: "Couldn't Load Playlist", message: errorMessage) { attempt += 1 }
             } else {
                 ForEach(Array(videos.enumerated()), id: \.element.id) { index, video in
-                    NavigationLink(value: video) {
+                    Button { play(from: index) } label: {
                         HStack(spacing: 10) {
                             Text("\(index + 1)")
                                 .font(.callout.monospacedDigit())
@@ -61,6 +66,10 @@ struct PlaylistView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        QueueMenuItems(video: video)
+                        AddToPlaylistMenu(video: video)
+                    }
                     .padding(.horizontal)
                 }
                 if let token = continuation {
@@ -80,7 +89,11 @@ struct PlaylistView: View {
           .padding(.vertical)
         }
         .navigationTitle(shown.title)
-        .task(id: playlist.id) {
+        .task(id: "\(playlist.id) \(attempt)") {
+            // Coming back to the page keeps what was loaded, including later pages.
+            guard videos.isEmpty else { return }
+            errorMessage = nil
+            isLoading = true
             do {
                 let page = try await SharedEngine.playlist(id: playlist.id)
                 var details = page.playlist
@@ -89,10 +102,23 @@ struct PlaylistView: View {
                 videos = page.videos
                 continuation = page.continuation
             } catch {
+                if Task.isCancelled { return }
                 errorMessage = error.localizedDescription
             }
             isLoading = false
         }
+    }
+
+    /// The whole playlist becomes the queue, and keeps loading its later pages as it plays.
+    private func play(from index: Int, shuffle: Bool = false) {
+        let id = playlist.id
+        let start = playerController.queue.set(
+            videos, startIndex: index, title: shown.title, shuffle: shuffle, continuation: continuation
+        ) { token in
+            let page = try await SharedEngine.playlist(id: id, continuation: token)
+            return (page.videos, page.continuation)
+        }
+        if let start { appState.path.append(start) }
     }
 
     private func loadMore(_ token: String) async {

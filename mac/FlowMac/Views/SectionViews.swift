@@ -50,6 +50,7 @@ struct HomeView: View {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }
             .keyboardShortcut("r", modifiers: .command)
+            .help("Refresh (⌘R)")
             .disabled(library.isLoadingHome)
         }
         .task {
@@ -94,6 +95,7 @@ struct SubscriptionsView: View {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }
             .keyboardShortcut("r", modifiers: .command)
+            .help("Refresh (⌘R)")
             .disabled(library.isLoadingSubscriptions)
         }
         .task {
@@ -110,6 +112,8 @@ struct SearchView: View {
     @State private var isSearching = false
     @State private var errorMessage: String?
     @State private var lastQuery = ""
+    /// Counts searches, so an older one that answers late can't replace newer results.
+    @State private var searchNumber = 0
     @State private var suggestions: [String] = []
     /// The filter chosen from the toolbar menu; nil searches unfiltered.
     @State private var filterParams: String?
@@ -123,7 +127,13 @@ struct SearchView: View {
             if isSearching {
                 ProgressView("Searching…")
             } else if let errorMessage {
-                ContentUnavailableView("Search Failed", systemImage: "wifi.exclamationmark", description: Text(errorMessage))
+                ContentUnavailableView {
+                    Label("Search Failed", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(errorMessage)
+                } actions: {
+                    Button("Try Again") { Task { await search(lastQuery, keepingFilter: true) } }
+                }
             } else if lastQuery.isEmpty {
                 ContentUnavailableView(
                     "Search YouTube",
@@ -193,12 +203,11 @@ struct SearchView: View {
     }
 
     private func loadMore() async {
-        guard let token = results.continuation,
-              let more = try? await nextPage(token) else {
-            results.continuation = nil
-            return
-        }
-        results.append(more)
+        guard let token = results.continuation else { return }
+        let number = searchNumber
+        let more = try? await nextPage(token)
+        guard number == searchNumber else { return }
+        if let more { results.append(more) } else { results.continuation = nil }
     }
 
     private func nextPage(_ token: String) async throws -> SearchResults {
@@ -213,14 +222,19 @@ struct SearchView: View {
             filterGroups = []
         }
         lastQuery = query
+        searchNumber += 1
+        let number = searchNumber
         library.didSearch(query)
         isSearching = true
         errorMessage = nil
-        defer { isSearching = false }
+        defer { if number == searchNumber { isSearching = false } }
         do {
-            results = try await SharedEngine.searchVideos(query, params: filterParams)
+            let found = try await SharedEngine.searchVideos(query, params: filterParams)
+            guard number == searchNumber else { return }
+            results = found
             if !results.filterGroups.isEmpty { filterGroups = results.filterGroups }
         } catch {
+            guard number == searchNumber else { return }
             errorMessage = error.localizedDescription
         }
     }
@@ -229,6 +243,9 @@ struct SearchView: View {
 struct LibraryView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
+    @Environment(PlayerController.self) private var playerController
+    @Environment(AppState.self) private var appState
+    @State private var deleting: UserPlaylist?
     @State private var confirmingClear = false
     /// Filters Watch Later, Liked Videos and History by title or channel.
     @State private var filter = ""
@@ -252,6 +269,7 @@ struct LibraryView: View {
                             ChannelAvatar(channel: channel, size: 24)
                             Text(channel.name)
                         }
+                        .clickable()
                     }
                 }
             }
@@ -267,10 +285,11 @@ struct LibraryView: View {
                         } icon: {
                             Image(systemName: "music.note.list")
                         }
+                        .clickable()
                     }
                     .contextMenu {
                         Button("Rename…") { library.nameRequest = PlaylistNameRequest(renaming: playlist) }
-                        Button("Delete", role: .destructive) { library.deletePlaylist(playlist.id) }
+                        Button("Delete…", role: .destructive) { deleting = playlist }
                     }
                 }
                 Button("New Playlist…", systemImage: "plus") { library.nameRequest = PlaylistNameRequest() }
@@ -281,6 +300,7 @@ struct LibraryView: View {
                     ForEach(library.data.savedPlaylists) { playlist in
                         NavigationLink(value: playlist) {
                             Label(playlist.title, systemImage: "list.bullet.rectangle")
+                                .clickable()
                         }
                     }
                 }
@@ -299,9 +319,8 @@ struct LibraryView: View {
                             default:
                                 ProgressView().controlSize(.small)
                             }
-                            Button { downloads.cancel(id) } label: { Image(systemName: "xmark.circle") }
+                            IconButton("Cancel", systemImage: "xmark.circle") { downloads.cancel(id) }
                                 .buttonStyle(.plain)
-                                .help("Cancel")
                         }
                     }
                     ForEach(downloads.items) { item in
@@ -323,16 +342,16 @@ struct LibraryView: View {
                     }
                 }
             }
-            videoSection("Watch Later", videos: library.data.watchLater.filter(matches),
+            videoSection("Watch Later", all: library.data.watchLater,
                          empty: filter.isEmpty ? "Click the clock on a video to save it for later." : "No matches.")
-            videoSection("Liked Videos", videos: library.data.liked.filter(matches),
+            videoSection("Liked Videos", all: library.data.liked,
                          empty: filter.isEmpty ? "Videos you like will appear here." : "No matches.")
             Section("History") {
                 let history = library.data.history.filter { matches($0.video) }
                 if history.isEmpty {
                     Text(filter.isEmpty ? "Videos you watch will appear here." : "No matches.").foregroundStyle(.secondary)
                 }
-                ForEach(history.prefix(200)) { entry in
+                ForEach(history) { entry in
                     NavigationLink(value: entry.video) {
                         VideoRow(video: entry.video)
                             .overlay(alignment: .bottomLeading) {
@@ -345,15 +364,22 @@ struct LibraryView: View {
                             }
                     }
                     .contextMenu {
+                        QueueMenuItems(video: entry.video)
                         Button("Remove from History", systemImage: "trash") { library.removeFromHistory(entry.id) }
                     }
                 }
             }
         }
+        .confirmationDialog("Delete \"\(deleting?.name ?? "")\"?",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            presenting: deleting) { playlist in
+            Button("Delete", role: .destructive) { library.deletePlaylist(playlist.id) }
+        }
         .navigationTitle("Library")
         .searchable(text: $filter, prompt: "Search Watch Later, Liked and History")
         .toolbar {
             Button("Clear History", systemImage: "trash") { confirmingClear = true }
+                .help("Clear History")
                 .disabled(library.data.history.isEmpty)
         }
         .confirmationDialog("Clear your watch history?", isPresented: $confirmingClear) {
@@ -363,13 +389,28 @@ struct LibraryView: View {
         }
     }
 
-    private func videoSection(_ title: String, videos: [Video], empty: String) -> some View {
-        Section(title) {
+    /// Watch Later and Liked Videos play as playlists, like on Android: clicking a video queues
+    /// the whole list, filtered or not, and starts there.
+    private func videoSection(_ title: String, all: [Video], empty: String) -> some View {
+        let videos = all.filter(matches)
+        return Section(title) {
             if videos.isEmpty {
                 Text(empty).foregroundStyle(.secondary)
             }
             ForEach(videos) { video in
-                NavigationLink(value: video) { VideoRow(video: video) }
+                Button {
+                    let index = all.firstIndex { $0.id == video.id } ?? 0
+                    if let start = playerController.queue.set(all, startIndex: index, title: title, shuffle: false) {
+                        appState.path.append(start)
+                    }
+                } label: {
+                    VideoRow(video: video)
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    QueueMenuItems(video: video)
+                    AddToPlaylistMenu(video: video)
+                }
             }
         }
     }

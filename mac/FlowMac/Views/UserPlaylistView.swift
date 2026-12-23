@@ -48,6 +48,7 @@ struct UserPlaylistView: View {
 
     @Environment(LibraryModel.self) private var library
     @Environment(AppState.self) private var appState
+    @Environment(PlayerController.self) private var playerController
     @State private var confirmingDelete = false
 
     private var playlist: UserPlaylist? { library.data.userPlaylists.first { $0.id == playlistId } }
@@ -58,9 +59,14 @@ struct UserPlaylistView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(playlist.name).font(.title.bold())
                     Text("\(playlist.videos.count) videos").foregroundStyle(.secondary)
-                    if let first = playlist.videos.first {
-                        NavigationLink(value: first) { Label("Play", systemImage: "play.fill") }
-                            .buttonStyle(.borderedProminent)
+                    if !playlist.videos.isEmpty {
+                        HStack {
+                            Button("Play All", systemImage: "play.fill") { play(playlist, from: 0) }
+                                .buttonStyle(.borderedProminent)
+                            Button("Shuffle", systemImage: "shuffle") {
+                                play(playlist, from: Int.random(in: playlist.videos.indices), shuffle: true)
+                            }
+                        }
                     }
                 }
                 .padding(.vertical, 8)
@@ -69,7 +75,7 @@ struct UserPlaylistView: View {
                     Text("Add videos from the Add to Playlist button on a video.").foregroundStyle(.secondary)
                 }
                 ForEach(Array(playlist.videos.enumerated()), id: \.element.id) { index, video in
-                    NavigationLink(value: video) {
+                    Button { play(playlist, from: index) } label: {
                         HStack(spacing: 10) {
                             Text("\(index + 1)")
                                 .font(.callout.monospacedDigit())
@@ -78,7 +84,9 @@ struct UserPlaylistView: View {
                             VideoRow(video: video)
                         }
                     }
+                    .buttonStyle(.plain)
                     .contextMenu {
+                        QueueMenuItems(video: video)
                         Button("Remove from Playlist", role: .destructive) {
                             library.togglePlaylistMembership(video, in: playlist.id)
                         }
@@ -91,6 +99,7 @@ struct UserPlaylistView: View {
                     Button("Rename…") { library.nameRequest = PlaylistNameRequest(renaming: playlist) }
                     Button("Delete Playlist", role: .destructive) { confirmingDelete = true }
                 }
+                .help("More Options")
             }
             .confirmationDialog("Delete \"\(playlist.name)\"?", isPresented: $confirmingDelete) {
                 Button("Delete", role: .destructive) {
@@ -103,5 +112,10 @@ struct UserPlaylistView: View {
         } else {
             ContentUnavailableView("Playlist Deleted", systemImage: "trash")
         }
+    }
+
+    private func play(_ playlist: UserPlaylist, from index: Int, shuffle: Bool = false) {
+        let start = playerController.queue.set(playlist.videos, startIndex: index, title: playlist.name, shuffle: shuffle)
+        if let start { appState.path.append(start) }
     }
 }
