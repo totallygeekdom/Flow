@@ -12,6 +12,8 @@ struct SettingsView: View {
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
     @AppStorage("skipSeconds") private var skipSeconds = 10
     @AppStorage("returnYouTubeDislike") private var returnYouTubeDislike = true
+    @AppStorage("miniPlayerScale") private var miniPlayerScale = 0.45
+    @AppStorage("miniPlayerShowSkipControls") private var miniPlayerShowSkipControls = false
     @AppStorage("frameStepButtons") private var frameStepButtons = false
     @AppStorage("showRelatedVideos") private var showRelatedVideos = true
     @AppStorage("hideWatchedSubscriptions") private var hideWatchedSubscriptions = false
@@ -39,6 +41,12 @@ struct SettingsView: View {
                     .help("Adds previous and next frame buttons to the player")
                 Toggle("Show related videos", isOn: $showRelatedVideos)
                     .help("The Up next list under a video")
+                Picker("Mini player size", selection: $miniPlayerScale) {
+                    Text("Small").tag(0.35)
+                    Text("Normal").tag(0.45)
+                    Text("Large").tag(0.55)
+                }
+                Toggle("Skip buttons on the mini player", isOn: $miniPlayerShowSkipControls)
                 Toggle("Show like and dislike counts", isOn: $returnYouTubeDislike)
                     .help("Counts from Return YouTube Dislike")
                 Toggle("DeArrow", isOn: $dearrowEnabled)

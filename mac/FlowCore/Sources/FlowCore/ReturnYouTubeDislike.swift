@@ -12,7 +12,8 @@ public enum ReturnYouTubeDislike {
         guard var parts = URLComponents(string: "https://returnyoutubedislikeapi.com/Votes") else { return nil }
         parts.queryItems = [URLQueryItem(name: "videoId", value: videoId)]
         guard let url = parts.url,
-              let (data, response) = try? await URLSession.shared.data(from: url),
+              // Android gives up after 5 seconds.
+              let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 5)),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return try? JSONDecoder().decode(Votes.self, from: data)
     }

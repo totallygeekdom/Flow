@@ -147,30 +147,44 @@ struct VideoDetailView: View {
         }
     }
 
-    private func voteCount(_ count: Int) -> some View {
-        Text(count.formatted(.number.notation(.compactName)))
-            .font(.callout)
-            .foregroundStyle(.secondary)
+    /// Android's segmented Like | Dislike: the like side shows the count (or "Like"/"Liked"),
+    /// the dislike side shows a count only when there is one.
+    private var likeDislike: some View {
+        let liked = library.isLiked(shown)
+        let disliked = library.isDisliked(shown)
+        let likes = showVoteCounts ? votes?.likes ?? 0 : 0
+        let dislikes = showVoteCounts ? votes?.dislikes ?? 0 : 0
+        return ControlGroup {
+            Button {
+                library.toggleLike(shown, description: playerController.info?.description)
+            } label: {
+                Label(likes > 0 ? compact(likes) : (liked ? "Liked" : "Like"),
+                      systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
+                    .labelStyle(.titleAndIcon)
+            }
+            .help(liked ? "Remove Like" : "Like")
+            Button {
+                library.toggleDislike(shown, description: playerController.info?.description)
+            } label: {
+                if dislikes > 0 {
+                    Label(compact(dislikes), systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                        .labelStyle(.titleAndIcon)
+                } else {
+                    Label("Dislike", systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                        .labelStyle(.iconOnly)
+                }
+            }
+            .help(disliked ? "Remove Dislike" : "Dislike")
+        }
+        .fixedSize()
     }
+
+    private func compact(_ count: Int) -> String { count.formatted(.number.notation(.compactName)) }
 
     /// Like, Dislike, Watch Later and Share. Likes stay on this Mac and teach FlowNeuro.
     private var actions: some View {
         HStack(spacing: 8) {
-            Button {
-                library.toggleLike(shown, description: playerController.info?.description)
-            } label: {
-                Label("Like", systemImage: library.isLiked(shown) ? "hand.thumbsup.fill" : "hand.thumbsup")
-            }
-            .help(library.isLiked(shown) ? "Remove from Liked Videos" : "Add to Liked Videos")
-            if showVoteCounts, let votes { voteCount(votes.likes) }
-
-            Button {
-                library.toggleDislike(shown, description: playerController.info?.description)
-            } label: {
-                Label("Dislike", systemImage: library.isDisliked(shown) ? "hand.thumbsdown.fill" : "hand.thumbsdown")
-            }
-            .help(library.isDisliked(shown) ? "Remove Dislike" : "Dislike (shows you less like this)")
-            if showVoteCounts, let votes { voteCount(votes.dislikes) }
+            likeDislike
 
             Button {
                 library.toggleWatchLater(shown)
