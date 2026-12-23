@@ -31,6 +31,9 @@ final class PlayerController {
     /// Shorts page can cover the player with the poster instead of showing the last video's frame.
     private(set) var hasShownFrames = false
     private(set) var errorMessage: String?
+    /// What to try, under [errorMessage].
+    private(set) var errorHint: String?
+    private(set) var errorOffersSessionReset = false
     private(set) var isPlaying = false
     /// Playback position, updated four times a second while playing.
     private(set) var currentTime: Double = 0
@@ -304,7 +307,7 @@ final class PlayerController {
         selectedCaption = nil
         captionCues = []
         isLoading = true
-        errorMessage = nil
+        clearError()
         hasShownFrames = false
         hasEnded = false
         player.pause()
@@ -402,11 +405,10 @@ final class PlayerController {
             // A newer request replaced this one, or you left before it finished: nothing to report.
             guard ticket == request, !Task.isCancelled, !(error is CancellationError),
                   (error as? URLError)?.code != .cancelled else { return }
-            errorMessage = error.localizedDescription
-            // Remember videos that are really gone, so the feed can hide them. A "sign in to
-            // confirm you're not a bot" answer says nothing about the video.
-            if case InnerTubeError.unplayable(let reason) = error,
-               !reason.localizedCaseInsensitiveContains("sign in"), !reason.localizedCaseInsensitiveContains("bot") {
+            show(error)
+            // Remember videos that are really gone, so the feed can hide them. A bot wall or a
+            // rate limit says nothing about the video.
+            if (error as? PlayerRefusal)?.lasting == true {
                 library.markUnplayable(video.id)
                 // A removed video mustn't stop a playlist.
                 if queue.hasNext, queue.currentIndex < queue.videos.count - 1 { Task { await playNextInQueue() } }
@@ -490,7 +492,7 @@ final class PlayerController {
         request += 1
         requestedID = nil
         isLoading = false
-        errorMessage = nil
+        clearError()
         hasEnded = false
         related = []
         commentsToken = nil
@@ -539,6 +541,29 @@ final class PlayerController {
         Recap.progress(info.video, isLive: info.isLive, position: currentTime, duration: duration)
     }
 
+    private func show(_ error: Error) {
+        let refusal = error as? PlayerRefusal
+        errorMessage = error.localizedDescription
+        errorHint = refusal?.hint ?? "Try again later or check your network connection."
+        errorOffersSessionReset = refusal?.offersSessionReset ?? false
+    }
+
+    private func clearError() {
+        errorMessage = nil
+        errorHint = nil
+        errorOffersSessionReset = false
+    }
+
+    /// Loads the video that failed again, from the start of the request.
+    func retry(resettingSession: Bool = false) async {
+        guard let video = nowPlaying else { return }
+        if resettingSession { SharedEngine.resetSession() }
+        player.replaceCurrentItem(with: nil)
+        // Not you opening it: don't go fullscreen or hold it paused again.
+        advancingTo = video.id
+        await play(video)
+    }
+
     /// HLS picks its own quality as bandwidth allows; this caps it.
     private func applyQualityCap(to item: AVPlayerItem?) {
         let height = Double(heightCap)
@@ -581,7 +606,7 @@ final class PlayerController {
             if wasPlaying { player.rate = playRate }
         } catch {
             guard ticket == request else { return }
-            errorMessage = error.localizedDescription
+            show(error)
         }
     }
 

@@ -247,6 +247,10 @@ struct VideoDetailView: View {
                         }
                     }
             }
+            if playerController.requestedID == video.id, !playerController.isLoading,
+               let message = playerController.errorMessage {
+                PlayerErrorPanel(videoId: video.id, title: message)
+            }
             titleAndActions(width: mainWidth, openSave: wide ? { panel = .save } : nil)
             descriptionBox
             if let chatSource, openedPanel != .liveChat {
