@@ -14,23 +14,22 @@ struct PlaylistNameRequest: Identifiable {
 @Observable
 final class LibraryModel {
     private(set) var data: LibraryData
-    private(set) var neuro: FlowNeuro
     /// Set to ask for a playlist name (new, or renaming); ContentView shows the alert.
     var nameRequest: PlaylistNameRequest?
 
     private(set) var subscriptionFeed: [Video] = []
     private(set) var isLoadingSubscriptions = false
     private(set) var lastError: String?
-    /// What Android's FlowNeuro has learned, read after each change while the shared engine is on.
+    /// What FlowNeuro has learned, read after each change.
     private var sharedInterests: [String]?
     private var sharedTotalInteractions: Int?
 
     private let dataStore = JSONFileStore<LibraryData>(filename: "library.json")
-    private let brainStore = JSONFileStore<UserBrain>(filename: "brain.json")
 
     init() {
         data = dataStore.load() ?? LibraryData()
-        neuro = FlowNeuro(brain: brainStore.load() ?? UserBrain())
+        // Loading FlowNeuro also moves over anything the old Swift engine learned.
+        refreshSharedStats()
         // Settings > Subscriptions > Refresh on launch (Android's default: off).
         if UserDefaults.standard.bool(forKey: "refreshSubscriptionsOnLaunch") {
             Task { await refreshSubscriptions() }
@@ -102,28 +101,22 @@ final class LibraryModel {
 
     // MARK: Recommendations
 
-    /// Your top interests, from whichever FlowNeuro is building Home.
+    /// Your top interests, as FlowNeuro sees them.
     func topInterests(limit: Int = 8) -> [String] {
-        if SharedRecommendations.isEnabled, let sharedInterests { return Array(sharedInterests.prefix(limit)) }
-        return neuro.topInterests(limit: limit)
+        Array((sharedInterests ?? []).prefix(limit))
     }
 
     /// How many videos FlowNeuro has learned from.
     var totalInteractions: Int {
-        if SharedRecommendations.isEnabled, let sharedTotalInteractions { return sharedTotalInteractions }
-        return neuro.brain.totalInteractions
+        sharedTotalInteractions ?? 0
     }
 
-    /// Teaches both engines. The Swift one always learns, so turning the shared engine
-    /// off later still leaves a trained Home.
     private func learn(_ interaction: Interaction, video: Video, description: String? = nil) {
-        neuro.record(interaction, video: video, description: description)
         sharedNeuro("record") { try await SharedRecommendations.record(interaction, video: video, description: description) }
     }
 
-    /// Runs `work` on Android's FlowNeuro when the shared engine is on, then rereads what it shows.
+    /// Runs `work` on FlowNeuro, then rereads what it shows.
     private func sharedNeuro(_ what: String, _ work: @escaping @Sendable () async throws -> Void) {
-        guard SharedRecommendations.isEnabled else { return }
         Task {
             do {
                 try await work()
@@ -341,7 +334,6 @@ final class LibraryModel {
     }
 
     func resetRecommendations() {
-        neuro.reset()
         sharedNeuro("reset") { try await SharedRecommendations.reset() }
         save()
         home.refresh()
@@ -359,7 +351,6 @@ final class LibraryModel {
     private func save() {
         do {
             try dataStore.save(data)
-            try brainStore.save(neuro.brain)
             updateHome()
         } catch {
             lastError = "Couldn't save your library: \(error.localizedDescription)"

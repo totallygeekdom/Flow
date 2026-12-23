@@ -5,23 +5,33 @@ import FlowShared
 /// Android's FlowNeuro (from mac/SharedCore): the Mac tells it what you do, and reads your
 /// interests back. Home runs it through FlowHome.
 ///
-/// The Swift FlowNeuro keeps learning the same events. The Kotlin engine keeps its own brain in
-/// ~/Library/Application Support/Flow/SharedNeuro, in the Android app's format.
+/// The engine keeps its brain in ~/Library/Application Support/Flow/SharedNeuro, in the Android
+/// app's format.
 ///
 /// Swift sees every Kotlin `suspend fun` as `async throws`. The Kotlin side runs one call
 /// at a time, so these can be called from anywhere.
 enum SharedRecommendations {
-    static var isEnabled: Bool { true }
-
-    private static let directory = FileManager.default
+    private static let support = FileManager.default
         .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("Flow/SharedNeuro", isDirectory: true)
+        .appendingPathComponent("Flow", isDirectory: true)
+    private static let directory = support.appendingPathComponent("SharedNeuro", isDirectory: true)
+    /// What the Mac's earlier Swift engine learned.
+    private static let swiftBrain = support.appendingPathComponent("brain.json")
 
     /// Loads the brain the first time; later calls return at once.
     private static func started() async throws -> SharedNeuro {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try await SharedNeuro.shared.start(directory: directory.path)
+        try await adoptSwiftBrain()
         return SharedNeuro.shared
+    }
+
+    /// Once: adds what the retired Swift engine knew to the shared one. The file is then renamed,
+    /// never deleted. If it can't be read it stays where it is.
+    private static func adoptSwiftBrain() async throws {
+        guard let json = try? String(contentsOf: swiftBrain, encoding: .utf8) else { return }
+        guard try await SharedNeuro.shared.adoptSwiftBrain(json: json).boolValue else { return }
+        try? FileManager.default.moveItem(at: swiftBrain, to: support.appendingPathComponent("brain.merged.json"))
     }
 
     static func interests(limit: Int) async throws -> [String] {
@@ -32,7 +42,7 @@ enum SharedRecommendations {
         Int(try await started().totalInteractions().int32Value)
     }
 
-    /// Teaches the Kotlin engine what you did, the same events the Swift one gets.
+    /// Teaches the engine what you did.
     static func record(_ interaction: CoreInteraction, video: CoreVideo, description: String?) async throws {
         let neuro = try await started()
         let shared = sharedVideo(video)

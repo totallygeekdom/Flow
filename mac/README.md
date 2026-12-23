@@ -27,7 +27,7 @@ and `make test` runs the FlowCore tests.
 mac/
 ├── project.yml          XcodeGen spec: the source of truth for the Xcode project
 ├── FlowCore/            Swift package with everything that isn't UI
-│   ├── Sources/FlowCore     models now; YouTube client, FlowNeuro and sync later
+│   ├── Sources/FlowCore     models, the library and backup import
 │   └── Tests/FlowCoreTests  unit tests, run with `swift test`
 └── FlowMac/             the app itself (SwiftUI)
     ├── App/                 entry point, shared state, menu commands
@@ -64,22 +64,17 @@ review and merge. `project.yml` is a short text file that describes the same thi
 | `LibraryModel.swift` | `withTaskGroup` | Fetches many feeds at once and waits for them all |
 | `JSONFileStore.swift` | Generics, `Codable` | Saves any `Codable` value to a file in one line |
 | `Backup/` | `Codable`, bytes, `enum` | Reads an Android master backup, translates it and merges it in. Android settings map to Mac ones in `BackupSettings.swift`: add a line there when you add a setting both apps have |
-| `FlowNeuro.swift` | `mutating` methods on a `struct` | A value type that changes itself; the app saves it after |
 | `VideoGrid.swift` | `LazyVGrid`, `.contextMenu` | Responsive grid; right-click menu on each video |
 
 ## How subscriptions and recommendations work
 
 - **Subscriptions** are saved in `library.json`, with your watch history. The Subscriptions
   feed reads each channel's public RSS feed (its 15 newest uploads), like the Android app does.
-- **FlowNeuro** (`FlowCore/Neuro`) is a Swift port of the core of the Android engine. Each video
-  becomes a `ContentVector`: weighted words and two-word phrases from its title, plus duration,
-  pacing and complexity. Watching a video *learns* it into your long-term and recent taste
-  vectors (the same formulas as `NeuroVectorMath.learn`). Home gathers candidates from your
-  subscriptions, videos related to what you watched last, and searches for your top interests,
-  then ranks them: 60% taste match, 25% channel affinity, 10% freshness, 5% subscribed.
-  What it learns is saved in `brain.json` and never leaves your Mac.
-- Not ported yet: the Android engine's full tokenizer (domain disambiguation, phrase grammar,
-  multilingual handling), time-of-day vectors, personas, co-watch graph and Shorts.
+- **FlowNeuro** is Android's own engine, compiled for the Mac from the Kotlin sources by
+  `mac/SharedCore`. It keeps what it learns in `SharedNeuro/` in the app's Application Support
+  folder, in Android's format, and never sends it anywhere. Home is Android's Home loader too.
+- An earlier Swift copy of the engine kept `brain.json`. The app adds what that file knew to
+  the shared engine once, then renames it to `brain.merged.json`.
 
 ## How playback works
 
@@ -100,5 +95,5 @@ good companion: the "Creating a macOS app" chapter covers the same ideas.
 |---|---|
 | `FlowCore/InnerTube` | `app/src/main/java/io/github/aedev/flow/innertube/` |
 | Player (AVKit) | `.../flow/player/` |
-| `FlowCore/Neuro` | `.../flow/data/recommendation/Neuro*` |
+| `SharedCore` | the Kotlin in `app/src/main/java/io/github/aedev/flow/`, compiled for the Mac |
 | `FlowCore/Sync` | `.../flow/sync2/` |

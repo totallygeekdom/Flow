@@ -62,4 +62,24 @@ class SharedNeuroTests {
     private companion object {
         val shared: String = Files.createTempDirectory("neuro").toString()
     }
+
+    @Test
+    fun adoptsTheSwiftBrain() = runBlocking {
+        SharedNeuro.start(dir)
+        SharedNeuro.reset()
+        val swift =
+            """{"globalVector":{"topics":{"woodworking":0.8,"chisel":0.4},"duration":0.7,"pacing":0.3,"complexity":0.6,"isLive":0},
+            "recentVector":{"topics":{"chisel":0.5},"duration":0.5,"pacing":0.5,"complexity":0.5,"isLive":0},
+            "channelScores":{"UCJoiner":0.9},"totalInteractions":12,"idfWordFrequency":{"chisel":3},"idfTotalDocuments":12,
+            "watchHistoryMap":{"w1":0.9},"suppressedVideoIds":["no1"],"blockedChannels":[]}"""
+        assertTrue(SharedNeuro.adoptSwiftBrain(swift))
+        assertEquals(12, SharedNeuro.totalInteractions())
+        val once = SharedNeuro.exportBrain()
+        listOf("woodwork", "chisel", "UCJoiner", "w1", "no1").forEach { assertTrue(it in once, "$it missing") }
+        assertTrue(SharedNeuro.adoptSwiftBrain(swift))
+        assertEquals(12, SharedNeuro.totalInteractions())
+        assertTrue(!SharedNeuro.adoptSwiftBrain("not a brain"))
+        assertTrue(!SharedNeuro.adoptSwiftBrain("{}"))
+        SharedNeuro.reset()
+    }
 }
