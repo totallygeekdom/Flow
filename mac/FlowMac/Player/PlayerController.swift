@@ -1104,17 +1104,20 @@ final class PlayerController {
         }
     }
 
+    /// Set while the Shorts player is up, for the next and previous media keys.
+    @ObservationIgnored var stepShort: ((Int) -> Void)?
+
     // MARK: Now Playing and media keys
 
     /// Hooks up the keyboard's media keys, AirPods controls and Control Center.
     private func setUpRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
         center.nextTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.playNextVideo() }
+            Task { @MainActor in if let step = self?.stepShort { step(1) } else { self?.playNextVideo() } }
             return .success
         }
         center.previousTrackCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.playPreviousVideo() }
+            Task { @MainActor in if let step = self?.stepShort { step(-1) } else { self?.playPreviousVideo() } }
             return .success
         }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in

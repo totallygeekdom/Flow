@@ -5,6 +5,8 @@ import FlowCore
 struct ShortsSelection: Hashable {
     let shorts: [Video]
     let index: Int
+    /// From the Subscriptions shelf, which reads on through older subscription Shorts.
+    var fromSubscriptions = false
 }
 
 /// Where more Shorts come from when you near the end of the list. Only the Shorts feed has one.
@@ -93,7 +95,10 @@ struct ShortsPlayerView: View {
                 move(by: 1)
             }
         }
+        .task { readOnThroughSubscriptions() }
         .onAppear {
+            // The media keys and headphones move between Shorts here.
+            controller.stepShort = { move(by: $0) }
             isFocused = true
             controller.setPage(pageID, visible: true)
             controller.loopsCurrentVideo = true
@@ -101,6 +106,7 @@ struct ShortsPlayerView: View {
         .onDisappear {
             controller.setSpeedBoost(false)
             controller.loopsCurrentVideo = false
+            controller.stepShort = nil
             controller.setPage(pageID, visible: false)
             // Shorts don't continue in the mini player. Another page may already be playing something else.
             if let id = controller.requestedID, shorts.contains(where: { $0.id == id }) { controller.stop() }
@@ -173,6 +179,17 @@ struct ShortsPlayerView: View {
         shorts.first { $0.id == currentID }.map(video(for:))
     }
 
+    private func readOnThroughSubscriptions() {
+        guard selection.fromSubscriptions, source == nil else { return }
+        let model = library.subscriptions
+        source = ShortsSource(continuation: "start") { cursor in
+            let page = try await model.olderShorts(restart: cursor == "start")
+            return (page.shorts, page.exhausted ? nil : "more")
+        }
+        // Already near the end when the shelf is short.
+        if shorts.count - selection.index <= 6 { Task { await loadMore() } }
+    }
+
     private func playCurrent() async {
         guard let id = currentID, let index = shorts.firstIndex(where: { $0.id == id }) else { return }
         let short = shorts[index]
@@ -233,13 +250,13 @@ struct ShortsPlayerView: View {
     /// Appends the next stretch of the feed: the Shorts tab's own, or the one a shelf continues into.
     private func loadMore() async {
         guard !isLoadingMore else { return }
-        if let source { guard source.continuation != nil else { return } }
-        else { guard continueIntoFeed, shortsEnabled else { return } }
+        // A source that has run out hands over to the feed.
+        if source?.continuation == nil { guard continueIntoFeed, shortsEnabled else { return } }
         isLoadingMore = true
         defer { isLoadingMore = false }
         do {
             let page: [Video]
-            if let source {
+            if let source, source.continuation != nil {
                 let next = try await source.load(source.continuation)
                 page = next.shorts
                 self.source?.continuation = next.continuation
@@ -323,6 +340,7 @@ extension Array {
 /// The Shorts section: Android's Shorts tab feed in the vertical player, ranked by FlowNeuro
 /// from your subscriptions and what you watch. More Shorts load as you near the end.
 struct ShortsFeedView: View {
+    @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
     @State private var first: [Video]?
     @State private var errorMessage: String?
@@ -350,6 +368,9 @@ struct ShortsFeedView: View {
             }
         }
         .task { if first == nil { await load() } }
+        .toolbar {
+            IconButton("Search", systemImage: "magnifyingglass") { appState.selectedSection = .search }
+        }
     }
 
     private func load() async {
