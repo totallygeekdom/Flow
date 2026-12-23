@@ -67,10 +67,11 @@ open class LruCache<K : Any, V : Any>(private var maxSize: Int) {
         while (true) {
             val evicted = synchronized(this) {
                 if (size <= maxSize || map.isEmpty()) return
-                val eldest = map.entries.first()
-                map.remove(eldest.key)
-                size -= safeSizeOf(eldest.key, eldest.value)
-                eldest.key to eldest.value
+                // Read the entry before removing it: Kotlin/Native's entry throws once its map changes.
+                val eldest = map.entries.first().let { it.key to it.value }
+                map.remove(eldest.first)
+                size -= safeSizeOf(eldest.first, eldest.second)
+                eldest
             }
             entryRemoved(true, evicted.first, evicted.second, null)
         }
