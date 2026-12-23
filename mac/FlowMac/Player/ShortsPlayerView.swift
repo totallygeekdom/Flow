@@ -13,22 +13,28 @@ struct ShortsSource {
     var load: (String?) async throws -> (shorts: [Video], continuation: String?)
 }
 
-/// A vertical Shorts player like Flow on Android: one Short fills the
-/// height, and you scroll or swipe up and down (or press ↑ ↓) to move
-/// between them. Each Short loops, and leaving the page stops playback.
+/// A vertical Shorts player like Flow on Android: one Short fills the height, and you scroll
+/// or swipe up and down between them. Leaving the page stops playback.
+///
+/// Keys: ↑ ↓ change Short, ← → skip, Space or K plays and pauses (hold for 2x), 0–9 jump.
 struct ShortsPlayerView: View {
     let selection: ShortsSelection
 
     @Environment(PlayerController.self) private var controller
     @Environment(LibraryModel.self) private var library
+    @AppStorage("shortsPlaybackMode") private var mode = ShortsPlaybackMode.loop.rawValue
+    @AppStorage("shortsAutoScrollSeconds") private var autoScrollSeconds = 10
+    @AppStorage("skipSeconds") private var skipSeconds = 10
     @State private var shorts: [Video]
     @State private var source: ShortsSource?
     @State private var isLoadingMore = false
-    /// Titles and channels looked up for Shorts that came without them, by id.
-    @State private var details: [String: Video] = [:]
+    /// What's been read about each Short, by id.
+    @State private var details: [String: ShortInfo] = [:]
     @State private var currentID: String?
+    @State private var panel: ShortsPanel.Kind?
+    @State private var isBoosting = false
     @State private var pageID = UUID()
-    /// Keyboard focus, so ↑ ↓ and space reach this page without a click first.
+    /// Keyboard focus, so the keys reach this page without a click first.
     @FocusState private var isFocused: Bool
 
     init(selection: ShortsSelection, source: ShortsSource? = nil) {
@@ -39,12 +45,74 @@ struct ShortsPlayerView: View {
     }
 
     var body: some View {
+        HStack(spacing: 0) {
+            reel
+                .overlay(alignment: .trailing) { rail }
+            if let panel, let short = currentShort {
+                ShortsPanel(kind: panel, short: short, info: details[short.id]) { self.panel = nil }
+                    .frame(width: 360)
+                    .id(short.id)
+            }
+        }
+        .focusable()
+        .focused($isFocused)
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) { move(by: -1); return .handled }
+        .onKeyPress(.downArrow) { move(by: 1); return .handled }
+        .onKeyPress(.leftArrow) { controller.skip(by: -Double(skipSeconds)); return .handled }
+        .onKeyPress(.rightArrow) { controller.skip(by: Double(skipSeconds)); return .handled }
+        .onKeyPress(keys: [.space, "k"], phases: .all) { press in
+            switch press.phase {
+            case .repeat:
+                if !isBoosting { boost(true) }
+            case .up:
+                if isBoosting { boost(false) } else { controller.togglePlayPause() }
+            default:
+                break
+            }
+            return .handled
+        }
+        .onKeyPress(characters: .decimalDigits) { press in
+            guard let tenth = Int(press.characters), controller.duration > 0 else { return .ignored }
+            controller.seek(to: controller.duration * Double(tenth) / 10)
+            return .handled
+        }
+        .navigationTitle("Shorts")
+        .task(id: currentID) { await playCurrent() }
+        .task(id: "\(currentID ?? "") \(mode) \(autoScrollSeconds)") { await advanceOnTimer() }
+        .onChange(of: controller.shortLoopCount) {
+            if mode == ShortsPlaybackMode.autoNext.rawValue, panel == nil { move(by: 1) }
+        }
+        .onAppear {
+            isFocused = true
+            controller.setPage(pageID, visible: true)
+            controller.loopsCurrentVideo = true
+        }
+        .onDisappear {
+            controller.setSpeedBoost(false)
+            controller.loopsCurrentVideo = false
+            controller.setPage(pageID, visible: false)
+            // Shorts don't continue in the mini player. Another page may already be playing something else.
+            if let id = controller.requestedID, shorts.contains(where: { $0.id == id }) { controller.stop() }
+        }
+    }
+
+    private var reel: some View {
         GeometryReader { geometry in
             ScrollView(.vertical) {
                 LazyVStack(spacing: 0) {
                     ForEach(shorts) { short in
-                        ShortPage(video: details[short.id] ?? short, isActive: short.id == currentID, size: geometry.size)
-                            .id(short.id)
+                        ShortPage(
+                            video: video(for: short),
+                            info: details[short.id],
+                            isActive: short.id == currentID,
+                            isBoosting: isBoosting,
+                            size: geometry.size,
+                            like: { likeOnly(video(for: short)) },
+                            boost: boost,
+                            showDescription: { panel = .description }
+                        )
+                        .id(short.id)
                     }
                 }
                 .scrollTargetLayout()
@@ -58,54 +126,60 @@ struct ShortsPlayerView: View {
             .scrollIndicators(.hidden)
         }
         .background(.black)
-        .overlay(alignment: .trailing) {
-            VStack(spacing: 12) {
-                if let short = currentShort {
-                    let liked = library.data.isLiked(short.id)
-                    let saved = library.data.isSavedShort(short.id)
-                    arrowButton(liked ? "hand.thumbsup.fill" : "hand.thumbsup", help: liked ? "Unlike" : "Like") { library.toggleLike(short, learns: false) }
-                    arrowButton(saved ? "bookmark.fill" : "bookmark", help: saved ? "Remove from Saved Shorts" : "Save to Saved Shorts") { library.toggleSavedShort(short) }
-                    Spacer().frame(height: 8)
-                }
-                arrowButton("chevron.up", help: "Previous Short", shortcut: "↑") { move(by: -1) }
-                arrowButton("chevron.down", help: "Next Short", shortcut: "↓") { move(by: 1) }
+    }
+
+    @ViewBuilder
+    private var rail: some View {
+        VStack(spacing: 12) {
+            if let short = currentShort {
+                ShortsRail(
+                    short: short,
+                    info: details[short.id],
+                    showComments: { panel = panel == .comments ? nil : .comments },
+                    showDescription: { panel = .description },
+                    notInterested: { notInterested(short) },
+                    block: { block(short) }
+                )
+                Spacer().frame(height: 8)
             }
-            .padding(.trailing, 20)
+            ShortsRailButton("Previous Short", systemImage: "chevron.up", shortcut: "↑") { move(by: -1) }
+            ShortsRailButton("Next Short", systemImage: "chevron.down", shortcut: "↓") { move(by: 1) }
         }
-        .focusable()
-        .focused($isFocused)
-        .focusEffectDisabled()
-        .onKeyPress(.upArrow) { move(by: -1); return .handled }
-        .onKeyPress(.downArrow) { move(by: 1); return .handled }
-        .onKeyPress(.space) { controller.togglePlayPause(); return .handled }
-        .navigationTitle("Shorts")
-        .task(id: currentID) { await playCurrent() }
-        .onAppear {
-            isFocused = true
-            controller.setPage(pageID, visible: true)
-            controller.loopsCurrentVideo = true
+        .padding(.trailing, 20)
+    }
+
+    /// The fullest copy of a Short so far: the feed gives only its id and picture.
+    private func video(for short: Video) -> Video {
+        if let info = details[short.id] { return info.video }
+        if short.title.isEmpty, var playing = controller.info?.video, playing.id == short.id {
+            playing.isShort = true
+            return playing
         }
-        .onDisappear {
-            controller.loopsCurrentVideo = false
-            controller.setPage(pageID, visible: false)
-            // Shorts don't continue in the mini player. Another page may already be playing something else.
-            if let id = controller.requestedID, shorts.contains(where: { $0.id == id }) { controller.stop() }
-        }
+        return short
     }
 
     private var currentShort: Video? {
-        guard let id = currentID else { return nil }
-        return details[id] ?? shorts.first { $0.id == id }
+        shorts.first { $0.id == currentID }.map(video(for:))
     }
 
     private func playCurrent() async {
         guard let id = currentID, let index = shorts.firstIndex(where: { $0.id == id }) else { return }
         let short = shorts[index]
-        if short.title.isEmpty, details[id] == nil {
-            Task { if let found = await SharedEngine.shortDetails(id: id) { details[id] = found } }
+        isBoosting = false
+        // This one and the next, so the next one's title is there when it arrives.
+        for each in [short, shorts[safe: index + 1]].compactMap({ $0 }) where details[each.id] == nil {
+            Task { await read(each.id) }
         }
-        if index >= shorts.count - 3 { Task { await loadMore() } }
-        await controller.play(details[id] ?? short)
+        // Android reads on once six or fewer are left.
+        if shorts.count - index <= 6 { Task { await loadMore() } }
+        await controller.play(video(for: short))
+    }
+
+    private func read(_ id: String) async {
+        guard let info = await SharedEngine.shortInfo(id: id) else { return }
+        details[id] = info
+        // The feed doesn't say whose a Short is until now.
+        if source != nil, library.data.isBlocked(info.video.channelId) { remove { $0.id == id } }
     }
 
     /// Appends the next stretch of the feed, when there is a feed to page.
@@ -116,7 +190,7 @@ struct ShortsPlayerView: View {
         do {
             let page = try await source.load(source.continuation)
             let known = Set(shorts.map(\.id))
-            shorts += page.shorts.filter { !known.contains($0.id) }
+            shorts += library.shortsForFeed(page.shorts).filter { !known.contains($0.id) }
             self.source?.continuation = page.continuation
         } catch {
             print("Shorts: next stretch failed: \(error)")
@@ -130,79 +204,53 @@ struct ShortsPlayerView: View {
         isFocused = true
     }
 
-    private func arrowButton(_ symbol: String, help: String, shortcut: String? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
-                .frame(width: 44, height: 44)
-                .glassBackground(in: Circle())
+    /// The timed playback mode: counts only time spent playing, and waits while a panel is open.
+    private func advanceOnTimer() async {
+        guard mode == ShortsPlaybackMode.interval.rawValue else { return }
+        var played = 0.0
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(250))
+            if controller.isPlaying { played += 0.25 }
+            if played >= Double(autoScrollSeconds), panel == nil, !Task.isCancelled {
+                move(by: 1)
+                return
+            }
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(.white)
-        .tooltip(help, shortcut: shortcut)
-        .clickable()
-    }
-}
-
-/// One Short: the video (or its thumbnail until it's the active one) in a
-/// 9:16 frame, with its title and channel over the bottom.
-private struct ShortPage: View {
-    let video: Video
-    let isActive: Bool
-    let size: CGSize
-
-    @Environment(PlayerController.self) private var controller
-
-    private var poster: some View {
-        AsyncImage(url: video.thumbnailURL) { image in
-            image.resizable().aspectRatio(contentMode: .fill)
-        } placeholder: {
-            Color.black
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
     }
 
-    var body: some View {
-        let height = size.height - 32
-        let width = height * 9 / 16
-        ZStack(alignment: .bottomLeading) {
-            if isActive {
-                PlayerSurface(playerController: controller, ownsPictureInPicture: false)
-                // Black (the player's own background) stays over the player until frames are really
-                // playing, so there's no flash of the previous Short or of a differently framed picture.
-                if !controller.hasShownFrames { Color.black.transition(.opacity) }
-            } else {
-                poster
-            }
-            if isActive && controller.isLoading {
-                ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            if isActive && !controller.isPlaying && !controller.isLoading {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 44))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                if !video.channelName.isEmpty {
-                    HStack(spacing: 8) {
-                        VideoChannelAvatar(video: video, size: 28)
-                        Text(video.channelName).font(.headline)
-                    }
-                }
-                Text(video.title).font(.callout).lineLimit(3)
-            }
-            .foregroundStyle(.white)
-            .shadow(radius: 4)
-            .padding(16)
+    private func boost(_ on: Bool) {
+        isBoosting = on && controller.isPlaying
+        controller.setSpeedBoost(on)
+    }
+
+    /// A double click likes and never takes a like back.
+    private func likeOnly(_ short: Video) {
+        guard !short.title.isEmpty, !library.data.isLiked(short.id) else { return }
+        library.toggleLike(short, learns: false)
+    }
+
+    private func notInterested(_ short: Video) {
+        library.notInterested(short)
+        remove { $0.id == short.id }
+    }
+
+    private func block(_ short: Video) {
+        guard let channelId = short.channelId else { return }
+        library.blockChannel(Channel(id: channelId, name: short.channelName))
+        remove { video(for: $0).channelId == channelId }
+    }
+
+    /// Takes Shorts out of the list, moving on if the one showing is among them.
+    private func remove(where matches: (Video) -> Bool) {
+        let gone = Set(shorts.filter(matches).map(\.id))
+        guard !gone.isEmpty else { return }
+        if let current = currentID, gone.contains(current),
+           let index = shorts.firstIndex(where: { $0.id == current }) {
+            let after = shorts[index...].first { !gone.contains($0.id) }
+            currentID = (after ?? shorts[..<index].last { !gone.contains($0.id) })?.id
         }
-        .animation(.easeOut(duration: 0.2), value: controller.hasShownFrames)
-        .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .contentShape(Rectangle())
-        .onTapGesture { if isActive { controller.togglePlayPause() } }
-        .frame(width: size.width, height: size.height)
+        shorts.removeAll { gone.contains($0.id) }
+        if shorts.isEmpty { controller.stop() }
     }
 }
 
@@ -215,6 +263,7 @@ extension Array {
 /// The Shorts section: YouTube's endless Shorts feed in the vertical player, like Flow's
 /// Shorts tab on Android. More Shorts load as you near the end.
 struct ShortsFeedView: View {
+    @Environment(LibraryModel.self) private var library
     @State private var first: (shorts: [Video], continuation: String?)?
     @State private var errorMessage: String?
 
@@ -239,14 +288,22 @@ struct ShortsFeedView: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task { await load() }
+        .task { if first == nil { await load() } }
     }
 
     private func load() async {
         errorMessage = nil
         do {
-            let page = try await SharedEngine.shortsFeed()
-            if page.shorts.isEmpty { errorMessage = "YouTube sent no Shorts." } else { first = page }
+            var page = try await SharedEngine.shortsFeed()
+            var shorts = library.shortsForFeed(page.shorts)
+            // Everything on the first page already watched: read on before giving up.
+            while shorts.isEmpty, let next = page.continuation {
+                page = try await SharedEngine.shortsFeed(continuation: next)
+                if page.shorts.isEmpty { break }
+                shorts = library.shortsForFeed(page.shorts)
+            }
+            if shorts.isEmpty { errorMessage = "YouTube sent no Shorts." } else { first = (shorts, page.continuation) }
+        } catch is CancellationError {
         } catch {
             errorMessage = error.localizedDescription
         }

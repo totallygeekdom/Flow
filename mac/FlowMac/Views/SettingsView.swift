@@ -18,6 +18,9 @@ struct SettingsView: View {
     @AppStorage("hideWatchedSubscriptions") private var hideWatchedSubscriptions = false
     @AppStorage("hideUnplayableSubscriptions") private var hideUnplayableSubscriptions = false
     @AppStorage("refreshSubscriptionsOnLaunch") private var refreshSubscriptionsOnLaunch = false
+    @AppStorage("shortsPlaybackMode") private var shortsPlaybackMode = "loop"
+    @AppStorage("shortsAutoScrollSeconds") private var shortsAutoScrollSeconds = 10
+    @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
     @State private var confirmingReset = false
@@ -37,6 +40,28 @@ struct SettingsView: View {
                     set: { playerController.autoplay = $0 }
                 ))
                 Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
+                Section("Shorts") {
+                    Picker("Playback mode", selection: $shortsPlaybackMode) {
+                        ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    if shortsPlaybackMode == ShortsPlaybackMode.interval.rawValue {
+                        Stepper("Next Short after \(shortsAutoScrollSeconds) seconds", value: $shortsAutoScrollSeconds, in: 5...20)
+                    }
+                    Picker("Shorts quality", selection: Binding(
+                        get: { playerController.shortsMaxHeight },
+                        set: { playerController.shortsMaxHeight = $0 }
+                    )) {
+                        ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
+                    }
+                    Picker("Shorts speed", selection: Binding(
+                        get: { playerController.shortsRate },
+                        set: { playerController.shortsRate = $0 }
+                    )) {
+                        ForEach(PlayerController.rateOptions, id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
+                    }
+                    Toggle("Hide watched Shorts", isOn: $hideWatchedShorts)
+                        .help("Leave Shorts you finished out of the Shorts feed")
+                }
                 Picker("Skip length", selection: $skipSeconds) {
                     ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
                 }
