@@ -98,7 +98,7 @@ struct SubscriptionsView: View {
                     } label: {
                         Label("New videos", systemImage: "arrow.up")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)
                     .padding(.top, 8)
                     .clickable()
@@ -131,14 +131,14 @@ struct SubscriptionsView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     if state.showsPostsChip {
-                        chip("Posts", isSelected: showsPosts) { showsPosts.toggle() }
+                        FlowChip("Posts", isSelected: showsPosts) { showsPosts.toggle() }
                         Divider().frame(height: 18)
                     }
                     if state.showsAllChip {
-                        chip("All", isSelected: state.selectedChip == nil) { model.selectGroup(nil) }
+                        FlowChip("All", isSelected: state.selectedChip == nil) { model.selectGroup(nil) }
                     }
                     ForEach(state.chips) { group in
-                        chip(group.isUngrouped ? "Ungrouped" : group.name, isSelected: state.selectedChip == group.name) {
+                        FlowChip(group.isUngrouped ? "Ungrouped" : group.name, isSelected: state.selectedChip == group.name) {
                             model.selectGroup(group.name)
                         }
                     }
@@ -206,20 +206,6 @@ struct SubscriptionsView: View {
         .clickable()
     }
 
-    private func chip(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.callout)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .background(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary), in: Capsule())
-                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-        }
-        .buttonStyle(.plain)
-        .clickable()
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
     // MARK: Refresh
 
     private var errorCard: some View {
@@ -245,7 +231,7 @@ struct SubscriptionsView: View {
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .panelSurface()
         .padding(.horizontal)
         .padding(.vertical, 4)
     }

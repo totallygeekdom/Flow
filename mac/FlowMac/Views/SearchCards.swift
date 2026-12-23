@@ -46,7 +46,7 @@ struct ShortCard: View {
                         Rectangle().fill(.quaternary)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .thumbnailShape()
             Text(title)
                 .font(.callout.weight(.semibold))
                 .lineLimit(2)
@@ -83,15 +83,10 @@ struct PlaylistCard: View {
                         Rectangle().fill(.quaternary)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .thumbnailShape()
                 .overlay(alignment: .bottomTrailing) {
                     Label(playlist.videoCount.map { "\($0) videos" } ?? "Playlist", systemImage: "list.bullet")
-                        .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
-                        .foregroundStyle(.white)
-                        .padding(6)
+                        .thumbnailBadge()
                 }
             Text(playlist.title)
                 .font(.callout.weight(.semibold))

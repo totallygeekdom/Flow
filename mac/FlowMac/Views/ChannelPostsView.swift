@@ -140,7 +140,7 @@ struct PostCard: View {
                                 Rectangle().fill(.quaternary).frame(width: 300, height: 200)
                             }
                             .frame(maxHeight: 360)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .thumbnailShape()
                         }
                     }
                 }
@@ -174,7 +174,7 @@ struct PostCard: View {
             .foregroundStyle(.secondary)
         }
         .padding()
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+        .panelSurface()
         .sheet(isPresented: $showsComments) { PostCommentsSheet(post: post) }
     }
 }

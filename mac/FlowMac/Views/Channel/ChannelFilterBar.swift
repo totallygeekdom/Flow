@@ -75,8 +75,6 @@ struct ChannelFilterBar: View {
     }
 
     private func chip(_ label: String, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Toggle(label, isOn: Binding(get: { isOn }, set: { _ in action() }))
-            .toggleStyle(.button)
-            .clickable()
+        FlowChip(label, isSelected: isOn, action: action)
     }
 }
