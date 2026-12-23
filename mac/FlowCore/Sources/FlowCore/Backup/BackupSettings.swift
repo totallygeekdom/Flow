@@ -94,6 +94,7 @@ public enum BackupSettings {
     static let rules: [Rule] = [
         .toggle("sponsorBlockEnabled", "sponsor_block_enabled"),
         .toggle("commentsEnabled", "comments_enabled"),
+        .toggle("liveChatEnabled", "live_chat_enabled"),
         .toggle("commentsPreviewEnabled", "comments_preview_enabled"),
         .toggle("dearrowEnabled", "dearrow_enabled"),
         .toggle("dearrowRandomFrame", "dearrow_random_frame"),
@@ -220,6 +221,7 @@ public enum BackupSettings {
         // Captions
         .toggle("autoEnableSubtitles", "auto_enable_subtitles"),
         .text("preferredSubtitleLanguage", "preferred_subtitle_language"),
+        .text("transcriptLanguage", "transcript_language"),
         .number("subtitleFontSize", "subtitle_font_size"),
         .toggle("subtitleBold", "subtitle_bold"),
         .colour("subtitleTextColor", "subtitle_text_color"),
@@ -296,8 +298,6 @@ public enum BackupSettings {
         Rule(mac: "autoDownloadOpenedVideos") { $0.strings?["auto_download_opened_videos"].map(Value.string) },
         Rule(mac: "concurrentDownloads") { $0.ints?["concurrent_downloads"].map(Value.int) },
         Rule(mac: "downloadThreads") { $0.ints?["download_threads"].map(Value.int) },
-        Rule(mac: "lastBatchDownloadQuality") { $0.strings?["last_batch_download_quality"].map(Value.string) },
-        Rule(mac: "lastDownloadSubtitleLanguage") { $0.strings?["last_download_subtitle_language"].map(Value.string) },
         Rule(mac: "defaultDownloadCodec") { $0.strings?["default_download_codec"].map(Value.string) },
         Rule(mac: "defaultDownloadQuality") { settings in
             guard let label = settings.strings?["default_download_quality"], label.hasSuffix("p"), let height = Int(label.dropLast()) else { return nil }
