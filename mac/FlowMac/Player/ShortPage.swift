@@ -32,6 +32,9 @@ struct ShortPage: View {
         .clipped()
     }
 
+    /// Android's "Shorts Picture-in-Picture", off by default.
+    @AppStorage("shortsPipEnabled") private var shortsPip = false
+
     var body: some View {
         let height = size.height - 32
         let width = height * 9 / 16
@@ -62,7 +65,7 @@ struct ShortPage: View {
     private var picture: some View {
         ZStack {
             if isActive {
-                PlayerSurface(playerController: controller, ownsPictureInPicture: false)
+                PlayerSurface(playerController: controller, ownsPictureInPicture: shortsPip, watchesWindow: true)
                     .overlay { CaptionLayer(controlsVisible: false) }
                 // Black (the player's own background) stays over the player until frames are really
                 // playing, so there's no flash of the previous Short or of a differently framed picture.

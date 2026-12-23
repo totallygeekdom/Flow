@@ -141,6 +141,8 @@ public enum BackupSettings {
         // Shorts
         .toggle("hideWatchedShorts", "hide_watched_shorts"),
         .toggle("shortsQueueContinuesIntoFeed", "shorts_queue_continue_into_feed"),
+        .toggle("shortsBackgroundPlay", "shorts_background_play"),
+        .toggle("shortsPipEnabled", "shorts_pip_enabled"),
         .toggle("hideWatchedSuggestions", "hide_watched_suggestions"),
         .choice("shortsPlaybackMode", "shorts_playback_mode", ["loop", "auto_next", "auto_interval"]),
         Rule(mac: "shortsAutoScrollSeconds") { settings in

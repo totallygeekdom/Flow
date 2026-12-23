@@ -89,7 +89,9 @@ struct ShortsPlayerView: View {
         }
         .task(id: "\(currentID ?? "") \(mode) \(autoScrollSeconds)") { await advanceOnTimer() }
         .onChange(of: controller.shortLoopCount) {
-            if mode == ShortsPlaybackMode.autoNext.rawValue, panel == nil { move(by: 1) }
+            if mode == ShortsPlaybackMode.autoNext.rawValue, panel == nil, !controller.isPictureInPictureActive {
+                move(by: 1)
+            }
         }
         .onAppear {
             isFocused = true
@@ -263,7 +265,7 @@ struct ShortsPlayerView: View {
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(250))
             if controller.isPlaying { played += 0.25 }
-            if played >= Double(autoScrollSeconds), panel == nil, !Task.isCancelled {
+            if played >= Double(autoScrollSeconds), panel == nil, !controller.isPictureInPictureActive, !Task.isCancelled {
                 move(by: 1)
                 return
             }

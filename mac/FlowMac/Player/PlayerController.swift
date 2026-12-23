@@ -178,6 +178,7 @@ final class PlayerController {
     /// floating window when you leave the app, and back when you return. On a Mac "leaving" means
     /// the video's window can no longer be seen; beside another app it just stays where it is.
     func playerWindowChanged(visible: Bool) {
+        if loopsCurrentVideo { return shortsWindowChanged(visible: visible) }
         guard let pictureInPicture else { return }
         if visible {
             guard startedAutoPictureInPicture else { return }
@@ -188,6 +189,34 @@ final class PlayerController {
                   !pictureInPicture.isPictureInPictureActive, pictureInPicture.isPictureInPicturePossible {
             startedAutoPictureInPicture = true
             pictureInPicture.startPictureInPicture()
+        }
+    }
+
+    /// A Short that leaving the app paused, to carry on when you're back.
+    @ObservationIgnored private var pausedByLeaving = false
+
+    /// Android's two Shorts settings, both off by default: a playing Short moves to the floating
+    /// window when its own is out of sight, or else pauses unless background play is on.
+    private func shortsWindowChanged(visible: Bool) {
+        let defaults = UserDefaults.standard
+        if visible {
+            if startedAutoPictureInPicture {
+                startedAutoPictureInPicture = false
+                pictureInPicture?.stopPictureInPicture()
+            }
+            if pausedByLeaving {
+                pausedByLeaving = false
+                if !isPlaying { togglePlayPause() }
+            }
+        } else if isPlaying {
+            if defaults.bool(forKey: "shortsPipEnabled"), let pictureInPicture,
+               pictureInPicture.isPictureInPicturePossible {
+                startedAutoPictureInPicture = true
+                pictureInPicture.startPictureInPicture()
+            } else if !defaults.bool(forKey: "shortsBackgroundPlay") {
+                pausedByLeaving = true
+                togglePlayPause()
+            }
         }
     }
 
@@ -580,6 +609,7 @@ final class PlayerController {
     /// Ends playback entirely (the mini player's close button).
     func stop() {
         isSoundOnly = false
+        pausedByLeaving = false
         request += 1
         requestedID = nil
         isLoading = false

@@ -12,7 +12,8 @@ extension SettingsPage {
             PlaybackSettings.customSpeeds, PlaybackSettings.speedSlider, PlaybackSettings.holdSpeed,
             PlaybackSettings.autoPip, PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage,
             PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
-            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.liveChat, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue,
+            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.liveChat, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
+            PlaybackSettings.shortsPictureInPicture,
             PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.airPlayButton,
             PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
             PlaybackSettings.sleepTimerButton, PlaybackSettings.speedIndicator,
@@ -49,6 +50,10 @@ struct PlaybackSettings: View {
     static let commentsPreview = SettingInfo("Comments preview", "In a narrow window, fold comments to the latest one until you open them")
     static let liveChat = SettingInfo("Live chat", "Show the chat of live streams and its replay")
     static let shortsMode = SettingInfo("Shorts Playback Mode")
+    static let shortsBackground = SettingInfo("Shorts Background Play",
+                                              "Continue playing Shorts when app is in background")
+    static let shortsPictureInPicture = SettingInfo("Shorts Picture-in-Picture",
+                                                    "Keep the Short in a floating window when you leave")
     static let shortsContinue = SettingInfo("Continue with recommendations",
                                             "Keep playing recommended Shorts when a queue ends")
     static let shortsInterval = SettingInfo("Next Short after", keywords: ["shorts", "auto scroll"])
@@ -92,6 +97,8 @@ struct PlaybackSettings: View {
     @AppStorage("shortsPlaybackMode") private var shortsPlaybackMode = "loop"
     @AppStorage("shortsAutoScrollSeconds") private var shortsAutoScrollSeconds = 10
     @AppStorage("shortsQueueContinuesIntoFeed") private var shortsContinue = true
+    @AppStorage("shortsBackgroundPlay") private var shortsBackgroundPlay = false
+    @AppStorage("shortsPipEnabled") private var shortsPip = false
     @AppStorage("overlayCastEnabled") private var airPlayButton = true
     @AppStorage("overlayCcEnabled") private var captionsButton = false
     @AppStorage("overlayPipEnabled") private var pipButton = false
@@ -231,6 +238,8 @@ struct PlaybackSettings: View {
         @Bindable var player = player
         return Section("Shorts player") {
             SettingToggle(Self.shortsContinue, isOn: $shortsContinue)
+            SettingToggle(Self.shortsBackground, isOn: $shortsBackgroundPlay)
+            SettingToggle(Self.shortsPictureInPicture, isOn: $shortsPip)
             SettingPicker(Self.shortsMode, selection: $shortsPlaybackMode) {
                 ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
             }
