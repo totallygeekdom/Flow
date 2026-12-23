@@ -22,16 +22,41 @@ enum SharedRecommendations {
     private static func started() async throws -> SharedNeuro {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try await SharedNeuro.shared.start(directory: directory.path)
-        try await adoptSwiftBrain()
+        await swiftBrainMerge.value
         return SharedNeuro.shared
     }
 
-    /// Once: adds what the retired Swift engine knew to the shared one. The file is then renamed,
-    /// never deleted. If it can't be read it stays where it is.
-    private static func adoptSwiftBrain() async throws {
+    /// Runs once per launch, and every call waits for it, so nothing can slip in before it.
+    private static let swiftBrainMerge = Task { await mergeSwiftBrain() }
+
+    /// Adds what the retired Swift engine knew to the shared one. What the shared one knew before
+    /// is kept in brain.before-merge.json (Android's format). The Swift file is renamed, never
+    /// deleted; if something fails it stays where it is and the next launch tries again.
+    private static func mergeSwiftBrain() async {
         guard let json = try? String(contentsOf: swiftBrain, encoding: .utf8) else { return }
-        guard try await SharedNeuro.shared.adoptSwiftBrain(json: json).boolValue else { return }
-        try? FileManager.default.moveItem(at: swiftBrain, to: support.appendingPathComponent("brain.merged.json"))
+        // A backup import replaces what the Mac learned, so don't add the old learning back.
+        if ImportSnapshot.replacedRecommendations(in: support.appendingPathComponent("Before Imports", isDirectory: true)) {
+            retireSwiftBrain(as: "brain.replaced.json")
+            return
+        }
+        do {
+            let copy = support.appendingPathComponent("brain.before-merge.json")
+            // An earlier attempt's copy is the older one, so keep it.
+            if !FileManager.default.fileExists(atPath: copy.path) {
+                let before = try await SharedNeuro.shared.exportBrain()
+                try Data(before.utf8).write(to: copy, options: .atomic)
+            }
+            if try await SharedNeuro.shared.adoptSwiftBrain(json: json).boolValue {
+                retireSwiftBrain(as: "brain.merged.json")
+            }
+        } catch {
+            print("Shared FlowNeuro: merging the old brain failed: \(error)")
+        }
+    }
+
+    /// Renames brain.json, if it's still there, so it's never merged later.
+    private static func retireSwiftBrain(as name: String) {
+        try? FileManager.default.moveItem(at: swiftBrain, to: support.appendingPathComponent(name))
     }
 
     static func interests(limit: Int) async throws -> [String] {
@@ -74,6 +99,7 @@ enum SharedRecommendations {
 
     static func reset() async throws {
         try await started().reset()
+        retireSwiftBrain(as: "brain.replaced.json")
     }
 
     /// Everything the engine has learned, in Android's backup format.
@@ -83,7 +109,9 @@ enum SharedRecommendations {
 
     /// Replaces what the engine has learned. False, changing nothing, if `json` isn't a brain.
     static func importBrain(_ json: String) async throws -> Bool {
-        try await started().importBrain(json: json).boolValue
+        let imported = try await started().importBrain(json: json).boolValue
+        if imported { retireSwiftBrain(as: "brain.replaced.json") }
+        return imported
     }
 
     static func sharedVideo(_ video: CoreVideo) -> SharedVideo {

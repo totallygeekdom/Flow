@@ -74,7 +74,8 @@ review and merge. `project.yml` is a short text file that describes the same thi
   `mac/SharedCore`. It keeps what it learns in `SharedNeuro/` in the app's Application Support
   folder, in Android's format, and never sends it anywhere. Home is Android's Home loader too.
 - An earlier Swift copy of the engine kept `brain.json`. The app adds what that file knew to
-  the shared engine once, then renames it to `brain.merged.json`.
+  the shared engine once, then renames it to `brain.merged.json`. A copy of the shared brain from
+  before is left in `brain.before-merge.json`. After a backup import of recommendations, nothing is merged.
 
 ## How playback works
 
