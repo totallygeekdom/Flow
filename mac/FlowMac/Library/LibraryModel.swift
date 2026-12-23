@@ -49,11 +49,14 @@ final class LibraryModel {
     private let dataStore = JSONFileStore<LibraryData>(filename: "library.json")
     /// The Subscriptions screen's data, from Android's code.
     let subscriptions: SubscriptionsModel
+    /// Android's AI channel filter.
+    let aiList = AiListModel()
 
     init() {
         let loaded = dataStore.load() ?? LibraryData()
         data = loaded
         subscriptions = SubscriptionsModel(library: loaded)
+        aiList.follow(loaded.subscriptions.map(\.id))
         // Loading FlowNeuro also moves over anything the old Swift engine learned.
         refreshSharedStats()
         // Settings > Feeds & content > Refresh on launch (Android's default: off).
@@ -437,6 +440,7 @@ final class LibraryModel {
         try dataStore.save(newData)
         data = newData
         subscriptions.sync(data)
+        aiList.follow(data.subscriptions.map(\.id))
         updateHome()
         home.refresh()
         Task { await refreshSubscriptions() }
@@ -564,6 +568,7 @@ final class LibraryModel {
 
     private func save() {
         subscriptions.sync(data)
+        aiList.follow(data.subscriptions.map(\.id))
         do {
             try dataStore.save(data)
             updateHome()

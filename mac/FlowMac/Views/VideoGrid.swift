@@ -50,6 +50,7 @@ struct VideoGridCell: View {
     @Environment(PlayerController.self) private var playerController
     /// Only Home previews videos on their cards.
     @Environment(HomePreviewModel.self) private var preview: HomePreviewModel?
+    @Environment(LibraryModel.self) private var library
     @State private var previewTouches = 0
 
     var body: some View {
@@ -195,7 +196,8 @@ struct VideoCard: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                    if let reason {
+                    // A warning about the channel matters more than why the feed picked the video.
+                    if let reason = library.aiList.warns(video.channelId) ? "Suspected AI" : reason {
                         Text(reason).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
                     }
                 }

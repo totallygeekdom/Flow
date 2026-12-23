@@ -74,6 +74,8 @@ public enum BackupSettings {
 
     /// Keys the Mac app saves that have nothing to import.
     static let macOnly: Set<String> = [
+        // The AI list server is a per-device setting on Android, so backups don't carry it.
+        "aiListSourceUrl", "aiListSourceKey",
         "lastBatchDownloadQuality",      // device-only on Android, never in its backups
         "lastDownloadSubtitleLanguage",  // device-only on Android, never in its backups
         "exploreCategory",   // the Explore tab you were last on
@@ -100,6 +102,9 @@ public enum BackupSettings {
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
         .toggle("dearrowBadge", "dearrow_badge_enabled"),
         .toggle("returnYouTubeDislike", "rytd_enabled"),
+        .toggle("aiListBlockEnabled", "ai_list_block_enabled"),
+        .toggle("aiListWarnEnabled", "ai_list_warn_enabled"),
+        .text("aiListAllowed", "ai_list_allowed"),
         .toggle("aiListReportEnabled", "ai_list_report_enabled"),
         .text("aiListReportName", "ai_list_report_name"),
         .toggle("autoplay", "autoplay_enabled"),
