@@ -45,8 +45,8 @@ class PlayerLadderTests {
             val outcome = walkLadder(ClientGates()) { refused }
             assertNull(outcome.player)
             assertEquals("Not on this app", outcome.refusal?.refusal)
-            // VISIONOS, the four ANDROID_VR builds, then ANDROID.
-            assertEquals(6, outcome.reasons.size)
+            // VISIONOS, the four ANDROID_VR builds, ANDROID, then the two extra last resorts.
+            assertEquals(8, outcome.reasons.size)
         }
 
     @Test
