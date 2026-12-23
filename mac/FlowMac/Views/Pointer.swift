@@ -3,14 +3,8 @@ import SwiftUI
 extension View {
     /// The pointing hand over something you can click: video cards, channel names and pictures, and
     /// the app's own buttons. Toolbar and Settings controls keep the normal Mac arrow.
-    /// Needs macOS 15; older versions keep the arrow.
-    @ViewBuilder
     func clickable() -> some View {
-        if #available(macOS 15, *) {
-            pointerStyle(.link)
-        } else {
-            self
-        }
+        pointerStyle(.link)
     }
 
     /// Text you can select and copy, but only while its page is the one on screen (see `pageSelection()`).

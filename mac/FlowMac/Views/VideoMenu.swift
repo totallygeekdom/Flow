@@ -21,7 +21,7 @@ struct VideoMenuItems<Extra: View>: View {
     private var isLocal: Bool { LocalMedia.isLocal(video.id) }
 
     var body: some View {
-        AddToPlaylistMenu(video: video, label: Label("Save", systemImage: "text.badge.plus"))
+        Menu("Save to Playlist", systemImage: "text.badge.plus") { SaveMenuItems(video: video) }
         Toggle(isOn: Binding(get: { library.isInWatchLater(video) }, set: { _ in library.menuToggleWatchLater(video) })) {
             Label("Watch Later", systemImage: "clock")
         }

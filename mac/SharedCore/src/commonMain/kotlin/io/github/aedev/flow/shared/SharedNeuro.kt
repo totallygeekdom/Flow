@@ -37,6 +37,7 @@ object SharedNeuro {
             if (context != null) return@withLock
             val ctx = Context(File(directory))
             FlowNeuroEngine.initialize(ctx)
+            FlowNeuroEngine.getInstance(ctx).aiListMatcher = FlowAiList::matcher
             context = ctx
         }
 

@@ -57,8 +57,11 @@ struct PlaylistDownloadButton: View {
                 }
             }
         }
-        .confirmationDialog("Remove the downloads of \"\(title)\"?", isPresented: $removing) {
-            Button("Move to Trash", role: .destructive) { downloads.removeCollection(id) }
+        .confirmationDialog("Remove \(title)?", isPresented: $removing) {
+            Button("Delete Downloads", role: .destructive) { downloads.removeCollection(id) }
+            Button("Keep Files") { downloads.removeCollection(id, deleteFiles: false) }
+        } message: {
+            Text("Its downloads are deleted too, unless another downloaded playlist holds them.")
         }
     }
 

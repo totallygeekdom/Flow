@@ -74,6 +74,8 @@ public enum BackupSettings {
 
     /// Keys the Mac app saves that have nothing to import.
     static let macOnly: Set<String> = [
+        // The AI list server is a per-device setting on Android, so backups don't carry it.
+        "aiListSourceUrl", "aiListSourceKey",
         "deepFlowActive", "deepFlowActivatedAt", // whether it is on right now belongs to this device
         "lastBatchDownloadQuality",      // device-only on Android, never in its backups
         "lastDownloadSubtitleLanguage",  // device-only on Android, never in its backups
@@ -108,6 +110,9 @@ public enum BackupSettings {
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
         .toggle("dearrowBadge", "dearrow_badge_enabled"),
         .toggle("returnYouTubeDislike", "rytd_enabled"),
+        .toggle("aiListBlockEnabled", "ai_list_block_enabled"),
+        .toggle("aiListWarnEnabled", "ai_list_warn_enabled"),
+        .text("aiListAllowed", "ai_list_allowed"),
         .toggle("aiListReportEnabled", "ai_list_report_enabled"),
         .text("aiListReportName", "ai_list_report_name"),
         .toggle("autoplay", "autoplay_enabled"),
@@ -124,6 +129,12 @@ public enum BackupSettings {
         .toggle("videoCardMarkWatchedEnabled", "video_card_mark_watched_enabled"),
         .toggle("notesEnabled", "notes_enabled"),
         .toggle("videoNotesEnabled", "video_notes_enabled"),
+        .toggle("libraryShelfPreviews", "library_shelf_previews_enabled"),
+        Rule(mac: "hiddenLibrarySections") {
+            $0.stringSets?["hidden_library_sections"].map { .string($0.sorted().joined(separator: ",")) }
+        },
+        .toggle("playlistsCompactLayout", "playlists_compact_layout"),
+        .toggle("removeWatchedFromWatchLater", "remove_watched_from_watch_later"),
         .toggle("combineShareActions", "combine_share_actions"),
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),
         .text("homeFeedColumns", "home_feed_columns"),
@@ -180,6 +191,8 @@ public enum BackupSettings {
         // SponsorBlock
         .toggle("sbSkipNotice", "sb_skip_notice_enabled"),
         .toggle("sbStartOff", "sb_start_off"),
+        .toggle("sbSubmitEnabled", "sb_submit_enabled"),
+        .text("sbUserId", "sb_user_id"),
         .choice("sbSkipButtonStyle", "sb_skip_button_style", ["FULL", "COMPACT", "ICON_ONLY"]),
         .toggle("overlaySponsorBlockEnabled", "overlay_sponsorblock_enabled"),
 
@@ -200,6 +213,16 @@ public enum BackupSettings {
         .toggle("overlayCastEnabled", "overlay_cast_enabled"),
         .toggle("overlayCcEnabled", "overlay_cc_enabled"),
         .toggle("overlayPipEnabled", "overlay_pip_enabled"),
+        .toggle("overlayAudioOnlyEnabled", "overlay_audio_only_enabled"),
+        .toggle("rememberVideoQuality", "remember_video_quality"),
+        .toggle("lowerQualityWhenSmall", "lower_quality_when_small"),
+        .text("preferredAudioLanguage", "preferred_audio_language"),
+        .int("videoTitleMaxLines", "video_title_max_lines"),
+        .toggle("hashtagsAboveTitle", "video_hashtags_above_title"),
+        .toggle("showRelatedCollections", "show_related_collections"),
+        .toggle("commentGifsEnabled", "comment_gifs_enabled"),
+        .toggle("fullscreenZoomToFill", "fullscreen_zoom_to_fill"),
+        .choice("portraitIdleProgressBar", "portrait_idle_progress_bar", ["ON_VIDEO", "BELOW_VIDEO", "OFF"]),
         .toggle("overlayAutoplayEnabled", "overlay_autoplay_enabled"),
         .toggle("overlaySleepTimerEnabled", "overlay_sleeptimer_enabled"),
         .toggle("overlaySpeedIndicatorEnabled", "overlay_speed_indicator_enabled"),

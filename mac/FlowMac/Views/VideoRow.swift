@@ -3,6 +3,7 @@ import FlowCore
 
 /// One video in a list: thumbnail with duration, title, channel and views.
 struct VideoRow: View {
+    @Environment(LibraryModel.self) private var library
     let video: Video
     var badge: String?
     var showsDate = false
@@ -16,15 +17,11 @@ struct VideoRow: View {
             }
             .frame(width: 168, height: 94)
             .overlay(alignment: .bottom) { WatchedBar(videoId: video.id) }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .thumbnailShape(Design.rowThumbnailRadius)
             .overlay(alignment: .bottomTrailing) {
                 if let duration = badge ?? video.formattedDuration {
                     Text(duration)
-                        .font(.caption2.monospacedDigit())
-                        .padding(.horizontal, 4)
-                        .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 3))
-                        .foregroundStyle(.white)
-                        .padding(4)
+                        .thumbnailBadge()
                 }
             }
 
@@ -36,6 +33,9 @@ struct VideoRow: View {
                     VideoChannelAvatar(video: video, size: 20)
                     Text(video.channelName)
                         .foregroundStyle(.secondary)
+                }
+                if library.aiList.warns(video.channelId) {
+                    Text("Suspected AI").font(.caption).foregroundStyle(.tertiary)
                 }
                 if !details.isEmpty {
                     Text(details)

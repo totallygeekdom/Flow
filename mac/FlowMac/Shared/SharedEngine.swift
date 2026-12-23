@@ -37,15 +37,36 @@ enum SharedEngine {
         found.relatedContinuation = next.relatedContinuation
         found.commentsTurnedOff = next.commentsTurnedOff
         found.subscriberText = next.subscriberText
+        found.shelves = next.shelves.map(shelf(from:))
+        found.hashtags = next.hashtags
         found.liveChatToken = next.liveChatToken
         found.chatReplayToken = next.chatReplayToken
+        found.heatmap = next.heatmap.map { map in
+            Heatmap(
+                points: map.points.map { Heatmap.Point(seconds: $0.seconds, intensity: $0.intensity) },
+                peak: map.peakEnd > map.peakStart && map.peakStart >= 0 ? map.peakStart...map.peakEnd : nil,
+                peakLabel: map.peakLabel
+            )
+        }
         return found
     }
 
     /// YouTube refused to serve this stream, so the next player request asks a different client.
-    static func moreRelated(_ continuation: String) async throws -> (videos: [CoreVideo], continuation: String?) {
+    static func moreRelated(_ continuation: String) async throws -> (videos: [CoreVideo], continuation: String?, shelves: [RelatedShelf]) {
         let page = try await FlowYouTube.shared.moreRelated(continuation: continuation)
-        return (page.videos.map(video(from:)), page.continuation)
+        return (page.videos.map(video(from:)), page.continuation, page.shelves.map(shelf(from:)))
+    }
+
+    private static func shelf(from shared: SharedRelatedShelf) -> RelatedShelf {
+        let content: RelatedShelf.Content = shared.playlist.map { list in
+            .playlist(CorePlaylist(
+                id: list.id,
+                title: list.title,
+                videoCount: list.videoCount > 0 ? Int(list.videoCount) : nil,
+                thumbnailURL: URL(string: list.thumbnailUrl)
+            ), byline: shared.byline)
+        } ?? .shorts(title: shared.shortsTitle, shared.shorts.map(video(from:)))
+        return RelatedShelf(after: Int(shared.after), content: content)
     }
 
     static func collaborators(videoId: String) async -> [Collaborator] {
@@ -127,6 +148,17 @@ enum SharedEngine {
     /// A page of comments.
     static func comments(_ token: String) async throws -> CoreCommentsPage {
         return commentsPage(from: try await FlowYouTube.shared.comments(token: token))
+    }
+
+    static func oldestComments(newestToken: String) async throws -> (comments: [CoreComment], capped: Bool) {
+        let result = try await FlowYouTube.shared.videoCommentsOldest(newestToken: newestToken)
+        let page = SharedCommentPage(comments: result.comments, continuation: nil, totalText: nil, sorts: [])
+        return (commentsPage(from: page).comments, result.capped)
+    }
+
+    static func timedComments(newestToken: String, topToken: String) async throws -> [CoreComment] {
+        let found = try await FlowYouTube.shared.videoCommentsTimed(newestToken: newestToken, topToken: topToken)
+        return commentsPage(from: SharedCommentPage(comments: found, continuation: nil, totalText: nil, sorts: [])).comments
     }
 
     /// A channel's community posts, or the next page. Always the shared engine.
@@ -226,6 +258,12 @@ enum SharedEngine {
                     replyCount: Int(shared.replyCount),
                     repliesToken: shared.repliesToken
                 )
+                if !shared.imageUrl.isEmpty {
+                    comment.imageURL = URL(string: shared.imageUrl)
+                    comment.imageWidth = Int(shared.imageWidth)
+                    comment.imageHeight = Int(shared.imageHeight)
+                }
+                if shared.timedSeconds >= 0 { comment.timedSeconds = Int(shared.timedSeconds) }
                 if shared.isPinned {
                     comment.pinnedText = shared.pinnedByText.isEmpty ? "Pinned by creator" : shared.pinnedByText
                 }

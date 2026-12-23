@@ -20,6 +20,9 @@ struct AiReportSheet: View {
             case .ready(let handle):
                 Text("Report \(handle) to AiSList, with this video as evidence?")
                 Text("Reviewers check every report before a channel is added.").foregroundStyle(.secondary)
+            case .listed(let verdict):
+                Text(verdict == "BLOCK" ? "This channel is already on the AiSList block list"
+                     : "This channel is already on the AiSList warn list")
             case .noName: Text("Set a submitter name in Settings, Integrations first")
             case .noHandle: Text("Can't find this channel's handle")
             case .lookupFailed: Text("Couldn't look up this channel, try again later")

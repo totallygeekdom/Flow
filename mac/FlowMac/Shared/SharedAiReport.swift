@@ -4,6 +4,7 @@ import FlowShared
 enum SharedAiReport {
     enum Check {
         case ready(String)
+        case listed(String)
         case noName, noHandle, lookupFailed
     }
 
@@ -15,7 +16,8 @@ enum SharedAiReport {
         guard let found = try? await FlowAiReport.shared.check(channelId: channelId), !found.lookupFailed else {
             return .lookupFailed
         }
-        return found.handle.map { .ready($0) } ?? .noHandle
+        guard let handle = found.handle else { return .noHandle }
+        return found.listed.isEmpty ? .ready(handle) : .listed(found.listed)
     }
 
     /// Returns Android's message for how AiSList answered.

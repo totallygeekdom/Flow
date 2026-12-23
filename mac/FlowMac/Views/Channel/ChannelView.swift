@@ -132,7 +132,7 @@ struct ChannelView: View {
                 loaded(tab) { tabItems(tab, state: $0) }
             }
         } else {
-            Text("This channel has nothing to show.").foregroundStyle(.secondary).padding(40)
+            ContentUnavailableView("This channel has nothing to show.", systemImage: "person.crop.rectangle")
         }
     }
 
@@ -232,6 +232,6 @@ struct ChannelView: View {
     }
 
     private func empty(_ text: String) -> some View {
-        Text(text).foregroundStyle(.secondary).padding(40).frame(maxWidth: .infinity)
+        ContentUnavailableView(text, systemImage: "rectangle.stack")
     }
 }

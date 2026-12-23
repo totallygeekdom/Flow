@@ -173,7 +173,7 @@ final class BackupImporter {
         let defaults = UserDefaults.standard
         player.autoplay = defaults.object(forKey: "autoplay") as? Bool ?? true
         player.isLooping = defaults.bool(forKey: "loopVideos")
-        player.maxHeight = PlayerController.preferredMaxHeight
+        player.defaultMaxHeight = PlayerController.preferredMaxHeight
         player.shortsRate = Float(defaults.object(forKey: "shortsPlaybackSpeed") as? Double ?? 1)
         player.shortsMaxHeight = defaults.object(forKey: "shortsMaxHeight") as? Int ?? 720
     }

@@ -17,6 +17,26 @@ extension PlayerController {
         refreshSponsorState()
     }
 
+    var submittableSponsorCategories: [String] { sponsorBlock.submittableCategories }
+
+    /// Sends a new segment under this install's own id, then reads the video's segments again.
+    func submitSponsorSegment(start: Double, end: Double, category: String) async -> Bool {
+        guard let video = info?.video else { return false }
+        let defaults = UserDefaults.standard
+        var userId = defaults.string(forKey: "sbUserId") ?? ""
+        if userId.isEmpty {
+            userId = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            defaults.set(userId, forKey: "sbUserId")
+        }
+        let accepted = await sponsorBlock.submit(videoId: video.id, start: start, end: end,
+                                                 category: category, userId: userId)
+        if accepted, info?.video.id == video.id {
+            sponsorBlock.reset()
+            sponsorBlock.load(video.id)
+        }
+        return accepted
+    }
+
     /// Called as the video plays: skips, mutes or announces, and keeps the button and seek bar current.
     func sponsorBlockTick() {
         guard let loaded = info, loaded.video.id == requestedID, !loaded.isLive else { return }

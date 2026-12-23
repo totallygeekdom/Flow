@@ -136,7 +136,7 @@ struct QueuePanel: View {
                                     Button("Remove from Queue", role: .destructive) { controller.removeFromQueue(at: row.index) }
                                 }
                                 Divider()
-                                AddToPlaylistMenu(video: row.video)
+                                Menu("Save to Playlist") { SaveMenuItems(video: row.video) }
                             }
                     }
                     .onMove { source, destination in
@@ -218,7 +218,7 @@ private struct QueueThumbnail: View {
             Rectangle().fill(.quaternary)
         }
         .frame(width: width, height: width * 9 / 16)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .thumbnailShape(Design.rowThumbnailRadius)
     }
 }
 

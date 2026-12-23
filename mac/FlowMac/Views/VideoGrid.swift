@@ -50,6 +50,7 @@ struct VideoGridCell: View {
     @Environment(PlayerController.self) private var playerController
     /// Only Home previews videos on their cards.
     @Environment(HomePreviewModel.self) private var preview: HomePreviewModel?
+    @Environment(LibraryModel.self) private var library
     @State private var previewTouches = 0
 
     var body: some View {
@@ -120,6 +121,7 @@ private struct CardFeedback: View {
 
 /// One video in a grid: big thumbnail with duration, then title and channel.
 struct VideoCard: View {
+    @Environment(LibraryModel.self) private var library
     let video: Video
     var badge: String?
     var reason: String?
@@ -165,27 +167,18 @@ struct VideoCard: View {
                 }
                 .overlay { PreviewSurface(videoId: video.id) }
                 .overlay(alignment: .bottom) { if !isPreviewing { WatchedBar(videoId: video.id) } }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .thumbnailShape()
                 .overlay(alignment: .topTrailing) {
                     if badged, !isPreviewing {
                         Image(systemName: "wand.and.stars")
-                            .font(.caption2.weight(.semibold))
-                            .padding(4)
-                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
-                            .foregroundStyle(.white)
-                            .padding(6)
+                            .thumbnailBadge()
                             .help("Changed by DeArrow")
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if let duration = badge ?? video.formattedDuration, !isPreviewing {
                         Text(duration)
-                            .font(.caption2.monospacedDigit().weight(.semibold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
-                            .foregroundStyle(.white)
-                            .padding(6)
+                            .thumbnailBadge()
                     }
                 }
 
@@ -200,7 +193,8 @@ struct VideoCard: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                    if let reason {
+                    // A warning about the channel matters more than why the feed picked the video.
+                    if let reason = library.aiList.warns(video.channelId) ? "Suspected AI" : reason {
                         Text(reason).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
                     }
                 }

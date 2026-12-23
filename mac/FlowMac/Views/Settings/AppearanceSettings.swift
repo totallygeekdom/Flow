@@ -8,7 +8,7 @@ extension SettingsPage {
         settings: [
             AppearanceSettings.playerAppearance, AppearanceSettings.homeViewMode, AppearanceSettings.cardsPerRow,
             AppearanceSettings.cardActions, AppearanceSettings.cardMarkWatched, AppearanceSettings.theme,
-            AppearanceSettings.watchProgress, AppearanceSettings.dateTime, AppearanceSettings.palette,
+            AppearanceSettings.watchProgress, AppearanceSettings.dateTime, AppearanceSettings.palette, AppearanceSettings.libraryPreviews,
         ]
     ) { AppearanceSettings() }
 }
@@ -19,6 +19,7 @@ struct AppearanceSettings: View {
     static let watchProgress = SettingInfo("Show watch progress", "A bar on thumbnails for videos you've started")
     static let dateTime = SettingInfo("Date & Time Display", "Relative or exact upload dates")
     static let palette = SettingInfo("Palettes", "The accent colour of one of Flow's themes", keywords: ["theme", "colour", "color"])
+    static let libraryPreviews = SettingInfo("Library previews", "Show a row of items under each Library section")
     static let homeViewMode = SettingInfo("Home Display Mode", "Grid or list on Home")
     static let cardsPerRow = SettingInfo("Cards per row", "Auto fits the window. Pick a number to fix it.",
                                          keywords: ["columns", "grid", "layout"])
@@ -32,6 +33,7 @@ struct AppearanceSettings: View {
     @AppStorage("homeFeedColumns") private var feedColumns = FeedColumns.auto.rawValue
     @AppStorage("videoCardActionsEnabled") private var cardActions = false
     @AppStorage("videoCardMarkWatchedEnabled") private var cardMarkWatched = false
+    @AppStorage("libraryShelfPreviews") private var libraryPreviews = true
 
     var body: some View {
         Form {
@@ -58,6 +60,7 @@ struct AppearanceSettings: View {
                     Text("Grid").tag("GRID")
                     Text("List").tag("LIST")
                 }
+                SettingToggle(Self.libraryPreviews, isOn: $libraryPreviews)
                 SettingPicker(Self.cardsPerRow, selection: $feedColumns) {
                     ForEach(FeedColumns.allCases, id: \.rawValue) { columns in
                         Text(columns.fixedCount.map(String.init) ?? "Auto").tag(columns.rawValue)

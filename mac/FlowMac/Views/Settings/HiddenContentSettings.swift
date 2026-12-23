@@ -4,7 +4,8 @@ import FlowCore
 extension SettingsPage {
     static let hiddenContent = SettingsPage(
         id: "hidden_content", title: "Hidden from you", symbol: "nosign", parent: "taste",
-        settings: [HiddenContentSettings.blocked, HiddenContentSettings.hiddenShorts]
+        settings: [HiddenContentSettings.blocked, HiddenContentSettings.hiddenShorts,
+                   HiddenContentSettings.allowedAI]
     ) { HiddenContentSettings() }
 }
 
@@ -13,7 +14,10 @@ struct HiddenContentSettings: View {
     static let blocked = SettingInfo("Blocked channels", keywords: ["unblock"])
     static let hiddenShorts = SettingInfo("Shorts hidden from")
 
+    static let allowedAI = SettingInfo("Allowed AI channels", keywords: ["AiSList", "Hide again"])
+
     @Environment(LibraryModel.self) private var library
+    @AppStorage("aiListAllowed") private var aiAllowed = ""
 
     var body: some View {
         Form {
@@ -38,6 +42,18 @@ struct HiddenContentSettings: View {
                     }
                 }
                 .id(Self.hiddenShorts.title)
+            }
+            let allowed = SharedAiList.allowedChannels(aiAllowed)
+            if !allowed.isEmpty {
+                Section(Self.allowedAI.title) {
+                    ForEach(allowed) { channel in
+                        LabeledContent(channel.name) {
+                            Button("Hide Again") { library.aiList.disallow(channel.id) }
+                                .help("Hide \(channel.name) again")
+                        }
+                    }
+                }
+                .id(Self.allowedAI.title)
             }
         }
     }
