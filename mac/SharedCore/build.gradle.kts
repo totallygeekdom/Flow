@@ -18,6 +18,7 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.apple.XCFramework
 plugins {
     kotlin("multiplatform") version "2.4.10"
     kotlin("plugin.serialization") version "2.4.10"
+    id("com.google.devtools.ksp") version "2.3.14"
 }
 
 val androidSources = rootDir.resolve("../../app/src/main/java")
@@ -71,6 +72,18 @@ val syncFiles = listOf(
     "io/github/aedev/flow/sync2/roster/**",
     "io/github/aedev/flow/sync2/changes/PushSchedule.kt",
     "io/github/aedev/flow/sync2/engine/LinkedException.kt",
+    "io/github/aedev/flow/sync2/changes/ChangeBatches.kt",
+    "io/github/aedev/flow/sync2/changes/PushPlan.kt",
+    "io/github/aedev/flow/sync2/store/LocalStore.kt",
+    "io/github/aedev/flow/sync2/data/CollectionState.kt",
+    "io/github/aedev/flow/sync2/data/GroupState.kt",
+    "io/github/aedev/flow/sync2/data/HeldState.kt",
+    "io/github/aedev/flow/sync2/data/KeptBatches.kt",
+    "io/github/aedev/flow/sync2/data/LanState.kt",
+    "io/github/aedev/flow/sync2/data/LinkedDatabase.kt",
+    "io/github/aedev/flow/sync2/data/LiveState.kt",
+    "io/github/aedev/flow/sync2/data/ProfileLinks.kt",
+    "io/github/aedev/flow/sync2/data/SnapshotState.kt",
     "io/github/aedev/flow/sync2/linking/Codes.kt",
     "io/github/aedev/flow/sync2/linking/PairingMessages.kt",
     "io/github/aedev/flow/sync2/linking/Pipes.kt",
@@ -349,7 +362,10 @@ val sharedTests = listOf(
     "sync/merge/BrainVectorBlendTest.kt",
     "sync/merge/CounterOwnershipTest.kt",
     "sync/merge/NotesMergerTest.kt",
+    "sync2/BatchContentTest.kt",
     "sync2/BoxFuzzTest.kt",
+    "sync2/ChangeBatchesTest.kt",
+    "sync2/PushPlanTest.kt",
     "sync2/EnvelopeFuzzTest.kt",
     "sync2/Fuzz.kt",
     "sync2/PushScheduleTest.kt",
@@ -447,6 +463,9 @@ kotlin {
                 implementation("io.ktor:ktor-client-content-negotiation:3.5.2")
                 implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
                 implementation("io.ktor:ktor-client-encoding:3.5.2")
+                // Android's sync database, unchanged: Room over a bundled SQLite.
+                implementation("androidx.room:room-runtime:2.8.4")
+                implementation("androidx.sqlite:sqlite-bundled:2.6.2")
             }
         }
         commonTest {
@@ -469,4 +488,8 @@ kotlin {
             implementation("dev.whyoleg.cryptography:cryptography-provider-cryptokit:0.6.0")
         }
     }
+}
+
+dependencies {
+    listOf("kspJvm", "kspMacosArm64", "kspMacosX64").forEach { add(it, "androidx.room:room-compiler:2.8.4") }
 }

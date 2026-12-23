@@ -9,6 +9,10 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
+        // Room and SQLite, which Android's sync storage is written against.
+        google {
+            content { includeGroupByRegex("androidx\\..*") }
+        }
         maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
     }

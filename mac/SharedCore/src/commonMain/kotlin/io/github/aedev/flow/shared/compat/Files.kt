@@ -8,7 +8,7 @@ import kotlinx.coroutines.sync.withLock
 
 /** `java.io.File`, for the few things FlowNeuro's stores do with one. */
 class File(val path: String) {
-    constructor(parent: File, child: String) : this(parent.path.trimEnd('/') + "/" + child)
+    constructor(parent: File?, child: String) : this(parent?.path?.trimEnd('/')?.plus("/").orEmpty() + child)
 
     val name: String get() = path.substringAfterLast('/')
     val parentFile: File? get() = path.substringBeforeLast('/', "").takeIf { it.isNotEmpty() }?.let(::File)
@@ -26,6 +26,19 @@ class File(val path: String) {
         if (!platformWriteFile(path, text)) throw IOException("can't write $path")
     }
 
+    val isFile: Boolean get() = platformIsFile(path)
+
+    fun readBytes(): ByteArray = platformReadBytes(path) ?: throw IOException("can't read $path")
+
+    fun writeBytes(bytes: ByteArray) {
+        if (!platformWriteBytes(path, bytes)) throw IOException("can't write $path")
+    }
+
+    /** Takes the place of a file already at [target], as `rename` does. */
+    fun renameTo(target: File): Boolean = platformRename(path, target.path)
+
+    fun deleteRecursively(): Boolean = platformDeleteRecursively(path)
+
     fun resolve(child: String): File = File(this, child)
 
     fun listFiles(filter: (File) -> Boolean = { true }): Array<File>? =
@@ -41,6 +54,16 @@ internal expect fun platformMakeDirectories(path: String): Boolean
 internal expect fun platformDeleteFile(path: String): Boolean
 
 internal expect fun platformReadFile(path: String): String?
+
+internal expect fun platformIsFile(path: String): Boolean
+
+internal expect fun platformReadBytes(path: String): ByteArray?
+
+internal expect fun platformWriteBytes(path: String, bytes: ByteArray): Boolean
+
+internal expect fun platformRename(from: String, to: String): Boolean
+
+internal expect fun platformDeleteRecursively(path: String): Boolean
 
 /** The names in a directory, or null when it isn't one. */
 internal expect fun platformListDirectory(path: String): List<String>?
