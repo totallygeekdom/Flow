@@ -18,6 +18,12 @@ struct HomeView: View {
     @AppStorage("homeViewMode") private var viewMode = "GRID"
     @State private var showsRefreshFailed = false
     @State private var network = OnlineMonitor()
+    @State private var preview = HomePreviewModel()
+    @State private var cardFrames: [String: CGRect] = [:]
+    @State private var viewportHeight: CGFloat = 0
+    @AppStorage("feedAutoplay") private var feedAutoplay = "OFF"
+    @Environment(PlayerController.self) private var playerController
+    @Environment(\.controlActiveState) private var windowState
     @State private var isAtTop = true
     @State private var chipScrollToTop = 0
     @AppStorage("refreshHomeOnReselect") private var refreshOnReselect = true
@@ -65,6 +71,7 @@ struct HomeView: View {
         }
         .onDisappear {
             guard !isSwipeUnderlay else { return }
+            preview.release()
             home.hide()
         }
         .onChange(of: library.subscriptionFeed) { library.updateHome() }
@@ -72,6 +79,9 @@ struct HomeView: View {
             library.updateHome()
         }
         .onChange(of: watchedThreshold) { library.updateHome() }
+        .environment(preview)
+        .onChange(of: cardFrames) { updatePreview() }
+        .onChange(of: previewsAllowed) { updatePreview() }
         // Cards already on screen stay put when the connection returns; an empty page tries again.
         .onChange(of: network.isOnline) {
             if network.isOnline && state.cards.isEmpty && !isSwipeUnderlay && feedEnabled { home.refresh() }
@@ -217,6 +227,8 @@ struct HomeView: View {
                     .padding(16)
                 }
                 .coordinateSpace(name: "home")
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
+                .onPreferenceChange(PreviewFrames.self) { cardFrames = $0 }
                 .scrollPosition(id: position(of: "all"))
                 // Android: choosing Home again scrolls up; already at the top, it refreshes.
                 .onChange(of: appState.homeReselects) {
@@ -242,12 +254,33 @@ struct HomeView: View {
         }
     }
 
+    /// No preview behind the main player, in another window's shadow or in the list layout.
+    private var previewsAllowed: Bool {
+        feedAutoplay != "OFF" && feedEnabled && onAll && !isList && !isSwipeUnderlay
+            && windowState != .inactive && !playerController.isPlaying
+    }
+
+    private func updatePreview() {
+        preview.layout(cardFrames, height: viewportHeight, allowed: previewsAllowed)
+    }
+
     private func card(_ card: HomeSnapshot.Card) -> some View {
         VideoGridCell(video: card.video, showsNotInterested: true,
                       reason: card.fromChannelMemory ? "From a channel you watch" : nil, asRow: isList)
             .help(card.why)
+            .background {
+                if feedAutoplay != "OFF", Self.canPreview(card.video) {
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: PreviewFrames.self, value: [card.id: geometry.frame(in: .named("home"))])
+                    }
+                }
+            }
             .onAppear { home.cardAppeared(card.id) }
             .modifier(SeenAfterASecond { home.cardSeen(card.id) })
+    }
+
+    private static func canPreview(_ video: Video) -> Bool {
+        !video.isShort && (video.duration ?? 0) > 0
     }
 
     @ViewBuilder

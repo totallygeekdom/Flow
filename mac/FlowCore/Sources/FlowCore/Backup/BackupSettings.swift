@@ -57,6 +57,7 @@ public enum BackupSettings {
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),
         .toggle("homeSubscriptionsEnabled", "home_subscriptions_enabled"),
         .toggle("homeShortsShelfEnabled", "home_shorts_shelf_enabled"),
+        Rule(mac: "feedAutoplay") { $0.strings?["feed_autoplay"].map(Value.string) },
         .toggle("refreshHomeOnReselect", "refresh_home_on_reselect"),
         Rule(mac: "trendingRegion") { $0.strings?["trending_region"].map(Value.string) },
         .toggle("homeFeedEnabled", "home_feed_enabled"),

@@ -43,6 +43,9 @@ struct VideoGridCell: View {
 
     @Environment(DownloadManager.self) private var downloads
     @Environment(LibraryModel.self) private var library
+    @Environment(PlayerController.self) private var playerController
+    /// Only Home previews videos on their cards.
+    @Environment(HomePreviewModel.self) private var preview: HomePreviewModel?
 
     var body: some View {
         VStack(spacing: 6) {
@@ -54,6 +57,22 @@ struct VideoGridCell: View {
                 }
             }
             .buttonStyle(.plain)
+            .simultaneousGesture(TapGesture().onEnded {
+                if let seconds = preview?.openAt(video.id) { playerController.previewHandoff = (video.id, seconds) }
+            })
+            .overlay(alignment: .topTrailing) {
+                if let preview, preview.activeID == video.id, preview.showsVideo {
+                    Button { preview.toggleMute() } label: {
+                        Image(systemName: preview.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .padding(6)
+                            .background(.black.opacity(0.6), in: Circle())
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(6)
+                    .help(preview.isMuted ? "Unmute preview" : "Mute preview")
+                }
+            }
             CardFeedback(video: video)
         }
         .contextMenu {
@@ -143,6 +162,7 @@ struct VideoCard: View {
                         Rectangle().fill(.quaternary)
                     }
                 }
+                .overlay { PreviewSurface(videoId: video.id) }
                 .overlay(alignment: .bottom) { WatchedBar(videoId: video.id) }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(alignment: .bottomTrailing) {

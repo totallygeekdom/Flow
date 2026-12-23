@@ -257,6 +257,7 @@ private struct HomeSettings: View {
     @AppStorage("hideWatchedVideosFromHome") private var hideWatched = false
     @AppStorage("watchedThreshold") private var watchedThreshold = "ALMOST_FINISHED"
     @AppStorage("refreshHomeOnReselect") private var refreshOnReselect = true
+    @AppStorage("feedAutoplay") private var feedAutoplay = "OFF"
     @AppStorage("trendingRegion") private var region = "US"
     @Environment(LibraryModel.self) private var library
 
@@ -280,6 +281,14 @@ private struct HomeSettings: View {
             Picker("Layout", selection: $viewMode) {
                 Text("Grid").tag("GRID")
                 Text("List").tag("LIST")
+            }
+            Picker(selection: $feedAutoplay) {
+                Text("Off").tag("OFF")
+                Text("Wi-Fi only").tag("WIFI_ONLY")
+                Text("Always").tag("ALWAYS")
+            } label: {
+                Text("Autoplay on Home")
+                Text("Plays the video you stop on, muted, right in the feed")
             }
             Toggle(isOn: $subscriptionsOnHome) {
                 Text("Subscriptions on Home")
