@@ -17,7 +17,7 @@ final class BackupImportTests: XCTestCase {
 
     func testRejectsOtherFiles() throws {
         XCTAssertThrowsError(try AndroidBackup(zip: Data("not a zip at all, just some text".utf8))) {
-            XCTAssertEqual($0 as? AndroidBackup.BackupError, .notAFlowBackup)
+            XCTAssertEqual($0 as? ZipArchive.ZipError, .notAZip)
         }
         // A real zip with nothing in it.
         let empty = Data([0x50, 0x4b, 0x05, 0x06] + [UInt8](repeating: 0, count: 18))
@@ -28,37 +28,6 @@ final class BackupImportTests: XCTestCase {
         let whole = try XCTUnwrap(Data(base64Encoded: Self.zip, options: .ignoreUnknownCharacters))
         XCTAssertThrowsError(try AndroidBackup(zip: whole.dropLast(40)))
         XCTAssertThrowsError(try AndroidBackup(zip: whole.dropFirst(200)))
-    }
-
-    func testOpensAZipWhateverItsName() throws {
-        let file = try temporaryDirectory().appendingPathComponent("backup.download")
-        try XCTUnwrap(Data(base64Encoded: Self.zip, options: .ignoreUnknownCharacters)).write(to: file)
-        XCTAssertEqual(try AndroidBackup(contentsOf: file).appData.subscriptions?.count, 2)
-    }
-
-    func testOpensAnUnpackedFolderAlsoOneLevelDown() throws {
-        let top = try temporaryDirectory()
-        XCTAssertThrowsError(try AndroidBackup(contentsOf: top)) {
-            XCTAssertEqual($0 as? AndroidBackup.BackupError, .notAFlowBackup)
-        }
-        let inner = top.appendingPathComponent("flow_master_backup")
-        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
-        try XCTUnwrap(backup().rawAppData).write(to: inner.appendingPathComponent("app_data.json"))
-        XCTAssertEqual(try AndroidBackup(contentsOf: inner).appData.subscriptions?.count, 2)
-        XCTAssertNil(try AndroidBackup(contentsOf: inner).brainJSON)
-        XCTAssertEqual(try AndroidBackup(contentsOf: top).appData.subscriptions?.count, 2)
-
-        try FileManager.default.copyItem(at: inner, to: top.appendingPathComponent("another"))
-        XCTAssertThrowsError(try AndroidBackup(contentsOf: top)) {
-            XCTAssertEqual($0 as? AndroidBackup.BackupError, .severalBackups)
-        }
-    }
-
-    private func temporaryDirectory() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        return directory
     }
 
     func testTranslatesTheLibrary() throws {

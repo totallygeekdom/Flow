@@ -9,18 +9,16 @@ struct BackupSettingsView: View {
     @State private var importer = BackupImporter()
     @State private var choosingFile = false
     @State private var confirmingUndo = false
-    @State private var isDropTarget = false
 
     var body: some View {
         Form {
             Section {
                 LabeledContent("Import from Android") {
                     Button("Choose Backup…") { choosingFile = true }
-                        .help("Choose the backup zip, or the folder it unpacked to")
                         .disabled(importer.isWorking)
                 }
             } footer: {
-                Text("On your phone, make a master backup in Flow's settings and copy it to this Mac. Choose the zip or its unpacked folder, or drop either here. You choose what to import before anything changes.")
+                Text("On your phone, make a master backup in Flow's settings and copy the zip to this Mac. You choose what to import before anything changes.")
                     .foregroundStyle(.secondary)
             }
             if let undoable = importer.undoable {
@@ -29,19 +27,7 @@ struct BackupSettingsView: View {
                     .disabled(importer.isWorking)
             }
         }
-        .dropDestination(for: URL.self) { urls, _ in
-            guard !importer.isWorking, importer.opened == nil, let url = urls.first else { return false }
-            Task { await importer.open(url) }
-            return true
-        } isTargeted: { isDropTarget = $0 }
-        .overlay {
-            if isDropTarget {
-                RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 3).padding(4)
-            }
-        }
-        // Anything can be chosen: macOS doesn't always class the backup as a zip, and what's
-        // inside decides whether it's a backup.
-        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.item, .folder]) { result in
+        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.zip]) { result in
             switch result {
             case .success(let url): Task { await importer.open(url) }
             case .failure(let error): importer.errorMessage = error.localizedDescription
