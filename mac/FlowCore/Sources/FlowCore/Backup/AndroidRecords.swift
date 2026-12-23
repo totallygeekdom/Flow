@@ -63,12 +63,19 @@ public enum AndroidRecords {
     /// A playlist made in Flow, keeping Android's id. `videos` come in playlist order.
     public static func userPlaylist(_ item: AndroidBackup.PlaylistItem, videos: [Video]) -> UserPlaylist {
         let name = item.id == savedShortsId ? LibraryData.savedShortsName : (item.name.nonEmpty ?? "Untitled playlist")
-        return UserPlaylist(id: item.id, name: name, videos: videos, createdAt: date(item.createdAt))
+        var playlist = UserPlaylist(id: item.id, name: name, videos: videos, createdAt: date(item.createdAt))
+        playlist.description = item.description?.isEmpty == false ? item.description : nil
+        // A cover that was a file on the phone isn't in the backup.
+        playlist.customCover = item.customCover.flatMap { $0.hasPrefix("file:") ? nil : $0.asURL }
+        return playlist
     }
 
     /// A YouTube playlist that was saved (`isUserCreated` is false). The Mac loads its videos from YouTube.
     public static func savedPlaylist(_ item: AndroidBackup.PlaylistItem) -> Playlist {
-        Playlist(id: item.id, title: item.name.nonEmpty ?? "Untitled playlist", videoCount: item.videoCount, thumbnailURL: item.thumbnailUrl.asURL)
+        var playlist = Playlist(id: item.id, title: item.name.nonEmpty ?? "Untitled playlist",
+                                videoCount: item.videoCount, thumbnailURL: item.thumbnailUrl.asURL)
+        playlist.savedAt = date(item.createdAt)
+        return playlist
     }
 
     /// A note on a video or a channel. Nil for an empty one, or a kind this app doesn't know.

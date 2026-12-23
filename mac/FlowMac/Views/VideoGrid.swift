@@ -4,7 +4,6 @@ import FlowCore
 /// A responsive grid of video cards. Columns adapt to the window width.
 struct VideoGrid: View {
     let videos: [Video]
-    var showsNotInterested = false
     /// What a card says on its thumbnail instead of a length ("LIVE", "UPCOMING"), by video id.
     var badges: [String: String] = [:]
     /// Told when a card comes on screen and when it leaves.
@@ -28,7 +27,7 @@ struct VideoGrid: View {
     var body: some View {
         LazyVGrid(columns: columns, spacing: 20) {
             ForEach(videos) { video in
-                VideoGridCell(video: video, showsNotInterested: showsNotInterested, badge: badges[video.id])
+                VideoGridCell(video: video, badge: badges[video.id])
                     .onAppear { onVisibility?(video.id, true) }
                     .onDisappear { onVisibility?(video.id, false) }
             }
@@ -42,7 +41,6 @@ struct VideoGrid: View {
 /// One video of a grid, with its buttons and right-click menu.
 struct VideoGridCell: View {
     let video: Video
-    var showsNotInterested = false
     /// A line under the title saying why the video is here.
     var reason: String?
     /// Home's list layout: a row instead of a card.
@@ -81,43 +79,7 @@ struct VideoGridCell: View {
             }
             CardFeedback(video: video)
         }
-        .contextMenu { VideoMenuItems(video: video, showsNotInterested: showsNotInterested) }
-    }
-}
-
-struct VideoMenuItems: View {
-    let video: Video
-    var showsNotInterested = false
-
-    @Environment(DownloadManager.self) private var downloads
-    @Environment(LibraryModel.self) private var library
-
-    var body: some View {
-        QueueMenuItems(video: video)
-        if let channelId = video.channelId {
-            NavigationLink("Go to Channel", value: Channel(id: channelId, name: video.channelName))
-        }
-        AddToPlaylistMenu(video: video)
-        if !downloads.isDownloaded(video.id) {
-            Button("Download") { downloads.start(video) }
-        }
-        if let channelId = video.channelId {
-            Button("Block Channel") { library.blockChannel(Channel(id: channelId, name: video.channelName)) }
-        }
-        if let channelId = video.channelId, library.isSubscribed(channelId) {
-            let channel = Channel(id: channelId, name: video.channelName)
-            let hidden = library.data.hidesShorts(from: channelId)
-            Button(hidden ? "Show Shorts from This Channel" : "Hide Shorts from This Channel") {
-                library.setShortsHidden(!hidden, for: channel)
-            }
-        }
-        if showsNotInterested {
-            Button("Not Interested") { library.notInterested(video) }
-        }
-        Button("Copy Link") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString("https://youtu.be/\(video.id)", forType: .string)
-        }
+        .contextMenu { VideoMenuItems(video: video) }
     }
 }
 
