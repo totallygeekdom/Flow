@@ -84,12 +84,7 @@ open class LruCache<K : Any, V : Any>(private var maxSize: Int) {
     private fun safeSizeOf(key: K, value: V): Int = sizeOf(key, value).also { check(it >= 0) { "Negative size: $key=$value" } }
 }
 
-/**
- * Stands in for `@Synchronized`, which Kotlin/Native doesn't support. It doesn't lock:
- * the Mac calls FlowNeuro from one coroutine at a time (see FlowNeuro.kt).
- */
-@Target(AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY_GETTER, AnnotationTarget.PROPERTY_SETTER)
-annotation class Synchronized
+
 
 /** Hilt and javax.inject annotations: the Mac builds its objects by hand. */
 @Target(AnnotationTarget.CLASS)
