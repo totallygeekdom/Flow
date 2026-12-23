@@ -57,6 +57,8 @@ enum SharedRecommendations {
             try await neuro.record(video: shared, interaction: .liked, percentWatched: 0, description: description ?? "")
         case .notInterested:
             try await neuro.notInterested(video: shared)
+        case .disliked:
+            try await neuro.record(video: shared, interaction: .disliked, percentWatched: 0, description: description ?? "")
         case .subscribed, .unsubscribed:
             guard let channelId = video.channelId else { return }
             try await neuro.subscriptionChanged(channelId: channelId, channelName: video.channelName, subscribed: interaction.isSubscribe)

@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
     @AppStorage("skipSeconds") private var skipSeconds = 10
+    @AppStorage("returnYouTubeDislike") private var returnYouTubeDislike = true
     @AppStorage("frameStepButtons") private var frameStepButtons = false
     @AppStorage("showRelatedVideos") private var showRelatedVideos = true
     @AppStorage("hideWatchedSubscriptions") private var hideWatchedSubscriptions = false
@@ -38,6 +39,8 @@ struct SettingsView: View {
                     .help("Adds previous and next frame buttons to the player")
                 Toggle("Show related videos", isOn: $showRelatedVideos)
                     .help("The Up next list under a video")
+                Toggle("Show like and dislike counts", isOn: $returnYouTubeDislike)
+                    .help("Counts from Return YouTube Dislike")
                 Toggle("DeArrow", isOn: $dearrowEnabled)
                     .help("Replace clickbait thumbnails and titles with community-made ones (dearrow.ajay.app)")
                 Toggle("DeArrow: thumbnails only", isOn: $dearrowThumbnailsOnly)

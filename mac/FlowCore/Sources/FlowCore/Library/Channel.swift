@@ -142,6 +142,8 @@ public struct LibraryData: Codable, Sendable, Equatable {
     public var unplayableVideoIds: [String] = []
     /// Channels whose Shorts you don't want in the Subscriptions feed.
     public var shortsHiddenChannels: [Channel] = []
+    /// Videos you disliked. A video is liked, disliked or neither.
+    public var dislikedVideoIds: [String] = []
 
     public init() {}
 
@@ -185,6 +187,7 @@ public struct LibraryData: Codable, Sendable, Equatable {
         blockedChannels = try container.decodeIfPresent([Channel].self, forKey: .blockedChannels) ?? []
         unplayableVideoIds = try container.decodeIfPresent([String].self, forKey: .unplayableVideoIds) ?? []
         shortsHiddenChannels = try container.decodeIfPresent([Channel].self, forKey: .shortsHiddenChannels) ?? []
+        dislikedVideoIds = try container.decodeIfPresent([String].self, forKey: .dislikedVideoIds) ?? []
     }
 
     /// Makes an empty playlist and returns its id.
@@ -239,7 +242,19 @@ public struct LibraryData: Codable, Sendable, Equatable {
     @discardableResult
     public mutating func toggleLike(_ video: Video) -> Bool {
         if isLiked(video.id) { liked.removeAll { $0.id == video.id }; return false }
+        dislikedVideoIds.removeAll { $0 == video.id }
         liked.insert(video, at: 0)
+        return true
+    }
+
+    public func isDisliked(_ videoId: String) -> Bool { dislikedVideoIds.contains(videoId) }
+
+    /// Dislikes (removing any like), or takes the dislike back. Returns true if now disliked.
+    @discardableResult
+    public mutating func toggleDislike(_ videoId: String) -> Bool {
+        if isDisliked(videoId) { dislikedVideoIds.removeAll { $0 == videoId }; return false }
+        liked.removeAll { $0.id == videoId }
+        dislikedVideoIds.append(videoId)
         return true
     }
 

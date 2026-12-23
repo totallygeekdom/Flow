@@ -10,6 +10,9 @@ struct VideoDetailView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
     @AppStorage("showRelatedVideos") private var showRelated = true
+    /// Android's "Return YouTube Dislike" setting (on by default).
+    @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
+    @State private var votes: ReturnYouTubeDislike.Votes?
     /// How deep this page sits in the navigation stack, to tell when it's been popped.
     @State private var pageDepth = Int.max
     /// Up next loads with the video, so it only shows once this page's video is playing.
@@ -57,6 +60,10 @@ struct VideoDetailView: View {
         // `.task(id:)` runs when the view appears and again if the id changes.
         .task(id: video.id) {
             await playerController.play(video)
+        }
+        .task(id: "\(video.id)\(showVoteCounts)") {
+            votes = nil
+            if showVoteCounts { votes = await ReturnYouTubeDislike.votes(for: video.id) }
         }
         .onAppear {
             playerController.isOnVideoPage = true
@@ -139,7 +146,13 @@ struct VideoDetailView: View {
         }
     }
 
-    /// Like, Watch Later and Share. Likes stay on this Mac and teach FlowNeuro.
+    private func voteCount(_ count: Int) -> some View {
+        Text(count.formatted(.number.notation(.compactName)))
+            .font(.callout)
+            .foregroundStyle(.secondary)
+    }
+
+    /// Like, Dislike, Watch Later and Share. Likes stay on this Mac and teach FlowNeuro.
     private var actions: some View {
         HStack(spacing: 8) {
             Button {
@@ -148,6 +161,15 @@ struct VideoDetailView: View {
                 Label("Like", systemImage: library.isLiked(shown) ? "hand.thumbsup.fill" : "hand.thumbsup")
             }
             .help(library.isLiked(shown) ? "Remove from Liked Videos" : "Add to Liked Videos")
+            if showVoteCounts, let votes { voteCount(votes.likes) }
+
+            Button {
+                library.toggleDislike(shown, description: playerController.info?.description)
+            } label: {
+                Label("Dislike", systemImage: library.isDisliked(shown) ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+            }
+            .help(library.isDisliked(shown) ? "Remove Dislike" : "Dislike (shows you less like this)")
+            if showVoteCounts, let votes { voteCount(votes.dislikes) }
 
             Button {
                 library.toggleWatchLater(shown)

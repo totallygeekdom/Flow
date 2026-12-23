@@ -150,6 +150,20 @@ final class VideoTests: XCTestCase {
         XCTAssertEqual(theater.offset, 0)
     }
 
+    func testLikeAndDislikeAreExclusive() throws {
+        var data = LibraryData()
+        let video = Video(id: "v", title: "t", channelName: "c")
+        data.toggleLike(video)
+        XCTAssertTrue(data.toggleDislike("v"))
+        XCTAssertFalse(data.isLiked("v"))
+        XCTAssertTrue(data.isDisliked("v"))
+        data.toggleLike(video)
+        XCTAssertFalse(data.isDisliked("v"))
+        XCTAssertFalse(try JSONDecoder().decode(LibraryData.self, from: JSONEncoder().encode(data)).isDisliked("v"))
+        XCTAssertTrue(data.toggleDislike("v"))
+        XCTAssertFalse(data.toggleDislike("v"))
+    }
+
     func testBlockedChannels() throws {
         var data = LibraryData()
         data.blockChannel(Channel(id: "UC1", name: "One"))

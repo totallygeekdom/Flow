@@ -30,6 +30,7 @@ public enum Interaction: Sendable {
     /// Liked or saved for later: strong positive evidence.
     case liked
     case notInterested
+    case disliked
     case subscribed
     case unsubscribed
 }
@@ -82,6 +83,9 @@ public struct FlowNeuro: Sendable {
         case .notInterested:
             brain.suppressedVideoIds.insert(video.id)
             nudgeChannel(channel, towards: 0, rate: 0.3)
+        case .disliked:
+            brain.suppressedVideoIds.insert(video.id)
+            nudgeChannel(channel, towards: 0, rate: 0.2)
         case .subscribed:
             nudgeChannel(channel, towards: 1, rate: Self.subscriptionRate * 4)
             // Seed the channel's name as a weak topic so its kind of content surfaces.

@@ -64,6 +64,8 @@ struct ShortsPlayerView: View {
                     let saved = library.data.isSavedShort(short.id)
                     arrowButton(liked ? "hand.thumbsup.fill" : "hand.thumbsup", help: liked ? "Unlike" : "Like") { library.toggleLike(short) }
                     arrowButton(saved ? "bookmark.fill" : "bookmark", help: saved ? "Remove from Saved Shorts" : "Save to Saved Shorts") { library.toggleSavedShort(short) }
+                    let disliked = library.data.isDisliked(short.id)
+                    arrowButton(disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown", help: disliked ? "Remove Dislike" : "Dislike") { library.toggleDislike(short) }
                     Spacer().frame(height: 8)
                 }
                 arrowButton("chevron.up", help: "Previous Short (↑)") { move(by: -1) }

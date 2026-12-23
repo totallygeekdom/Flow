@@ -242,6 +242,16 @@ final class LibraryModel {
         save()
     }
 
+    func isDisliked(_ video: Video) -> Bool { data.isDisliked(video.id) }
+
+    func toggleDislike(_ video: Video, description: String? = nil) {
+        if data.toggleDislike(video.id) {
+            learn(.disliked, video: video, description: description)
+            homeIsStale = true
+        }
+        save()
+    }
+
     func toggleWatchLater(_ video: Video) {
         data.toggleWatchLater(video)
         save()
