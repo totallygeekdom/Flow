@@ -12,6 +12,8 @@ struct LibraryView: View {
     @Environment(AppState.self) private var appState
     @AppStorage("notesEnabled") private var notesEnabled = true
     @State private var deleting: UserPlaylist?
+    /// Android's sort order for the lists of playlists, newest first to start with.
+    @AppStorage("playlistListOrder") private var listOrder = PlaylistListOrder.newest
     @State private var width: CGFloat = 0
     /// Filters Watch Later, Liked Videos and History by title or channel.
     @State private var filter = ""
@@ -39,28 +41,55 @@ struct LibraryView: View {
                     }
                 }
             }
-            Section("My Playlists") {
+            Section {
                 if library.data.userPlaylists.isEmpty {
                     Text("Make a playlist from the ⋯ menu on a video, or here.").foregroundStyle(.secondary)
                 }
-                ForEach(library.data.userPlaylists) { playlist in
+                let ordered = listOrder.sorted(library.data.userPlaylists)
+                ForEach(ordered) { playlist in
                     PlaylistLink(playlist: playlist)
                     .contextMenu {
                         Button("Rename…") { library.nameRequest = PlaylistNameRequest(renaming: playlist) }
                         Button("Delete…", role: .destructive) { deleting = playlist }
                     }
                 }
+                .onMove(perform: listOrder == .custom ? { from, to in
+                    var ids = ordered.map(\.id)
+                    ids.move(fromOffsets: from, toOffset: to)
+                    library.orderPlaylists(ids)
+                } : nil)
                 Button("New Playlist…", systemImage: "plus") { library.nameRequest = PlaylistNameRequest() }
                     .buttonStyle(.link)
+            } header: {
+                HStack {
+                    Text("My Playlists")
+                    Spacer()
+                    Picker("Sort playlists", selection: $listOrder) {
+                        ForEach(PlaylistListOrder.allCases) { Text(title(of: $0)).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .help(listOrder == .custom ? "Drag playlists to reorder them" : "Sort playlists")
+                }
             }
             if !library.data.savedPlaylists.isEmpty {
                 Section("Saved Playlists") {
-                    ForEach(library.data.savedPlaylists) { playlist in
+                    let ordered = listOrder.sorted(library.data.savedPlaylists)
+                    ForEach(ordered) { playlist in
                         NavigationLink(value: playlist) {
-                            Label(playlist.title, systemImage: "list.bullet.rectangle")
-                                .clickable()
+                            Label {
+                                Text(playlist.title)
+                            } icon: {
+                                PlaylistThumbnail(url: playlist.thumbnailURL, symbol: "list.bullet.rectangle")
+                            }
+                            .clickable()
                         }
                     }
+                    .onMove(perform: listOrder == .custom ? { from, to in
+                        var ids = ordered.map(\.id)
+                        ids.move(fromOffsets: from, toOffset: to)
+                        library.orderSavedPlaylists(ids)
+                    } : nil)
                 }
             }
             Section {
@@ -131,6 +160,15 @@ struct LibraryView: View {
         }
         .navigationTitle("Library")
         .searchable(text: $filter, prompt: "Search Watch Later, Liked and History")
+    }
+
+    private func title(of order: PlaylistListOrder) -> String {
+        switch order {
+        case .newest: "Newest first"
+        case .oldest: "Oldest first"
+        case .name: "Name"
+        case .custom: "Custom order"
+        }
     }
 
     /// Watch Later and Liked Videos play as playlists, like on Android: clicking a video queues

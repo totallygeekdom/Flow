@@ -21,7 +21,8 @@ struct PlaylistLink: View {
             Text(playlist.name)
             Text("\(playlist.videos.count) videos").foregroundStyle(.secondary)
         } icon: {
-            Image(systemName: playlist.name == LibraryData.savedShortsName ? "play.square.stack" : "music.note.list")
+            PlaylistThumbnail(url: playlist.coverURL,
+                              symbol: playlist.name == LibraryData.savedShortsName ? "play.square.stack" : "music.note.list")
         }
         .clickable()
     }

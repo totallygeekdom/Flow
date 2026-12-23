@@ -57,6 +57,7 @@ struct PlaylistView: View {
                 var details = page.playlist
                 details.thumbnailURL = details.thumbnailURL ?? playlist.thumbnailURL
                 loaded = details
+                library.refreshSaved(details)
                 videos = page.videos
                 continuation = page.continuation
             } catch {

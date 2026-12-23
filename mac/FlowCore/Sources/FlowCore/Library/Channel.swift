@@ -23,6 +23,8 @@ public struct Playlist: Identifiable, Hashable, Sendable, Codable {
     public var channelName: String
     public var videoCount: Int?
     public var thumbnailURL: URL?
+    /// When you saved it to your library.
+    public var savedAt: Date?
 
     public init(id: String, title: String, channelName: String = "", videoCount: Int? = nil, thumbnailURL: URL? = nil) {
         self.id = id
@@ -113,6 +115,11 @@ public struct UserPlaylist: Identifiable, Hashable, Sendable, Codable {
     public var name: String
     public var videos: [Video]
     public var createdAt: Date
+    public var description: String?
+    /// A cover you chose: a video's picture, or an image file copied into Flow. Nil is the first video's.
+    public var customCover: URL?
+
+    public var coverURL: URL? { customCover ?? videos.first?.thumbnailURL }
 
     public init(id: String = UUID().uuidString, name: String, videos: [Video] = [], createdAt: Date = .now) {
         self.id = id
@@ -216,6 +223,41 @@ public struct LibraryData: Codable, Sendable, Equatable {
         guard let index = userPlaylists.firstIndex(where: { $0.id == id }) else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { userPlaylists[index].name = trimmed }
+    }
+
+    /// Android's "Edit playlist": a blank name keeps the old one.
+    public mutating func editPlaylist(_ id: String, name: String, description: String) {
+        renamePlaylist(id, to: name)
+        guard let index = userPlaylists.firstIndex(where: { $0.id == id }) else { return }
+        let text = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        userPlaylists[index].description = text.isEmpty ? nil : text
+    }
+
+    public mutating func setPlaylistCover(_ id: String, _ cover: URL?) {
+        guard let index = userPlaylists.firstIndex(where: { $0.id == id }) else { return }
+        userPlaylists[index].customCover = cover
+    }
+
+    /// The custom order of the Library's lists. One `ids` doesn't name keeps its place at the end.
+    public mutating func orderPlaylists(_ ids: [String]) {
+        let places = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        userPlaylists.sort { places[$0.id] ?? .max < places[$1.id] ?? .max }
+    }
+
+    public mutating func orderSavedPlaylists(_ ids: [String]) {
+        let places = Dictionary(ids.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        savedPlaylists.sort { places[$0.id] ?? .max < places[$1.id] ?? .max }
+    }
+
+    /// Brings a saved playlist's title, owner, count and picture up to date with YouTube's.
+    public mutating func refreshSaved(_ playlist: Playlist) {
+        guard let index = savedPlaylists.firstIndex(where: { $0.id == playlist.id }) else { return }
+        var stored = savedPlaylists[index]
+        if !playlist.title.isEmpty { stored.title = playlist.title }
+        if !playlist.channelName.isEmpty { stored.channelName = playlist.channelName }
+        stored.videoCount = playlist.videoCount ?? stored.videoCount
+        stored.thumbnailURL = playlist.thumbnailURL ?? stored.thumbnailURL
+        savedPlaylists[index] = stored
     }
 
     public mutating func deletePlaylist(_ id: String) {
@@ -342,7 +384,13 @@ public struct LibraryData: Codable, Sendable, Equatable {
     }
 
     public mutating func toggleSaved(_ playlist: Playlist) {
-        if isSaved(playlist.id) { savedPlaylists.removeAll { $0.id == playlist.id } } else { savedPlaylists.insert(playlist, at: 0) }
+        if isSaved(playlist.id) {
+            savedPlaylists.removeAll { $0.id == playlist.id }
+        } else {
+            var saved = playlist
+            saved.savedAt = .now
+            savedPlaylists.insert(saved, at: 0)
+        }
     }
 
     public static let maxHistory = 2_000

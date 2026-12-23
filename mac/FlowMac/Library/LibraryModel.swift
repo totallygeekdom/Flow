@@ -273,7 +273,36 @@ final class LibraryModel {
 
     func deletePlaylist(_ id: String) {
         data.deletePlaylist(id)
+        PlaylistCovers.delete(id)
         save()
+    }
+
+    func editPlaylist(_ id: String, name: String, description: String) {
+        data.editPlaylist(id, name: name, description: description)
+        save()
+    }
+
+    func setPlaylistCover(_ id: String, _ cover: URL?) {
+        data.setPlaylistCover(id, cover)
+        // A picture copied in earlier isn't needed once another cover is chosen.
+        if cover?.isFileURL != true { PlaylistCovers.delete(id) }
+        save()
+    }
+
+    func orderPlaylists(_ ids: [String]) {
+        data.orderPlaylists(ids)
+        save()
+    }
+
+    func orderSavedPlaylists(_ ids: [String]) {
+        data.orderSavedPlaylists(ids)
+        save()
+    }
+
+    func refreshSaved(_ playlist: Playlist) {
+        let before = data.savedPlaylists
+        data.refreshSaved(playlist)
+        if data.savedPlaylists != before { save() }
     }
 
     func toggleSavedShort(_ video: Video) {
