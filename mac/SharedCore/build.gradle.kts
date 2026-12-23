@@ -72,6 +72,23 @@ val syncFiles = listOf(
     "io/github/aedev/flow/sync2/roster/**",
     "io/github/aedev/flow/sync2/changes/PushSchedule.kt",
     "io/github/aedev/flow/sync2/engine/LinkedException.kt",
+    "io/github/aedev/flow/sync2/device/DeviceKeys.kt",
+    "io/github/aedev/flow/sync2/engine/Session.kt",
+    "io/github/aedev/flow/sync2/engine/Bootstrap.kt",
+    "io/github/aedev/flow/sync2/engine/EpochKeys.kt",
+    "io/github/aedev/flow/sync2/engine/ContestSide.kt",
+    "io/github/aedev/flow/sync2/engine/Content.kt",
+    "io/github/aedev/flow/sync2/engine/Pulled.kt",
+    "io/github/aedev/flow/sync2/engine/LoginChange.kt",
+    "io/github/aedev/flow/sync2/engine/ReadBuffer.kt",
+    "io/github/aedev/flow/sync2/engine/RecoveryNotice.kt",
+    "io/github/aedev/flow/sync2/engine/GarbageCollection.kt",
+    "io/github/aedev/flow/sync2/engine/Snapshots.kt",
+    "io/github/aedev/flow/sync2/store/GroupStore.kt",
+    "io/github/aedev/flow/sync2/store/FileStore.kt",
+    "io/github/aedev/flow/sync2/store/FileLayout.kt",
+    "io/github/aedev/flow/sync2/store/StoreLogin.kt",
+    "io/github/aedev/flow/sync2/linking/DeviceNames.kt",
     "io/github/aedev/flow/sync2/changes/ChangeBatches.kt",
     "io/github/aedev/flow/sync2/changes/PushPlan.kt",
     "io/github/aedev/flow/sync2/store/LocalStore.kt",
@@ -372,6 +389,12 @@ val sharedTests = listOf(
     "sync/merge/NotesMergerTest.kt",
     "sync2/BatchContentTest.kt",
     "sync2/BoxFuzzTest.kt",
+    "sync2/DeviceKeysTest.kt",
+    "sync2/GarbageCollectionTest.kt",
+    "sync2/LinkedGroup.kt",
+    "sync2/RosterSettlingTest.kt",
+    "sync2/SessionTest.kt",
+    "sync2/SnapshotsTest.kt",
     "sync2/ChangeBatchesTest.kt",
     "sync2/PushPlanTest.kt",
     "sync2/EnvelopeFuzzTest.kt",
@@ -412,6 +435,8 @@ val portableAndroidTests by tasks.registering {
             text = text.replace(Regex("""(javaClass|\w+::class\.java)\s*\.getResource\("""), "junit.testResource(")
             // The real JUnit is on the JVM test classpath, so the shim lives in its own package.
             text = text.replace("org.junit.Assert", "junit.Assert")
+            // Robolectric only supplies Android's classes, which the shared build doesn't use.
+            text = text.replace(Regex("""(?m)^(import (android|org\.robolectric|androidx\.test|org\.junit\.runner)\..*|@(RunWith|Config)\(.*\))\n"""), "")
             text = text.replace(Regex("""assertThrows\((\w+)::class\.java\)"""), "assertThrows($1::class)")
             out.resolve(name).apply { parentFile.mkdirs() }.writeText(makePortable(text, imports, implicit))
         }

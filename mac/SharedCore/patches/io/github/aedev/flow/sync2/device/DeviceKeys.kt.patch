@@ -1,0 +1,87 @@
+The keys' rules stay; Android's Keystore wrapper around them doesn't. The Mac supplies its own SecretSlot.
+<<<<<<< FIND
+import android.content.Context
+=======
+>>>>>>>
+<<<<<<< FIND
+import androidx.datastore.preferences.core.edit
+=======
+>>>>>>>
+<<<<<<< FIND
+import androidx.datastore.preferences.core.stringPreferencesKey
+=======
+>>>>>>>
+<<<<<<< FIND
+import dagger.hilt.android.qualifiers.ApplicationContext
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.data.local.KeystoreSecretBox
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.data.local.safePreferencesDataStore
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.data.profile.StoreScope
+=======
+>>>>>>>
+<<<<<<< FIND
+import kotlinx.coroutines.flow.first
+=======
+>>>>>>>
+<<<<<<< FIND
+import kotlinx.coroutines.sync.Mutex
+=======
+>>>>>>>
+<<<<<<< FIND
+import kotlinx.coroutines.sync.withLock
+=======
+>>>>>>>
+<<<<<<< FIND
+import javax.inject.Inject
+=======
+>>>>>>>
+<<<<<<< FIND
+import javax.inject.Singleton
+=======
+>>>>>>>
+<<<<<<< FIND
+// This device's keys for its current membership, whatever profile runs; the backup rules never copy this file.
+internal val Context.linkedDeviceDataStore by safePreferencesDataStore(name = "linked_device", scope = StoreScope.DEVICE)
+private val KEY_DEVICE = stringPreferencesKey("device_keys")
+=======
+>>>>>>>
+<<<<<<< FIND
+@Singleton
+class DeviceKeys
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+    ) {
+        private val store = context.linkedDeviceDataStore
+        private val mutex = Mutex()
+
+        private val slot =
+            object : SecretSlot {
+                // A value that no longer opens (the Keystore key went with the app's data) reads as empty.
+                override suspend fun read(): String? = store.data.first()[KEY_DEVICE]?.let(KeystoreSecretBox::open)
+
+                override suspend fun write(value: String) {
+                    store.edit { it[KEY_DEVICE] = KeystoreSecretBox.seal(value) }
+                }
+            }
+
+        suspend fun load(): MemberSecrets = mutex.withLock { deviceKeys(slot) }
+
+        /** Keys for a group this device is about to create, join or restore. */
+        suspend fun fresh(): MemberSecrets = mutex.withLock { freshDeviceKeys(slot) }
+
+        /** Deletes the keys once this device left its group or learnt it was removed. */
+        suspend fun delete() {
+            mutex.withLock { store.edit { it.remove(KEY_DEVICE) } }
+        }
+    }
+=======
+>>>>>>>
