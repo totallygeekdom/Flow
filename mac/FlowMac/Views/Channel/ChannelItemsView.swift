@@ -103,7 +103,7 @@ struct ChannelHomeShelves: View {
                     }
                 }
             }
-            .padding()
+            .padding(16)
         }
     }
 
@@ -145,6 +145,7 @@ struct ChannelHomeShelves: View {
                     }
                 }
             }
+            .pageRow()
         }
     }
 

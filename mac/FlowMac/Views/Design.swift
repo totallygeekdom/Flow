@@ -33,6 +33,16 @@ extension View {
     }
 }
 
+extension View {
+    /// For a sideways row inside a page with a margin. The row reaches the window's edges, so
+    /// macOS lets its pictures slide on under the glass sidebar, and at rest its first picture
+    /// still lines up with the page. Apply it to the horizontal ScrollView itself.
+    func pageRow(_ edges: Edge.Set = .horizontal, margin: CGFloat = 16) -> some View {
+        contentMargins(edges, margin, for: .scrollContent)
+            .padding(edges, -margin)
+    }
+}
+
 /// A capsule of Liquid Glass that picks a filter; the chosen one is filled with the accent colour.
 struct FlowChip: View {
     let title: String

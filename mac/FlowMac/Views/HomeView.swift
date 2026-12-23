@@ -440,6 +440,7 @@ private struct ContinueWatchingRow: View {
                     }
                 }
             }
+            .pageRow()
         }
     }
 
@@ -501,6 +502,7 @@ private struct HomeShortsRow: View {
                     }
                 }
             }
+            .pageRow()
         }
     }
 }

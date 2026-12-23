@@ -46,6 +46,7 @@ struct ChannelFilterBar: View {
                         }
                     }
                 }
+                .pageRow(.leading)
                 Spacer(minLength: 0)
                 if showsSearch {
                     IconButton("Search in channel", systemImage: "magnifyingglass") { model.searchActive = true }
