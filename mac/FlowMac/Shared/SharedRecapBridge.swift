@@ -34,6 +34,7 @@ enum Recap {
     static func flush() { shared.flush() }
 
     static func action(_ name: String) { shared.action(action: name) }
+    static func actionUndone(_ name: String) { shared.actionUndone(action: name) }
 
     static func disliked(_ video: FlowCore.Video) {
         shared.disliked(videoId: video.id, title: video.title, channelName: video.channelName,

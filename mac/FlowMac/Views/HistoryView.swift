@@ -47,7 +47,7 @@ struct SavedShortsView: View {
                         .contextMenu {
                             VideoMenuItems(video: short) {
                                 Button("Remove from Saved Shorts", systemImage: "trash", role: .destructive) {
-                                    library.toggleSavedShort(short)
+                                    library.unsaveShort(short)
                                 }
                             }
                         }

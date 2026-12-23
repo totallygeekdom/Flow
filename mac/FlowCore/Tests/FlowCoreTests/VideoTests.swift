@@ -177,12 +177,12 @@ final class VideoTests: XCTestCase {
 final class WatchActionTests: XCTestCase {
     func testDefaultRowFoldsCopyIntoShare() {
         XCTAssertEqual(WatchAction.row(order: "", hidden: "", combineShare: true, notes: false, markWatched: true),
-                       [.likeDislike, .save, .download, .watched, .share])
+                       [.likeDislike, .save, .download, .background, .share, .watched])
     }
 
     func testSavedOrderKeepsUnseenButtonsBesideTheirNeighbour() {
         XCTAssertEqual(WatchAction.ordered("SHARE,LIKE_DISLIKE").prefix(4),
-                       [.share, .copyLink, .copyAtTime, .note])
+                       [.share, .copyLink, .copyAtTime, .watched])
     }
 
     func testMarkWatched() {

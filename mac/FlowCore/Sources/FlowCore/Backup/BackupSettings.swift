@@ -104,6 +104,8 @@ public enum BackupSettings {
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
         .toggle("dearrowBadge", "dearrow_badge_enabled"),
         .toggle("returnYouTubeDislike", "rytd_enabled"),
+        .toggle("aiListReportEnabled", "ai_list_report_enabled"),
+        .text("aiListReportName", "ai_list_report_name"),
         .toggle("autoplay", "autoplay_enabled"),
         .toggle("showRelatedVideos", "show_related_videos"),
         .toggle("hideWatchedSubscriptions", "hide_watched_subscriptions"),
@@ -144,6 +146,9 @@ public enum BackupSettings {
 
         // Shorts
         .toggle("hideWatchedShorts", "hide_watched_shorts"),
+        .toggle("shortsQueueContinuesIntoFeed", "shorts_queue_continue_into_feed"),
+        .toggle("shortsBackgroundPlay", "shorts_background_play"),
+        .toggle("shortsPipEnabled", "shorts_pip_enabled"),
         .toggle("hideWatchedSuggestions", "hide_watched_suggestions"),
         .choice("shortsPlaybackMode", "shorts_playback_mode", ["loop", "auto_next", "auto_interval"]),
         Rule(mac: "shortsAutoScrollSeconds") { settings in

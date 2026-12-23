@@ -5,10 +5,17 @@ import FlowCore
 struct QueueMenuItems: View {
     let video: Video
     @Environment(PlayerController.self) private var controller
+    @Environment(LibraryModel.self) private var library
 
     var body: some View {
-        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { controller.addToQueueNext(video) }
-        Button("Add to Queue", systemImage: "text.badge.plus") { controller.addToQueue(video) }
+        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
+            controller.addToQueueNext(video)
+            library.announce("Will play next")
+        }
+        Button("Add to Queue", systemImage: "text.badge.plus") {
+            controller.addToQueue(video)
+            library.announce("Added to queue")
+        }
     }
 }
 

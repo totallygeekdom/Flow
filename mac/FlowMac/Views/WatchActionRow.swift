@@ -20,15 +20,18 @@ struct WatchActionRow<LikeDislike: View>: View {
     @AppStorage("videoNotesEnabled") private var videoNotesEnabled = true
     @AppStorage("notesEnabled") private var personalNotes = true
     private var notesEnabled: Bool { personalNotes && videoNotesEnabled }
+    @Environment(AppState.self) private var appState
+    @AppStorage("aiListReportEnabled") private var reportsAI = false
     @State private var editingNote = false
     @State private var noteDraft = ""
 
     private var actions: [WatchAction] {
         let row = WatchAction.row(order: order, hidden: hidden, combineShare: combineShare,
-                                  notes: notesEnabled, markWatched: !isLive)
+                                  notes: notesEnabled, markWatched: !isLive,
+                                  reportAI: reportsAI && video.channelId?.isEmpty == false)
         // A file on this Mac has no link and is already here.
         guard LocalMedia.isLocal(video.id) else { return row }
-        return row.filter { ![.download, .copyLink, .copyAtTime, .share].contains($0) }
+        return row.filter { ![.download, .copyLink, .copyAtTime, .share, .reportAI].contains($0) }
     }
 
     var body: some View {
@@ -99,10 +102,14 @@ struct WatchActionRow<LikeDislike: View>: View {
             Menu("Share") { shareItems }
         case .copyLink:
             Button("Copy Link") { copy(link()) }
+        case .background:
+            Button("Play in Background", action: playInBackground)
         case .copyAtTime:
             Button("Copy Link at Current Time") { copy(link(at: currentSecond ?? 0)) }
         case .note:
             Button(library.data.videoNotes[video.id] == nil ? "Add Note" : "Note") { openNote() }
+        case .reportAI:
+            Button("Report AI Channel…") { library.aiReportVideo = video }
         }
     }
 
@@ -138,7 +145,22 @@ struct WatchActionRow<LikeDislike: View>: View {
                 .help("Copy a link that starts where you are")
         case .note:
             noteButton
+        case .background:
+            Button(action: playInBackground) { label("Background", "headphones") }
+                .help("Keep listening without the picture")
+        case .reportAI:
+            Button { library.aiReportVideo = video } label: { label("Report AI", "flag") }
+                .help("Report this channel to AiSList")
         }
+    }
+
+    /// Android's Background button: the page closes and the video plays on as sound only, its
+    /// mini player tucked against the edge.
+    private func playInBackground() {
+        guard playerController.info?.video.id == video.id else { return }
+        playerController.playSoundOnly()
+        if !playerController.isPlaying { playerController.togglePlayPause() }
+        if !appState.path.isEmpty { appState.path.removeLast() }
     }
 
     private func label(_ title: String, _ symbol: String) -> some View {

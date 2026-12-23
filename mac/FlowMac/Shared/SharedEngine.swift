@@ -48,6 +48,16 @@ enum SharedEngine {
         return (page.videos.map(video(from:)), page.continuation)
     }
 
+    static func collaborators(videoId: String) async -> [Collaborator] {
+        let found = (try? await FlowYouTube.shared.videoCollaborators(videoId: videoId)) ?? []
+        return found.map {
+            Collaborator(
+                id: $0.channelId, name: $0.name, avatarURL: URL(string: $0.thumbnailUrl),
+                subscriberText: $0.subscriberCountText.isEmpty ? nil : $0.subscriberCountText
+            )
+        }
+    }
+
     static func resetSession() {
         FlowPlayer.shared.resetSession()
     }
@@ -109,6 +119,8 @@ enum SharedEngine {
             isDefaultAudioTrack: stream.isDefaultAudioTrack
         )
         format.fps = stream.fps > 0 ? Int(stream.fps) : nil
+        format.audioTrackID = stream.audioTrackId.isEmpty ? nil : stream.audioTrackId
+        format.audioTrackName = stream.audioTrackName.isEmpty ? nil : stream.audioTrackName
         return format
     }
 

@@ -111,8 +111,32 @@ enum SharedRecommendations {
         try await started().record(video: sharedVideo(video), interaction: .click, percentWatched: 0, description: "")
     }
 
-    static func repetitive(_ video: CoreVideo) async throws {
-        try await started().repetitive(video: sharedVideo(video))
+    /// What one of the video menu's actions taught, so Undo can take it back.
+    struct Lesson: @unchecked Sendable {
+        fileprivate let revision: SharedRevision
+        /// What "Mark as repetitive" rested, when it has a name.
+        var subject: String? { revision.subject }
+    }
+
+    static func turnDown(_ video: CoreVideo) async throws -> Lesson {
+        Lesson(revision: try await started().notInterested(video: sharedVideo(video)))
+    }
+
+    static func rest(_ video: CoreVideo) async throws -> Lesson {
+        Lesson(revision: try await started().repetitive(video: sharedVideo(video)))
+    }
+
+    static func like(_ video: CoreVideo) async throws -> Lesson {
+        Lesson(revision: try await started().recordRevertible(video: sharedVideo(video), interaction: .liked, percentWatched: 0))
+    }
+
+    static func watched(_ video: CoreVideo, played: Double) async throws -> Lesson {
+        Lesson(revision: try await started().recordRevertible(video: sharedVideo(video), interaction: .watched,
+                                                             percentWatched: Float(played)))
+    }
+
+    static func revert(_ lesson: Lesson) async throws {
+        try await started().revert(revision: lesson.revision)
     }
 
     static func searched(_ query: String) async throws {

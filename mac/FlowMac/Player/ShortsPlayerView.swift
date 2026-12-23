@@ -25,6 +25,10 @@ struct ShortsPlayerView: View {
     @AppStorage("shortsPlaybackMode") private var mode = ShortsPlaybackMode.loop.rawValue
     @AppStorage("shortsAutoScrollSeconds") private var autoScrollSeconds = 10
     @AppStorage("skipSeconds") private var skipSeconds = 10
+    /// Android's "Continue with recommendations": the feed takes over when a shelf runs out.
+    @AppStorage("shortsQueueContinuesIntoFeed") private var continueIntoFeed = true
+    @AppStorage("shortsContentEnabled") private var shortsEnabled = true
+    @State private var hasJoinedFeed = false
     @State private var shorts: [Video]
     @State private var source: ShortsSource?
     @State private var isLoadingMore = false
@@ -85,7 +89,9 @@ struct ShortsPlayerView: View {
         }
         .task(id: "\(currentID ?? "") \(mode) \(autoScrollSeconds)") { await advanceOnTimer() }
         .onChange(of: controller.shortLoopCount) {
-            if mode == ShortsPlaybackMode.autoNext.rawValue, panel == nil { move(by: 1) }
+            if mode == ShortsPlaybackMode.autoNext.rawValue, panel == nil, !controller.isPictureInPictureActive {
+                move(by: 1)
+            }
         }
         .onAppear {
             isFocused = true
@@ -141,7 +147,7 @@ struct ShortsPlayerView: View {
                     info: details[short.id],
                     showComments: { panel = panel == .comments ? nil : .comments },
                     showDescription: { panel = .description },
-                    wantMore: source == nil ? nil : { Task { await wantMore(like: short) } },
+                    wantMore: { Task { await wantMore(like: short) } },
                     notInterested: { notInterested(short) },
                     block: { block(short) }
                 )
@@ -178,13 +184,18 @@ struct ShortsPlayerView: View {
         // Android reads on once six or fewer are left.
         if shorts.count - index <= 6 { Task { await loadMore() } }
         await controller.play(video(for: short))
+        // Only once this one is up, so the next ones never hold it back.
+        guard currentID == id else { return }
+        for offset in 1...2 {
+            if let next = shorts[safe: index + offset] { controller.prepare(next.id) }
+        }
     }
 
     private func read(_ id: String) async {
         guard let info = await SharedEngine.shortInfo(id: id) else { return }
         details[id] = info
         // The feed doesn't say whose a Short is until now.
-        guard source != nil else { return }
+        guard source != nil || hasJoinedFeed else { return }
         let blocked = await SharedShorts.isBlocked(info.video)
         if blocked || library.data.isBlocked(info.video.channelId) { remove { $0.id == id } }
     }
@@ -205,6 +216,8 @@ struct ShortsPlayerView: View {
         guard let index = shorts.firstIndex(where: { $0.id == short.id }) else { return }
         do {
             let merged = try await SharedShorts.wantMore(like: short, in: shorts, at: index)
+            // A shelf keeps its own order, as on Android; only the liking counts there.
+            guard source != nil else { return }
             // The list may have moved on while YouTube answered.
             let known = Set(shorts.map(\.id))
             let fresh = library.shortsForFeed(merged).filter { !known.contains($0.id) }
@@ -217,16 +230,27 @@ struct ShortsPlayerView: View {
         }
     }
 
-    /// Appends the next stretch of the feed, when there is a feed to page.
+    /// Appends the next stretch of the feed: the Shorts tab's own, or the one a shelf continues into.
     private func loadMore() async {
-        guard let source, source.continuation != nil, !isLoadingMore else { return }
+        guard !isLoadingMore else { return }
+        if let source { guard source.continuation != nil else { return } }
+        else { guard continueIntoFeed, shortsEnabled else { return } }
         isLoadingMore = true
         defer { isLoadingMore = false }
         do {
-            let page = try await source.load(source.continuation)
+            let page: [Video]
+            if let source {
+                let next = try await source.load(source.continuation)
+                page = next.shorts
+                self.source?.continuation = next.continuation
+            } else if hasJoinedFeed {
+                page = try await SharedShorts.nextPage()
+            } else {
+                page = try await SharedShorts.open(library.data)
+                hasJoinedFeed = true
+            }
             let known = Set(shorts.map(\.id))
-            shorts += library.shortsForFeed(page.shorts).filter { !known.contains($0.id) }
-            self.source?.continuation = page.continuation
+            shorts += library.shortsForFeed(page).filter { !known.contains($0.id) }
         } catch {
             print("Shorts: next stretch failed: \(error)")
         }
@@ -246,7 +270,7 @@ struct ShortsPlayerView: View {
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(250))
             if controller.isPlaying { played += 0.25 }
-            if played >= Double(autoScrollSeconds), panel == nil, !Task.isCancelled {
+            if played >= Double(autoScrollSeconds), panel == nil, !controller.isPictureInPictureActive, !Task.isCancelled {
                 move(by: 1)
                 return
             }

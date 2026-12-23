@@ -95,16 +95,16 @@ private struct CardFeedback: View {
         if showRating || showWatched {
             HStack(spacing: 4) {
                 if showRating {
-                    Button { library.markInterested(video) } label: {
+                    Button { library.menuInterested(video) } label: {
                         Label("I want more like this", systemImage: "hand.thumbsup").frame(maxWidth: .infinity)
                     }
-                    Button { library.notInterested(video) } label: {
+                    Button { library.menuNotInterested(video) } label: {
                         Label("Not interested", systemImage: "hand.thumbsdown").frame(maxWidth: .infinity)
                     }
                 }
                 if showWatched {
                     let watched = library.data.isWatched(video.id)
-                    Button { library.setWatched(true, video: video) } label: {
+                    Button { library.menuSetWatched(true, video: video) } label: {
                         Image(systemName: watched ? "eye.fill" : "eye")
                     }
                     .disabled(watched)

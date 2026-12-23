@@ -32,6 +32,10 @@ struct ShortPage: View {
         .clipped()
     }
 
+    /// Android's "Shorts Picture-in-Picture", off by default.
+    @AppStorage("shortsPipEnabled") private var shortsPip = false
+    @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
+
     var body: some View {
         let height = size.height - 32
         let width = height * 9 / 16
@@ -57,12 +61,19 @@ struct ShortPage: View {
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .frame(width: size.width, height: size.height)
+        .background {
+            // Android's ambient mode: the Short's own colors around it.
+            if isActive && ambientMode {
+                AmbientPicture().opacity(0.6).clipped()
+            }
+        }
     }
 
     private var picture: some View {
         ZStack {
             if isActive {
-                PlayerSurface(playerController: controller, ownsPictureInPicture: false)
+                PlayerSurface(playerController: controller, ownsPictureInPicture: shortsPip, watchesWindow: true)
+                    .overlay { CaptionLayer(controlsVisible: false) }
                 // Black (the player's own background) stays over the player until frames are really
                 // playing, so there's no flash of the previous Short or of a differently framed picture.
                 if !controller.hasShownFrames { Color.black.transition(.opacity) }

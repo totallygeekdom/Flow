@@ -79,6 +79,30 @@ final class PlayerController {
     private var playRate: Float { loopsCurrentVideo ? shortsRate : rate }
     private var heightCap: Int { loopsCurrentVideo ? shortsMaxHeight : maxHeight }
 
+    /// The audio language picked for this video; nil is the original.
+    private(set) var audioTrackID: String?
+
+    /// Carries on from the same place in another of the video's languages.
+    func selectAudioTrack(_ track: AudioTrackChoice) async {
+        guard let info, let source = info.bestSource(maxHeight: heightCap, audioTrack: track.id) else { return }
+        let ticket = request
+        do {
+            let item = try await Self.makeItem(for: source, fallback: info)
+            guard ticket == request else { return }
+            applyQualityCap(to: item)
+            let resume = player.currentTime()
+            let wasPlaying = player.timeControlStatus != .paused
+            player.replaceCurrentItem(with: item)
+            await player.seek(to: resume, toleranceBefore: .zero, toleranceAfter: .zero)
+            guard ticket == request else { return }
+            audioTrackID = track.id
+            streamURL = Self.url(of: source)
+            if wasPlaying { player.rate = playRate }
+        } catch {
+            print("Audio track: couldn't switch to \(track.name): \(error)")
+        }
+    }
+
     /// Holding on the video (or a Short) speeds it up until you let go.
     func setSpeedBoost(_ on: Bool, speed: Float = 2) {
         guard info != nil, player.currentItem != nil, isPlaying else { return }
@@ -95,8 +119,14 @@ final class PlayerController {
     private(set) var relatedContinuation: String?
     private(set) var relatedLoadFailed = false
     @ObservationIgnored private var isLoadingRelated = false
+    /// Set by the Background button, for the mini player to start tucked away.
+    @ObservationIgnored var tucksMiniPlayer = false
+    /// Android's sound-only playback: the picture isn't loaded until a player shows again.
+    @ObservationIgnored private var isSoundOnly = false
     private(set) var commentsToken: String?
     private(set) var commentsTurnedOff = false
+    /// Filled when the video is a collaboration: two or more channels.
+    private(set) var collaborators: [Collaborator] = []
     /// YouTube's own like count for the current video, when the watch page has one.
     private(set) var likeCount: Int?
     private(set) var subscriberText: String?
@@ -172,6 +202,7 @@ final class PlayerController {
     /// floating window when you leave the app, and back when you return. On a Mac "leaving" means
     /// the video's window can no longer be seen; beside another app it just stays where it is.
     func playerWindowChanged(visible: Bool) {
+        if loopsCurrentVideo { return shortsWindowChanged(visible: visible) }
         guard let pictureInPicture else { return }
         if visible {
             guard startedAutoPictureInPicture else { return }
@@ -182,6 +213,34 @@ final class PlayerController {
                   !pictureInPicture.isPictureInPictureActive, pictureInPicture.isPictureInPicturePossible {
             startedAutoPictureInPicture = true
             pictureInPicture.startPictureInPicture()
+        }
+    }
+
+    /// A Short that leaving the app paused, to carry on when you're back.
+    @ObservationIgnored private var pausedByLeaving = false
+
+    /// Android's two Shorts settings, both off by default: a playing Short moves to the floating
+    /// window when its own is out of sight, or else pauses unless background play is on.
+    private func shortsWindowChanged(visible: Bool) {
+        let defaults = UserDefaults.standard
+        if visible {
+            if startedAutoPictureInPicture {
+                startedAutoPictureInPicture = false
+                pictureInPicture?.stopPictureInPicture()
+            }
+            if pausedByLeaving {
+                pausedByLeaving = false
+                if !isPlaying { togglePlayPause() }
+            }
+        } else if isPlaying {
+            if defaults.bool(forKey: "shortsPipEnabled"), let pictureInPicture,
+               pictureInPicture.isPictureInPicturePossible {
+                startedAutoPictureInPicture = true
+                pictureInPicture.startPictureInPicture()
+            } else if !defaults.bool(forKey: "shortsBackgroundPlay") {
+                pausedByLeaving = true
+                togglePlayPause()
+            }
         }
     }
 
@@ -217,6 +276,8 @@ final class PlayerController {
                 guard let self else { return }
                 self.currentTime = time.seconds.isFinite ? time.seconds : 0
                 self.furthestTime = max(self.furthestTime, self.currentTime)
+                // A new item (the queue moving on) arrives with its picture on.
+                if self.isSoundOnly { self.applyPicture() }
                 if !self.isScrubbing { self.sponsorBlockTick() }
                 self.reportToRecap()
                 if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 { self.hasShownFrames = true }
@@ -306,6 +367,8 @@ final class PlayerController {
         relatedLoadFailed = false
         commentsToken = nil
         commentsTurnedOff = false
+        collaborators = []
+        audioTrackID = nil
         likeCount = nil
         subscriberText = nil
         liveChatToken = nil
@@ -337,7 +400,7 @@ final class PlayerController {
             } else {
                 info = try await isLocal
                     ? LocalMediaStore.shared.playerInfo(for: video)
-                    : SharedEngine.player(videoId: video.id)
+                    : playerInfo(for: video.id)
                 guard ticket == request else { return }
                 guard let best = info.bestSource(maxHeight: heightCap) else {
                     throw InnerTubeError.noPlayableStream
@@ -397,7 +460,10 @@ final class PlayerController {
             if !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
             updateNowPlayingInfo()
             if copy != nil { Task { await self.fillDetails(for: info.video.id) } }
-            if !isLocal { await loadWatchNext(for: info.video.id) }
+            if !isLocal {
+                if !loopsCurrentVideo { Task { await self.loadCollaborators(for: info.video.id) } }
+                await loadWatchNext(for: info.video.id)
+            }
         } catch {
             // A newer request replaced this one, or you left before it finished: nothing to report.
             guard ticket == request, !Task.isCancelled, !(error is CancellationError),
@@ -468,6 +534,12 @@ final class PlayerController {
         chatReplayToken = next.chatReplayToken
     }
 
+    private func loadCollaborators(for videoId: String) async {
+        let found = await SharedEngine.collaborators(videoId: videoId)
+        guard info?.video.id == videoId, found.count > 1 else { return }
+        collaborators = found
+    }
+
     /// The next page of related videos, once the end of the list is reached.
     func loadMoreRelated() async {
         guard let token = relatedContinuation, !isLoadingRelated, let videoId = info?.video.id else { return }
@@ -516,6 +588,29 @@ final class PlayerController {
 
     func setPage(_ page: UUID, visible: Bool) {
         if visible { visiblePages.insert(page) } else { visiblePages.remove(page) }
+        if visible { restorePicture() }
+    }
+
+    /// The Background button: carry on as sound only, with the mini player tucked away.
+    func playSoundOnly() {
+        isSoundOnly = true
+        tucksMiniPlayer = true
+        applyPicture()
+    }
+
+    func restorePicture() {
+        guard isSoundOnly else { return }
+        isSoundOnly = false
+        applyPicture()
+    }
+
+    private func applyPicture() {
+        guard let item = player.currentItem else { return }
+        for track in item.tracks where track.assetTrack?.mediaType == .video && track.isEnabled == isSoundOnly {
+            track.isEnabled = !isSoundOnly
+        }
+        // HLS picks its own stream: ask for the smallest.
+        if isSoundOnly { item.preferredPeakBitRate = 200_000 } else { item.preferredPeakBitRate = 0 }
     }
 
     var showsMiniPlayer: Bool {
@@ -524,6 +619,8 @@ final class PlayerController {
 
     /// Ends playback entirely (the mini player's close button).
     func stop() {
+        isSoundOnly = false
+        pausedByLeaving = false
         request += 1
         requestedID = nil
         isLoading = false
@@ -534,6 +631,8 @@ final class PlayerController {
         relatedLoadFailed = false
         commentsToken = nil
         commentsTurnedOff = false
+        collaborators = []
+        audioTrackID = nil
         likeCount = nil
         subscriberText = nil
         liveChatToken = nil
@@ -602,6 +701,26 @@ final class PlayerController {
         await play(video)
     }
 
+    /// Stream addresses asked for ahead of time, for the Shorts next in line.
+    @ObservationIgnored private var prepared: [String: (at: Date, info: Task<PlayerInfo, Error>)] = [:]
+
+    /// Asks for a Short's streams before you get to it, as Android prepares the neighbouring ones.
+    func prepare(_ videoId: String) {
+        // YouTube's addresses go stale, so an old answer is asked for again.
+        prepared = prepared.filter { $0.value.at.timeIntervalSinceNow > -600 }
+        guard prepared[videoId] == nil, !LocalMedia.isLocal(videoId), downloadedCopy(videoId) == nil else { return }
+        prepared[videoId] = (Date(), Task { try await SharedEngine.player(videoId: videoId) })
+    }
+
+    private func playerInfo(for videoId: String) async throws -> PlayerInfo {
+        // Used once: whatever goes wrong next is asked about afresh.
+        if let ahead = prepared.removeValue(forKey: videoId), ahead.at.timeIntervalSinceNow > -600,
+           let info = try? await ahead.info.value {
+            return info
+        }
+        return try await SharedEngine.player(videoId: videoId)
+    }
+
     /// HLS picks its own quality as bandwidth allows; this caps it.
     private func applyQualityCap(to item: AVPlayerItem?) {
         let height = Double(heightCap)
@@ -627,7 +746,7 @@ final class PlayerController {
         SharedEngine.reportRefused(url)
         do {
             var fresh = try await SharedEngine.player(videoId: info.video.id)
-            guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap) else { return }
+            guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap, audioTrack: audioTrackID) else { return }
             let item = try await Self.makeItem(for: source, fallback: fresh)
             guard ticket == request else { return }
             applyQualityCap(to: item)
