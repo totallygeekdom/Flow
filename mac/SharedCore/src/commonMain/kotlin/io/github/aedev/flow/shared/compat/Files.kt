@@ -159,20 +159,34 @@ class AtomicFile(val baseFile: File) {
 }
 
 /** `java.io.ByteArrayOutputStream`. */
-class ByteArrayOutputStream {
-    private var bytes = ByteArray(0)
+class ByteArrayOutputStream(initial: Int = 32) {
+    private var bytes = ByteArray(maxOf(initial, 16))
+    private var count = 0
+
+    private fun reserve(extra: Int) {
+        if (count + extra > bytes.size) bytes = bytes.copyOf(maxOf(bytes.size * 2, count + extra))
+    }
 
     fun write(byte: Int) {
-        bytes += byte.toByte()
+        reserve(1)
+        bytes[count++] = byte.toByte()
     }
 
-    fun size(): Int = bytes.size
+    fun write(data: ByteArray) = write(data, 0, data.size)
+
+    fun write(data: ByteArray, offset: Int, length: Int) {
+        reserve(length)
+        data.copyInto(bytes, count, offset, offset + length)
+        count += length
+    }
+
+    fun size(): Int = count
 
     fun reset() {
-        bytes = ByteArray(0)
+        count = 0
     }
 
-    fun toByteArray(): ByteArray = bytes.copyOf()
+    fun toByteArray(): ByteArray = bytes.copyOf(count)
 }
 
 /** `java.nio.charset.CodingErrorAction`; the patched callers decode strictly with Kotlin instead. */

@@ -75,3 +75,48 @@ object Integer {
     const val MAX_VALUE: Int = Int.MAX_VALUE
     const val MIN_VALUE: Int = Int.MIN_VALUE
 }
+
+/** `java.util.TreeSet`. */
+typealias TreeSet<T> = SortedSet<T>
+
+/** `java.util.TreeMap`: iterates in key order. */
+class TreeMap<K : Comparable<K>, V> : AbstractMutableMap<K, V>() {
+    private class Entry<K, V>(override val key: K, override var value: V) : MutableMap.MutableEntry<K, V> {
+        override fun setValue(newValue: V): V = value.also { value = newValue }
+
+        override fun equals(other: Any?): Boolean = other is Map.Entry<*, *> && other.key == key && other.value == value
+
+        override fun hashCode(): Int = key.hashCode() xor value.hashCode()
+    }
+
+    private val sorted = ArrayList<Entry<K, V>>()
+
+    private fun find(key: K): Int = sorted.binarySearchBy(key) { it.key }
+
+    override val size: Int get() = sorted.size
+
+    override fun containsKey(key: K): Boolean = find(key) >= 0
+
+    override fun get(key: K): V? = find(key).let { if (it >= 0) sorted[it].value else null }
+
+    override fun put(key: K, value: V): V? {
+        val at = find(key)
+        if (at >= 0) return sorted[at].setValue(value)
+        sorted.add(-(at + 1), Entry(key, value))
+        return null
+    }
+
+    override fun remove(key: K): V? = find(key).let { if (it >= 0) sorted.removeAt(it).value else null }
+
+    fun firstEntry(): Map.Entry<K, V>? = sorted.firstOrNull()
+
+    override val entries: MutableSet<MutableMap.MutableEntry<K, V>> =
+        object : AbstractMutableSet<MutableMap.MutableEntry<K, V>>() {
+            override val size: Int get() = sorted.size
+
+            override fun add(element: MutableMap.MutableEntry<K, V>): Boolean = throw UnsupportedOperationException()
+
+            @Suppress("UNCHECKED_CAST")
+            override fun iterator() = sorted.iterator() as MutableIterator<MutableMap.MutableEntry<K, V>>
+        }
+}
