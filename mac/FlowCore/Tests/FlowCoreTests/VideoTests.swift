@@ -203,6 +203,44 @@ final class VideoTests: XCTestCase {
     }
 }
 
+final class CaptionChoiceTests: XCTestCase {
+    private let url = URL(string: "https://example.com/t?lang=en")!
+
+    private func track(_ code: String, auto: Bool = false, translatable: Bool = false) -> CaptionTrack {
+        var track = CaptionTrack(languageCode: code, name: code, baseURL: url, isAutomatic: auto)
+        track.isTranslatable = translatable
+        return track
+    }
+
+    func testAutomaticChoiceFollowsAndroid() {
+        let tracks = [track("de", auto: true), track("fr"), track("en-GB"), track("en", auto: true)]
+        XCTAssertEqual(CaptionParser.automaticChoice(tracks, language: "en"), tracks[3])
+        XCTAssertEqual(CaptionParser.automaticChoice(tracks, language: "en-US"), tracks[2])
+        XCTAssertEqual(CaptionParser.automaticChoice(tracks, language: "ja"), tracks[1])
+        XCTAssertEqual(CaptionParser.automaticChoice(tracks, language: "none"), tracks[1])
+    }
+
+    func testTranslationOnlyWhenTheLanguageIsMissing() {
+        let tracks = [track("en", auto: true, translatable: true)]
+        let translated = CaptionParser.translation(of: tracks, offered: ["ar", "es"], into: "es")
+        XCTAssertEqual(translated?.languageCode, "es")
+        XCTAssertEqual(translated?.isTranslated, true)
+        XCTAssertTrue(translated?.baseURL.absoluteString.contains("tlang=es") ?? false)
+        XCTAssertNil(CaptionParser.translation(of: tracks, offered: ["en"], into: "en"))
+        XCTAssertNil(CaptionParser.translation(of: tracks, offered: ["es"], into: "none"))
+        XCTAssertNil(CaptionParser.translation(of: tracks, offered: ["es"], into: "ja"))
+    }
+
+    func testAuthoredCaptionsKeepLinesAndOverlap() {
+        let json = #"{"events":[{"tStartMs":0,"dDurationMs":4000,"segs":[{"utf8":"one\ntwo"}]},{"tStartMs":2000,"dDurationMs":4000,"segs":[{"utf8":"three"}]}]}"#
+        let cues = CaptionParser.cues(from: Data(json.utf8), automatic: false)
+        XCTAssertEqual(CaptionParser.text(in: cues, at: 1), "one\ntwo")
+        XCTAssertEqual(CaptionParser.text(in: cues, at: 3), "one\ntwo\nthree")
+        XCTAssertEqual(CaptionParser.text(in: cues, at: 5), "three")
+        XCTAssertNil(CaptionParser.text(in: cues, at: 7))
+    }
+}
+
 final class WatchActionTests: XCTestCase {
     func testDefaultRowFoldsCopyIntoShare() {
         XCTAssertEqual(WatchAction.row(order: "", hidden: "", combineShare: true, notes: false, markWatched: true),

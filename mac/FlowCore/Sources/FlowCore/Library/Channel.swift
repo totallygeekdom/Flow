@@ -82,10 +82,10 @@ public struct SearchResults: Sendable, Equatable {
 
     /// Adds a later page, skipping anything already shown.
     public mutating func append(_ more: SearchResults) {
-        channels = SearchParser.unique(channels + more.channels)
-        shorts = SearchParser.unique(shorts + more.shorts)
-        playlists = SearchParser.unique(playlists + more.playlists)
-        videos = SearchParser.unique(videos + more.videos)
+        channels = PageHelpers.unique(channels + more.channels)
+        shorts = PageHelpers.unique(shorts + more.shorts)
+        playlists = PageHelpers.unique(playlists + more.playlists)
+        videos = PageHelpers.unique(videos + more.videos)
         continuation = more.continuation
     }
 }

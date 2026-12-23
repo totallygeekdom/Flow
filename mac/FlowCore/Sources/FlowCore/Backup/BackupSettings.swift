@@ -35,6 +35,8 @@ public enum BackupSettings {
 
     static let rules: [Rule] = [
         .toggle("sponsorBlockEnabled", "sponsor_block_enabled"),
+        .toggle("commentsEnabled", "comments_enabled"),
+        .toggle("commentsPreviewEnabled", "comments_preview_enabled"),
         .toggle("dearrowEnabled", "dearrow_enabled"),
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
         .toggle("returnYouTubeDislike", "rytd_enabled"),
@@ -53,6 +55,16 @@ public enum BackupSettings {
         .toggle("videoNotesEnabled", "video_notes_enabled"),
         .toggle("combineShareActions", "combine_share_actions"),
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),
+        .toggle("homeSubscriptionsEnabled", "home_subscriptions_enabled"),
+        .toggle("homeShortsShelfEnabled", "home_shorts_shelf_enabled"),
+        .toggle("homeFeedEnabled", "home_feed_enabled"),
+        Rule(mac: "homeViewMode") { $0.strings?["home_view_mode"].map(Value.string) },
+        .toggle("homeChipsEnabled", "home_chips_enabled"),
+        .toggle("continueWatchingEnabled", "continue_watching_enabled"),
+        .toggle("homeNewVideosButtonEnabled", "home_new_videos_button_enabled"),
+        .toggle("hideWatchedVideosFromHome", "hide_watched_home_feed"),
+        .toggle("hideWatchedShorts", "hide_watched_shorts"),
+        Rule(mac: "watchedThreshold") { $0.strings?["watched_threshold"].map(Value.string) },
         Rule(mac: "homeFeedColumns") { $0.strings?["home_feed_columns"].map(Value.string) },
         Rule(mac: "watchActionOrder") { $0.strings?["watch_action_order"].map(Value.string) },
         // Small, Normal or Large in both apps.

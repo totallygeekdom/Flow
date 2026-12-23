@@ -35,7 +35,7 @@ class NativeAvatarProbe {
         report("related", related)
         report("channel", attempt("channel") { FlowYouTube.channelTab(seed.channelId, seed.channelName, SharedChannelTab.VIDEOS, null).videos }.orEmpty())
         val short = attempt("shorts feed") { FlowYouTube.shortsFeed(null).videos }.orEmpty().firstOrNull()
-        report("short", listOfNotNull(short?.let { attempt("short details") { FlowYouTube.shortDetails(it.id) } }))
+        report("short", listOfNotNull(short?.let { attempt("short details") { FlowYouTube.shortDetails(it.id)?.video } }))
 
         val channels = (related + search).filter { it.channelId.isNotBlank() }.distinctBy { it.channelId }.take(24)
         // One landing request with its error showing: channelTab hides a failed landing as "no picture".

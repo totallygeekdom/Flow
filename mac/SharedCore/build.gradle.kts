@@ -121,6 +121,20 @@ val queueFiles = listOf(
     "io/github/aedev/flow/ui/screens/player/state/QueueDockState.kt",
 )
 
+/** SponsorBlock: what to skip, mute or announce. SharedSponsorBlock is its Swift-facing facade. */
+val sponsorBlockFiles = listOf(
+    "io/github/aedev/flow/data/model/SponsorBlockSegment.kt",
+    "io/github/aedev/flow/data/model/SponsorBlockCategories.kt",
+    "io/github/aedev/flow/player/sponsorblock/*.kt",
+    "io/github/aedev/flow/ui/components/videoplayer/overlay/SponsorBlockSkipPolicy.kt",
+)
+
+/** The seek bar's preview pictures: YouTube's storyboard sheets. SharedStoryboard is the facade. */
+val storyboardFiles = listOf(
+    "io/github/aedev/flow/player/stream/StoryboardSpec.kt",
+    "io/github/aedev/flow/ui/components/videoplayer/controls/SeekStripFrame.kt",
+)
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -151,7 +165,43 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/HomeSearchPages.kt",
     "io/github/aedev/flow/ui/screens/home/HomeFirstRound.kt",
     "io/github/aedev/flow/ui/screens/home/HomeCardOrigin.kt",
-) + flowNeuroFiles + syncFiles + queueFiles
+    // Android's Home loader itself; what it reads from Room and DataStore comes from twins/home.
+    "io/github/aedev/flow/ui/screens/home/HomeFeedLoader.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeFeedSession.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeFeedSources.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeWave2Discovery.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeLateMerges.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeLoadMore.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeLoadMorePages.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeLoadMoreSources.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeLoadMorePolicy.kt",
+    "io/github/aedev/flow/ui/screens/home/HomePagination.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeSubscriptionScope.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeHistoryFilterResult.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeRelatedLaneMetrics.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeUiState.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeFeedCache.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeChannelEnricher.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeChannelEnrichment.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeRestedSearches.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeSeenCards.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeLaneYieldRecorder.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeCacheCandidates.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeLiveYield.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeChannelMemoryLane.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeColdStart.kt",
+    "io/github/aedev/flow/data/model/CollaborationSignals.kt",
+    "io/github/aedev/flow/data/subscriptions/ChannelUploadsClient.kt",
+    "io/github/aedev/flow/data/subscriptions/HomeSubscriptionUploads.kt",
+    "io/github/aedev/flow/data/recommendation/ChannelMemoryRepository.kt",
+    "io/github/aedev/flow/data/recommendation/NeighbourChannelsRepository.kt",
+    "io/github/aedev/flow/data/feed/FeedPrefetchQueue.kt",
+    "io/github/aedev/flow/data/local/ContinueWatchingRule.kt",
+    "io/github/aedev/flow/data/local/WatchedThreshold.kt",
+    "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
+    "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
+    "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
+) + flowNeuroFiles + syncFiles + queueFiles + sponsorBlockFiles + storyboardFiles
 
 
 /**
@@ -176,6 +226,8 @@ val twinned = listOf(
 
 /** Java and Android imports, and the Mac stand-ins they're pointed at. */
 val compatImports = mapOf(
+    "androidx.lifecycle.SavedStateHandle" to "io.github.aedev.flow.shared.compat.SavedStateHandle",
+    "com.google.gson.annotations.SerializedName" to "io.github.aedev.flow.shared.compat.SerializedName",
     "android.util.Log" to "io.github.aedev.flow.shared.compat.Log",
     "java.util.ArrayDeque" to "io.github.aedev.flow.shared.compat.ArrayDeque",
     "java.util.Base64" to "io.github.aedev.flow.shared.compat.Base64",
@@ -188,6 +240,7 @@ val compatImports = mapOf(
     "java.net.SocketTimeoutException" to "io.github.aedev.flow.shared.compat.SocketTimeoutException",
     "java.net.UnknownHostException" to "io.github.aedev.flow.shared.compat.UnknownHostException",
     "java.util.concurrent.ConcurrentHashMap" to "io.github.aedev.flow.shared.compat.ConcurrentHashMap",
+    "java.util.concurrent.ConcurrentLinkedQueue" to "io.github.aedev.flow.shared.compat.ConcurrentLinkedQueue",
     "java.util.concurrent.atomic.AtomicInteger" to "io.github.aedev.flow.shared.compat.AtomicInteger",
     "java.util.concurrent.atomic.AtomicLong" to "io.github.aedev.flow.shared.compat.AtomicLong",
     "java.util.concurrent.atomic.AtomicBoolean" to "io.github.aedev.flow.shared.compat.AtomicBoolean",
@@ -283,6 +336,8 @@ val implicitImports = listOf(
     Regex("""\.codePointBefore\(""") to "io.github.aedev.flow.shared.compat.codePointBefore",
     Regex("""\.codePointCount\(""") to "io.github.aedev.flow.shared.compat.codePointCount",
     Regex("""\.appendCodePoint\(""") to "io.github.aedev.flow.shared.compat.appendCodePoint",
+    Regex("""\bConcurrentLinkedQueue\b""") to "io.github.aedev.flow.shared.compat.ConcurrentLinkedQueue",
+    Regex("""\.getString\(R\.string\.""") to "io.github.aedev.flow.shared.compat.getString",
     Regex("""\.merge\(""") to "io.github.aedev.flow.shared.compat.merge",
     Regex("""\.putIfAbsent\(""") to "io.github.aedev.flow.shared.compat.putIfAbsent",
     Regex("""\.removeIf\b""") to "io.github.aedev.flow.shared.compat.removeIf",
