@@ -13,6 +13,8 @@ sealed class InetAddress(val address: ByteArray) {
 }
 
 class Inet4Address internal constructor(address: ByteArray) : InetAddress(address) {
+    val hostAddress: String get() = address.joinToString(".") { (it.toInt() and 0xff).toString() }
+
     override val isLoopbackAddress: Boolean get() = byte(0) == 127
 
     /** The private ranges 10/8, 172.16/12 and 192.168/16. */
@@ -55,3 +57,17 @@ private fun parseIpv6(host: String): InetAddress {
     val mapped = address.take(10).all { it == 0.toByte() } && address[10] == (-1).toByte() && address[11] == (-1).toByte()
     return if (mapped) Inet4Address(address.copyOfRange(12, 16)) else Inet6Address(address)
 }
+
+/** `java.net.NetworkInterface`, for the addresses a pairing code lists. Only IPv4 is reported. */
+class NetworkInterface internal constructor(
+    val name: String,
+    val isUp: Boolean,
+    val isLoopback: Boolean,
+    val inetAddresses: List<InetAddress>,
+) {
+    companion object {
+        fun getNetworkInterfaces(): List<NetworkInterface>? = platformNetworkInterfaces()
+    }
+}
+
+internal expect fun platformNetworkInterfaces(): List<NetworkInterface>?

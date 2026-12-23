@@ -72,6 +72,15 @@ val syncFiles = listOf(
     "io/github/aedev/flow/sync2/roster/**",
     "io/github/aedev/flow/sync2/changes/PushSchedule.kt",
     "io/github/aedev/flow/sync2/engine/LinkedException.kt",
+    "io/github/aedev/flow/sync2/linking/Membership.kt",
+    "io/github/aedev/flow/sync/transport/WsServer.kt",
+    "io/github/aedev/flow/utils/LanAddress.kt",
+    "io/github/aedev/flow/sync2/linking/Linking.kt",
+    "io/github/aedev/flow/sync2/linking/GroupSetup.kt",
+    "io/github/aedev/flow/sync2/device/StoreCredentials.kt",
+    "io/github/aedev/flow/sync2/lan/LanLink.kt",
+    "io/github/aedev/flow/sync2/lan/LanPeer.kt",
+    "io/github/aedev/flow/sync2/lan/LanGreeter.kt",
     "io/github/aedev/flow/sync2/device/DeviceKeys.kt",
     "io/github/aedev/flow/sync2/engine/Session.kt",
     "io/github/aedev/flow/sync2/engine/Bootstrap.kt",
@@ -302,6 +311,7 @@ val compatImports = mapOf(
     "java.util.TreeMap" to "io.github.aedev.flow.shared.compat.TreeMap",
     "java.util.TreeSet" to "io.github.aedev.flow.shared.compat.TreeSet",
     "java.net.InetAddress" to "io.github.aedev.flow.shared.compat.InetAddress",
+    "java.net.NetworkInterface" to "io.github.aedev.flow.shared.compat.NetworkInterface",
     "java.net.Inet4Address" to "io.github.aedev.flow.shared.compat.Inet4Address",
     "java.net.Inet6Address" to "io.github.aedev.flow.shared.compat.Inet6Address",
     "java.net.ConnectException" to "io.github.aedev.flow.shared.compat.ConnectException",
@@ -442,6 +452,12 @@ val sharedTests = listOf(
     "sync/merge/NotesMergerTest.kt",
     "sync2/BatchContentTest.kt",
     "sync2/BoxFuzzTest.kt",
+    "sync2/LanPairingTest.kt",
+    "sync2/LanLinkTest.kt",
+    "sync2/PairingTest.kt",
+    "sync2/PairingFuzzTest.kt",
+    "sync2/HeldStoreTest.kt",
+    "sync2/LanGroupTest.kt",
     "sync2/DeviceKeysTest.kt",
     "sync2/GarbageCollectionTest.kt",
     "sync2/LinkedGroup.kt",
@@ -607,6 +623,11 @@ kotlin {
                 implementation("io.ktor:ktor-client-content-negotiation:3.5.2")
                 implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
                 implementation("io.ktor:ktor-client-encoding:3.5.2")
+                // The local-network link: Android's WebSocket server, and a ktor client in place of OkHttp.
+                implementation("io.ktor:ktor-client-cio:3.5.2")
+                implementation("io.ktor:ktor-client-websockets:3.5.2")
+                implementation("io.ktor:ktor-server-cio:3.5.2")
+                implementation("io.ktor:ktor-server-websockets:3.5.2")
                 // Android's sync database, unchanged: Room over a bundled SQLite.
                 implementation("androidx.room:room-runtime:2.8.4")
                 implementation("androidx.sqlite:sqlite-bundled:2.6.2")

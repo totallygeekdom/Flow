@@ -2,6 +2,12 @@ package io.github.aedev.flow.shared.compat
 
 /** `cash.z.ecc.android.bip39.Mnemonics`: BIP-39 recovery words in English. */
 object Mnemonics {
+    /** The word list, which the English recovery words come from. */
+    fun getCachedWords(language: String): List<String> {
+        require(language == "en") { "Only the English word list is built in" }
+        return WORDS
+    }
+
     class MnemonicCode private constructor(private val words: List<String>) : Iterable<String> {
         constructor(entropy: ByteArray) : this(encode(entropy))
 
