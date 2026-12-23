@@ -1,5 +1,7 @@
 package io.github.aedev.flow.shared
 
+import io.github.aedev.flow.player.audio.LoudnessGain
+import io.github.aedev.flow.player.stream.selectAudioVariants
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.innertube.models.YouTubeClient
 import io.github.aedev.flow.innertube.models.YouTubeLocale
@@ -227,8 +229,12 @@ internal fun sharedPlayer(
     val streaming = response.streamingData
     val captions = response.captions?.playerCaptionsTracklistRenderer
     val adaptive = streaming?.adaptiveFormats.orEmpty()
-    // YouTube ships a loudness-flattened (DRC) copy of some audio tracks; take the untouched one.
-    val untouched = adaptive.filter { it.isAudio && !it.isDynamicRangeCompressed }.map { it.itag to it.audioTrack?.id }.toSet()
+    // Audio comes in several copies: Android's usual pick, plus the DRC one "Stable volume" asks for.
+    val usual = adaptive.selectAudioVariants()
+    val stable = adaptive.selectAudioVariants(stable = true).filter { it.isAudio && it.isDynamicRangeCompressed && it !in usual }
+    val audioConfig = response.playerConfig?.audioConfig
+    fun gain(format: PlayerResponse.StreamingData.Format) =
+        LoudnessGain.gainDb(audioConfig, format.loudnessDb, format.trackAbsoluteLoudnessLkfs)?.toDouble() ?: 0.0
     return SharedPlayer(
         userAgent = client.userAgent,
         downloads = SharedDownloadOptions(adaptive),
@@ -248,17 +254,16 @@ internal fun sharedPlayer(
         description = details?.shortDescription.orEmpty(),
         isLive = details?.isLive == true,
         hlsManifestUrl = streaming?.hlsManifestUrl,
-        muxedFormats = streaming?.formats.orEmpty().mapNotNull(::sharedStream),
+        muxedFormats = streaming?.formats.orEmpty().mapNotNull { sharedStream(it, 0.0) },
         adaptiveFormats =
-            adaptive
-                .filterNot { it.isDynamicRangeCompressed && (it.itag to it.audioTrack?.id) in untouched }
-                .mapNotNull(::sharedStream),
+            (usual + stable).mapNotNull { format -> sharedStream(format, gain(format)) },
+        loudnessGainDb = LoudnessGain.gainDb(audioConfig, null)?.toDouble() ?: 0.0,
         storyboardSpec = response.storyboards?.playerStoryboardSpecRenderer?.spec,
     ).apply { captionRenderer = captions }
 }
 
 // A format without a plain url needs signature decoding, which VISIONOS answers never do.
-private fun sharedStream(format: PlayerResponse.StreamingData.Format): SharedStream? {
+private fun sharedStream(format: PlayerResponse.StreamingData.Format, gainDb: Double): SharedStream? {
     val url = format.url ?: return null
     return SharedStream(
         itag = format.itag,
@@ -272,6 +277,8 @@ private fun sharedStream(format: PlayerResponse.StreamingData.Format): SharedStr
         fps = format.fps ?: 0,
         audioTrackId = format.audioTrack?.id.orEmpty(),
         audioTrackName = format.audioTrack?.displayName.orEmpty(),
+        isStableVolume = format.isDynamicRangeCompressed,
+        loudnessGainDb = gainDb,
         sampleRate = format.audioSampleRate ?: 0,
         contentLength = format.contentLength ?: 0,
     )
@@ -298,6 +305,8 @@ class SharedPlayer(
     val muxedFormats: List<SharedStream>,
     val adaptiveFormats: List<SharedStream>,
     val storyboardSpec: String? = null,
+    /** The video's own loudness gain, for streams that carry their sound inside (HLS). */
+    val loudnessGainDb: Double = 0.0,
 ) {
     internal var captionRenderer: PlayerResponse.Captions.PlayerCaptionsTracklistRenderer? = null
 
@@ -321,6 +330,10 @@ class SharedStream(
     /** Set on dubbed videos, which carry one audio stream per language. */
     val audioTrackId: String = "",
     val audioTrackName: String = "",
+    /** The range-compressed ("Stable volume") copy of an audio track. */
+    val isStableVolume: Boolean = false,
+    /** How far YouTube's loudness data says to turn this audio down, in dB; 0 when it says nothing. */
+    val loudnessGainDb: Double = 0.0,
     /** 0 when YouTube didn't say. */
     val sampleRate: Int = 0,
     val contentLength: Long = 0,

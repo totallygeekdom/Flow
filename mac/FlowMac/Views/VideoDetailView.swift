@@ -247,7 +247,11 @@ struct VideoDetailView: View {
                     .padding(20)
                 }
             }
+            // The page runs on behind a see-through title bar, so the glow carries up into it.
+            // The soft edge fades what's up there enough to keep the title readable.
+            .scrollEdgeEffectStyle(.soft, for: .top)
         }
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     }
 
     /// Under (or, outside theater mode, including) the player. [playerHeight] is nil in theater

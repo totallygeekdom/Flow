@@ -48,7 +48,15 @@ final class PlayerController {
     var isLooping = UserDefaults.standard.bool(forKey: "loopVideos") {
         didSet { UserDefaults.standard.set(isLooping, forKey: "loopVideos") }
     }
-    var volume: Float = 1 { didSet { player.volume = volume; volumeChanged() } }
+    var volume: Float = 1 { didSet { applyVolume(); volumeChanged() } }
+    /// YouTube's loudness data for what's playing, in dB (0 or less).
+    @ObservationIgnored var loudnessGainDb = 0.0
+
+    /// Your volume, turned down for loud videos when "Normalize volume" is on (Android's default).
+    func applyVolume() {
+        let normalize = UserDefaults.standard.object(forKey: "videoVolumeNormalization") as? Bool ?? true
+        player.volume = volume * (normalize ? Float(pow(10, loudnessGainDb / 20)) : 1)
+    }
     var rate: Float = 1 { didSet { if isPlaying { player.rate = rate } } }
     /// Maximum video height, e.g. 1080. Changing it applies to the current video right away.
     var maxHeight: Int = PlayerController.preferredMaxHeight {
@@ -95,7 +103,26 @@ final class PlayerController {
 
     /// Carries on from the same place in another of the video's languages.
     func selectAudioTrack(_ track: AudioTrackChoice) async {
-        guard let info, let source = info.bestSource(maxHeight: heightCap, audioTrack: track.id) else { return }
+        await reloadSound(track: track.id, name: track.name)
+    }
+
+    /// Whether the language playing comes with YouTube's "Stable volume" copy.
+    var hasStableVolume: Bool {
+        guard let info, info.hlsManifestURL == nil else { return false }
+        return info.adaptiveFormats.contains { format in
+            format.isAudio && format.isStableVolume
+                && (audioTrackID == nil ? format.isDefaultAudioTrack : format.audioTrackID == audioTrackID)
+        }
+    }
+
+    /// Takes up the "Stable volume" setting for what's playing now.
+    func stableVolumeChanged() async {
+        guard hasStableVolume else { return }
+        await reloadSound(track: audioTrackID, name: "stable volume")
+    }
+
+    private func reloadSound(track: String?, name: String) async {
+        guard let info, let source = info.bestSource(maxHeight: heightCap, audioTrack: track, stableVolume: Self.stableVolume) else { return }
         let ticket = request
         do {
             let item = try await Self.makeItem(for: source, fallback: info)
@@ -103,15 +130,38 @@ final class PlayerController {
             applyQualityCap(to: item)
             let resume = player.currentTime()
             let wasPlaying = player.timeControlStatus != .paused
+            await AudioEffects.shared.apply(to: item)
+            guard ticket == request else { return }
             player.replaceCurrentItem(with: item)
             await player.seek(to: resume, toleranceBefore: .zero, toleranceAfter: .zero)
             guard ticket == request else { return }
-            audioTrackID = track.id
+            audioTrackID = track
+            useLoudness(of: source, in: info)
             streamURL = Self.url(of: source)
             if wasPlaying { player.rate = playRate }
         } catch {
-            print("Audio track: couldn't switch to \(track.name): \(error)")
+            print("Audio track: couldn't switch to \(name): \(error)")
         }
+    }
+
+    @ObservationIgnored private var silenceObserver: Any?
+    @ObservationIgnored private var isSkippingSilence = false
+
+    /// Runs through a silent stretch at speed, and goes back to yours when the sound returns.
+    private func skipSilenceTick(_ seconds: Double) {
+        guard isSkippingSilence || AudioEffects.skipsSilence, player.rate != 0 else {
+            isSkippingSilence = false
+            return
+        }
+        let silent = AudioEffects.skipsSilence && AudioEffects.shared.isSilent(at: seconds, in: player.currentItem)
+        guard silent != isSkippingSilence else { return }
+        isSkippingSilence = silent
+        player.rate = silent ? min(playRate * 3, 8) : playRate
+    }
+
+    /// Takes up the "Skip silence" setting for what's playing now.
+    func skipSilenceChanged() async {
+        await AudioEffects.shared.apply(to: player.currentItem)
     }
 
     /// Holding on the video (or a Short) speeds it up until you let go.
@@ -300,6 +350,12 @@ final class PlayerController {
     init(library: LibraryModel) {
         self.library = library
         setUpRemoteCommands()
+        // "Skip silence" needs a finer clock than the one below.
+        silenceObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main
+        ) { [weak self] time in
+            MainActor.assumeIsolated { self?.skipSilenceTick(time.seconds) }
+        }
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
             queue: .main
@@ -420,6 +476,8 @@ final class PlayerController {
         chapters = []
         heatmap = nil
         bufferedTime = 0
+        loudnessGainDb = 0
+        applyVolume()
         captionTracks = []
         selectedCaption = nil
         captionCues = []
@@ -451,12 +509,13 @@ final class PlayerController {
                 guard ticket == request else { return }
                 let language = UserDefaults.standard.string(forKey: "preferredAudioLanguage") ?? "original"
                 audioTrackID = info.preferredAudioTrack(language: language)
-                guard let best = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID) else {
+                guard let best = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume) else {
                     throw InnerTubeError.noPlayableStream
                 }
                 source = best
                 item = try await Self.makeItem(for: best, fallback: info)
                 if case .hls = best { await Self.preferAudio(language, on: item) }
+                useLoudness(of: best, in: info)
                 guard ticket == request else { return }
                 applyQualityCap(to: item)
             }
@@ -481,6 +540,8 @@ final class PlayerController {
             currentTime = 0
             furthestTime = 0
             duration = info.video.duration ?? 0
+            await AudioEffects.shared.apply(to: item)
+            guard ticket == request else { return }
             player.replaceCurrentItem(with: item)
             stepGoal = nil
             fileFrameRate = nil
@@ -825,15 +886,18 @@ final class PlayerController {
         SharedEngine.reportRefused(url)
         do {
             var fresh = try await SharedEngine.player(videoId: info.video.id)
-            guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap, audioTrack: audioTrackID) else { return }
+            guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume) else { return }
             let item = try await Self.makeItem(for: source, fallback: fresh)
             guard ticket == request else { return }
             applyQualityCap(to: item)
             fresh.video = info.video
             self.info = fresh
+            useLoudness(of: source, in: fresh)
             streamURL = Self.url(of: source)
             let resume = currentTime
             let wasPlaying = player.timeControlStatus != .paused || player.currentItem?.status == .failed
+            await AudioEffects.shared.apply(to: item)
+            guard ticket == request else { return }
             player.replaceCurrentItem(with: item)
             if !fresh.isLive {
                 await player.seek(to: CMTime(seconds: resume, preferredTimescale: 600))
@@ -885,6 +949,18 @@ final class PlayerController {
             from: group.options, filteredAndSortedAccordingToPreferredLanguages: [language])
         if let option = matches.first { item.select(option, in: group) }
     }
+
+    private func useLoudness(of source: PlaybackSource, in info: PlayerInfo) {
+        if case .separate(_, let audio) = source {
+            loudnessGainDb = audio.loudnessGainDb
+        } else {
+            loudnessGainDb = info.loudnessGainDb
+        }
+        applyVolume()
+    }
+
+    /// Android's "Stable volume", off by default.
+    static var stableVolume: Bool { UserDefaults.standard.bool(forKey: "videoStableVolume") }
 
     private static func makeItem(for source: PlaybackSource, fallback info: PlayerInfo) async throws -> AVPlayerItem {
         switch source {
