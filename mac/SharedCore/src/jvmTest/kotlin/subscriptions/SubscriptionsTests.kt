@@ -1,0 +1,127 @@
+package subscriptions
+
+import io.github.aedev.flow.data.subscriptions.ChannelRssClient
+import io.github.aedev.flow.data.subscriptions.ChannelRssParser
+import io.github.aedev.flow.shared.FlowSubscriptions
+import io.github.aedev.flow.shared.SharedSubscription
+import io.github.aedev.flow.shared.SharedSubscriptionsState
+import java.nio.file.Files
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+private fun entry(id: String, path: String, published: Instant) =
+    """
+    <entry>
+      <yt:videoId>$id</yt:videoId>
+      <title>Title &amp; $id</title>
+      <link rel="alternate" href="https://www.youtube.com/$path"/>
+      <published>${published.toString().substringBefore('.').removeSuffix("Z")}+00:00</published>
+      <media:group>
+        <media:title>Title &amp; $id</media:title>
+        <media:thumbnail url="https://i.ytimg.com/vi/$id/hqdefault.jpg" width="480" height="360"/>
+        <media:community><media:statistics views="42"/></media:community>
+      </media:group>
+    </entry>
+    """
+
+private fun feed(vararg entries: String) =
+    """<?xml version="1.0" encoding="UTF-8"?>
+    <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+      <author><name>A channel</name></author>
+      ${entries.joinToString("")}
+    </feed>"""
+
+private val yesterday: Instant = Instant.now().minusSeconds(86_400)
+
+class SubscriptionsTests {
+    @Test
+    fun readsAChannelFeedAndTellsShortsFromVideos() {
+        val parsed =
+            ChannelRssParser.parse(
+                feed(entry("video000001", "watch?v=video000001", yesterday), entry("short000001", "shorts/short000001", yesterday)),
+            )
+        assertEquals("A channel", parsed.channelName)
+        assertEquals(listOf("video000001", "short000001"), parsed.entries.map { it.videoId })
+        assertEquals("Title & video000001", parsed.entries[0].title)
+        assertEquals(listOf(false, true), parsed.entries.map { it.isShort })
+        assertEquals(42L, parsed.entries[0].viewCount)
+        assertEquals(yesterday.epochSecond, parsed.entries[0].publishedAtMillis / 1000)
+    }
+
+    @Test
+    fun aMissingChannelFeedFallsBackToItsUploadsPlaylist() =
+        runBlocking {
+            val asked = mutableListOf<String>()
+            val client = ChannelRssClient()
+            client.transport = { url ->
+                asked += url
+                if ("channel_id" in url) 404 to "" else 200 to feed(entry("video000002", "watch?v=video000002", yesterday))
+            }
+            val result = client.fetch("UCabc")
+            assertEquals("video000002", result.getOrThrow().entries.single().videoId)
+            assertTrue(asked.last().endsWith("playlist_id=UUabc"))
+        }
+
+    /** The whole path: fetch, sort and filter through Android's ViewModel, then reopen with nothing to fetch. */
+    @Test
+    fun showsTheFeedAndRemembersItAfterARelaunch() =
+        runBlocking {
+            val directory = Files.createTempDirectory("flow-subs").toString()
+            val subscriptions = listOf(SharedSubscription("UCzed", "Zed", ""), SharedSubscription("UCamy", "Amy", ""))
+            FlowSubscriptions.restart(directory)
+            FlowSubscriptions.fakeFeeds { url ->
+                val id = if ("UCzed" in url) "videozed001" else "videoamy001"
+                200 to feed(entry(id, "watch?v=$id", yesterday))
+            }
+            FlowSubscriptions.setSubscriptions(subscriptions)
+
+            val first = state { it.videos.size == 2 }
+            assertEquals(setOf("videozed001", "videoamy001"), first.videos.map { it.video.id }.toSet())
+            assertEquals(listOf("Zed", "Amy"), first.channels.map { it.name })
+
+            FlowSubscriptions.setSortMode("NAME_ASC")
+            FlowSubscriptions.togglePin("UCzed")
+            val sorted = state { it.sortMode == "NAME_ASC" && it.pinnedCount == 1 }
+            assertEquals(listOf("Amy", "Zed"), sorted.channels.map { it.name })
+            assertEquals(listOf("Zed", "Amy"), sorted.quickAccess.map { it.name })
+
+            FlowSubscriptions.createGroup("Music", listOf("UCamy"), inAll = true)
+            state { it.chips.any { chip -> chip.name == "Music" } }
+            FlowSubscriptions.selectGroup("Music")
+            val grouped = state { it.selectedChip == "Music" && it.videos.size == 1 }
+            assertEquals("videoamy001", grouped.videos.single().video.id)
+            FlowSubscriptions.selectGroup(null)
+
+            FlowSubscriptions.restart(directory)
+            FlowSubscriptions.fakeFeeds { 500 to "" }
+            FlowSubscriptions.setSubscriptions(subscriptions)
+            val reopened = state { it.videos.size == 2 }
+            assertEquals("NAME_ASC", reopened.sortMode)
+            assertEquals(listOf("Zed", "Amy"), reopened.quickAccess.map { it.name })
+            assertEquals(listOf("Music"), reopened.chips.map { it.name })
+        }
+
+    private suspend fun state(ready: (SharedSubscriptionsState) -> Boolean): SharedSubscriptionsState {
+        val latest = MutableStateFlow<SharedSubscriptionsState?>(null)
+        val observer = FlowSubscriptions.observe { latest.value = it }
+        FlowSubscriptions.load()
+        return try {
+            withTimeout(60_000) { latest.filterNotNull().first(ready) }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            val last = latest.value
+            throw AssertionError(
+                "Never ready: videos=${last?.videos?.map { it.video.id }} channels=${last?.channels?.map { it.name }} " +
+                    "failed=${last?.failedChannelNames} chips=${last?.chips?.map { it.name }}",
+            )
+        } finally {
+            observer.cancel()
+        }
+    }
+}

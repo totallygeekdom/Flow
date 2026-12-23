@@ -4,9 +4,9 @@ package io.github.aedev.flow.data.local.dao
 import io.github.aedev.flow.data.local.JsonFile
 import io.github.aedev.flow.data.local.entity.SubscriptionGroupEntity
 import io.github.aedev.flow.shared.compat.File
+import io.github.aedev.flow.shared.compat.synchronized
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.serialization.builtins.ListSerializer
 
 class SubscriptionGroupDao(file: File) {
@@ -14,8 +14,12 @@ class SubscriptionGroupDao(file: File) {
     private val groups = MutableStateFlow(store.read().orEmpty().sortedBy { it.sortOrder })
 
     private fun edit(change: (List<SubscriptionGroupEntity>) -> List<SubscriptionGroupEntity>) {
-        groups.update { change(it).sortedBy(SubscriptionGroupEntity::sortOrder) }
-        store.write(groups.value)
+        synchronized(this) {
+            val changed = change(groups.value).sortedBy(SubscriptionGroupEntity::sortOrder)
+            // Saved before anyone sees it, so what has been on screen survives a quit.
+            store.write(changed)
+            groups.value = changed
+        }
     }
 
     fun getAllGroups(): Flow<List<SubscriptionGroupEntity>> = groups

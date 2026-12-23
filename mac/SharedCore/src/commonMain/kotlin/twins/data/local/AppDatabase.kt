@@ -6,15 +6,19 @@ import io.github.aedev.flow.data.local.dao.CacheDao
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-class DownloadRecord(val videoId: String)
+data class DownloadRecord(val videoId: String)
 
-class DownloadWithItems(val download: DownloadRecord)
+data class DownloadWithItems(val download: DownloadRecord)
 
-/** The Mac has no downloads yet, so none count as watched. */
+/** The downloads the Mac app hands over; a downloaded video counts as watched. */
 class DownloadDao {
     private val none = MutableStateFlow(emptyList<DownloadWithItems>())
 
     fun getVideoDownloads(): Flow<List<DownloadWithItems>> = none
+
+    internal fun replace(downloads: List<DownloadWithItems>) {
+        none.value = downloads
+    }
 }
 
 class AppDatabase(private val cacheDao: CacheDao) {

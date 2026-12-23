@@ -40,8 +40,9 @@ class CacheDao(file: File) {
             val transaction = Transaction(LinkedHashMap(rows.value))
             val result = withContext(transaction) { block() }
             if (transaction.changed) {
-                rows.value = transaction.rows
+                // Saved before anyone sees it, so what has been on screen survives a quit.
                 store.write(transaction.rows.values.toList())
+                rows.value = transaction.rows
             }
             result
         }
