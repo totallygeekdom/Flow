@@ -31,7 +31,7 @@ struct HomeView: View {
 
     private var isList: Bool { viewMode == "LIST" }
 
-    /// Android's "Cards per row", set under Settings > Playback.
+    /// Android's "Cards per row", set under Settings > Appearance.
     @AppStorage("homeFeedColumns") private var feedColumns = FeedColumns.auto.rawValue
 
     private var home: HomeModel { library.home }
@@ -47,7 +47,7 @@ struct HomeView: View {
             Group {
                 if !feedEnabled {
                     ContentUnavailableView("Home Feed Disabled", systemImage: "house.slash",
-                                           description: Text("Personalized recommendations are turned off. You can turn them on again in Settings > Home."))
+                                           description: Text("Personalized recommendations are turned off. You can turn them on again in Settings > Feeds & content."))
                 } else if onAll {
                     content
                 } else {

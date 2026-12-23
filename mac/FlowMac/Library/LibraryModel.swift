@@ -30,7 +30,7 @@ final class LibraryModel {
         data = dataStore.load() ?? LibraryData()
         // Loading FlowNeuro also moves over anything the old Swift engine learned.
         refreshSharedStats()
-        // Settings > Subscriptions > Refresh on launch (Android's default: off).
+        // Settings > Feeds & content > Refresh on launch (Android's default: off).
         if UserDefaults.standard.bool(forKey: "refreshSubscriptionsOnLaunch") {
             Task { await refreshSubscriptions() }
         }
@@ -299,7 +299,7 @@ final class LibraryModel {
         save()
     }
 
-    /// The Subscriptions feed with your settings applied (Settings > Subscriptions).
+    /// The Subscriptions feed with your settings applied (Settings > Feeds & content).
     var filteredSubscriptionFeed: [Video] {
         let defaults = UserDefaults.standard
         let unplayable = defaults.bool(forKey: "hideUnplayableSubscriptions") ? Set(data.unplayableVideoIds) : []
