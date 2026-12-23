@@ -138,7 +138,7 @@ struct RecapView: View {
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16))
+        .panelSurface()
     }
 
     private func number(_ value: String, _ label: String) -> some View {

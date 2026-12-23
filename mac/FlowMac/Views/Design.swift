@@ -1,0 +1,60 @@
+import SwiftUI
+
+/// The shapes and controls every screen shares, so the app follows macOS's look in one place.
+/// Use these instead of writing a corner size or a chip by hand.
+enum Design {
+    /// A video or playlist picture on a card.
+    static let thumbnailRadius: CGFloat = 16
+    /// The smaller picture at the start of a list row.
+    static let rowThumbnailRadius: CGFloat = 10
+    /// A tinted box that groups related things.
+    static let panelRadius: CGFloat = 20
+}
+
+extension View {
+    /// Rounds a picture's corners. "Continuous" is the smooth curve macOS uses for its own shapes.
+    func thumbnailShape(_ radius: CGFloat = Design.thumbnailRadius) -> some View {
+        clipShape(.rect(cornerRadius: radius, style: .continuous))
+    }
+
+    /// The soft box behind a group of things.
+    func panelSurface() -> some View {
+        background(.quaternary.opacity(0.5), in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
+    }
+
+    /// The pill over a thumbnail: a length, "LIVE", or a count of videos.
+    func thumbnailBadge() -> some View {
+        font(.caption2.monospacedDigit().weight(.semibold))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(.black.opacity(0.7), in: Capsule())
+            .foregroundStyle(.white)
+            .padding(7)
+    }
+}
+
+/// A capsule of Liquid Glass that picks a filter; the chosen one is filled with the accent colour.
+struct FlowChip: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    init(_ title: String, isSelected: Bool, action: @escaping () -> Void) {
+        self.title = title
+        self.isSelected = isSelected
+        self.action = action
+    }
+
+    var body: some View {
+        Group {
+            if isSelected {
+                Button(title, action: action).buttonStyle(.glassProminent)
+            } else {
+                Button(title, action: action).buttonStyle(.glass)
+            }
+        }
+        .buttonBorderShape(.capsule)
+        .clickable()
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}

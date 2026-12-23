@@ -4,7 +4,7 @@ name: FlowMac
 options:
   bundleIdPrefix: io.github.aedev
   deploymentTarget:
-    macOS: "14.0"
+    macOS: "26.0"
   createIntermediateGroups: true
 packages:
   FlowCore:

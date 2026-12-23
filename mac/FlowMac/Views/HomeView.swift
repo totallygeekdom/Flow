@@ -41,21 +41,22 @@ struct HomeView: View {
     private var onAll: Bool { state.selectedChip == "all" }
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
+            if !feedEnabled {
+                ContentUnavailableView("Home Feed Disabled", systemImage: "house.slash",
+                                       description: Text("Personalized recommendations are turned off. You can turn them on again in Settings > Feeds & content."))
+            } else if onAll {
+                content
+            } else {
+                chipContent
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A safe-area bar lets the feed scroll underneath, with the system's soft edge.
+        .safeAreaBar(edge: .top) {
             if feedEnabled && state.chips.count > 1 {
                 HomeChipRow(chips: state.chips, selected: state.selectedChip) { home.selectChip($0) }
             }
-            Group {
-                if !feedEnabled {
-                    ContentUnavailableView("Home Feed Disabled", systemImage: "house.slash",
-                                           description: Text("Personalized recommendations are turned off. You can turn them on again in Settings > Feeds & content."))
-                } else if onAll {
-                    content
-                } else {
-                    chipContent
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("Home")
         .toolbar {
@@ -214,7 +215,6 @@ struct HomeView: View {
                 ScrollView {
                     VStack(spacing: 20) {
                         Color.clear.frame(height: 0).id("top")
-                            .onGeometryChange(for: Bool.self) { $0.frame(in: .named("home")).minY >= -1 } action: { isAtTop = $0 }
                         LazyVGrid(columns: grid, spacing: 20) {
                             ForEach(state.cards.prefix(columns)) { card($0) }
                         }
@@ -233,6 +233,8 @@ struct HomeView: View {
                     }
                     .padding(16)
                 }
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 }
+                    action: { _, atTop in isAtTop = atTop }
                 .coordinateSpace(name: "home")
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
                 .onPreferenceChange(PreviewFrames.self) { cardFrames = $0 }
@@ -253,7 +255,7 @@ struct HomeView: View {
                         } label: {
                             Label("New videos", systemImage: "arrow.up")
                         }
-                        .modifier(GlassProminentButton())
+                        .buttonStyle(.glassProminent)
                         .padding(.top, 8)
                     }
                 }
@@ -321,12 +323,12 @@ private struct HomeChipRow: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(chips) { chip in
-                    Toggle(chip.label, isOn: Binding(get: { chip.key == selected }, set: { _ in select(chip.key) }))
-                        .toggleStyle(.button)
-                        .buttonBorderShape(.capsule)
-                        .help("Show \(chip.label) on Home")
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(chips) { chip in
+                        FlowChip(chip.label, isSelected: chip.key == selected) { select(chip.key) }
+                            .help("Show \(chip.label) on Home")
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -355,15 +357,10 @@ private struct MixCard: View {
                             Rectangle().fill(.quaternary)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .thumbnailShape()
                     .overlay(alignment: .bottomTrailing) {
                         Label("\(mix.videos.count)", systemImage: "list.and.film")
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
-                            .foregroundStyle(.white)
-                            .padding(6)
+                            .thumbnailBadge()
                     }
                 Text(title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
                 Text(mix.seed.channelName).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -386,16 +383,9 @@ struct SeenAfterASecond: ViewModifier {
     @State private var visible = false
 
     func body(content: Content) -> some View {
-        if #available(macOS 15, *) {
-            content
-                .onScrollVisibilityChange(threshold: 0.5) { visible = $0 }
-                .task(id: visible) { await record() }
-        } else {
-            content
-                .onAppear { visible = true }
-                .onDisappear { visible = false }
-                .task(id: visible) { await record() }
-        }
+        content
+            .onScrollVisibilityChange(threshold: 0.5) { visible = $0 }
+            .task(id: visible) { await record() }
     }
 
     private func record() async {
@@ -465,18 +455,13 @@ private struct ContinueWatchingRow: View {
                     }
                 }
                 .overlay(alignment: .bottom) { WatchedBar(videoId: entry.id) }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .thumbnailShape()
                 .overlay(alignment: .bottomTrailing) {
                     // Android shows the time left, not the length.
                     if let duration = entry.video.duration,
                        let left = Video.format(seconds: max(duration - (entry.position ?? entry.progress * duration), 0)) {
                         Text(left)
-                            .font(.caption2.monospacedDigit().weight(.semibold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
-                            .foregroundStyle(.white)
-                            .padding(6)
+                            .thumbnailBadge()
                     }
                 }
             HStack(alignment: .top) {
@@ -515,17 +500,6 @@ private struct HomeShortsRow: View {
                     }
                 }
             }
-        }
-    }
-}
-
-/// Liquid Glass where the system has it.
-private struct GlassProminentButton: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            content.buttonStyle(.glassProminent)
-        } else {
-            content.buttonStyle(.borderedProminent)
         }
     }
 }

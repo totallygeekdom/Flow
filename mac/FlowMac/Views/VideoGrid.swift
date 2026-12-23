@@ -160,27 +160,18 @@ struct VideoCard: View {
                 }
                 .overlay { PreviewSurface(videoId: video.id) }
                 .overlay(alignment: .bottom) { if !isPreviewing { WatchedBar(videoId: video.id) } }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .thumbnailShape()
                 .overlay(alignment: .topTrailing) {
                     if badged, !isPreviewing {
                         Image(systemName: "wand.and.stars")
-                            .font(.caption2.weight(.semibold))
-                            .padding(4)
-                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
-                            .foregroundStyle(.white)
-                            .padding(6)
+                            .thumbnailBadge()
                             .help("Changed by DeArrow")
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if let duration = badge ?? video.formattedDuration, !isPreviewing {
                         Text(duration)
-                            .font(.caption2.monospacedDigit().weight(.semibold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
-                            .foregroundStyle(.white)
-                            .padding(6)
+                            .thumbnailBadge()
                     }
                 }
 
