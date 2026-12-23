@@ -4,6 +4,26 @@
 <dict>
 	<!-- A translation server at home usually has no certificate (Settings > Language & region).
 	     Xcode adds the other keys, listed in project.yml. -->
+	<!-- "Open in Flow" on a right-clicked link or selected text (App/OpenLinks.swift). -->
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMessage</key>
+			<string>openLink</string>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Open in Flow</string>
+			</dict>
+			<key>NSPortName</key>
+			<string>Flow</string>
+			<key>NSSendTypes</key>
+			<array>
+				<string>NSStringPboardType</string>
+				<string>public.url</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
