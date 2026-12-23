@@ -1,0 +1,141 @@
+package facade
+
+import io.github.aedev.flow.shared.LibraryHost
+import io.github.aedev.flow.shared.SharedLibrarySync
+import io.github.aedev.flow.shared.SharedSyncRun
+import io.github.aedev.flow.shared.compat.File
+import io.github.aedev.flow.sync.canonical.CanonicalWatchHistory
+import io.github.aedev.flow.sync.protocol.SyncSerialization
+import io.github.aedev.flow.sync2.linking.DeviceMeta
+import io.github.aedev.flow.sync2.emptyDb
+import io.github.aedev.flow.sync2.engine.Session
+import io.github.aedev.flow.sync2.heldStore
+import io.github.aedev.flow.sync2.linking.Code
+import io.github.aedev.flow.sync2.linking.addScanned
+import io.github.aedev.flow.sync2.linking.answerShown
+import io.github.aedev.flow.sync2.linking.createLanGroup
+import io.github.aedev.flow.sync2.linking.newOffer
+import io.github.aedev.flow.sync2.linking.readCode
+import io.github.aedev.flow.sync2.linking.listenOn
+import io.github.aedev.flow.sync2.newMember
+import io.github.aedev.flow.sync2.store.GroupStore
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+
+private const val LINK = "default-link"
+
+/** A made-up phone and Mac paired into a LAN group as in the app, each then running the sync over what it holds. */
+class SharedSyncRunTests {
+    private class Library : LibraryHost {
+        var history = emptyMap<String, CanonicalWatchHistory>()
+        var loaded = true
+        var saves = true
+
+        fun watch(
+            id: String,
+            at: Long,
+        ) {
+            history = history + (id to CanonicalWatchHistory(videoId = id, title = "Video $id", watchedAtMs = at, durationSeconds = 100))
+        }
+
+        fun ids() = history.keys.sorted()
+
+        override suspend fun records(): Map<String, List<String>>? =
+            if (!loaded) null else mapOf("watch_history" to SyncSerialization.encodeWatchHistory(history.values.toList()).lines)
+
+        override suspend fun apply(merged: Map<String, List<String>>): Map<String, List<String>>? {
+            if (!saves) return null
+            merged["watch_history"]?.let { lines ->
+                for (record in SyncSerialization.decodeWatchHistory(lines)) {
+                    history = if (record.deleted) history - record.videoId else history + (record.videoId to record)
+                }
+            }
+            return records()
+        }
+    }
+
+    private inner class Device(scope: TestScope) {
+        val keys = newMember()
+        val db = scope.emptyDb()
+        val local = heldStore(db)
+        val library = Library()
+        private val directory = "build/test-libraries/${Random.nextLong()}".also { File(it).mkdirs() }
+        private val run = SharedSyncRun(db, local, keys, SharedLibrarySync(directory), library)
+
+        suspend fun session() = Session.open(db, GroupStore(local, null), keys)
+
+        suspend fun sync() = run.run()
+
+        /** What a LAN session brings: the other's roster and objects. */
+        suspend fun hear(other: Device) {
+            local.addEntries(other.local.entries())
+            for (path in other.local.list(emptyMap()).first) {
+                if (local.getObject(path) == null) local.putObject(path, other.local.getObject(path)!!)
+            }
+        }
+    }
+
+    private suspend fun TestScope.paired(): Pair<Device, Device> {
+        val phone = Device(this)
+        val mac = Device(this)
+        createLanGroup(phone.db, phone.local, phone.keys, DeviceMeta("app", "Phone", "android"), LINK)
+        phone.db.profiles().choose("phone", LINK, caughtUp = true)
+        val offer = newOffer(null, "Mac", listenOn(listOf("127.0.0.1")))
+        withContext(Dispatchers.Default) {
+            coroutineScope {
+                val shown = async { answerShown(offer, mac.keys, DeviceMeta("app", "Mac", "desktop")) { true }.finish(mac.db, mac.local, null, "mac") }
+                addScanned(phone.session(), readCode(offer.qr) as Code.New, phone.keys, LINK) { true }
+                shown.await()
+            }
+        }
+        return phone to mac
+    }
+
+    @Test
+    fun a_first_sync_keeps_both_libraries_and_a_later_removal_travels() =
+        runTest {
+            val (phone, mac) = paired()
+            phone.library.watch("fromPhone", 1_000)
+            mac.library.watch("fromMac", 2_000)
+
+            phone.sync()
+            mac.hear(phone)
+            mac.sync()
+            phone.hear(mac)
+            phone.sync()
+            assertEquals(listOf("fromMac", "fromPhone"), mac.library.ids())
+            assertEquals(listOf("fromMac", "fromPhone"), phone.library.ids())
+
+            mac.library.history -= "fromPhone"
+            mac.sync()
+            phone.hear(mac)
+            phone.sync()
+            assertEquals(listOf("fromMac"), phone.library.ids())
+        }
+
+    @Test
+    fun nothing_is_taken_as_removed_or_read_while_the_library_cannot_be_used() =
+        runTest {
+            val (phone, mac) = paired()
+            phone.library.watch("fromPhone", 1_000)
+            phone.sync()
+            mac.hear(phone)
+
+            mac.library.loaded = false
+            assertNull(mac.sync())
+            mac.library.loaded = true
+            mac.library.saves = false
+            assertNull(mac.sync())
+            mac.library.saves = true
+            mac.sync()
+            assertEquals(listOf("fromPhone"), mac.library.ids())
+        }
+}
