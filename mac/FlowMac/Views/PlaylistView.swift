@@ -57,6 +57,7 @@ struct PlaylistView: View {
                 var details = page.playlist
                 details.thumbnailURL = details.thumbnailURL ?? playlist.thumbnailURL
                 loaded = details
+                library.refreshSaved(details)
                 videos = page.videos
                 continuation = page.continuation
             } catch {
@@ -140,8 +141,7 @@ struct PlaylistView: View {
                 .buttonStyle(.plain)
                 .clickable()
                 .contextMenu {
-                    QueueMenuItems(video: video)
-                    AddToPlaylistMenu(video: video)
+                    VideoMenuItems(video: video)
                 }
                 .padding(.horizontal)
             }

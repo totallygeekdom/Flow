@@ -147,6 +147,10 @@ struct ContentView: View {
         )) { video in
             DownloadSheet(video: video)
         }
+        // Details, from any video's right-click menu.
+        .sheet(item: Binding(get: { library.detailsVideo }, set: { library.detailsVideo = $0 })) { video in
+            VideoDetailsSheet(video: video)
+        }
         // Asks for a playlist's name when something sets `library.nameRequest`.
         .alert(
             library.nameRequest?.renaming == nil ? "New Playlist" : "Rename Playlist",

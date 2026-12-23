@@ -31,6 +31,9 @@ final class PlayerController {
     /// Shorts page can cover the player with the poster instead of showing the last video's frame.
     private(set) var hasShownFrames = false
     private(set) var errorMessage: String?
+    /// What to try, under [errorMessage].
+    private(set) var errorHint: String?
+    private(set) var errorOffersSessionReset = false
     private(set) var isPlaying = false
     /// Playback position, updated four times a second while playing.
     private(set) var currentTime: Double = 0
@@ -88,7 +91,12 @@ final class PlayerController {
     }
     /// Up next for the current video, and the token that loads its comments.
     private(set) var related: [Video] = []
+    /// Where the next page of related videos loads from; nil at the end.
+    private(set) var relatedContinuation: String?
+    private(set) var relatedLoadFailed = false
+    @ObservationIgnored private var isLoadingRelated = false
     private(set) var commentsToken: String?
+    private(set) var commentsTurnedOff = false
     /// YouTube's own like count for the current video, when the watch page has one.
     private(set) var likeCount: Int?
     private(set) var subscriberText: String?
@@ -294,7 +302,10 @@ final class PlayerController {
         player.isMuted = false
         refreshSponsorState()
         related = []
+        relatedContinuation = nil
+        relatedLoadFailed = false
         commentsToken = nil
+        commentsTurnedOff = false
         likeCount = nil
         subscriberText = nil
         liveChatToken = nil
@@ -304,7 +315,7 @@ final class PlayerController {
         selectedCaption = nil
         captionCues = []
         isLoading = true
-        errorMessage = nil
+        clearError()
         hasShownFrames = false
         hasEnded = false
         player.pause()
@@ -391,11 +402,10 @@ final class PlayerController {
             // A newer request replaced this one, or you left before it finished: nothing to report.
             guard ticket == request, !Task.isCancelled, !(error is CancellationError),
                   (error as? URLError)?.code != .cancelled else { return }
-            errorMessage = error.localizedDescription
-            // Remember videos that are really gone, so the feed can hide them. A "sign in to
-            // confirm you're not a bot" answer says nothing about the video.
-            if case InnerTubeError.unplayable(let reason) = error,
-               !reason.localizedCaseInsensitiveContains("sign in"), !reason.localizedCaseInsensitiveContains("bot") {
+            show(error)
+            // Remember videos that are really gone, so the feed can hide them. A bot wall or a
+            // rate limit says nothing about the video.
+            if (error as? PlayerRefusal)?.lasting == true {
                 library.markUnplayable(video.id)
                 // A removed video mustn't stop a playlist.
                 if queue.hasNext, queue.currentIndex < queue.videos.count - 1 { Task { await playNextInQueue() } }
@@ -447,13 +457,54 @@ final class PlayerController {
     private func loadWatchNext(for videoId: String) async {
         guard let next = try? await SharedEngine.watchNext(videoId: videoId),
               info?.video.id == videoId else { return }
-        related = next.related
+        related = withoutWatched(suggestable(next.related, to: videoId))
+        relatedContinuation = next.relatedContinuation
         commentsToken = next.commentsToken
+        commentsTurnedOff = next.commentsTurnedOff
         chapters = next.chapters
         likeCount = next.likeCount
         subscriberText = next.subscriberText
         liveChatToken = next.liveChatToken
         chatReplayToken = next.chatReplayToken
+    }
+
+    /// The next page of related videos, once the end of the list is reached.
+    func loadMoreRelated() async {
+        guard let token = relatedContinuation, !isLoadingRelated, let videoId = info?.video.id else { return }
+        isLoadingRelated = true
+        relatedLoadFailed = false
+        defer { isLoadingRelated = false }
+        do {
+            let page = try await SharedEngine.moreRelated(token)
+            // The video may have changed while YouTube answered.
+            guard relatedContinuation == token, info?.video.id == videoId else { return }
+            var shown = Set(related.map(\.id))
+            // A later page drops watched videos outright: the list already has others.
+            related += suggestable(page.videos, to: videoId)
+                .filter { !isHiddenAsWatched($0) && shown.insert($0.id).inserted }
+            relatedContinuation = page.continuation
+        } catch {
+            if relatedContinuation == token { relatedLoadFailed = true }
+        }
+    }
+
+    /// Android's related rules: not this video, each once, and no Shorts when they're turned off.
+    private func suggestable(_ videos: [Video], to videoId: String) -> [Video] {
+        let shorts = UserDefaults.standard.object(forKey: "shortsContentEnabled") as? Bool ?? true
+        var seen: Set<String> = [videoId]
+        return videos.filter { (shorts || !$0.isShort) && seen.insert($0.id).inserted }
+    }
+
+    private func isHiddenAsWatched(_ video: Video) -> Bool {
+        UserDefaults.standard.bool(forKey: "hideWatchedSuggestions")
+            && library.visible([video], hideWatched: true).isEmpty
+            && !library.data.isBlocked(video.channelId)
+    }
+
+    /// The first page keeps everything when all of it is watched, so autoplay can carry on.
+    private func withoutWatched(_ videos: [Video]) -> [Video] {
+        let unwatched = videos.filter { !isHiddenAsWatched($0) }
+        return unwatched.isEmpty ? videos : unwatched
     }
 
     /// Whether the full video page is showing. When it isn't, the video keeps
@@ -476,10 +527,13 @@ final class PlayerController {
         request += 1
         requestedID = nil
         isLoading = false
-        errorMessage = nil
+        clearError()
         hasEnded = false
         related = []
+        relatedContinuation = nil
+        relatedLoadFailed = false
         commentsToken = nil
+        commentsTurnedOff = false
         likeCount = nil
         subscriberText = nil
         liveChatToken = nil
@@ -525,6 +579,29 @@ final class PlayerController {
         Recap.progress(info.video, isLive: info.isLive, position: currentTime, duration: duration)
     }
 
+    private func show(_ error: Error) {
+        let refusal = error as? PlayerRefusal
+        errorMessage = error.localizedDescription
+        errorHint = refusal?.hint ?? "Try again later or check your network connection."
+        errorOffersSessionReset = refusal?.offersSessionReset ?? false
+    }
+
+    private func clearError() {
+        errorMessage = nil
+        errorHint = nil
+        errorOffersSessionReset = false
+    }
+
+    /// Loads the video that failed again, from the start of the request.
+    func retry(resettingSession: Bool = false) async {
+        guard let video = nowPlaying else { return }
+        if resettingSession { SharedEngine.resetSession() }
+        player.replaceCurrentItem(with: nil)
+        // Not you opening it: don't go fullscreen or hold it paused again.
+        advancingTo = video.id
+        await play(video)
+    }
+
     /// HLS picks its own quality as bandwidth allows; this caps it.
     private func applyQualityCap(to item: AVPlayerItem?) {
         let height = Double(heightCap)
@@ -567,7 +644,7 @@ final class PlayerController {
             if wasPlaying { player.rate = playRate }
         } catch {
             guard ticket == request else { return }
-            errorMessage = error.localizedDescription
+            show(error)
         }
     }
 

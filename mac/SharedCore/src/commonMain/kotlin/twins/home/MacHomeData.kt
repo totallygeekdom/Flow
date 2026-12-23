@@ -29,6 +29,7 @@ internal object MacHomeData {
     val liked = MutableStateFlow<List<LikedVideoInfo>>(emptyList())
     val disliked = MutableStateFlow<Set<String>>(emptySet())
     val playlistVideos = MutableStateFlow<List<Video>>(emptyList())
+    val savedShorts = MutableStateFlow<List<Video>>(emptyList())
 
     fun requireContext(): Context = context ?: error("FlowHome.start wasn't called")
 }

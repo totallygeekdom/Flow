@@ -106,6 +106,8 @@ struct PlaylistPanes<Header: View, Rows: View>: View {
 struct PlaylistHeader<Actions: View>: View {
     let title: String
     let details: String
+    /// The description you wrote, on your own playlists.
+    var about: String?
     let coverURL: URL?
     @ViewBuilder let actions: Actions
 
@@ -125,6 +127,7 @@ struct PlaylistHeader<Actions: View>: View {
                 .frame(maxWidth: 360)
             Text(title).font(.title.bold())
             if !details.isEmpty { Text(details).foregroundStyle(.secondary) }
+            if let about { Text(about).selectableText() }
             actions
         }
         .frame(maxWidth: .infinity, alignment: .leading)

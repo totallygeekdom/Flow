@@ -247,6 +247,10 @@ struct VideoDetailView: View {
                         }
                     }
             }
+            if playerController.requestedID == video.id, !playerController.isLoading,
+               let message = playerController.errorMessage {
+                PlayerErrorPanel(videoId: video.id, title: message)
+            }
             titleAndActions(width: mainWidth, openSave: wide ? { panel = .save } : nil)
             descriptionBox
             if let chatSource, openedPanel != .liveChat {
@@ -264,6 +268,10 @@ struct VideoDetailView: View {
                     }
                 }
                 .id("comments")
+            } else if commentsEnabled, playerController.info?.video.id == video.id,
+                      playerController.commentsTurnedOff {
+                Label("Comments are turned off", systemImage: "bubble.left.and.exclamationmark.bubble.right")
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -599,9 +607,17 @@ struct VideoDetailView: View {
                         NavigationLink(value: video) { VideoRow(video: video) }
                             .buttonStyle(.plain)
                             .contextMenu {
-                                QueueMenuItems(video: video)
-                                AddToPlaylistMenu(video: video)
+                                VideoMenuItems(video: video)
                             }
+                    }
+                }
+                if playerController.relatedLoadFailed {
+                    Button("Couldn't load more. Try Again") { Task { await playerController.loadMoreRelated() } }
+                        .frame(maxWidth: .infinity)
+                } else if let token = playerController.relatedContinuation {
+                    // Lazy, so the next page is only asked for once the end scrolls into view.
+                    LazyVStack {
+                        LoadMoreRow { await playerController.loadMoreRelated() }.id(token)
                     }
                 }
             }

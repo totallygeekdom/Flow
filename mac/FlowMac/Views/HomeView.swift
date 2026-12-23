@@ -162,7 +162,7 @@ struct HomeView: View {
                             ForEach(state.mixes) { MixCard(mix: $0) }
                         } else {
                             ForEach(state.chipVideos) { video in
-                                VideoGridCell(video: video, showsNotInterested: true, asRow: isList)
+                                VideoGridCell(video: video, asRow: isList)
                                     .onAppear { home.chipCardShown(video.id) }
                             }
                         }
@@ -272,7 +272,7 @@ struct HomeView: View {
     }
 
     private func card(_ card: HomeSnapshot.Card) -> some View {
-        VideoGridCell(video: card.video, showsNotInterested: true,
+        VideoGridCell(video: card.video,
                       reason: card.fromChannelMemory ? "From a channel you watch" : nil, asRow: isList)
             .help(card.why)
             .background {
@@ -443,7 +443,9 @@ private struct ContinueWatchingRow: View {
                         NavigationLink(value: entry.video) { card(entry) }
                             .buttonStyle(.plain)
                             .contextMenu {
-                                Button("Remove from History") { library.removeFromHistory(entry.id) }
+                                VideoMenuItems(video: entry.video) {
+                                    Button("Remove from History", systemImage: "trash") { library.removeFromHistory(entry.id) }
+                                }
                             }
                     }
                 }

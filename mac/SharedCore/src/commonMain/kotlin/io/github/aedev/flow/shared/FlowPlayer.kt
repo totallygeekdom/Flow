@@ -31,12 +31,15 @@ object FlowPlayer {
     suspend fun player(videoId: String): SharedPlayer {
         if (YouTube.visitorData.isNullOrBlank()) mintVisitor()
         var outcome = walk(videoId)
+        var freshVisitorWalled = false
         // A bot wall refuses the visitor, not the video, so ask once more as someone new.
         if (outcome.player == null && PlayabilityVerdict.wallExplains(outcome.reasons)) {
             resetVisitor()
             mintVisitor()
             outcome = walk(videoId)
+            freshVisitorWalled = PlayabilityVerdict.wallExplains(outcome.reasons)
         }
+        outcome.refusal?.let { it.error = playerError(outcome.reasons, freshVisitorWalled, it.refusal.orEmpty()) }
         return outcome.player ?: outcome.refusal ?: throw (outcome.error ?: IllegalStateException("YouTube didn't answer."))
     }
 
@@ -53,6 +56,12 @@ object FlowPlayer {
     /** Forgets the anonymous visitor id, for when YouTube starts refusing the URLs it handed out. */
     fun resetVisitor() {
         YouTube.visitorData = null
+    }
+
+    /** Android's "Reset YouTube session": a new visitor, and no client held back. */
+    fun resetSession() {
+        resetVisitor()
+        gates.clear()
     }
 
     private suspend fun mintVisitor() {
@@ -77,6 +86,8 @@ private val VISITOR_WALLED = setOf("VISIONOS", "ANDROID_VR")
 /** Which clients playback was recently refused for. Android's ClientGateRegistry, without its web tokens. */
 internal class ClientGates(private val time: TimeSource = TimeSource.Monotonic) {
     private val until = ConcurrentHashMap<String, TimeMark>()
+
+    fun clear() = until.clear()
 
     /** True when the refusal counts against the client: an expired link doesn't. */
     fun reportDenied(url: String): Boolean {
@@ -270,6 +281,10 @@ class SharedPlayer(
     val storyboardSpec: String? = null,
 ) {
     internal var captionRenderer: PlayerResponse.Captions.PlayerCaptionsTracklistRenderer? = null
+
+    /** Set alongside [refusal] by [FlowPlayer.player]. */
+    var error: SharedPlayerError? = null
+        internal set
 }
 
 /** [width] and [height] are 0 for audio. */

@@ -13,6 +13,8 @@ public struct Comment: Identifiable, Hashable, Sendable {
     public var replyCount: Int
     /// Loads the replies; nil when there are none or they can't be loaded.
     public var repliesToken: String?
+    /// Set on the pinned comment: who pinned it, as YouTube words it.
+    public var pinnedText: String?
 
     public init(id: String, author: String, authorChannelId: String? = nil, avatarURL: URL? = nil,
                 text: String, publishedText: String? = nil, likeText: String? = nil, replyCount: Int = 0,
@@ -70,6 +72,9 @@ public struct WatchNext: Sendable {
     /// Where a stream's chat starts, live or replayed.
     public var liveChatToken: String?
     public var chatReplayToken: String?
+    /// Where the next page of [related] loads from.
+    public var relatedContinuation: String?
+    public var commentsTurnedOff = false
 
     public init(related: [Video], commentsToken: String?, chapters: [Chapter] = [], likeCount: Int? = nil) {
         self.likeCount = likeCount

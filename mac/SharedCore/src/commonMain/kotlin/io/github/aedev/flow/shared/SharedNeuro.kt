@@ -51,6 +51,12 @@ object SharedNeuro {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun notInterested(video: SharedVideo): Unit = lock.withLock { FlowNeuroEngine.markNotInterested(androidVideo(video)) }
 
+    /** Android's "Mark as repetitive": rests the card's subject. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun repetitive(video: SharedVideo) {
+        lock.withLock { FlowNeuroEngine.markRepetitive(requireContext(), androidVideo(video)) }
+    }
+
     @Throws(Throwable::class, CancellationException::class)
     suspend fun subscriptionChanged(channelId: String, channelName: String, subscribed: Boolean): Unit =
         lock.withLock { FlowNeuroEngine.onChannelSubscriptionChanged(requireContext(), channelId, channelName, subscribed) }

@@ -52,6 +52,8 @@ struct UserPlaylistView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(DownloadManager.self) private var downloads
     @State private var confirmingDelete = false
+    @State private var editing = false
+    @State private var choosingCover = false
     @State private var query = ""
     @State private var order = PlaylistOrder.manual
     @State private var selecting = false
@@ -102,6 +104,8 @@ struct UserPlaylistView: View {
             }
             .onAppear { order = PlaylistOrder.stored(for: playlist.id) }
             .onChange(of: order) { order.store(for: playlist.id) }
+            .sheet(isPresented: $editing) { PlaylistEditSheet(playlist: playlist) }
+            .sheet(isPresented: $choosingCover) { PlaylistCoverSheet(playlistId: playlist.id) }
             .confirmationDialog("Delete \"\(playlist.name)\"?", isPresented: $confirmingDelete) {
                 Button("Delete", role: .destructive) {
                     library.deletePlaylist(playlist.id)
@@ -117,7 +121,7 @@ struct UserPlaylistView: View {
 
     private func header(_ playlist: UserPlaylist, videos: [Video]) -> some View {
         PlaylistHeader(title: playlist.name, details: "\(playlist.videos.count) videos",
-                       coverURL: playlist.videos.first?.thumbnailURL) {
+                       about: playlist.description, coverURL: playlist.coverURL) {
             if !videos.isEmpty {
                 HStack {
                     Button("Play All", systemImage: "play.fill") { play(videos, from: 0, title: playlist.name) }
@@ -143,7 +147,8 @@ struct UserPlaylistView: View {
                 Menu {
                     Button("Export…") { PlaylistExport(name: playlist.name, videos: playlist.videos).save() }
                         .disabled(playlist.videos.isEmpty)
-                    Button("Rename…") { library.nameRequest = PlaylistNameRequest(renaming: playlist) }
+                    Button("Edit Playlist…") { editing = true }
+                    Button("Change Cover…") { choosingCover = true }
                     Button("Delete Playlist", role: .destructive) { confirmingDelete = true }
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -176,14 +181,14 @@ struct UserPlaylistView: View {
         .buttonStyle(.plain)
         .clickable()
         .contextMenu {
-            QueueMenuItems(video: video)
-            AddToPlaylistMenu(video: video)
-            if order == .manual {
-                Button("Move to Top") { move(video.id, toStart: true, in: playlist) }
-                Button("Move to Bottom") { move(video.id, toStart: false, in: playlist) }
-            }
-            Button("Remove from Playlist", role: .destructive) {
-                library.removeFromPlaylist([video.id], from: playlist.id)
+            VideoMenuItems(video: video) {
+                if order == .manual {
+                    Button("Move to Top", systemImage: "arrow.up.to.line") { move(video.id, toStart: true, in: playlist) }
+                    Button("Move to Bottom", systemImage: "arrow.down.to.line") { move(video.id, toStart: false, in: playlist) }
+                }
+                Button("Remove from Playlist", systemImage: "text.badge.minus", role: .destructive) {
+                    library.removeFromPlaylist([video.id], from: playlist.id)
+                }
             }
         }
     }

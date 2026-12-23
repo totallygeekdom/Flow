@@ -131,7 +131,7 @@ struct SearchResultsBody: View {
                         ForEach(block) { item in
                             switch item {
                             case .video(let video):
-                                VideoGridCell(video: video, showsNotInterested: true, asRow: isListMode)
+                                VideoGridCell(video: video, asRow: isListMode)
                             case .playlist(let playlist):
                                 NavigationLink(value: playlist) {
                                     PlaylistCard(playlist: playlist, fillsWidth: !isListMode)
@@ -287,7 +287,7 @@ private struct SearchStripView: View {
     private var videos: some View {
         let collapsed = strip.collapsedCount ?? strip.videos.count
         ForEach(expanded ? strip.videos : Array(strip.videos.prefix(collapsed))) { video in
-            VideoGridCell(video: video, showsNotInterested: true, asRow: isWide)
+            VideoGridCell(video: video, asRow: isWide)
         }
         if strip.videos.count > collapsed {
             Button(expanded ? "Show less" : "Show more", systemImage: expanded ? "chevron.up" : "chevron.down") {
