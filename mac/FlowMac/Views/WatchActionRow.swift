@@ -81,9 +81,11 @@ struct WatchActionRow<LikeDislike: View>: View {
             if downloads.isDownloaded(video.id) {
                 Button("Show Downloaded File") { downloads.reveal(video.id) }
             } else {
-                switch downloads.states[video.id] {
-                case .downloading, .preparing, .finishing:
+                switch downloads.state(of: video.id) {
+                case .downloading, .preparing, .finishing, .queued, .waiting:
                     Button("Cancel Download") { downloads.cancel(video.id) }
+                case .paused:
+                    Button("Resume Download") { downloads.resume(video.id) }
                 case .failed:
                     Button("Retry Download") { downloads.retry(video) }
                 case nil:

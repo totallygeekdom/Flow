@@ -74,6 +74,9 @@ public enum BackupSettings {
 
     /// Keys the Mac app saves that have nothing to import.
     static let macOnly: Set<String> = [
+        "downloadsSort",     // Android's Downloads page has no saved sort
+        "lastBatchDownloadQuality",      // device-only on Android, never in its backups
+        "lastDownloadSubtitleLanguage",  // device-only on Android, never in its backups
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
         "settingsPage",      // the Settings page you were last on
@@ -284,7 +287,6 @@ public enum BackupSettings {
         .toggle("downloadsConfirmDelete", "downloads_confirm_delete"),
         .toggle("notifDownloadsEnabled", "notif_downloads_enabled"),
         .toggle("autoDownloadPlaylistAdditions", "auto_download_playlist_additions"),
-        .toggle("channelAutoDownloadEnabled", "channel_auto_download_enabled"),
         .toggle("channelAutoDownloadShorts", "channel_auto_download_shorts"),
         .toggle("channelAutoDownloadWifiOnly", "channel_auto_download_wifi_only"),
         Rule(mac: "channelAutoDownloadQuality") { $0.strings?["channel_auto_download_quality"].map(Value.string) },
