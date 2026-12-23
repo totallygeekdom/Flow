@@ -5,3 +5,6 @@ internal expect fun platformLanguageTag(): String
 
 /** The Mac's region, e.g. "US", or "" if unknown. */
 internal expect fun platformCountry(): String
+
+/** Writes to the system log, which keeps it even when the app isn't run from a terminal. */
+internal expect fun platformLog(message: String)
