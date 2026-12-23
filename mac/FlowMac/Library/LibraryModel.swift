@@ -63,6 +63,15 @@ final class LibraryModel {
         save()
     }
 
+    /// Subscribes to the channels of an import that you don't follow yet, and says how many.
+    func addSubscriptions(_ channels: [Channel]) -> Int {
+        let new = channels.filter { !data.isSubscribed($0.id) }
+        guard !new.isEmpty else { return 0 }
+        data.subscriptions.insert(contentsOf: new, at: 0)
+        save()
+        return new.count
+    }
+
     /// Fetches the channels that are due, as Android does, and reads the stored videos for Home.
     func refreshSubscriptions() async {
         guard !isLoadingSubscriptions else { return }

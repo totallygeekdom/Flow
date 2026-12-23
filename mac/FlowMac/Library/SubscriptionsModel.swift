@@ -201,6 +201,16 @@ final class SubscriptionsModel {
         return (queue ?? []).map(Self.video)
     }
 
+    // MARK: Import
+
+    /// The channels in a NewPipe export, looked up on YouTube.
+    func readNewPipeExport(_ json: String, progress: @escaping @Sendable (Int, Int) -> Void) async throws -> [CoreChannel] {
+        let channels = try await engine.readNewPipeExport(json: json) { done, total in
+            progress(Int(truncating: done), Int(truncating: total))
+        }
+        return channels.map { CoreChannel(id: $0.id, name: $0.name, thumbnailURL: URL(string: $0.thumbnailUrl)) }
+    }
+
     // MARK: Groups
 
     func createGroup(_ name: String, channelIds: [String], inAll: Bool) {

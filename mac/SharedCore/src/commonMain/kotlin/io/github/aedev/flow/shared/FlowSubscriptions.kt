@@ -1,5 +1,8 @@
 package io.github.aedev.flow.shared
 
+import io.github.aedev.flow.data.backup.NewPipeChannelRef
+import io.github.aedev.flow.data.backup.NewPipeSubscriptionCodec
+import io.github.aedev.flow.data.backup.NewPipeSubscriptionEntry
 import io.github.aedev.flow.data.engagement.FeedInvalidationBus
 import io.github.aedev.flow.data.innertube.RssSubscriptionService
 import io.github.aedev.flow.data.innertube.SubscriptionRefreshStage
@@ -41,7 +44,16 @@ import io.github.aedev.flow.ui.screens.subscriptions.buildSubscriptionFailureRep
 import io.github.aedev.flow.ui.screens.subscriptions.isUngrouped
 import io.github.aedev.flow.ui.screens.subscriptions.quickAccessChannels
 import io.github.aedev.flow.ui.screens.subscriptions.sortSubscriptions
+import io.github.aedev.flow.innertube.YouTube
+import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
@@ -55,6 +67,9 @@ private const val QUICK_ACCESS_LIMIT = 15
 
 /** SubscriptionPostsPagingSource.CHANNELS_PER_PAGE. */
 private const val POSTS_CHANNELS_PER_ROUND = 8
+
+/** BackupRepository.importNewPipe's limit. */
+private const val NEWPIPE_LOOKUPS = 5
 
 class SharedSubscription(val id: String, val name: String, val thumbnailUrl: String)
 
@@ -306,6 +321,60 @@ object FlowSubscriptions {
 
     /** So the next round 0 fetches every channel again. */
     fun forgetCachedPosts() = engine.posts.invalidate()
+
+    /**
+     * The YouTube channels in a NewPipe subscription export, their ids, names and pictures looked up
+     * as Android's BackupRepository.importNewPipe does. Adding them to the library is the app's job.
+     * [onProgress] is told how many have been looked up, on a background thread.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun readNewPipeExport(json: String, onProgress: (done: Int, total: Int) -> Unit): List<SharedSubscription> {
+        val entries = NewPipeSubscriptionCodec.decode(json).getOrThrow()
+        onProgress(0, entries.size)
+        val lookups = Semaphore(NEWPIPE_LOOKUPS)
+        val count = Mutex()
+        var done = 0
+        val channels =
+            coroutineScope {
+                entries
+                    .map { entry ->
+                        async(PerformanceDispatcher.networkIO) {
+                            lookups.withPermit {
+                                resolve(entry).also { count.withLock { onProgress(++done, entries.size) } }
+                            }
+                        }
+                    }.awaitAll()
+                    .filterNotNull()
+                    .distinctBy { it.id }
+            }
+        val names = channels.map { it.name }.filter(String::isNotEmpty)
+        if (names.isNotEmpty()) {
+            try {
+                FlowNeuroEngine.bootstrapFromSubscriptions(names)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("NewPipeImport", "FlowNeuro didn't learn from the import: ${e.message}")
+            }
+        }
+        return channels
+    }
+
+    /** A handle that doesn't resolve is kept as `@handle`; a /user/ or /c/ link that doesn't is dropped. */
+    private suspend fun resolve(entry: NewPipeSubscriptionEntry): SharedSubscription? {
+        val channelId =
+            when (val ref = entry.ref) {
+                is NewPipeChannelRef.Id -> ref.channelId
+                is NewPipeChannelRef.Handle -> YouTube.resolveChannelId(ref.url).getOrElse { "@${ref.handle}" }
+                is NewPipeChannelRef.Legacy -> YouTube.resolveChannelId(ref.url).getOrNull() ?: return null
+            }
+        val header = if (channelId.startsWith("UC")) YouTube.channelLanding(channelId).getOrNull()?.header else null
+        return SharedSubscription(
+            id = channelId,
+            name = entry.name.ifBlank { header?.title.orEmpty() }.ifBlank { channelId },
+            thumbnailUrl = header?.avatarUrl.orEmpty(),
+        )
+    }
 
     /** Call after the app changed one of the settings in UserDefaults. */
     fun settingsChanged() = PlayerPreferences.settingsChanged()

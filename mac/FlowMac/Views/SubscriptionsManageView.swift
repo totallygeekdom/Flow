@@ -1,5 +1,6 @@
 import SwiftUI
 import FlowCore
+import UniformTypeIdentifiers
 
 /// Android's Manage mode: search your channels, sort them, pin them and unsubscribe.
 struct SubscriptionsManageView: View {
@@ -10,6 +11,10 @@ struct SubscriptionsManageView: View {
     @State private var query = ""
     @State private var unsubscribed: Channel?
     @State private var newGroupChannel: String?
+    @State private var choosingFile = false
+    /// What the NewPipe import is doing, or how it ended.
+    @State private var importStatus: String?
+    @State private var isImporting = false
 
     private static let sortModes = [
         ("DEFAULT", "Default"), ("NAME_ASC", "Name (A–Z)"),
@@ -51,8 +56,24 @@ struct SubscriptionsManageView: View {
                 .menuStyle(.button)
                 .fixedSize()
                 .tooltip("Sort channels")
+                IconButton("Import NewPipe Backup", systemImage: "square.and.arrow.down") { choosingFile = true }
+                    .disabled(isImporting)
             }
             .padding()
+
+            if let importStatus {
+                HStack(spacing: 8) {
+                    if isImporting { ProgressView().controlSize(.small) }
+                    Text(importStatus).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    if !isImporting {
+                        IconButton("Dismiss", systemImage: "xmark") { self.importStatus = nil }
+                            .buttonStyle(.borderless)
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 6)
+            }
 
             List {
                 if !pinned.isEmpty {
@@ -77,11 +98,35 @@ struct SubscriptionsManageView: View {
         .overlay(alignment: .bottom) {
             if let channel = unsubscribed { undoBanner(channel) }
         }
+        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.json]) { result in
+            if case .success(let url) = result { Task { await importNewPipe(url) } }
+        }
         .newGroupPrompt(for: $newGroupChannel, model: library.subscriptions)
         .task(id: unsubscribed) {
             guard unsubscribed != nil else { return }
             try? await Task.sleep(for: .seconds(6))
             if !Task.isCancelled { unsubscribed = nil }
+        }
+    }
+
+    private func importNewPipe(_ url: URL) async {
+        isImporting = true
+        importStatus = "Importing subscriptions from NewPipe backup..."
+        defer { isImporting = false }
+        do {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let json = try String(contentsOf: url, encoding: .utf8)
+            let channels = try await model.readNewPipeExport(json) { done, total in
+                Task { @MainActor in
+                    // A late update mustn't replace the result.
+                    if isImporting { importStatus = "Importing subscriptions from NewPipe backup... \(done) of \(total)" }
+                }
+            }
+            let added = library.addSubscriptions(channels)
+            importStatus = "Imported \(channels.count) NewPipe \(channels.count == 1 ? "subscription" : "subscriptions"), \(added) new"
+        } catch {
+            importStatus = "Failed to import NewPipe backup: \(error.localizedDescription)"
         }
     }
 
