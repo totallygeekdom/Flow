@@ -41,13 +41,17 @@ struct VideoGrid: View {
 /// One video in a grid: big thumbnail with duration, then title and channel.
 struct VideoCard: View {
     let video: Video
+    /// Settings > Playback. Thumbnails only by default, like Ryan's Android setup; titles are opt-in.
+    @AppStorage("dearrowThumbnails") private var dearrowThumbnails = true
+    @AppStorage("dearrowTitles") private var dearrowTitles = false
+    @State private var branding: DeArrowBranding?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Color.clear
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay {
-                    AsyncImage(url: video.thumbnailURL) { image in
+                    AsyncImage(url: (dearrowThumbnails ? branding?.thumbnailURL : nil) ?? video.thumbnailURL) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
                     } placeholder: {
                         Rectangle().fill(.quaternary)
@@ -67,7 +71,7 @@ struct VideoCard: View {
                     }
                 }
 
-            Text(video.title)
+            Text((dearrowTitles ? branding?.title : nil) ?? video.title)
                 .font(.headline)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -77,6 +81,10 @@ struct VideoCard: View {
                 .lineLimit(1)
         }
         .contentShape(Rectangle())
+        .task(id: video.id) {
+            guard dearrowThumbnails || dearrowTitles, !video.isShort else { return }
+            branding = await DeArrow.branding(for: video.id)
+        }
     }
 
     private var subtitle: String {

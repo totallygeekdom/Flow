@@ -35,6 +35,18 @@ final class VideoTests: XCTestCase {
         XCTAssertTrue(data.userPlaylists.isEmpty)
     }
 
+    func testDeArrowPolicy() throws {
+        let json = #"{"titles":[{"title":"Plain >Title","original":false,"votes":3,"locked":false},{"title":"Orig","original":true,"votes":9,"locked":false}],"thumbnails":[{"timestamp":12.5,"original":false,"votes":-2,"locked":false},{"timestamp":null,"original":true,"votes":1,"locked":false}]}"#
+        let response = try JSONDecoder().decode(DeArrow.Response.self, from: Data(json.utf8))
+        let branding = try XCTUnwrap(DeArrow.resolve(response, videoId: "abc"))
+        XCTAssertEqual(branding.title, "Plain Title")
+        // The only non-voted-down thumbnail is the original one, so keep YouTube's.
+        XCTAssertNil(branding.thumbnailURL)
+        let real = try JSONDecoder().decode(DeArrow.Response.self, from: Data(#"{"titles":[],"thumbnails":[{"timestamp":4,"original":false,"votes":0,"locked":false}]}"#.utf8))
+        XCTAssertEqual(DeArrow.resolve(real, videoId: "abc")?.thumbnailURL?.absoluteString,
+                       "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=abc&time=4.0")
+    }
+
     func testBlockedChannels() throws {
         var data = LibraryData()
         data.blockChannel(Channel(id: "UC1", name: "One"))

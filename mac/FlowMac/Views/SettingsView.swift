@@ -7,6 +7,8 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = true
     @AppStorage("preferredQuality") private var preferredQuality = "1080p"
+    @AppStorage("dearrowThumbnails") private var dearrowThumbnails = true
+    @AppStorage("dearrowTitles") private var dearrowTitles = false
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
     @State private var confirmingReset = false
@@ -22,6 +24,10 @@ struct SettingsView: View {
                     set: { playerController.autoplay = $0 }
                 ))
                 Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
+                Toggle("DeArrow thumbnails", isOn: $dearrowThumbnails)
+                    .help("Replace clickbait thumbnails with community-made ones (dearrow.ajay.app)")
+                Toggle("DeArrow titles", isOn: $dearrowTitles)
+                    .help("Replace clickbait titles with community-made ones")
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }
 
