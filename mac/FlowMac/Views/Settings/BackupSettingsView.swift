@@ -1,6 +1,6 @@
-import AppKit
 import SwiftUI
 import FlowCore
+import UniformTypeIdentifiers
 
 extension SettingsPage {
     static let backup = SettingsPage(
@@ -16,22 +16,21 @@ struct BackupSettingsView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(PlayerController.self) private var playerController
     @State private var importer = BackupImporter()
+    @State private var choosingFile = false
     @State private var confirmingUndo = false
-    @State private var isDropTarget = false
 
     var body: some View {
         Form {
             Section {
                 LabeledContent {
-                    Button("Choose Backup…") { chooseBackup() }
-                        .help("Choose the backup zip, or the folder it unpacked to")
+                    Button("Choose Backup…") { choosingFile = true }
                         .disabled(importer.isWorking)
                 } label: {
                     SettingLabel(Self.importBackup)
                 }
                 .id(Self.importBackup.title)
             } footer: {
-                Text("On your phone, make a master backup in Flow's settings and copy it to this Mac. Choose the zip or its unpacked folder, or drop either here. You choose what to import before anything changes.")
+                Text("On your phone, make a master backup in Flow's settings and copy the zip to this Mac. You choose what to import before anything changes.")
                     .foregroundStyle(.secondary)
             }
             if let undoable = importer.undoable {
@@ -40,14 +39,10 @@ struct BackupSettingsView: View {
                     .disabled(importer.isWorking)
             }
         }
-        .dropDestination(for: URL.self) { urls, _ in
-            guard !importer.isWorking, importer.opened == nil, let url = urls.first else { return false }
-            Task { await importer.open(url) }
-            return true
-        } isTargeted: { isDropTarget = $0 }
-        .overlay {
-            if isDropTarget {
-                RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: 3).padding(4)
+        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.zip]) { result in
+            switch result {
+            case .success(let url): Task { await importer.open(url) }
+            case .failure(let error): importer.errorMessage = error.localizedDescription
             }
         }
         .sheet(item: $importer.opened) { opened in
@@ -64,23 +59,6 @@ struct BackupSettingsView: View {
         .alert("Backup", isPresented: errorShown(when: importer.opened == nil)) {} message: {
             Text(importer.errorMessage ?? "")
         }
-    }
-
-    /// Shows the Open window. It's AppKit's own, rather than `.fileImporter`, so that it can start
-    /// in Downloads and show every file: what's inside decides whether something is a backup.
-    private func chooseBackup() {
-        let panel = NSOpenPanel()
-        panel.message = "Choose the flow_master_backup zip, or the folder it unpacked to."
-        panel.prompt = "Choose"
-        panel.canChooseFiles = true
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        // A sandboxed app's idea of "home" is its own container, so ask the system for yours.
-        if let home = getpwuid(getuid())?.pointee.pw_dir {
-            panel.directoryURL = URL(fileURLWithPath: String(cString: home)).appendingPathComponent("Downloads")
-        }
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        Task { await importer.open(url) }
     }
 
     private func errorShown(when active: Bool) -> Binding<Bool> {

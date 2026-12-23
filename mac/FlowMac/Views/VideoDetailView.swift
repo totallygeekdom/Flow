@@ -108,7 +108,7 @@ struct VideoDetailView: View {
         }
         .task(id: "\(video.id)\(showVoteCounts)") {
             votes = nil
-            if showVoteCounts { votes = await ReturnYouTubeDislike.votes(for: video.id) }
+            if showVoteCounts, !LocalMedia.isLocal(video.id) { votes = await ReturnYouTubeDislike.votes(for: video.id) }
         }
         .onAppear {
             playerController.setPage(pageID, visible: true)

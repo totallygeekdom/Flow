@@ -121,6 +121,12 @@ interface Serializer<T> {
     suspend fun writeTo(t: T, output: OutputStream)
 }
 
+/** `androidx.datastore.core.CorruptionException`. */
+class CorruptionException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** What to put in place of a file that can't be read. */
+class ReplaceFileCorruptionHandler<T>(val produceNewData: (CorruptionException) -> T)
+
 /** `androidx.datastore.core.DataStore`: one file, read once, written whole on each update. */
 interface DataStore<T> {
     val data: Flow<T>
@@ -129,10 +135,18 @@ interface DataStore<T> {
 }
 
 object DataStoreFactory {
-    fun <T> create(serializer: Serializer<T>, produceFile: () -> File): DataStore<T> = FileDataStore(serializer, produceFile)
+    fun <T> create(
+        serializer: Serializer<T>,
+        corruptionHandler: ReplaceFileCorruptionHandler<T>? = null,
+        produceFile: () -> File,
+    ): DataStore<T> = FileDataStore(serializer, corruptionHandler, produceFile)
 }
 
-private class FileDataStore<T>(private val serializer: Serializer<T>, produceFile: () -> File) : DataStore<T> {
+private class FileDataStore<T>(
+    private val serializer: Serializer<T>,
+    private val corruptionHandler: ReplaceFileCorruptionHandler<T>?,
+    produceFile: () -> File,
+) : DataStore<T> {
     private val file by lazy(produceFile)
     private val mutex = Mutex()
     private val state = MutableStateFlow<Box<T>?>(null)
@@ -142,7 +156,12 @@ private class FileDataStore<T>(private val serializer: Serializer<T>, produceFil
     private suspend fun current(): T {
         state.value?.let { return it.value }
         val text = if (file.exists()) platformReadFile(file.path) else null
-        val value = if (text == null) serializer.defaultValue else serializer.readFrom(InputStream(text))
+        val value =
+            try {
+                if (text == null) serializer.defaultValue else serializer.readFrom(InputStream(text))
+            } catch (e: CorruptionException) {
+                corruptionHandler?.produceNewData?.invoke(e) ?: throw e
+            }
         state.value = Box(value)
         return value
     }

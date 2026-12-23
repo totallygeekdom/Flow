@@ -2,7 +2,7 @@ import Foundation
 
 /// The parts of a backup you can choose to bring in.
 public enum BackupPart: String, CaseIterable, Identifiable, Hashable, Codable, Sendable {
-    case subscriptions, history, liked, watchLater, playlists, blockedChannels, recommendations, settings
+    case subscriptions, history, liked, watchLater, playlists, blockedChannels, notes, recommendations, settings
 
     public var id: String { rawValue }
 
@@ -14,6 +14,7 @@ public enum BackupPart: String, CaseIterable, Identifiable, Hashable, Codable, S
         case .watchLater: "Watch Later"
         case .playlists: "Playlists and Saved Shorts"
         case .blockedChannels: "Blocked channels"
+        case .notes: "Notes"
         case .recommendations: "Recommendations"
         case .settings: "Settings"
         }
@@ -110,11 +111,12 @@ public struct BackupLibrary: Sendable {
         let shortsHidden = app.settings?.stringSets?["subscription_shorts_excluded_channels"] ?? []
         library.shortsHiddenChannels = Self.byName(Self.unique(shortsHidden.map(channel)))
 
+        library.restoreNotes((app.notes ?? []).compactMap(AndroidRecords.note))
+
         note(music, "music item", "music items")
         note(localFiles, "video file on the phone", "video files on the phone")
         note(missingVideos, "playlist entry without video details", "playlist entries without video details")
         note(app.subscriptionGroups?.count ?? 0, "subscription group", "subscription groups")
-        note(app.notes?.count ?? 0, "note", "notes")
         note(app.searchHistory?.count ?? 0, "past search", "past searches")
     }
 
@@ -127,6 +129,7 @@ public struct BackupLibrary: Sendable {
         case .watchLater: library.watchLater.count
         case .playlists: library.userPlaylists.count + library.savedPlaylists.count
         case .blockedChannels: library.blockedChannels.count
+        case .notes: library.videoNotes.count + library.channelNotes.count
         case .recommendations, .settings: 0
         }
     }
@@ -180,6 +183,10 @@ public struct BackupLibrary: Sendable {
             }
         case .blockedChannels:
             data.blockedChannels = Self.unique(data.blockedChannels + library.blockedChannels)
+        case .notes:
+            // A note already written here stays as it is.
+            let here = Set(data.notes.map(\.id))
+            data.restoreNotes(library.notes.filter { !here.contains($0.id) })
         case .recommendations, .settings:
             break
         }
@@ -197,6 +204,10 @@ public struct BackupLibrary: Sendable {
             data.userPlaylists = []
             data.savedPlaylists = []
         case .blockedChannels: data.blockedChannels = []
+        case .notes:
+            data.videoNotes = [:]
+            data.channelNotes = [:]
+            data.noteInfo = [:]
         case .recommendations, .settings: break
         }
     }
@@ -211,6 +222,7 @@ public struct BackupLibrary: Sendable {
         case .playlists:
             Set(data.savedPlaylists.map(\.id) + data.userPlaylists.flatMap { list in [list.id] + list.videos.map { "\(list.id)/\($0.id)" } })
         case .blockedChannels: Set(data.blockedChannels.map(\.id))
+        case .notes: Set(data.notes.map(\.id))
         case .recommendations, .settings: []
         }
     }

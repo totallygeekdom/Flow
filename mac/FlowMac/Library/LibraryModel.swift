@@ -8,6 +8,8 @@ struct PlaylistNameRequest: Identifiable {
     let id = UUID()
     var renaming: UserPlaylist?
     var adding: Video?
+    /// "Add all" from a playlist page into a new one.
+    var addingAll: [Video] = []
 }
 
 @MainActor
@@ -65,8 +67,8 @@ final class LibraryModel {
         save()
     }
 
-    func setChannelNote(_ text: String, channelId: String) {
-        data.setChannelNote(text, channelId: channelId)
+    func setChannelNote(_ text: String, on channel: Channel) {
+        data.setNote(text, on: channel)
         save()
     }
 
@@ -122,6 +124,8 @@ final class LibraryModel {
     /// Teaches both engines. The Swift one always learns, so turning the shared engine
     /// off later still leaves a trained Home.
     private func learn(_ interaction: Interaction, video: Video, description: String? = nil) {
+        // A file on this Mac teaches the recommendations nothing, as on Android.
+        guard !LocalMedia.isLocal(video.id) else { return }
         neuro.record(interaction, video: video, description: description)
         sharedNeuro("record") { try await SharedRecommendations.record(interaction, video: video, description: description) }
     }
@@ -153,8 +157,10 @@ final class LibraryModel {
 
     func didStartWatching(_ video: Video) {
         data.recordWatch(video)
-        home.opened(video.id)
-        sharedNeuro("open") { try await SharedRecommendations.opened(video) }
+        if !LocalMedia.isLocal(video.id) {
+            home.opened(video.id)
+            sharedNeuro("open") { try await SharedRecommendations.opened(video) }
+        }
         save()
     }
 
@@ -194,8 +200,9 @@ final class LibraryModel {
 
     /// `learns` is false for Shorts: Android records no recommendation signal for a Short's like.
     func toggleLike(_ video: Video, description: String? = nil, learns: Bool = true) {
-        if data.toggleLike(video), learns {
-            learn(.liked, video: video, description: description)
+        if data.toggleLike(video) {
+            Recap.action("LIKE")
+            if learns { learn(.liked, video: video, description: description) }
         }
         save()
     }
@@ -204,6 +211,7 @@ final class LibraryModel {
 
     func toggleDislike(_ video: Video, description: String? = nil) {
         if data.toggleDislike(video.id) {
+            Recap.disliked(video)
             learn(.disliked, video: video, description: description)
         }
         save()
@@ -225,13 +233,33 @@ final class LibraryModel {
         save()
     }
 
-    func setNote(_ text: String, videoId: String) {
-        data.setNote(text, videoId: videoId)
+    func setNote(_ text: String, on video: Video) {
+        data.setNote(text, on: video)
+        save()
+    }
+
+    func editNote(_ note: Note, to text: String) {
+        data.editNote(note, to: text)
+        save()
+    }
+
+    func deleteNotes(_ notes: [Note]) {
+        data.deleteNotes(notes)
+        save()
+    }
+
+    func restoreNotes(_ notes: [Note]) {
+        data.restoreNotes(notes)
+        save()
+    }
+
+    func orderNotes(_ notes: [Note]) {
+        data.orderNotes(notes)
         save()
     }
 
     func toggleWatchLater(_ video: Video) {
-        data.toggleWatchLater(video)
+        if data.toggleWatchLater(video) { Recap.action("SAVE") }
         save()
     }
 
@@ -265,6 +293,23 @@ final class LibraryModel {
         save()
     }
 
+    /// Adds the videos a playlist doesn't have yet, in order.
+    func addToPlaylist(_ videos: [Video], to id: String) {
+        data.addToPlaylist(videos, id: id)
+        save()
+    }
+
+    func removeFromPlaylist(_ videoIds: Set<String>, from id: String) {
+        data.removeFromPlaylist(videoIds, id: id)
+        save()
+    }
+
+    /// Keeps your own order; `videoIds` is the whole playlist in its new order.
+    func reorderPlaylist(_ id: String, videoIds: [String]) {
+        data.reorderPlaylist(id, videoIds: videoIds)
+        save()
+    }
+
     func toggleSaved(_ playlist: Playlist) {
         data.toggleSaved(playlist)
         save()
@@ -272,6 +317,7 @@ final class LibraryModel {
 
     func notInterested(_ video: Video) {
         learn(.notInterested, video: video)
+        Recap.action("NOT_INTERESTED")
         home.notInterested(video)
         save()
     }
@@ -279,6 +325,7 @@ final class LibraryModel {
     /// Hides a channel everywhere: Home, Subscriptions and related lists.
     func blockChannel(_ channel: Channel) {
         data.blockChannel(channel)
+        Recap.action("BLOCK_CHANNEL")
         home.dropChannel(channel.id)
         subscriptionFeed.removeAll { $0.channelId == channel.id }
         save()
@@ -326,6 +373,16 @@ final class LibraryModel {
     /// Takes one video out of History (and the resume position that went with it).
     func removeFromHistory(_ videoId: String) {
         data.history.removeAll { $0.id == videoId }
+        save()
+    }
+
+    func restoreHistory(_ entry: HistoryEntry) {
+        data.restoreHistory(entry)
+        save()
+    }
+
+    func clearShortsHistory() {
+        data.clearShortsHistory()
         save()
     }
 

@@ -32,6 +32,9 @@ class OffsetDateTime private constructor(private val millis: Long) {
 class DateTimeParseException(message: String) : RuntimeException(message)
 
 /** java.util.Date, only ever printed in a log line. */
+// Swift would otherwise see this as a second `Date`.
+@OptIn(kotlin.experimental.ExperimentalObjCName::class)
+@kotlin.native.ObjCName("FlowCompatDate")
 class Date(private val millis: Long) {
     override fun toString(): String = kotlin.time.Instant.fromEpochMilliseconds(millis).toString()
 }

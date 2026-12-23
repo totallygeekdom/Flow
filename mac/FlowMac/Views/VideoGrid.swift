@@ -65,6 +65,42 @@ struct VideoGridCell: View {
     }
 }
 
+struct VideoMenuItems: View {
+    let video: Video
+    var showsNotInterested = false
+
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(LibraryModel.self) private var library
+
+    var body: some View {
+        QueueMenuItems(video: video)
+        if let channelId = video.channelId {
+            NavigationLink("Go to Channel", value: Channel(id: channelId, name: video.channelName))
+        }
+        AddToPlaylistMenu(video: video)
+        if !downloads.isDownloaded(video.id) {
+            Button("Download") { downloads.start(video) }
+        }
+        if let channelId = video.channelId {
+            Button("Block Channel") { library.blockChannel(Channel(id: channelId, name: video.channelName)) }
+        }
+        if let channelId = video.channelId, library.isSubscribed(channelId) {
+            let channel = Channel(id: channelId, name: video.channelName)
+            let hidden = library.data.hidesShorts(from: channelId)
+            Button(hidden ? "Show Shorts from This Channel" : "Hide Shorts from This Channel") {
+                library.setShortsHidden(!hidden, for: channel)
+            }
+        }
+        if showsNotInterested {
+            Button("Not Interested") { library.notInterested(video) }
+        }
+        Button("Copy Link") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString("https://youtu.be/\(video.id)", forType: .string)
+        }
+    }
+}
+
 /// Android's buttons on a card, both off by default: "I want more like this" and "Not
 /// interested", and a watched mark that can't be undone from here.
 private struct CardFeedback: View {
@@ -116,7 +152,7 @@ struct VideoCard: View {
             Color.clear
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay {
-                    AsyncImage(url: DeArrow.cardThumbnail(for: video, branding: branding, answered: brandingAnswered,
+                    AsyncImage(url: LocalMedia.isLocal(video.id) ? video.thumbnailURL : DeArrow.cardThumbnail(for: video, branding: branding, answered: brandingAnswered,
                                                           enabled: dearrowEnabled, thumbnailsOnly: dearrowThumbnailsOnly)) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
                     } placeholder: {
@@ -157,7 +193,7 @@ struct VideoCard: View {
         .contentShape(Rectangle())
         .clickable()
         .task(id: video.id) {
-            guard dearrowEnabled, !video.isShort else { return }
+            guard dearrowEnabled, !video.isShort, !LocalMedia.isLocal(video.id) else { return }
             branding = await DeArrow.branding(for: video.id)
             brandingAnswered = true
         }

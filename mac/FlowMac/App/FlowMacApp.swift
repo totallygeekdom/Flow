@@ -36,6 +36,11 @@ struct FlowMacApp: App {
                 .task { BreakReminder.shared.start() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     playerController.finishCurrentVideo()
+                    Recap.flush()
+                }
+                .task { Recap.start(library.data) }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+                    Recap.checkpoint()
                 }
         }
         .commands {

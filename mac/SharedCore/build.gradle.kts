@@ -182,6 +182,63 @@ val storyboardFiles = listOf(
     "io/github/aedev/flow/ui/components/videoplayer/controls/SeekStripFrame.kt",
 )
 
+/** Android's channel page: which tabs show, how one pages and what the watched filter keeps. */
+// Playlist pages: Android's sort orders and the playlist file other Flows can import.
+val playlistFiles =
+    listOf(
+        "data/playlist/PlaylistFile.kt",
+        "ui/components/library/PlaylistSorting.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
+// Notes: the times a note mentions.
+val noteFiles =
+    listOf("data/notes/NoteMoments.kt", "utils/Timestamps.kt").map { "io/github/aedev/flow/$it" }
+
+// Recap: Android's video ledger, what writes it and how it is added up.
+val recapFiles =
+    listOf(
+        "data/stats/LedgerTime.kt",
+        "data/stats/MonthlyLedgerStore.kt",
+        "data/stats/RecapAggregates.kt",
+        "data/stats/RecapModels.kt",
+        "data/stats/VideoStatsLedgerOps.kt",
+        "data/stats/VideoStatsModels.kt",
+        "data/stats/VideoStatsRecorder.kt",
+        "ui/screens/player/WatchSessionTracker.kt",
+        "ui/screens/recap/story/StoryPage.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
+// Local files: how Android hides, filters, sorts and groups them.
+val localMediaFiles =
+    listOf(
+        "data/localmedia/LocalMediaIds.kt",
+        "data/localmedia/LocalMediaItem.kt",
+        "data/localmedia/LocalMediaPreferences.kt",
+        "data/localmedia/LocalMediaVisibility.kt",
+        "ui/screens/library/LocalMediaFilters.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
+val channelFiles = listOf(
+    "io/github/aedev/flow/data/paging/FeedTabPagingSource.kt",
+    "io/github/aedev/flow/data/paging/FeedWatchState.kt",
+    "io/github/aedev/flow/ui/screens/channel/ChannelScreenTab.kt",
+    "io/github/aedev/flow/ui/screens/channel/SectionTarget.kt",
+)
+/** Android's search: its filters, one page's rules and the history entries. FlowSearch is the Swift side. */
+val searchFiles = listOf(
+    "io/github/aedev/flow/data/local/SearchFilter.kt",
+    "io/github/aedev/flow/data/local/SearchHistoryCodec.kt",
+    "io/github/aedev/flow/data/local/SearchHistoryEntries.kt",
+    "io/github/aedev/flow/data/model/ContentDeduplication.kt",
+    "io/github/aedev/flow/data/paging/SearchFilterMapping.kt",
+    "io/github/aedev/flow/data/paging/SearchMusicFallback.kt",
+    "io/github/aedev/flow/data/paging/SearchPagingSource.kt",
+    "io/github/aedev/flow/data/paging/SearchResultItem.kt",
+    "io/github/aedev/flow/data/paging/SearchWatchState.kt",
+    "io/github/aedev/flow/data/search/SearchSuggestionsRepository.kt",
+    "io/github/aedev/flow/ui/components/search/SearchHistoryMatching.kt",
+    "io/github/aedev/flow/ui/components/search/SearchSuggestionPolicy.kt",
+)
 /** The frame-step buttons' arithmetic. SharedFrameStep is the facade. */
 val frameStepFiles = listOf(
     "io/github/aedev/flow/player/FrameStepPolicy.kt",
@@ -257,7 +314,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + syncFiles + queueFiles + sponsorBlockFiles + storyboardFiles + frameStepFiles + subscriptionFiles
+) + flowNeuroFiles + syncFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + frameStepFiles + subscriptionFiles
 
 
 /**
@@ -282,6 +339,10 @@ val twinned = listOf(
 
 /** Java and Android imports, and the Mac stand-ins they're pointed at. */
 val compatImports = mapOf(
+    "androidx.paging.PagingData" to "io.github.aedev.flow.shared.compat.PagingData",
+    "androidx.paging.filter" to "io.github.aedev.flow.shared.compat.filter",
+    "androidx.paging.PagingSource" to "io.github.aedev.flow.shared.compat.PagingSource",
+    "androidx.paging.PagingState" to "io.github.aedev.flow.shared.compat.PagingState",
     "androidx.lifecycle.SavedStateHandle" to "io.github.aedev.flow.shared.compat.SavedStateHandle",
     "com.google.gson.annotations.SerializedName" to "io.github.aedev.flow.shared.compat.SerializedName",
     "android.util.Log" to "io.github.aedev.flow.shared.compat.Log",
@@ -372,6 +433,15 @@ val compatImports = mapOf(
     "androidx.room.Entity" to "io.github.aedev.flow.shared.compat.Entity",
     "androidx.room.PrimaryKey" to "io.github.aedev.flow.shared.compat.PrimaryKey",
     "androidx.room.ColumnInfo" to "io.github.aedev.flow.shared.compat.ColumnInfo",
+    "java.time.Instant" to "io.github.aedev.flow.shared.time.Instant",
+    "java.time.ZoneId" to "io.github.aedev.flow.shared.time.ZoneId",
+    "java.time.ZonedDateTime" to "io.github.aedev.flow.shared.compat.ZonedDateTime",
+    "java.time.LocalDate" to "io.github.aedev.flow.shared.compat.LocalDate",
+    "java.time.YearMonth" to "io.github.aedev.flow.shared.compat.YearMonth",
+    "java.time.DayOfWeek" to "io.github.aedev.flow.shared.compat.DayOfWeek",
+    "androidx.datastore.core.CorruptionException" to "io.github.aedev.flow.shared.compat.CorruptionException",
+    "androidx.datastore.core.handlers.ReplaceFileCorruptionHandler" to
+        "io.github.aedev.flow.shared.compat.ReplaceFileCorruptionHandler",
     "java.time.Duration" to "io.github.aedev.flow.shared.compat.Duration",
     "java.time.OffsetDateTime" to "io.github.aedev.flow.shared.compat.OffsetDateTime",
     "java.time.format.DateTimeParseException" to "io.github.aedev.flow.shared.compat.DateTimeParseException",
