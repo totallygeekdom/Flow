@@ -240,3 +240,24 @@ final class CaptionChoiceTests: XCTestCase {
         XCTAssertNil(CaptionParser.text(in: cues, at: 7))
     }
 }
+
+final class WatchActionTests: XCTestCase {
+    func testDefaultRowFoldsCopyIntoShare() {
+        XCTAssertEqual(WatchAction.row(order: "", hidden: "", combineShare: true, notes: false, markWatched: true),
+                       [.likeDislike, .save, .download, .watched, .share])
+    }
+
+    func testSavedOrderKeepsUnseenButtonsBesideTheirNeighbour() {
+        XCTAssertEqual(WatchAction.ordered("SHARE,LIKE_DISLIKE").prefix(4),
+                       [.share, .copyLink, .copyAtTime, .note])
+    }
+
+    func testMarkWatched() {
+        var data = LibraryData()
+        let video = Video(id: "a", title: "t", channelName: "c")
+        data.setWatched(true, video: video)
+        XCTAssertTrue(data.isWatched("a"))
+        data.setWatched(false, video: video)
+        XCTAssertFalse(data.isWatched("a"))
+    }
+}

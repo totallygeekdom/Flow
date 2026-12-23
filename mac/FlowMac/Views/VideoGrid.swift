@@ -13,10 +13,13 @@ struct VideoGrid: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 360), spacing: 16, alignment: .top)],
                   spacing: 20) {
             ForEach(videos) { video in
-                NavigationLink(value: video) {
-                    VideoCard(video: video)
+                VStack(spacing: 6) {
+                    NavigationLink(value: video) {
+                        VideoCard(video: video)
+                    }
+                    .buttonStyle(.plain)
+                    CardFeedback(video: video)
                 }
-                .buttonStyle(.plain)
                 .contextMenu {
                     QueueMenuItems(video: video)
                     if let channelId = video.channelId {
@@ -47,6 +50,40 @@ struct VideoGrid: View {
             }
         }
         .padding()
+    }
+}
+
+/// Android's buttons on a card, both off by default: "I want more like this" and "Not
+/// interested", and a watched mark that can't be undone from here.
+private struct CardFeedback: View {
+    let video: Video
+    @Environment(LibraryModel.self) private var library
+    @AppStorage("videoCardActionsEnabled") private var showRating = false
+    @AppStorage("videoCardMarkWatchedEnabled") private var showWatched = false
+
+    var body: some View {
+        if showRating || showWatched {
+            HStack(spacing: 4) {
+                if showRating {
+                    Button { library.markInterested(video) } label: {
+                        Label("I want more like this", systemImage: "hand.thumbsup").frame(maxWidth: .infinity)
+                    }
+                    Button { library.notInterested(video) } label: {
+                        Label("Not interested", systemImage: "hand.thumbsdown").frame(maxWidth: .infinity)
+                    }
+                }
+                if showWatched {
+                    let watched = library.data.isWatched(video.id)
+                    Button { library.setWatched(true, video: video) } label: {
+                        Image(systemName: watched ? "eye.fill" : "eye")
+                    }
+                    .disabled(watched)
+                    .help("Mark watched")
+                }
+            }
+            .controlSize(.small)
+            .lineLimit(1)
+        }
     }
 }
 

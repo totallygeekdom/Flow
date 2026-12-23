@@ -86,6 +86,9 @@ struct SettingsView: View {
             CaptionSettingsView()
                 .tabItem { Label("Subtitles", systemImage: "captions.bubble") }
 
+            ActionButtonsSettings()
+                .tabItem { Label("Buttons", systemImage: "hand.thumbsup") }
+
             Form {
                 LabeledContent("Videos learned from", value: library.totalInteractions.formatted())
                 LabeledContent("Top interests", value: library.topInterests(limit: 5).joined(separator: ", "))
