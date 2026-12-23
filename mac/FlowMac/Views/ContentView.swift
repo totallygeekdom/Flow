@@ -146,6 +146,7 @@ extension ContentView {
                 }
             }
             .allowsHitTesting(false)
+            .environment(\.isSwipeUnderlay, true)
         }
     }
 }

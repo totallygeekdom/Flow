@@ -124,7 +124,7 @@ final class DownloadManager {
             try await fetch(bestVideo.url, to: videoFile) { progress($0 * 0.9) }
             try await fetch(bestAudio.url, to: audioFile) { progress(0.9 + $0 * 0.1) }
             finishing()
-            try await join(video: videoFile, audio: audioFile, into: target)
+            try await join(video: videoFile, audio: audioFile, into: target, length: info.video.duration)
         } else if let muxed = info.bestMuxed {
             try await fetch(muxed.url, to: target, progress: progress)
         } else {
@@ -183,20 +183,23 @@ final class DownloadManager {
 
     /// Lays the picture and the sound on one timeline and saves them as one MP4, copying
     /// the streams as they are (no re-encoding, so it takes seconds).
-    private nonisolated static func join(video videoFile: URL, audio audioFile: URL, into target: URL) async throws {
+    private nonisolated static func join(video videoFile: URL, audio audioFile: URL, into target: URL, length: TimeInterval?) async throws {
         let videoAsset = AVURLAsset(url: videoFile)
         let audioAsset = AVURLAsset(url: audioFile)
         guard let videoTrack = try await videoAsset.loadTracks(withMediaType: .video).first,
               let audioTrack = try await audioAsset.loadTracks(withMediaType: .audio).first else {
             throw InnerTubeError.noPlayableStream
         }
-        let duration = try await videoAsset.load(.duration)
+        // AVFoundation reads these fragmented files' picture length as double the real one, so
+        // cap both tracks at the sound's length (accurate) and at the length YouTube gave.
+        var duration = try await audioAsset.load(.duration)
+        if let length, length > 0 { duration = min(duration, CMTime(seconds: length + 1, preferredTimescale: 600)) }
         let range = CMTimeRange(start: .zero, duration: duration)
         let composition = AVMutableComposition()
         try composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)?
             .insertTimeRange(range, of: videoTrack, at: .zero)
         try composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)?
-            .insertTimeRange(CMTimeRange(start: .zero, duration: min(duration, try await audioAsset.load(.duration))), of: audioTrack, at: .zero)
+            .insertTimeRange(range, of: audioTrack, at: .zero)
         guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
             throw InnerTubeError.noPlayableStream
         }

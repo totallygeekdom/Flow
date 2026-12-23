@@ -26,7 +26,10 @@ struct BackGesture: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(WindowReader { box.window = $0 })
+            .background(WindowReader { window in
+                box.window = window
+                Self.logger.notice("window \(window == nil ? "lost" : "captured", privacy: .public)")
+            })
             .onAppear { install() }
             .onDisappear { remove() }
     }
@@ -125,15 +128,23 @@ struct BackGesture: ViewModifier {
 private struct WindowReader: NSViewRepresentable {
     let onWindow: (NSWindow?) -> Void
 
+    /// Reports the window at the moment the view is put into one. (Reading `view.window`
+    /// right after creating the view can be too early, leaving it nil for good.)
+    private final class Probe: NSView {
+        var onWindow: ((NSWindow?) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            onWindow?(window)
+        }
+    }
+
     func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async { onWindow(view.window) }
+        let view = Probe()
+        view.onWindow = onWindow
         return view
     }
 
-    func updateNSView(_ view: NSView, context: Context) {
-        DispatchQueue.main.async { onWindow(view.window) }
-    }
+    func updateNSView(_ view: NSView, context: Context) {}
 }
 
 extension View {

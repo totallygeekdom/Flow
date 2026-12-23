@@ -14,10 +14,13 @@ SRC="${1:?usage: install.sh path/to/Flow.app}"
 DEST_DIR="$HOME/Applications"
 DEST="$DEST_DIR/Flow Mac.app"
 STAGE="$DEST_DIR/.Flow Mac.app.new"
-OLD="$DEST_DIR/.Flow Mac.app.old"
+OLD="$DEST_DIR/.Flow Mac.app.old.$$"
+running() { pgrep -f "Flow Mac.app.*/Contents/MacOS/" >/dev/null 2>&1; }
 
 mkdir -p "$DEST_DIR"
-rm -rf "$STAGE" "$OLD"
+rm -rf "$STAGE"
+# Old copies are only removed once nothing is running from them.
+running || rm -rf "$DEST_DIR"/.Flow\ Mac.app.old*
 ditto "$SRC" "$STAGE"
 
 if ! codesign --verify --deep --strict "$STAGE" 2>/tmp/flow-codesign.err; then
@@ -29,11 +32,12 @@ fi
 
 [ -e "$DEST" ] && mv "$DEST" "$OLD"
 mv "$STAGE" "$DEST"
-rm -rf "$OLD"
+# A running app still reads files from its own bundle, so leave that copy for next time.
+running || rm -rf "$OLD"
 mdimport "$DEST" || true
 
 echo "Installed $DEST"
-if pgrep -f "$DEST/Contents/MacOS/" >/dev/null 2>&1; then
+if running; then
     echo "Flow Mac is running the previous build. Quit it (⌘Q) and open it again to use this one."
 else
     echo "Flow Mac is not running; it's safe to open now."

@@ -6,6 +6,7 @@ import FlowCore
 // `ContentUnavailableView` is Apple's built-in "nothing here yet" layout.
 
 struct HomeView: View {
+    @Environment(\.isSwipeUnderlay) private var isSwipeUnderlay
     @Environment(LibraryModel.self) private var library
 
     var body: some View {
@@ -54,12 +55,14 @@ struct HomeView: View {
         .task {
             // Not awaited: at launch the view is rebuilt right after it appears,
             // which cancels its task and would cancel every request in the load.
+            guard !isSwipeUnderlay else { return }
             if library.homeFeed.isEmpty || library.homeIsStale { Task { await library.refreshHome() } }
         }
     }
 }
 
 struct SubscriptionsView: View {
+    @Environment(\.isSwipeUnderlay) private var isSwipeUnderlay
     @Environment(LibraryModel.self) private var library
     /// Like Android's "Hide watched" in the subscriptions feed.
     @AppStorage("hideWatchedSubscriptions") private var hideWatched = false
@@ -94,6 +97,7 @@ struct SubscriptionsView: View {
             .disabled(library.isLoadingSubscriptions)
         }
         .task {
+            guard !isSwipeUnderlay else { return }
             if library.subscriptionFeed.isEmpty { await library.refreshSubscriptions() }
         }
     }
@@ -369,4 +373,9 @@ struct LibraryView: View {
             }
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Set on the copy of a page shown beneath a back swipe, which must not start loading anything.
+    @Entry var isSwipeUnderlay = false
 }
