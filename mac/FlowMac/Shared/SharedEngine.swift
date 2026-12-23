@@ -6,11 +6,10 @@ import FlowShared
 /// compiled for the Mac (see mac/SharedCore). Kotlin `suspend` functions show up
 /// in Swift as `async throws`, so calling them looks like any other Swift API.
 ///
-/// While the shared core is new, it's opt-in from Settings, and the Swift client in
-/// FlowCore stays as the default.
+/// It's the app's only YouTube engine for browsing: search, related videos, comments,
+/// playlists, channels, Shorts, Explore and Home recommendations all go through it.
+/// (FlowCore's own client still does playback: the player, captions and stream URLs.)
 enum SharedEngine {
-    static var isEnabled: Bool { UserDefaults.standard.bool(forKey: "useSharedEngine") }
-
     /// One page of video results, and the token for the next.
     static func searchVideos(_ query: String, continuation: String? = nil, params: String? = nil) async throws -> CoreSearchResults {
         let page = try await FlowYouTube.shared.searchVideos(query: query, continuation: continuation, params: params)
@@ -50,13 +49,10 @@ enum SharedEngine {
         try await FlowYouTube.shared.suggestions(query: query)
     }
 
-    // MARK: Routed calls
-    // Each of these uses the shared core when the toggle is on and FlowCore's Swift
-    // client otherwise, so views call one function and don't care which engine runs.
+    // MARK: Calls views use
 
     /// Related videos and the comments token for a video.
     static func watchNext(videoId: String) async throws -> CoreWatchNext {
-        guard isEnabled else { return try await InnerTube.shared.watchNext(videoId: videoId) }
         let next = try await FlowYouTube.shared.watchNext(videoId: videoId)
         return CoreWatchNext(
             related: next.related.map(video(from:)),
@@ -69,7 +65,6 @@ enum SharedEngine {
 
     /// A page of comments.
     static func comments(_ token: String) async throws -> CoreCommentsPage {
-        guard isEnabled else { return try await InnerTube.shared.comments(token) }
         return commentsPage(from: try await FlowYouTube.shared.comments(token: token))
     }
 
@@ -138,10 +133,6 @@ enum SharedEngine {
 
     /// A playlist's first page (`continuation` nil) or a later one.
     static func playlist(id: String, continuation: String? = nil) async throws -> CorePlaylistPage {
-        guard isEnabled else {
-            if let continuation { return try await InnerTube.shared.playlistMore(continuation) }
-            return try await InnerTube.shared.playlist(id: id)
-        }
         let page = try await FlowYouTube.shared.playlist(playlistId: id, continuation: continuation)
         let details = CorePlaylist(
             id: id,
@@ -155,14 +146,12 @@ enum SharedEngine {
 
     /// A channel tab's first page.
     static func channel(id: String, tab: ChannelTab, knownName: String = "") async throws -> CoreChannelPage {
-        guard isEnabled else { return try await InnerTube.shared.channel(id: id, tab: tab) }
         let page = try await FlowYouTube.shared.channelTab(channelId: id, channelName: knownName, tab: sharedTab(tab), continuation: nil)
         return channelPage(page, channel: CoreChannel(id: id, name: knownName))
     }
 
     /// The next page of a channel tab.
     static func channelMore(_ channel: CoreChannel, tab: ChannelTab, token: String) async throws -> CoreChannelPage {
-        guard isEnabled else { return try await InnerTube.shared.channelMore(channel, tab: tab, token: token) }
         let page = try await FlowYouTube.shared.channelTab(channelId: channel.id, channelName: channel.name, tab: sharedTab(tab), continuation: token)
         return channelPage(page, channel: channel)
     }

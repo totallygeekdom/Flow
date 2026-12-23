@@ -11,7 +11,7 @@ import FlowShared
 /// Swift sees every Kotlin `suspend fun` as `async throws`. The Kotlin side runs one call
 /// at a time, so these can be called from anywhere.
 enum SharedRecommendations {
-    static var isEnabled: Bool { SharedEngine.isEnabled }
+    static var isEnabled: Bool { true }
 
     private static let directory = FileManager.default
         .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

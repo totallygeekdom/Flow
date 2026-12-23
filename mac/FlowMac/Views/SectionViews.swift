@@ -173,12 +173,7 @@ struct SearchView: View {
             guard !text.isEmpty, text != lastQuery else { suggestions = []; return }
             try? await Task.sleep(for: .milliseconds(200))
             guard !Task.isCancelled else { return }
-            let found: [String]
-            if SharedEngine.isEnabled {
-                found = (try? await SharedEngine.suggestions(for: text)) ?? []
-            } else {
-                found = (try? await InnerTube.shared.suggestions(for: text)) ?? []
-            }
+            let found = (try? await SharedEngine.suggestions(for: text)) ?? []
             // Picking a suggestion changes the text and searches at once; don't
             // reopen the list for a query that's already been searched.
             guard !Task.isCancelled, text != lastQuery else { return }
@@ -196,11 +191,7 @@ struct SearchView: View {
     }
 
     private func nextPage(_ token: String) async throws -> SearchResults {
-        if SharedEngine.isEnabled {
-            try await SharedEngine.searchVideos(lastQuery, continuation: token, params: filterParams)
-        } else {
-            try await InnerTube.shared.searchMore(token)
-        }
+        try await SharedEngine.searchVideos(lastQuery, continuation: token, params: filterParams)
     }
 
     private func search(_ query: String, keepingFilter: Bool = false) async {
@@ -216,13 +207,8 @@ struct SearchView: View {
         errorMessage = nil
         defer { isSearching = false }
         do {
-            // Settings > Playback can switch search to the Android app's own YouTube code.
-            if SharedEngine.isEnabled {
-                results = try await SharedEngine.searchVideos(query, params: filterParams)
-                if !results.filterGroups.isEmpty { filterGroups = results.filterGroups }
-            } else {
-                results = try await InnerTube.shared.searchAll(query)
-            }
+            results = try await SharedEngine.searchVideos(query, params: filterParams)
+            if !results.filterGroups.isEmpty { filterGroups = results.filterGroups }
         } catch {
             errorMessage = error.localizedDescription
         }
