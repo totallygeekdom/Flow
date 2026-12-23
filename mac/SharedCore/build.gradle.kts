@@ -68,6 +68,21 @@ val storyboardFiles = listOf(
     "io/github/aedev/flow/ui/components/videoplayer/controls/SeekStripFrame.kt",
 )
 
+/** Android's search: its filters, one page's rules and the history entries. FlowSearch is the Swift side. */
+val searchFiles = listOf(
+    "io/github/aedev/flow/data/local/SearchFilter.kt",
+    "io/github/aedev/flow/data/local/SearchHistoryCodec.kt",
+    "io/github/aedev/flow/data/local/SearchHistoryEntries.kt",
+    "io/github/aedev/flow/data/model/ContentDeduplication.kt",
+    "io/github/aedev/flow/data/paging/SearchFilterMapping.kt",
+    "io/github/aedev/flow/data/paging/SearchMusicFallback.kt",
+    "io/github/aedev/flow/data/paging/SearchPagingSource.kt",
+    "io/github/aedev/flow/data/paging/SearchResultItem.kt",
+    "io/github/aedev/flow/data/paging/SearchWatchState.kt",
+    "io/github/aedev/flow/data/search/SearchSuggestionsRepository.kt",
+    "io/github/aedev/flow/ui/components/search/SearchHistoryMatching.kt",
+    "io/github/aedev/flow/ui/components/search/SearchSuggestionPolicy.kt",
+)
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -138,7 +153,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles
 
 
 /**
@@ -163,6 +178,8 @@ val twinned = listOf(
 
 /** Java and Android imports, and the Mac stand-ins they're pointed at. */
 val compatImports = mapOf(
+    "androidx.paging.PagingSource" to "io.github.aedev.flow.shared.compat.PagingSource",
+    "androidx.paging.PagingState" to "io.github.aedev.flow.shared.compat.PagingState",
     "androidx.lifecycle.SavedStateHandle" to "io.github.aedev.flow.shared.compat.SavedStateHandle",
     "com.google.gson.annotations.SerializedName" to "io.github.aedev.flow.shared.compat.SerializedName",
     "android.util.Log" to "io.github.aedev.flow.shared.compat.Log",
