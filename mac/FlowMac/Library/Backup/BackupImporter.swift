@@ -66,7 +66,7 @@ final class BackupImporter {
                 // The sandbox only lets us read files you pick, and only between these two calls.
                 let allowed = url.startAccessingSecurityScopedResource()
                 defer { if allowed { url.stopAccessingSecurityScopedResource() } }
-                let backup = try AndroidBackup(zip: Data(contentsOf: url))
+                let backup = try AndroidBackup(contentsOf: url)
                 return Opened(
                     backup: backup,
                     contents: BackupLibrary(backup),
