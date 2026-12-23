@@ -132,6 +132,8 @@ public enum BackupSettings {
         // Home
         .toggle("homeSubscriptionsEnabled", "home_subscriptions_enabled"),
         .toggle("homeShortsShelfEnabled", "home_shorts_shelf_enabled"),
+        .choice("stream_client", "stream_client",
+                ["automatic", "visionos", "visionos_experimental", "tv_simply", "android_vr"]),
         .choice("feedAutoplay", "feed_autoplay", ["OFF", "WIFI_ONLY", "ALWAYS"]),
         .toggle("refreshHomeOnReselect", "refresh_home_on_reselect"),
         .text("trendingRegion", "trending_region"),

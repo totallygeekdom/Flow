@@ -16,7 +16,7 @@ extension SettingsPage {
         ("Look & feel", [.appearance]),
         ("Watching", [.playback, .quality, .language, .feeds, .subscriptions, .integrations]),
         ("Your data", [.history, .downloads, .backup]),
-        ("System", [.notifications, .wellbeing]),
+        ("System", [.network, .notifications, .wellbeing]),
     ]
 
     /// Pages opened from a row on another page, as on Android, rather than from the sidebar.
