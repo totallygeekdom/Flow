@@ -70,7 +70,7 @@ struct ContentView: View {
                     NotificationsView().modifier(SwipeBackPage())
                 }
                 .navigationDestination(for: Video.self) { video in
-                    VideoDetailView(video: video).modifier(SwipeBackPage())
+                    VideoDetailView(video: video).modifier(SwipeBackPage(reachesTitleBar: true))
                 }
                 .navigationDestination(for: Channel.self) { channel in
                     ChannelView(channel: channel).modifier(SwipeBackPage())
@@ -205,6 +205,8 @@ struct ContentView: View {
 /// by AppKit, and an `.offset` around the whole stack changes nothing you can see.
 private struct SwipeBackPage: ViewModifier {
     @Environment(AppState.self) private var appState
+    /// Lets the page draw behind the title bar. Only the video page asks, for its glow.
+    var reachesTitleBar = false
 
     func body(content: Content) -> some View {
         content
@@ -214,9 +216,9 @@ private struct SwipeBackPage: ViewModifier {
             .shadow(color: .black.opacity(appState.swipeOffset > 0 ? 0.25 : 0), radius: 12)
             .offset(x: appState.swipeOffset)
             .background { PageUnderneath() }
-            // Keeps the sliding page inside its column, without cutting it off at the title bar:
-            // `clipped()` did, so nothing (the video's glow) could ever show behind the bar.
-            .mask { Rectangle().ignoresSafeArea(.container, edges: .top) }
+            // Keeps the sliding page inside its column. `clipped()` also cut it off at the title
+            // bar, so nothing (the video's glow) could ever show behind the bar.
+            .mask { Rectangle().ignoresSafeArea(.container, edges: reachesTitleBar ? .top : []) }
     }
 }
 
