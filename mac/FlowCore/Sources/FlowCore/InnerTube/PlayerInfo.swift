@@ -90,7 +90,7 @@ enum PlayerParser {
             channelId: details["channelId"]?.string,
             duration: details["lengthSeconds"]?.int.map(TimeInterval.init),
             viewCount: details["viewCount"]?.int,
-            thumbnailURL: SearchParser.bestThumbnail(details["thumbnail"])
+            thumbnailURL: PageHelpers.bestThumbnail(details["thumbnail"])
         )
         return PlayerInfo(
             video: video,

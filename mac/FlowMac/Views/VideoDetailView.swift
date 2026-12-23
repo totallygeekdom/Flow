@@ -289,7 +289,6 @@ struct VideoDetailView: View {
             isLive: playerController.info?.video.id == shown.id && playerController.info?.isLive == true,
             likeDislike: likeDislike
         )
-        .clickable()
     }
 
     @ViewBuilder
