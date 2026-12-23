@@ -103,7 +103,7 @@ private struct CardFeedback: View {
 /// One video in a grid: big thumbnail with duration, then title and channel.
 struct VideoCard: View {
     let video: Video
-    /// Settings > Playback. Same options and defaults as Android: off, and when on it can leave titles alone.
+    /// Settings > Integrations. Same options and defaults as Android: off, and when on it can leave titles alone.
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
     @State private var branding: DeArrowBranding?

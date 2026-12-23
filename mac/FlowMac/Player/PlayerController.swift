@@ -453,7 +453,7 @@ final class PlayerController {
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
-    /// Settings > Playback > Skip length (Android's default: 10).
+    /// Settings > Player & playback > Seek Duration (Android's default: 10).
     static var skipSeconds: Int {
         let stored = UserDefaults.standard.integer(forKey: "skipSeconds")
         return stored > 0 ? stored : 10
