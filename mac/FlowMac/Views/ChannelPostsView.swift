@@ -87,7 +87,7 @@ struct ChannelPostsView: View {
     }
 }
 
-private struct PostCard: View {
+struct PostCard: View {
     let post: ChannelPost
 
     var body: some View {

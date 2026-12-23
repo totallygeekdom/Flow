@@ -28,6 +28,8 @@ import io.github.aedev.flow.innertube.pages.search.SearchCorrection
 import io.github.aedev.flow.innertube.pages.search.SearchHeader
 import io.github.aedev.flow.shared.compat.PagingSource
 import io.github.aedev.flow.ui.components.search.recentOrMatching
+import io.github.aedev.flow.utils.YouTubeLink
+import io.github.aedev.flow.utils.parseYouTubeLink
 import kotlin.coroutines.cancellation.CancellationException
 
 /** Android's SearchFilter by its enum names, so Swift can build one and keep it. Unknown names fall back to "any". */
@@ -162,6 +164,12 @@ class SharedSearchSession internal constructor(
         }
 }
 
+/** A YouTube link typed or pasted into search: [kind] is "video", "short", "playlist", "channel" or "unsupported". */
+class SharedLink(val kind: String, val id: String)
+
+/** What a search field does with [text]: search it, or open what it links to. */
+class SharedSubmission(val query: String?, val link: SharedLink?)
+
 class SharedSuggestion(val text: String, val detail: String, val imageUrl: String)
 
 class SharedSearchHistoryItem(
@@ -178,6 +186,26 @@ class SharedSearchHistoryItem(
  */
 object FlowSearch {
     private val suggestionsRepository = SearchSuggestionsRepository()
+
+    /** Typed text as a search, or what to open when it is a YouTube link, as on Android. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun submission(text: String): SharedSubmission {
+        val trimmed = text.trim()
+        fun open(kind: String, id: String) = SharedSubmission(null, SharedLink(kind, id))
+        suspend fun channelAt(url: String) =
+            YouTube.resolveChannelId(url).getOrNull()?.let { open("channel", it) } ?: open("unsupported", "")
+        return when (val link = parseYouTubeLink(trimmed)) {
+            null -> SharedSubmission(trimmed, null)
+            is YouTubeLink.Search -> SharedSubmission(link.query, null)
+            is YouTubeLink.Video -> open("video", link.id)
+            is YouTubeLink.Short -> open("short", link.id)
+            is YouTubeLink.Playlist -> open("playlist", link.id)
+            is YouTubeLink.Channel -> open("channel", link.id)
+            is YouTubeLink.ChannelHandle -> channelAt("https://www.youtube.com/${link.handle}")
+            is YouTubeLink.LegacyChannel -> channelAt(link.url)
+            is YouTubeLink.Album, is YouTubeLink.Post -> open("unsupported", "")
+        }
+    }
 
     /** Null when the request failed, so the rows on screen should stay. */
     @Throws(Throwable::class, CancellationException::class)
