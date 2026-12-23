@@ -181,8 +181,8 @@ final class WatchActionTests: XCTestCase {
     }
 
     func testSavedOrderKeepsUnseenButtonsBesideTheirNeighbour() {
-        XCTAssertEqual(WatchAction.ordered("SHARE,LIKE_DISLIKE").prefix(4),
-                       [.share, .copyLink, .copyAtTime, .watched])
+        XCTAssertEqual(WatchAction.ordered("SHARE,LIKE_DISLIKE").prefix(5),
+                       [.share, .copyLink, .copyAtTime, .reportAI, .watched])
     }
 
     func testMarkWatched() {
