@@ -64,12 +64,24 @@ object FlowPlayer {
         gates.clear()
     }
 
+    /**
+     * Android's ClientLadder.preferredStep for the clients that hand out links AVPlayer can read.
+     * Web, mobile web and TV need SABR or decoded links, so they aren't offered on the Mac.
+     */
+    private fun preferredClients(): List<YouTubeClient> =
+        when (KeyValueStore.string("stream_client")) {
+            "visionos_experimental" -> listOf(YouTubeClient.VISIONOS_1_06)
+            "tv_simply" -> listOf(YouTubeClient.TVHTML5_SIMPLY)
+            "android_vr" -> ANDROID_VR
+            else -> emptyList()
+        }
+
     private suspend fun mintVisitor() {
         YouTube.visitorData().getOrNull()?.takeIf { it.isNotBlank() }?.let { YouTube.visitorData = it }
     }
 
     private suspend fun walk(videoId: String): LadderOutcome =
-        walkLadder(gates) { client ->
+        walkLadder(gates, preferredClients()) { client ->
             withTimeoutOrNull(PER_CLIENT_TIMEOUT_MS) {
                 YouTube.player(
                     videoId,
@@ -129,6 +141,7 @@ internal class LadderOutcome(
 /** Asks each client in turn until one gives streams AVPlayer can play. [request] is null on a timeout. */
 internal suspend fun walkLadder(
     gates: ClientGates,
+    preferred: List<YouTubeClient> = emptyList(),
     request: suspend (YouTubeClient) -> PlayerResponse?,
 ): LadderOutcome {
     val reasons = mutableListOf<String>()
@@ -193,10 +206,12 @@ internal suspend fun walkLadder(
 
     fun outcome(player: SharedPlayer?) = LadderOutcome(player, reasons, error)
 
+    // The Stream client setting is asked first; a failure falls through to the usual order.
+    ask(preferred.filterNot(gates::isGated), retryTimeout = true)?.let { return outcome(it) }
     ask(FAST_CLIENTS.filterNot(gates::isGated), retryTimeout = true)?.let { return outcome(it) }
     if (live) ask(LIVE_CLIENTS)?.let { return outcome(it) }
-    ask(ANDROID_VR.filterNot(gates::isGated))?.let { return outcome(it) }
-    ask(LAST_RESORT.filterNot(gates::isGated))?.let { return outcome(it) }
+    ask(ANDROID_VR.filterNot { gates.isGated(it) || it in preferred })?.let { return outcome(it) }
+    ask(LAST_RESORT.filterNot { gates.isGated(it) || it in preferred })?.let { return outcome(it) }
     // A client that plays for a minute beats one that plays nothing.
     ask((FAST_CLIENTS + ANDROID_VR + LAST_RESORT).filter(gates::isGated))?.let { return outcome(it) }
     // A wall is no answer about the video: leave it to the caller to retry before reporting it.
