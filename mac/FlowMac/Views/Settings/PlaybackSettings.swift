@@ -6,7 +6,9 @@ extension SettingsPage {
         id: "playback", title: "Player & playback", symbol: "play.circle",
         settings: [
             PlaybackSettings.autoplay, PlaybackSettings.queueAutoplay, PlaybackSettings.loop,
+            PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage, PlaybackSettings.subtitleStyle,
             PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
+            PlaybackSettings.comments, PlaybackSettings.commentsPreview,
             PlaybackSettings.shortsMode, PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed,
             PlaybackSettings.nextPrevious, PlaybackSettings.seekDuration,
         ]
@@ -18,6 +20,15 @@ struct PlaybackSettings: View {
     static let queueAutoplay = SettingInfo("Autoplay queued videos", "Play the next video in a playlist or Watch Later",
                                            keywords: ["autoplay"])
     static let loop = SettingInfo("Global Video Loop", "Loop all videos by default", keywords: ["repeat"])
+    static let autoCaptions = SettingInfo("Turn Captions On Automatically", "Turn on captions in your preferred language",
+                                          keywords: ["subtitles"])
+    static let subtitleLanguage = SettingInfo("Preferred Subtitle Language",
+                                              "Captions open in this language when available. Otherwise Flow translates an existing track.",
+                                              keywords: ["captions"])
+    static let subtitleStyle = SettingInfo("Subtitle Customization", "How captions look",
+                                           keywords: ["font size", "color", "captions", "bold"])
+    static let comments = SettingInfo("Comments", "Show comments under videos")
+    static let commentsPreview = SettingInfo("Comments preview", "Show the latest comment inside the comments card")
     static let relatedVideos = SettingInfo("Show related videos", "Display related videos below the video player",
                                            keywords: ["up next"])
     static let actionButtons = SettingInfo("Action buttons", "Choose and order the buttons under a video",
@@ -37,7 +48,24 @@ struct PlaybackSettings: View {
     @AppStorage("shortsPlaybackMode") private var shortsPlaybackMode = "loop"
     @AppStorage("shortsAutoScrollSeconds") private var shortsAutoScrollSeconds = 10
     @AppStorage("skipSeconds") private var skipSeconds = 10
+    @AppStorage("autoEnableSubtitles") private var autoEnableSubtitles = false
+    @AppStorage("preferredSubtitleLanguage") private var preferredSubtitleLanguage = "none"
+    @AppStorage("commentsEnabled") private var commentsEnabled = true
+    @AppStorage("commentsPreviewEnabled") private var commentsPreviewEnabled = true
     @State private var editingButtons = false
+    @State private var editingSubtitles = false
+
+    /// The languages Android offers (LanguageCatalog), named by the Mac.
+    private static let languages: [(code: String, name: String)] = """
+        af sq am ar hy az bn eu be bs bg my ca zh hr cs da nl en et fil fi fr gl ka de el gu ha he hi hu is \
+        id it ja kn kk km ko ky lo lv lt mk ms ml mr mn ne
+        """
+        .split(separator: " ")
+        .map { code -> (code: String, name: String) in
+            let code = String(code)
+            return (code, Locale.current.localizedString(forLanguageCode: code) ?? code)
+        }
+        .sorted { $0.name < $1.name }
 
     var body: some View {
         // Lets `$player.…` bind to the player, so a change applies to the video that's playing.
@@ -54,6 +82,19 @@ struct PlaybackSettings: View {
                     set: { player.isLooping = $0; if $0 { player.autoplay = false } }
                 ))
             }
+            Section("Language and captions") {
+                SettingToggle(Self.autoCaptions, isOn: $autoEnableSubtitles)
+                SettingPicker(Self.subtitleLanguage, selection: $preferredSubtitleLanguage) {
+                    Text("No preference").tag("none")
+                    ForEach(Self.languages, id: \.code) { Text($0.name).tag($0.code) }
+                }
+                LabeledContent {
+                    Button("Customize…") { editingSubtitles = true }
+                } label: {
+                    SettingLabel(Self.subtitleStyle)
+                }
+                .id(Self.subtitleStyle.title)
+            }
             Section("Watch page") {
                 SettingToggle(Self.relatedVideos, isOn: $showRelatedVideos)
                 LabeledContent {
@@ -62,6 +103,9 @@ struct PlaybackSettings: View {
                     SettingLabel(Self.actionButtons)
                 }
                 .id(Self.actionButtons.title)
+                SettingToggle(Self.comments, isOn: $commentsEnabled)
+                SettingToggle(Self.commentsPreview, isOn: $commentsPreviewEnabled)
+                    .disabled(!commentsEnabled)
             }
             Section("Shorts player") {
                 SettingPicker(Self.shortsMode, selection: $shortsPlaybackMode) {
@@ -85,5 +129,6 @@ struct PlaybackSettings: View {
             }
         }
         .sheet(isPresented: $editingButtons) { ActionButtonsSheet() }
+        .sheet(isPresented: $editingSubtitles) { SubtitleStyleSheet() }
     }
 }

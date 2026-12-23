@@ -5,6 +5,8 @@ import FlowCore
 struct VideoGrid: View {
     let videos: [Video]
     var showsNotInterested = false
+    /// Off where the page around the grid is already padded.
+    var isInset = true
 
     @Environment(DownloadManager.self) private var downloads
     @Environment(LibraryModel.self) private var library
@@ -61,7 +63,7 @@ struct VideoGrid: View {
         }
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .padding()
+        .padding(.all, isInset ? nil : 0)
     }
 }
 
@@ -103,17 +105,19 @@ private struct CardFeedback: View {
 /// One video in a grid: big thumbnail with duration, then title and channel.
 struct VideoCard: View {
     let video: Video
-    /// Settings > Integrations. Same options and defaults as Android: off, and when on it can leave titles alone.
+    /// Settings > Integrations. Same options and defaults as Android: off, and "thumbnails only" never shows the uploader's picture.
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
     @State private var branding: DeArrowBranding?
+    @State private var brandingAnswered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Color.clear
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay {
-                    AsyncImage(url: (dearrowEnabled ? branding?.thumbnailURL : nil) ?? video.thumbnailURL) { image in
+                    AsyncImage(url: DeArrow.cardThumbnail(for: video, branding: branding, answered: brandingAnswered,
+                                                          enabled: dearrowEnabled, thumbnailsOnly: dearrowThumbnailsOnly)) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
                     } placeholder: {
                         Rectangle().fill(.quaternary)
@@ -136,7 +140,7 @@ struct VideoCard: View {
             HStack(alignment: .top, spacing: 10) {
                 VideoChannelAvatar(video: video, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text((dearrowEnabled && !dearrowThumbnailsOnly ? branding?.title : nil) ?? video.title)
+                    Text((dearrowEnabled ? branding?.title : nil) ?? video.title)
                         .font(.headline)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
@@ -152,6 +156,7 @@ struct VideoCard: View {
         .task(id: video.id) {
             guard dearrowEnabled, !video.isShort else { return }
             branding = await DeArrow.branding(for: video.id)
+            brandingAnswered = true
         }
     }
 

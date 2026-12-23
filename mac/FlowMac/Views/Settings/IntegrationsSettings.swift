@@ -13,7 +13,7 @@ extension SettingsPage {
 struct IntegrationsSettings: View {
     static let sponsorBlock = SettingInfo("SponsorBlock", "Skip sponsored segments")
     static let deArrow = SettingInfo("DeArrow", "Swap clickbait titles and thumbnails for community ones")
-    static let deArrowThumbnailsOnly = SettingInfo("DeArrow thumbnails only", "Keep the original titles")
+    static let deArrowThumbnailsOnly = SettingInfo("DeArrow thumbnails only", "Never show the uploader's thumbnail")
     static let dislikes = SettingInfo("Return YouTube Dislike", "Show dislike counts from Return YouTube Dislike")
 
     @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = true

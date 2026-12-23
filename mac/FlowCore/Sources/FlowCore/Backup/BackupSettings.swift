@@ -35,6 +35,8 @@ public enum BackupSettings {
 
     static let rules: [Rule] = [
         .toggle("sponsorBlockEnabled", "sponsor_block_enabled"),
+        .toggle("commentsEnabled", "comments_enabled"),
+        .toggle("commentsPreviewEnabled", "comments_preview_enabled"),
         .toggle("dearrowEnabled", "dearrow_enabled"),
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
         .toggle("returnYouTubeDislike", "rytd_enabled"),
