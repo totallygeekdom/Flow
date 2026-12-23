@@ -130,6 +130,16 @@ val recapFiles =
         "ui/screens/recap/story/StoryPage.kt",
     ).map { "io/github/aedev/flow/$it" }
 
+// Local files: how Android hides, filters, sorts and groups them.
+val localMediaFiles =
+    listOf(
+        "data/localmedia/LocalMediaIds.kt",
+        "data/localmedia/LocalMediaItem.kt",
+        "data/localmedia/LocalMediaPreferences.kt",
+        "data/localmedia/LocalMediaVisibility.kt",
+        "ui/screens/library/LocalMediaFilters.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
 val channelFiles = listOf(
     "io/github/aedev/flow/data/paging/FeedTabPagingSource.kt",
     "io/github/aedev/flow/data/paging/FeedWatchState.kt",
@@ -226,7 +236,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + frameStepFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + frameStepFiles + subscriptionFiles
 
 
 /**
