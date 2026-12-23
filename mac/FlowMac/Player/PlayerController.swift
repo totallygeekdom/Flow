@@ -169,10 +169,19 @@ final class PlayerController {
     private let library: LibraryModel
     /// The furthest point reached in the current video, for watch history.
     private var furthestTime: Double = 0
+    /// Where the last frame step is still seeking to.
+    @ObservationIgnored private var stepGoal: Double?
+    /// The frame rate of a downloaded file, which has no format list to say.
+    @ObservationIgnored private var fileFrameRate: Float?
 
     private var timeObserver: Any?
     private var rateObserver: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
+    private var troubleObservers: [NSObjectProtocol] = []
+    /// The stream being played, and how often this video has had to be asked for again.
+    @ObservationIgnored private var streamURL: URL?
+    @ObservationIgnored private var recoveries = 0
+    @ObservationIgnored private var isRecovering = false
 
     init(library: LibraryModel) {
         self.library = library
@@ -212,10 +221,20 @@ final class PlayerController {
                 }
             }
         }
+        // A link YouTube stops serving part way shows up as a stall or a failed item.
+        troubleObservers = [AVPlayerItem.playbackStalledNotification, AVPlayerItem.failedToPlayToEndTimeNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                MainActor.assumeIsolated {
+                    guard let self, let item = note.object as? AVPlayerItem, item === self.player.currentItem else { return }
+                    Task { await self.recoverIfRefused() }
+                }
+            }
+        }
         rateObserver = player.observe(\.rate) { [weak self] player, _ in
             let playing = player.rate != 0
             Task { @MainActor in
                 self?.isPlaying = playing
+                if playing { self?.stepGoal = nil }
                 if playing { self?.hasEnded = false }
                 self?.playbackChanged(playing: playing)
                 self?.updateNowPlayingTime()
@@ -246,6 +265,7 @@ final class PlayerController {
         request += 1
         let ticket = request
         requestedID = video.id
+        recoveries = 0
         cancelCountdown()
         // Autoplay and the queue moving on don't count as you opening a video.
         let openedByYou = advancing != video.id && !loopsCurrentVideo
@@ -291,6 +311,7 @@ final class PlayerController {
             info.video.publishedAt = info.video.publishedAt ?? video.publishedAt
             info.video.publishedText = info.video.publishedText ?? video.publishedText
             self.info = info
+            streamURL = Self.url(of: source)
             library.markPlayable(video.id)
             // Settings > Player & playback, as on Android. A track you pick yourself lasts for this video.
             let preferred = UserDefaults.standard.string(forKey: "preferredSubtitleLanguage") ?? "none"
@@ -313,6 +334,8 @@ final class PlayerController {
             furthestTime = 0
             duration = info.video.duration ?? 0
             player.replaceCurrentItem(with: item)
+            stepGoal = nil
+            fileFrameRate = nil
             // Pick up where you left off, like Flow on Android. Shorts always start over,
             // and so does a video the queue moved to.
             let handoff = previewHandoff?.id == info.video.id ? previewHandoff?.seconds : nil
@@ -444,26 +467,84 @@ final class PlayerController {
         return Int(setting.dropLast()) ?? 1080
     }
 
+    /// If YouTube now refuses the link that's playing, asks again (the shared engine then tries a
+    /// different client, as on Android) and carries on from the same place.
+    private func recoverIfRefused() async {
+        guard !isRecovering, recoveries < 3, let url = streamURL, let info else { return }
+        isRecovering = true
+        defer { isRecovering = false }
+        let ticket = request
+        guard await Self.isRefused(url, at: duration > 0 ? currentTime / duration : 0, userAgent: info.userAgent),
+              ticket == request else { return }
+        recoveries += 1
+        SharedEngine.reportRefused(url)
+        do {
+            var fresh = try await SharedEngine.player(videoId: info.video.id)
+            guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap) else { return }
+            let item = try await Self.makeItem(for: source, fallback: fresh)
+            guard ticket == request else { return }
+            applyQualityCap(to: item)
+            fresh.video = info.video
+            self.info = fresh
+            streamURL = Self.url(of: source)
+            let resume = currentTime
+            let wasPlaying = player.timeControlStatus != .paused || player.currentItem?.status == .failed
+            player.replaceCurrentItem(with: item)
+            if !fresh.isLive {
+                await player.seek(to: CMTime(seconds: resume, preferredTimescale: 600))
+                guard ticket == request else { return }
+            }
+            if wasPlaying { player.rate = playRate }
+        } catch {
+            guard ticket == request else { return }
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Whether the server turns down a small request for the part of the file that was playing.
+    /// A network that's merely slow or gone answers nothing, which isn't a refusal.
+    private static func isRefused(_ url: URL, at fraction: Double, userAgent: String) async -> Bool {
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        let length = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "clen" }?.value.flatMap(Int.init)
+        if let length, length > 1 {
+            let start = min(Int(Double(length) * min(max(fraction, 0), 1)), length - 2)
+            request.setValue("bytes=\(start)-\(start + 1)", forHTTPHeaderField: "Range")
+        }
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode else { return false }
+        return status == 403 || status == 410
+    }
+
+    private static func url(of source: PlaybackSource) -> URL {
+        switch source {
+        case .hls(let url): url
+        case .muxed(let format): format.url
+        case .separate(let video, _): video.url
+        }
+    }
+
     /// YouTube's stream servers expect the same user agent that asked for the URLs.
-    private static func asset(for url: URL) -> AVURLAsset {
+    private static func asset(for url: URL, userAgent: String) -> AVURLAsset {
         AVURLAsset(url: url, options: [
-            "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": SharedEngine.streamUserAgent],
+            "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": userAgent],
         ])
     }
 
     private static func makeItem(for source: PlaybackSource, fallback info: PlayerInfo) async throws -> AVPlayerItem {
         switch source {
         case .hls(let url):
-            return AVPlayerItem(asset: asset(for: url))
+            return AVPlayerItem(asset: asset(for: url, userAgent: info.userAgent))
         case .muxed(let format):
-            return AVPlayerItem(asset: asset(for: format.url))
+            return AVPlayerItem(asset: asset(for: format.url, userAgent: info.userAgent))
         case .separate(let videoFormat, let audioFormat):
             do {
-                return AVPlayerItem(asset: try await combine(video: videoFormat.url, audio: audioFormat.url))
+                return AVPlayerItem(asset: try await combine(video: videoFormat.url, audio: audioFormat.url, userAgent: info.userAgent))
             } catch {
                 // If AVFoundation can't stitch the two streams, fall back to the single 360p file.
                 guard let muxed = info.bestMuxed else { throw error }
-                return AVPlayerItem(asset: asset(for: muxed.url))
+                return AVPlayerItem(asset: asset(for: muxed.url, userAgent: info.userAgent))
             }
         }
     }
@@ -471,9 +552,9 @@ final class PlayerController {
     /// YouTube sends HD video and audio as two separate files. An
     /// `AVMutableComposition` lays both tracks on one timeline so AVPlayer
     /// plays them as a single item.
-    private static func combine(video videoURL: URL, audio audioURL: URL) async throws -> AVComposition {
-        let videoAsset = asset(for: videoURL)
-        let audioAsset = asset(for: audioURL)
+    private static func combine(video videoURL: URL, audio audioURL: URL, userAgent: String) async throws -> AVComposition {
+        let videoAsset = asset(for: videoURL, userAgent: userAgent)
+        let audioAsset = asset(for: audioURL, userAgent: userAgent)
         async let videoTracks = videoAsset.loadTracks(withMediaType: .video)
         async let audioTracks = audioAsset.loadTracks(withMediaType: .audio)
         async let videoDuration = videoAsset.load(.duration)
@@ -519,6 +600,7 @@ final class PlayerController {
 
     /// A seek that SponsorBlock doesn't adjust.
     func jump(to seconds: Double) {
+        stepGoal = nil
         hasEnded = false
         pausedAt = nil
         cancelCountdown()
@@ -536,12 +618,37 @@ final class PlayerController {
     func skipBack() { skip(by: -Double(Self.skipSeconds)) }
 
     /// Moves a paused video by one frame, for the frame-step buttons.
+    /// Android seeks exactly to one frame away. (`AVPlayerItem.step` does nothing on streams.)
     func stepFrame(forward: Bool) {
-        guard canStepFrames, let item = player.currentItem else { return }
-        item.step(byCount: forward ? 1 : -1)
+        guard canStepFrames else { return }
+        // Clicks that arrive before the last seek lands carry on from where it was heading.
+        let position = stepGoal ?? player.currentTime().seconds
+        guard position.isFinite,
+              let target = FrameStep.target(from: position, duration: duration,
+                                            frameRate: frameRate, forward: forward) else { return }
+        stepGoal = target
+        hasEnded = false
+        pausedAt = nil
+        cancelCountdown()
+        currentTime = target
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 90_000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+            Task { @MainActor in
+                if finished, self?.stepGoal == target { self?.stepGoal = nil }
+            }
+        }
+    }
+
+    /// The frame rate of the picture on screen; 30 when nothing says.
+    private var frameRate: Float {
+        guard let item = player.currentItem else { return 30 }
+        let height = Int(item.presentationSize.height)
+        let videos = (info?.adaptiveFormats ?? []).filter { $0.fps != nil }
+        let shown = videos.first { $0.height == height } ?? videos.max { ($0.height ?? 0) < ($1.height ?? 0) }
+        return shown?.fps.map { Float($0) } ?? fileFrameRate ?? 30
     }
 
     func skip(by seconds: Double) {
+        stepGoal = nil
         hasEnded = false
         pausedAt = nil
         cancelCountdown()

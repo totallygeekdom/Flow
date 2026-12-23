@@ -50,16 +50,18 @@ class SortedSet<T : Comparable<T>> : AbstractMutableSet<T>() {
     override fun iterator(): MutableIterator<T> = items.iterator()
 }
 
-/** `java.lang.ThreadLocal`: the Mac's callers run on one thread at a time, so one value is enough. */
+/** `java.lang.ThreadLocal`: one value per thread, for objects such as stemmers that keep state. */
 class ThreadLocal<T> private constructor(private val initial: () -> T) {
-    private val value by lazy(initial)
-
-    fun get(): T = value
+    @Suppress("UNCHECKED_CAST")
+    fun get(): T = threadValues().getOrPut(this) { initial() } as T
 
     companion object {
         fun <T> withInitial(initial: () -> T): ThreadLocal<T> = ThreadLocal(initial)
     }
 }
+
+/** The calling thread's own values, keyed by [ThreadLocal]. */
+internal expect fun threadValues(): MutableMap<Any, Any?>
 
 /** `java.util.Map.getOrDefault`. */
 fun <K, V> Map<out K, V>.getOrDefault(key: K, defaultValue: V): V = this[key] ?: defaultValue
