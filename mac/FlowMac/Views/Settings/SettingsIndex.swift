@@ -14,9 +14,9 @@ extension SettingsPage {
     static let groups: [(title: String?, pages: [SettingsPage])] = [
         (nil, [.yourTaste]),
         ("Look & feel", [.appearance]),
-        ("Watching", [.playback, .quality, .feeds, .integrations]),
+        ("Watching", [.playback, .quality, .feeds, .subscriptions, .integrations]),
         ("Your data", [.backup]),
-        ("System", [.wellbeing]),
+        ("System", [.notifications, .wellbeing]),
     ]
 
     /// Pages opened from a row on another page, as on Android, rather than from the sidebar.

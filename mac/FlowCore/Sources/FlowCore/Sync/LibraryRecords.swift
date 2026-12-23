@@ -225,8 +225,10 @@ public enum LibraryRecords {
             }
             if let time = record.subscribedAtMs, time > 0 { library.subscribedDates[record.channelId] = date(time) }
             if !library.isSubscribed(record.channelId) {
-                library.subscriptions.append(
-                    Channel(id: record.channelId, name: record.name.nonEmpty ?? record.channelId, thumbnailURL: record.avatarUrl.asURL))
+                // Newest first, as the Mac and Android keep them.
+                library.subscriptions.insert(
+                    Channel(id: record.channelId, name: record.name.nonEmpty ?? record.channelId, thumbnailURL: record.avatarUrl.asURL),
+                    at: 0)
             }
         }
     }

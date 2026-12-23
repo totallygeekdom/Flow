@@ -94,6 +94,10 @@ struct ChannelAvatar: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
+        // Small pictures have no room for a label.
+        .overlay(alignment: .topTrailing) {
+            if size >= 36 { ChannelGroupBadge(channelId: channel.id) }
+        }
     }
 }
 

@@ -27,9 +27,13 @@ final class LibraryModel {
 
     private let dataStore = JSONFileStore<LibraryData>(filename: "library.json")
     private let brainStore = JSONFileStore<UserBrain>(filename: "brain.json")
+    /// The Subscriptions screen's data, from Android's code.
+    let subscriptions: SubscriptionsModel
 
     init() {
-        data = dataStore.load() ?? LibraryData()
+        let loaded = dataStore.load() ?? LibraryData()
+        data = loaded
+        subscriptions = SubscriptionsModel(library: loaded)
         neuro = FlowNeuro(brain: brainStore.load() ?? UserBrain())
         // Settings > Feeds & content > Refresh on launch (Android's default: off).
         if UserDefaults.standard.bool(forKey: "refreshSubscriptionsOnLaunch") {
@@ -53,36 +57,35 @@ final class LibraryModel {
             learn(.unsubscribed, video: probe)
             home.dropChannel(channel.id)
         } else {
-            data.subscriptions.append(channel)
+            // Newest first, as Android orders them; the screen has its own sort choices.
+            data.subscriptions.insert(channel, at: 0)
             data.subscribedDates[channel.id] = .now
-            data.subscriptions.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
             learn(.subscribed, video: probe)
-            Task { await refreshSubscriptions() }
         }
         save()
     }
 
-    /// Fetches every subscribed channel's RSS feed, eight at a time, and
-    /// merges them newest first.
+    func setChannelNote(_ text: String, channelId: String) {
+        data.setChannelNote(text, channelId: channelId)
+        save()
+    }
+
+    /// Subscribes to the channels of an import that you don't follow yet, and says how many.
+    func addSubscriptions(_ channels: [Channel]) -> Int {
+        let new = channels.filter { !data.isSubscribed($0.id) }
+        guard !new.isEmpty else { return 0 }
+        data.subscriptions.insert(contentsOf: new, at: 0)
+        for channel in new { data.subscribedDates[channel.id] = .now }
+        save()
+        return new.count
+    }
+
+    /// Fetches the channels that are due, as Android does, and reads the stored videos for Home.
     func refreshSubscriptions() async {
         guard !isLoadingSubscriptions else { return }
         isLoadingSubscriptions = true
         defer { isLoadingSubscriptions = false }
-        subscriptionFeed = await Self.fetchFeeds(for: data.subscriptions.map(\.id))
-            .sorted { ($0.publishedAt ?? .distantPast) > ($1.publishedAt ?? .distantPast) }
-    }
-
-    private nonisolated static func fetchFeeds(for channelIds: [String]) async -> [Video] {
-        var videos: [Video] = []
-        for batch in stride(from: 0, to: channelIds.count, by: 8).map({ Array(channelIds[$0..<min($0 + 8, channelIds.count)]) }) {
-            await withTaskGroup(of: [Video].self) { group in
-                for id in batch {
-                    group.addTask { (try? await InnerTube.shared.channelFeed(channelId: id).videos) ?? [] }
-                }
-                for await feed in group { videos += feed }
-            }
-        }
-        return videos
+        subscriptionFeed = await subscriptions.refresh()
     }
 
     // MARK: Home
@@ -306,15 +309,6 @@ final class LibraryModel {
         save()
     }
 
-    /// The Subscriptions feed with your settings applied (Settings > Feeds & content).
-    var filteredSubscriptionFeed: [Video] {
-        let defaults = UserDefaults.standard
-        let unplayable = defaults.bool(forKey: "hideUnplayableSubscriptions") ? Set(data.unplayableVideoIds) : []
-        return visible(subscriptionFeed, hideWatched: defaults.bool(forKey: "hideWatchedSubscriptions")).filter {
-            !unplayable.contains($0.id) && !($0.isShort && data.hidesShorts(from: $0.channelId))
-        }
-    }
-
     func unblockChannel(_ id: String) {
         data.unblockChannel(id)
         save()
@@ -351,12 +345,14 @@ final class LibraryModel {
     func replaceLibrary(with newData: LibraryData) throws {
         try dataStore.save(newData)
         data = newData
+        subscriptions.sync(data)
         updateHome()
         home.refresh()
         Task { await refreshSubscriptions() }
     }
 
     private func save() {
+        subscriptions.sync(data)
         do {
             try dataStore.save(data)
             try brainStore.save(neuro.brain)
