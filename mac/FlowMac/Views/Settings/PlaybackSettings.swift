@@ -46,7 +46,7 @@ struct PlaybackSettings: View {
     static let relatedVideos = SettingInfo("Show related videos", "Display related videos below the video player", keywords: ["up next"])
     static let actionButtons = SettingInfo("Action buttons", "Choose and order the buttons under a video", keywords: ["share", "like", "download", "save", "copy link", "note", "icon-only"])
     static let comments = SettingInfo("Comments", "Show comments under videos")
-    static let commentsPreview = SettingInfo("Comments preview", "Show the latest comment inside the comments card")
+    static let commentsPreview = SettingInfo("Comments preview", "In a narrow window, fold comments to the latest one until you open them")
     static let shortsMode = SettingInfo("Shorts Playback Mode")
     static let shortsInterval = SettingInfo("Next Short after", keywords: ["shorts", "auto scroll"])
     static let shortsSpeed = SettingInfo("Shorts speed")

@@ -171,9 +171,9 @@ struct NotificationsView: View {
         }
     }
 
-    private func time(_ date: Date, _ bucket: Bucket) -> String {
+    private func time(_ date: Foundation.Date, _ bucket: Bucket) -> String {
         let age = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: date),
-                                                  to: Calendar.current.startOfDay(for: Date())).day ?? 0
+                                                  to: Calendar.current.startOfDay(for: Foundation.Date())).day ?? 0
         if bucket == .new || age <= 0 { return date.formatted(.relative(presentation: .named)) }
         if age == 1 { return date.formatted(date: .omitted, time: .shortened) }
         if age <= 6 { return date.formatted(.dateTime.weekday(.wide)) }

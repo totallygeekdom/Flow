@@ -94,6 +94,7 @@ object FlowYouTube {
             commentsTurnedOff = section is VideoCommentsSection.TurnedOff,
             chapters = VideoChaptersParser.parse(json).map { SharedChapter(it.title, it.startTimeSeconds, it.thumbnailUrl) },
             likeCount = watchPageLikeCount(json),
+            subscriberText = watchPageSubscribers(json),
         )
     }
 
@@ -103,6 +104,12 @@ object FlowYouTube {
             val page = watchPageJson.decodeFromJsonElement(WatchMetadataResponse.serializer(), json)
             YouTubeCountParser.parse(page.likeCountText(), YouTube.locale.hl)
         }.getOrNull()
+
+    /** "248K subscribers" as the watch page words it, or null. */
+    private fun watchPageSubscribers(json: JsonElement): String? =
+        runCatching {
+            watchPageJson.decodeFromJsonElement(WatchMetadataResponse.serializer(), json).subscriberCountText()
+        }.getOrNull()?.takeIf { it.isNotBlank() }
 
     private val watchPageJson = Json { ignoreUnknownKeys = true }
 
@@ -117,7 +124,12 @@ object FlowYouTube {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun comments(token: String): SharedCommentPage {
         val page = YouTube.comments(token, ownVideoId = null).getOrThrow()
-        return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, page.totalText)
+        return SharedCommentPage(
+            page.comments.map(::sharedComment),
+            page.continuation,
+            page.totalText,
+            page.sortOptions.map { SharedCommentSort(it.title, it.token) },
+        )
     }
 
     /**
@@ -352,6 +364,7 @@ class SharedWatchNext(
     /** The uploader's chapters, or YouTube's generated ones; empty when there are none. */
     val chapters: List<SharedChapter> = emptyList(),
     val likeCount: Long? = null,
+    val subscriberText: String? = null,
 )
 
 /** One Short in full. A count is -1 when YouTube doesn't give it; an empty string means there's none. */
@@ -373,7 +386,7 @@ class SharedCommentPage(
     val comments: List<SharedComment>,
     val continuation: String?,
     val totalText: String?,
-    /** A post's own sort menu (Top, then Newest), on its first page. */
+    /** The section's own sort menu (Top, then Newest), on its first page. */
     val sorts: List<SharedCommentSort> = emptyList(),
 )
 

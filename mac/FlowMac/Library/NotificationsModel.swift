@@ -14,7 +14,7 @@ final class NotificationsModel: NSObject, UNUserNotificationCenterDelegate {
         var title: String
         var channelName: String
         var thumbnailURL: URL?
-        var date: Date
+        var date: Foundation.Date
         var isRead: Bool
         var type: String
     }

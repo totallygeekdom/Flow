@@ -2,8 +2,9 @@ import Foundation
 
 /// Translates Android's settings into the Mac app's.
 ///
-/// **Adding a setting to the Mac app?** If Android has it too, add a line to `rules`, and
-/// importing a backup will set it.
+/// **Adding a setting to the Mac app?** Add a line to `rules` if Android has it too, so that
+/// importing a backup sets it. If Android doesn't, add the key to `macOnly` and say why.
+/// `BackupSettingsCoverageTests` fails until the key is in one of the two.
 public enum BackupSettings {
     /// A value ready for `UserDefaults`.
     public enum Value: Equatable, Sendable {
@@ -11,6 +12,9 @@ public enum BackupSettings {
         case int(Int)
         case double(Double)
         case string(String)
+        /// Playback speed by channel id.
+        case speeds([String: Double])
+        case list([String])
 
         public var object: Any {
             switch self {
@@ -18,6 +22,8 @@ public enum BackupSettings {
             case .int(let value): value
             case .double(let value): value
             case .string(let value): value
+            case .speeds(let value): value
+            case .list(let value): value
             }
         }
     }
@@ -31,7 +37,55 @@ public enum BackupSettings {
         static func toggle(_ mac: String, _ android: String) -> Rule {
             Rule(mac: mac) { $0.booleans?[android].map(Value.bool) }
         }
+
+        static func int(_ mac: String, _ android: String) -> Rule {
+            Rule(mac: mac) { $0.ints?[android].map(Value.int) }
+        }
+
+        static func number(_ mac: String, _ android: String) -> Rule {
+            Rule(mac: mac) { $0.floats?[android].map(Value.double) }
+        }
+
+        /// Text, including Android's enum names, which the Mac app stores unchanged.
+        static func text(_ mac: String, _ android: String) -> Rule {
+            Rule(mac: mac) { $0.strings?[android].map(Value.string) }
+        }
+
+        /// One of a few choices. Anything the Mac doesn't offer leaves its setting alone.
+        static func choice(_ mac: String, _ android: String, _ choices: [String]) -> Rule {
+            Rule(mac: mac) { settings in
+                settings.strings?[android].flatMap { choices.contains($0) ? .string($0) : nil }
+            }
+        }
+
+        /// Android writes colours as signed 32-bit ARGB numbers; the Mac keeps them unsigned.
+        static func colour(_ mac: String, _ android: String) -> Rule {
+            Rule(mac: mac) { settings in
+                settings.ints?[android].map { .int(Int(UInt32(truncatingIfNeeded: $0))) }
+            }
+        }
+
+        /// A video quality such as "720p", as a height. Android's "Auto" leaves the Mac's choice.
+        static func height(of label: String?) -> Int? {
+            guard let label, label.hasSuffix("p"), let height = Int(label.dropLast()) else { return nil }
+            return closest(to: height, in: [2160, 1440, 1080, 720, 480, 360])
+        }
     }
+
+    /// Keys the Mac app saves that have nothing to import.
+    static let macOnly: Set<String> = [
+        "exploreCategory",   // the Explore tab you were last on
+        "miniPlayerCorner",  // where you last dragged the mini player
+        "settingsPage",      // the Settings page you were last on
+        "lastSubscriptionCheck", // when new uploads were last looked for
+        "searchHistory",     // past searches, which the import doesn't bring over yet
+        "playlistSort.\\(playlistId)", // one per playlist: `values(from:)` sets these
+        "videoQueueOpen",    // whether the queue beside a video is folded
+        // Local media: Android keeps these in a per-device store its backup leaves out.
+        "localSort", "localFoldersView", "localLengthFilter", "localQualityFilter",
+        "localPortraitOnly", "localUnwatchedOnly", "localVideosAsGrid",
+        "localHiddenFolders", // and these name folders, which differ from one device to the next
+    ]
 
     static let rules: [Rule] = [
         .toggle("sponsorBlockEnabled", "sponsor_block_enabled"),
@@ -56,15 +110,121 @@ public enum BackupSettings {
         .toggle("videoNotesEnabled", "video_notes_enabled"),
         .toggle("combineShareActions", "combine_share_actions"),
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),
+        .text("homeFeedColumns", "home_feed_columns"),
+        .text("watchActionOrder", "watch_action_order"),
+        // A set of names on Android, a comma-separated list on the Mac.
+        Rule(mac: "hiddenWatchActions") { settings in
+            settings.stringSets?["hidden_watch_actions"].map { .string($0.sorted().joined(separator: ",")) }
+        },
+
+        // Home
         .toggle("homeSubscriptionsEnabled", "home_subscriptions_enabled"),
         .toggle("homeShortsShelfEnabled", "home_shorts_shelf_enabled"),
-        .toggle("homeFeedEnabled", "home_feed_enabled"),
-        Rule(mac: "homeViewMode") { $0.strings?["home_view_mode"].map(Value.string) },
         .toggle("homeChipsEnabled", "home_chips_enabled"),
-        .toggle("continueWatchingEnabled", "continue_watching_enabled"),
         .toggle("homeNewVideosButtonEnabled", "home_new_videos_button_enabled"),
-        .toggle("hideWatchedVideosFromHome", "hide_watched_home_feed"),
+        .toggle("continueWatchingEnabled", "continue_watching_enabled"),
+        .choice("watchedThreshold", "watched_threshold", ["PERCENT_90", "PERCENT_95", "PERCENT_99", "ALMOST_FINISHED"]),
+        // Android once had one "hide watched" switch, and still falls back to it.
+        Rule(mac: "hideWatchedVideosFromHome") { settings in
+            (settings.booleans?["hide_watched_home_feed"] ?? settings.booleans?["hide_watched_videos"]).map(Value.bool)
+        },
+
+        // Shorts
         .toggle("hideWatchedShorts", "hide_watched_shorts"),
+        .choice("shortsPlaybackMode", "shorts_playback_mode", ["loop", "auto_next", "auto_interval"]),
+        Rule(mac: "shortsAutoScrollSeconds") { settings in
+            settings.ints?["shorts_auto_scroll_seconds"].map { .int(min(max($0, 5), 20)) }
+        },
+        Rule(mac: "shortsPlaybackSpeed") { settings in
+            settings.floats?["shorts_playback_speed"].flatMap { closest(to: $0, in: [0.5, 0.75, 1, 1.25, 1.5, 2]) }.map(Value.double)
+        },
+        Rule(mac: "shortsMaxHeight") { Rule.height(of: $0.strings?["shorts_quality_wifi"]).map(Value.int) },
+
+        // Player
+        .toggle("autoPipEnabled", "auto_pip_enabled"),
+        .toggle("videoAmbientModeEnabled", "video_ambient_mode_enabled"),
+        .toggle("videoAmbientGlowEnabled", "video_ambient_glow_enabled"),
+        .toggle("videoAmbientResponsive", "video_ambient_responsive"),
+        .toggle("breakReminder", "break_reminder"),
+        .int("breakFrequency", "break_frequency"),
+        Rule(mac: "doubleTapSeekSeconds") { settings in
+            settings.ints?["double_tap_seek_seconds"].flatMap { closest(to: $0, in: [0, 5, 10, 15, 20, 30]) }.map(Value.int)
+        },
+        // Android also has EDGE_TO_EDGE, which the Mac doesn't offer.
+        .choice("doubleTapSeekZone", "double_tap_seek_zone", ["NORMAL", "NARROW"]),
+        .choice("seekIndicatorStyle", "seek_indicator_style", ["DOME", "PILL"]),
+
+        // SponsorBlock
+        .toggle("sbSkipNotice", "sb_skip_notice_enabled"),
+        .toggle("sbStartOff", "sb_start_off"),
+        .choice("sbSkipButtonStyle", "sb_skip_button_style", ["FULL", "COMPACT", "ICON_ONLY"]),
+        .toggle("overlaySponsorBlockEnabled", "overlay_sponsorblock_enabled"),
+
+        // Home layout
+        .toggle("homeFeedEnabled", "home_feed_enabled"),
+        .choice("homeViewMode", "home_view_mode", ["GRID", "LIST"]),
+
+        // Player buttons and playback
+        .toggle("startVideosPaused", "start_videos_paused"),
+        .toggle("openVideosFullscreen", "open_videos_fullscreen"),
+        .toggle("rememberPlaybackSpeed", "remember_playback_speed"),
+        .toggle("speedPerChannel", "speed_per_channel"),
+        .toggle("customSpeedsEnabled", "custom_speeds_enabled"),
+        .toggle("speedSliderEnabled", "speed_slider_enabled"),
+        .choice("scrubPreviewStyle", "scrub_preview_style", ["STRIP", "FRAME"]),
+        .toggle("sleepTimerCloseAppOnExpiry", "sleep_timer_close_app_on_expiry"),
+        .toggle("pauseVideoWhenMuted", "pause_video_when_muted"),
+        .toggle("overlayCastEnabled", "overlay_cast_enabled"),
+        .toggle("overlayCcEnabled", "overlay_cc_enabled"),
+        .toggle("overlayPipEnabled", "overlay_pip_enabled"),
+        .toggle("overlayAutoplayEnabled", "overlay_autoplay_enabled"),
+        .toggle("overlaySleepTimerEnabled", "overlay_sleeptimer_enabled"),
+        .toggle("overlaySpeedIndicatorEnabled", "overlay_speed_indicator_enabled"),
+        .toggle("overlayCommentsEnabled", "overlay_comments_enabled"),
+        .int("autoplayCountdownSeconds", "autoplay_countdown_seconds"),
+        .int("resumeRewindSeconds", "resume_rewind_seconds"),
+        .int("resumeRewindMinPauseSeconds", "resume_rewind_min_pause_seconds"),
+        .number("playbackSpeed", "playback_speed"),
+        .number("longPressPlaybackSpeed", "long_press_playback_speed"),
+        .text("customSpeedPresets", "custom_speed_presets"),
+        // Android keeps a set of "channel id, separator, speed"; the Mac a dictionary.
+        Rule(mac: "channelPlaybackSpeeds") { settings in
+            guard let entries = settings.stringSets?["channel_playback_speeds"] else { return nil }
+            var speeds: [String: Double] = [:]
+            for entry in entries.sorted() {
+                let parts = entry.split(separator: "|")
+                if parts.count == 2, let speed = Double(parts[1]) { speeds[String(parts[0])] = speed }
+            }
+            return .speeds(speeds)
+        },
+
+        // Channel downloads, the Subscriptions shelf and the Notes page.
+        .toggle("channelAutoDownloadEnabled", "channel_auto_download_enabled"),
+        Rule(mac: "autoDownloadChannels") { $0.stringSets?["auto_download_channels"].map { .list($0.sorted()) } },
+        .toggle("subsShortsShelf", "shorts_shelf_enabled"),
+        // The Mac saves this choice by its title.
+        Rule(mac: "notesSort") { settings in
+            let titles = ["Recent": "Recently edited", "Oldest": "Oldest first", "Title": "Title", "Custom": "Custom order"]
+            return settings.strings?["notes_sort"].flatMap { titles[$0] }.map(Value.string)
+        },
+
+        // Captions
+        .toggle("autoEnableSubtitles", "auto_enable_subtitles"),
+        .text("preferredSubtitleLanguage", "preferred_subtitle_language"),
+        .number("subtitleFontSize", "subtitle_font_size"),
+        .toggle("subtitleBold", "subtitle_bold"),
+        .colour("subtitleTextColor", "subtitle_text_color"),
+        .colour("subtitleBackgroundColor", "subtitle_background_color"),
+        .colour("subtitleWindowColor", "subtitle_window_color"),
+        .choice("subtitleEdgeType", "subtitle_edge_type", ["NONE", "OUTLINE", "DROP_SHADOW", "RAISED", "DEPRESSED"]),
+        .colour("subtitleEdgeColor", "subtitle_edge_color"),
+        .number("subtitleBottomPadding", "subtitle_bottom_padding"),
+        .number("subtitleFullscreenBottomPadding", "subtitle_fullscreen_bottom_padding"),
+        .choice("subtitleBoxShape", "subtitle_box_shape", ["LINES", "BOX"]),
+        .number("subtitleCornerRadius", "subtitle_corner_radius"),
+        .number("subtitleBorderWidth", "subtitle_border_width"),
+        .colour("subtitleBorderColor", "subtitle_border_color"),
+
         // Search (Android keeps the history ones beside its search history).
         .toggle("searchHistoryEnabled", "search_history_enabled"),
         .toggle("searchSuggestionsEnabled", "search_suggestions_enabled"),
@@ -80,9 +240,6 @@ public enum BackupSettings {
         .toggle("channelShortsTabWhenHidden", "channel_shorts_tab_when_hidden"),
         Rule(mac: "channelWatchFilter") { $0.strings?["channel_watch_filter"].map(Value.string) },
         .toggle("hideMembersOnly", "hide_members_only"),
-        Rule(mac: "watchedThreshold") { $0.strings?["watched_threshold"].map(Value.string) },
-        Rule(mac: "homeFeedColumns") { $0.strings?["home_feed_columns"].map(Value.string) },
-        Rule(mac: "watchActionOrder") { $0.strings?["watch_action_order"].map(Value.string) },
         .toggle("notificationsEnabled", "notifications_enabled"),
         .toggle("notifNewVideosEnabled", "notif_new_videos_enabled"),
         .toggle("notifShortsEnabled", "notif_shorts_enabled"),
@@ -112,10 +269,9 @@ public enum BackupSettings {
         Rule(mac: "skipSeconds") { settings in
             settings.ints?["double_tap_seek_seconds"].flatMap { closest(to: $0, in: [5, 10, 15, 30]) }.map(Value.int)
         },
-        // Android's "Auto" has no Mac equivalent; the Mac keeps its own choice.
+        // The Mac has one quality setting; Android's Wi-Fi one is the match.
         Rule(mac: "preferredQuality") { settings in
-            guard let label = settings.strings?["default_quality_wifi"], label.hasSuffix("p"), let height = Int(label.dropLast()) else { return nil }
-            return closest(to: height, in: [2160, 1440, 1080, 720, 480, 360]).map { .string("\($0)p") }
+            Rule.height(of: settings.strings?["default_quality_wifi"]).map { .string("\($0)p") }
         },
         // Downloads. The download folder is a place on the phone, so it isn't imported.
         .toggle("downloadAskEveryTime", "download_ask_every_time"),
@@ -143,7 +299,24 @@ public enum BackupSettings {
                   let language = settings.strings?["preferred_subtitle_language"], !language.isEmpty, language != "none" else { return nil }
             return .string(language)
         },
+    ] + sponsorCategories.flatMap(categoryRules)
+
+    /// SponsorBlock's segment kinds. Each has an action and a colour, saved under its own keys.
+    static let sponsorCategories = [
+        "sponsor", "intro", "outro", "selfpromo", "interaction", "poi_highlight",
+        "music_offtopic", "filler", "preview", "hook", "exclusive_access",
     ]
+
+    private static func categoryRules(_ category: String) -> [Rule] {
+        [
+            .choice("sbAction_\(category)", "sb_action_\(category)",
+                    ["SKIP", "SKIP_ONCE", "SKIP_BUTTON", "SHOW_TOAST", "MUTE", "IGNORE", "DISABLED"]),
+            // The Mac keeps these colours without the see-through part.
+            Rule(mac: "sbColor_\(category)") { $0.ints?["sb_color_\(category)"].map { .int($0 & 0xFF_FFFF) } },
+        ]
+    }
+
+    public static let playlistSortPrefix = "playlistSort."
 
     /// Every `UserDefaults` key an import can change, so they can be saved first and put back.
     public static var macKeys: [String] { rules.map(\.mac) }
@@ -152,10 +325,15 @@ public enum BackupSettings {
         guard let settings else { return [:] }
         var values: [String: Value] = [:]
         for rule in rules { values[rule.mac] = rule.read(settings) }
+        // Each playlist's sort order has its own key. Android keeps "playlist id|order".
+        for entry in settings.stringSets?["playlist_sort_orders"] ?? [] {
+            let parts = entry.split(separator: "|")
+            if parts.count == 2 { values[playlistSortPrefix + parts[0]] = .string(String(parts[1])) }
+        }
         return values
     }
 
-    private static func closest<Number: SignedNumeric & Comparable>(to value: Number, in options: [Number]) -> Number? {
+    fileprivate static func closest<Number: SignedNumeric & Comparable>(to value: Number, in options: [Number]) -> Number? {
         options.min { abs($0 - value) < abs($1 - value) }
     }
 }

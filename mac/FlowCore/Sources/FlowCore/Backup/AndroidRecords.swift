@@ -71,6 +71,21 @@ public enum AndroidRecords {
         Playlist(id: item.id, title: item.name.nonEmpty ?? "Untitled playlist", videoCount: item.videoCount, thumbnailURL: item.thumbnailUrl.asURL)
     }
 
+    /// A note on a video or a channel. Nil for an empty one, or a kind this app doesn't know.
+    public static func note(_ item: AndroidBackup.NoteItem) -> Note? {
+        guard let kind = item.kind.flatMap({ Note.Kind(rawValue: $0.lowercased()) }),
+              let text = item.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        let seconds = Double(item.durationSeconds ?? 0)
+        // A channel's note keeps the channel's picture as its thumbnail.
+        let info = NoteInfo(
+            updatedAt: date(item.updatedAt), title: item.title.nonEmpty, channelName: item.channelName.nonEmpty,
+            channelId: item.channelId.nonEmpty, thumbnailURL: item.thumbnailUrl.asURL ?? item.channelAvatarUrl.asURL,
+            duration: seconds > 0 ? seconds : nil, subscriberText: item.subscriberCountText.nonEmpty,
+            position: item.position
+        )
+        return Note(kind: kind, targetId: item.targetId, text: text, info: info)
+    }
+
     public static func date(_ milliseconds: Int64?) -> Date {
         Date(timeIntervalSince1970: Double(milliseconds ?? 0) / 1000)
     }
