@@ -128,6 +128,10 @@ struct VideoCard: View {
     @AppStorage("dearrowRandomFrame") private var dearrowRandomFrame = true
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
     @AppStorage("dearrowBadge") private var dearrowBadge = false
+    /// Watched so a change of date setting redraws the card.
+    @AppStorage("dateDisplayMode") private var dateMode = "RELATIVE"
+    @AppStorage("dateFormatStyle") private var dateFormat = "SYSTEM"
+    @AppStorage("dateModeLists") private var listsDateMode = "DEFAULT"
     /// DeArrow's answer, and the video and settings it was for.
     @State private var fetched: (key: String, card: DeArrowCard)?
     /// The URL that loaded, to badge a DeArrow frame only once it shows.
@@ -148,6 +152,7 @@ struct VideoCard: View {
 
     var body: some View {
         let deArrow = deArrow
+        _ = (dateMode, dateFormat, listsDateMode)
         let badged = dearrowBadge && (deArrow?.title != nil
             || (deArrow?.isDeArrowImage == true && shownImage == deArrow?.imageURL))
         VStack(alignment: .leading, spacing: 8) {
@@ -215,7 +220,7 @@ struct VideoCard: View {
     private var subtitle: String {
         var parts = [video.channelName]
         if let views = video.viewCount { parts.append("\(views.formatted(.number.notation(.compactName))) views") }
-        if let published = video.publishedText(relative: true) { parts.append(published) }
+        if let published = video.dateText(.lists) { parts.append(published) }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }

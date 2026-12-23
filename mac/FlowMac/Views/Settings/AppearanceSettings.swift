@@ -8,7 +8,7 @@ extension SettingsPage {
         settings: [
             AppearanceSettings.playerAppearance, AppearanceSettings.homeViewMode, AppearanceSettings.cardsPerRow,
             AppearanceSettings.cardActions, AppearanceSettings.cardMarkWatched, AppearanceSettings.theme,
-            AppearanceSettings.watchProgress,
+            AppearanceSettings.watchProgress, AppearanceSettings.dateTime,
         ]
     ) { AppearanceSettings() }
 }
@@ -17,6 +17,7 @@ struct AppearanceSettings: View {
     static let playerAppearance = SettingInfo("Player Appearance", "Seek bar, ambient mode and mini player")
     static let theme = SettingInfo("Theme", "Light, dark, or the same as your Mac", keywords: ["dark mode", "follow system"])
     static let watchProgress = SettingInfo("Show watch progress", "A bar on thumbnails for videos you've started")
+    static let dateTime = SettingInfo("Date & Time Display", "Relative or exact upload dates")
     static let homeViewMode = SettingInfo("Home Display Mode", "Grid or list on Home")
     static let cardsPerRow = SettingInfo("Cards per row", "Auto fits the window. Pick a number to fix it.",
                                          keywords: ["columns", "grid", "layout"])
@@ -42,6 +43,9 @@ struct AppearanceSettings: View {
                     Text("Dark").tag("DARK")
                 }
                 .onChange(of: themeMode) { AppTheme.apply() }
+            }
+            Section {
+                SettingLink(Self.dateTime, page: SettingsPage.dateTime.id)
             }
             Section("Layout") {
                 SettingPicker(Self.homeViewMode, selection: $viewMode) {

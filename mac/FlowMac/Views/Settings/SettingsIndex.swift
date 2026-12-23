@@ -20,7 +20,7 @@ extension SettingsPage {
     ]
 
     /// Pages opened from a row on another page, as on Android, rather than from the sidebar.
-    static let subpages: [SettingsPage] = [.hiddenContent, .playerAppearance, .sponsorBlockSegments]
+    static let subpages: [SettingsPage] = [.hiddenContent, .dateTime, .playerAppearance, .sponsorBlockSegments]
 
     static let all = groups.flatMap(\.pages) + subpages
 

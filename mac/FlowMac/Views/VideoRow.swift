@@ -53,7 +53,7 @@ struct VideoRow: View {
     private var details: String {
         var parts: [String] = []
         if let views = video.viewCount { parts.append("\(views.formatted(.number.notation(.compactName))) views") }
-        if showsDate, let published = video.publishedText(relative: true) { parts.append(published) }
+        if showsDate, let published = video.dateText(.lists) { parts.append(published) }
         return parts.joined(separator: " · ")
     }
 }
