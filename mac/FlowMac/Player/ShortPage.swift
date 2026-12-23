@@ -34,6 +34,7 @@ struct ShortPage: View {
 
     /// Android's "Shorts Picture-in-Picture", off by default.
     @AppStorage("shortsPipEnabled") private var shortsPip = false
+    @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
 
     var body: some View {
         let height = size.height - 32
@@ -60,6 +61,12 @@ struct ShortPage: View {
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .frame(width: size.width, height: size.height)
+        .background {
+            // Android's ambient mode: the Short's own colors around it.
+            if isActive && ambientMode {
+                AmbientPicture().opacity(0.6).clipped()
+            }
+        }
     }
 
     private var picture: some View {

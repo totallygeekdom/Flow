@@ -16,6 +16,7 @@ struct ShortsRail: View {
     @Environment(PlayerController.self) private var controller
     @Environment(DownloadManager.self) private var downloads
     @AppStorage("shortsPlaybackMode") private var mode = ShortsPlaybackMode.loop.rawValue
+    @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
 
     private var link: URL { URL(string: "https://youtube.com/shorts/\(short.id)")! }
 
@@ -80,6 +81,8 @@ struct ShortsRail: View {
             Picker("Playback Speed", selection: Binding(get: { controller.shortsRate }, set: { controller.shortsRate = $0 })) {
                 ForEach(PlayerController.rateOptions, id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
             }
+            // The video player's setting too, as on Android.
+            Toggle("Ambient Mode", isOn: $ambientMode)
             Picker("Playback Mode", selection: $mode) {
                 ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
             }
