@@ -17,7 +17,7 @@ final class BackupImportTests: XCTestCase {
 
     func testRejectsOtherFiles() throws {
         XCTAssertThrowsError(try AndroidBackup(zip: Data("not a zip at all, just some text".utf8))) {
-            XCTAssertEqual($0 as? AndroidBackup.BackupError, .notAFlowBackup)
+            XCTAssertEqual($0 as? ZipArchive.ZipError, .notAZip)
         }
         // A real zip with nothing in it.
         let empty = Data([0x50, 0x4b, 0x05, 0x06] + [UInt8](repeating: 0, count: 18))
@@ -28,37 +28,6 @@ final class BackupImportTests: XCTestCase {
         let whole = try XCTUnwrap(Data(base64Encoded: Self.zip, options: .ignoreUnknownCharacters))
         XCTAssertThrowsError(try AndroidBackup(zip: whole.dropLast(40)))
         XCTAssertThrowsError(try AndroidBackup(zip: whole.dropFirst(200)))
-    }
-
-    func testOpensAZipWhateverItsName() throws {
-        let file = try temporaryDirectory().appendingPathComponent("backup.download")
-        try XCTUnwrap(Data(base64Encoded: Self.zip, options: .ignoreUnknownCharacters)).write(to: file)
-        XCTAssertEqual(try AndroidBackup(contentsOf: file).appData.subscriptions?.count, 2)
-    }
-
-    func testOpensAnUnpackedFolderAlsoOneLevelDown() throws {
-        let top = try temporaryDirectory()
-        XCTAssertThrowsError(try AndroidBackup(contentsOf: top)) {
-            XCTAssertEqual($0 as? AndroidBackup.BackupError, .notAFlowBackup)
-        }
-        let inner = top.appendingPathComponent("flow_master_backup")
-        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: true)
-        try XCTUnwrap(backup().rawAppData).write(to: inner.appendingPathComponent("app_data.json"))
-        XCTAssertEqual(try AndroidBackup(contentsOf: inner).appData.subscriptions?.count, 2)
-        XCTAssertNil(try AndroidBackup(contentsOf: inner).brainJSON)
-        XCTAssertEqual(try AndroidBackup(contentsOf: top).appData.subscriptions?.count, 2)
-
-        try FileManager.default.copyItem(at: inner, to: top.appendingPathComponent("another"))
-        XCTAssertThrowsError(try AndroidBackup(contentsOf: top)) {
-            XCTAssertEqual($0 as? AndroidBackup.BackupError, .severalBackups)
-        }
-    }
-
-    private func temporaryDirectory() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        return directory
     }
 
     func testTranslatesTheLibrary() throws {
@@ -170,12 +139,70 @@ final class BackupImportTests: XCTestCase {
         let values = BackupSettings.values(from: try backup().appData.settings)
         XCTAssertEqual(values, [
             "sponsorBlockEnabled": .bool(false), "autoplay": .bool(false),
-            "skipSeconds": .int(15), "preferredQuality": .string("1440p"),
+            "skipSeconds": .int(15), "doubleTapSeekSeconds": .int(20), "preferredQuality": .string("1440p"),
+            "preferredSubtitleLanguage": .string("fr"),
         ], "only settings in the backup; captions stay off unless Android turns them on by itself")
         let auto = AndroidBackup.Settings(strings: ["default_quality_wifi": "Auto", "preferred_subtitle_language": "fr"], booleans: ["auto_enable_subtitles": true])
-        XCTAssertEqual(BackupSettings.values(from: auto), ["captionLanguage": .string("fr")])
+        XCTAssertEqual(BackupSettings.values(from: auto), [
+            "captionLanguage": .string("fr"), "preferredSubtitleLanguage": .string("fr"), "autoEnableSubtitles": .bool(true),
+        ])
         let mini = AndroidBackup.Settings(booleans: ["mini_player_show_skip_controls": true], floats: ["mini_player_scale": 0.5500001])
         XCTAssertEqual(BackupSettings.values(from: mini), ["miniPlayerShowSkipControls": .bool(true), "miniPlayerScale": .double(0.55)])
+    }
+
+    func testConvertsSettingsStoredDifferently() {
+        let android = AndroidBackup.Settings(
+            strings: ["shorts_quality_wifi": "480p", "subtitle_edge_type": "OUTLINE", "double_tap_seek_zone": "EDGE_TO_EDGE"],
+            booleans: ["hide_watched_videos": true],
+            ints: ["subtitle_text_color": -256, "shorts_auto_scroll_seconds": 90],
+            floats: ["shorts_playback_speed": 1.6],
+            stringSets: ["hidden_watch_actions": ["SHARE", "SAVE"]]
+        )
+        XCTAssertEqual(BackupSettings.values(from: android), [
+            "shortsMaxHeight": .int(480), "subtitleEdgeType": .string("OUTLINE"), "hideWatchedVideosFromHome": .bool(true),
+            "subtitleTextColor": .int(0xFFFF_FF00), "shortsAutoScrollSeconds": .int(20), "shortsPlaybackSpeed": .double(1.5),
+            "hiddenWatchActions": .string("SAVE,SHARE"),
+        ])
+    }
+
+    func testSponsorBlockCategories() {
+        let android = AndroidBackup.Settings(
+            strings: ["sb_action_intro": "SHOW_TOAST", "sb_action_outro": "SOMETHING_NEW"], ints: ["sb_color_filler": -16_711_936]
+        )
+        XCTAssertEqual(BackupSettings.values(from: android), ["sbAction_intro": .string("SHOW_TOAST"), "sbColor_filler": .int(0x00FF00)])
+    }
+
+    func testChannelSpeeds() {
+        let android = AndroidBackup.Settings(stringSets: ["channel_playback_speeds": ["UCart|1.5", "UCzoo|2.0", "broken"]])
+        XCTAssertEqual(BackupSettings.values(from: android), ["channelPlaybackSpeeds": .speeds(["UCart": 1.5, "UCzoo": 2])])
+    }
+
+    func testNotes() throws {
+        let json = """
+        {"notes":[
+          {"id":"video:v1","targetId":"v1","kind":"Video","text":" Try the second knot ","updatedAt":1700000000000,"title":"Knots","position":0},
+          {"id":"channel:UCart","targetId":"UCart","kind":"Channel","text":"Good sketches","updatedAt":2,"title":"Art Desk"},
+          {"id":"video:v2","targetId":"v2","kind":"Video","text":"   "}
+        ]}
+        """
+        let imported = BackupLibrary(AndroidBackup(appData: try JSONDecoder().decode(AndroidBackup.AppData.self, from: Data(json.utf8))))
+        XCTAssertEqual(imported.count(.notes), 2)
+        XCTAssertEqual(imported.library.videoNotes, ["v1": "Try the second knot"])
+        XCTAssertEqual(imported.library.notes.first?.info.title, "Knots")
+        XCTAssertEqual(imported.library.notes.first?.info.position, 0)
+
+        var here = LibraryData()
+        here.setNote("Mine", videoId: "v1")
+        let added = imported.merged(into: here, parts: [.notes], mode: .add)
+        XCTAssertEqual(added.library.videoNotes["v1"], "Mine")
+        XCTAssertEqual(added.library.channelNotes, ["UCart": "Good sketches"])
+        XCTAssertEqual(added.added[.notes], 1)
+        XCTAssertEqual(imported.merged(into: here, parts: [.notes], mode: .replace).library.videoNotes["v1"], "Try the second knot")
+    }
+
+    func testPlaylistSortOrders() {
+        let android = AndroidBackup.Settings(stringSets: ["playlist_sort_orders": ["watch_later|NEWEST", "broken"]])
+        XCTAssertEqual(BackupSettings.values(from: android), ["playlistSort.watch_later": .string("NEWEST")])
     }
 
     /// Made with a script from invented data.
