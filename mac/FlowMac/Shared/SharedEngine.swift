@@ -123,6 +123,7 @@ enum SharedEngine {
         )
         info.automaticCaption = captions.automatic
         info.storyboardSpec = answer.storyboardSpec
+        info.loudnessGainDb = answer.loudnessGainDb
         info.userAgent = answer.userAgent
         return info
     }
@@ -139,6 +140,8 @@ enum SharedEngine {
             qualityLabel: stream.qualityLabel,
             isDefaultAudioTrack: stream.isDefaultAudioTrack
         )
+        format.isStableVolume = stream.isStableVolume
+        format.loudnessGainDb = stream.loudnessGainDb
         format.fps = stream.fps > 0 ? Int(stream.fps) : nil
         format.audioTrackID = stream.audioTrackId.isEmpty ? nil : stream.audioTrackId
         format.audioTrackName = stream.audioTrackName.isEmpty ? nil : stream.audioTrackName

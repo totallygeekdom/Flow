@@ -17,7 +17,7 @@ enum VideoPanel: Equatable {
 }
 
 enum PlayerSettingsPage: Equatable {
-    case main, quality, speed, captions, audio, sleepTimer, note
+    case main, quality, speed, captions, audio, equalizer, sleepTimer, note
 }
 
 /// The heading every side panel shares: its title, and the button that closes it.
@@ -94,6 +94,9 @@ struct PlayerSettingsPanel: View {
     var onClose: () -> Void
     @Environment(PlayerController.self) private var controller
     @AppStorage("speedSliderEnabled") private var speedSlider = false
+    @AppStorage("videoVolumeNormalization") private var normalizeVolume = true
+    @AppStorage("videoStableVolume") private var stableVolume = false
+    @AppStorage("skipSilenceEnabled") private var skipSilence = false
     @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
     @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
     @AppStorage("fullscreenZoomToFill") private var zoomToFill = false
@@ -121,6 +124,7 @@ struct PlayerSettingsPanel: View {
         case .speed: "Playback Speed"
         case .captions: "Captions"
         case .audio: "Audio Track"
+        case .equalizer: "Equalizer"
         case .sleepTimer: "Sleep Timer"
         case .note: "Note"
         }
@@ -162,6 +166,8 @@ struct PlayerSettingsPanel: View {
                     Task { await controller.selectAudioTrack(track) }
                 }
             }
+        case .equalizer:
+            EqualizerView().padding(12)
         case .sleepTimer:
             SleepTimerPanel(inSidePanel: true)
         case .note:
@@ -221,6 +227,27 @@ struct PlayerSettingsPanel: View {
             PanelRow(title: "Audio Track", value: audioTracks.first(where: isChosen)?.name, opensPage: true) {
                 open(.audio)
             }
+        }
+
+        section("Audio Effects")
+        PanelRow(title: "Equalizer", value: AudioEffects.shared.equalizer.enabled ? nil : "Off", opensPage: true) {
+            open(.equalizer)
+        }
+        switchRow("Skip Silence", isOn: $skipSilence)
+            .tooltip("Skip parts with no audio")
+            .onChange(of: skipSilence) { Task { await controller.skipSilenceChanged() } }
+        switchRow("Normalize Volume", isOn: $normalizeVolume)
+            .tooltip("Turn loud videos down to the same level, like youtube.com")
+            .onChange(of: normalizeVolume) { controller.applyVolume() }
+        switchRow("Stable Volume", isOn: $stableVolume)
+            .tooltip("Even out loud and quiet parts")
+            .disabled(!controller.hasStableVolume)
+            .onChange(of: stableVolume) { Task { await controller.stableVolumeChanged() } }
+        if !controller.hasStableVolume {
+            Text("Stable volume isn't available for this video")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
         }
 
         if !controller.captionTracks.isEmpty {
