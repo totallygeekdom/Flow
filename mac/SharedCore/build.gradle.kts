@@ -54,6 +54,14 @@ val queueFiles = listOf(
     "io/github/aedev/flow/ui/screens/player/state/QueueDockState.kt",
 )
 
+/** SponsorBlock: what to skip, mute or announce. SharedSponsorBlock is its Swift-facing facade. */
+val sponsorBlockFiles = listOf(
+    "io/github/aedev/flow/data/model/SponsorBlockSegment.kt",
+    "io/github/aedev/flow/data/model/SponsorBlockCategories.kt",
+    "io/github/aedev/flow/player/sponsorblock/*.kt",
+    "io/github/aedev/flow/ui/components/videoplayer/overlay/SponsorBlockSkipPolicy.kt",
+)
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -84,7 +92,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/HomeSearchPages.kt",
     "io/github/aedev/flow/ui/screens/home/HomeFirstRound.kt",
     "io/github/aedev/flow/ui/screens/home/HomeCardOrigin.kt",
-) + flowNeuroFiles + queueFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles
 
 
 /**
@@ -109,6 +117,7 @@ val twinned = listOf(
 
 /** Java and Android imports, and the Mac stand-ins they're pointed at. */
 val compatImports = mapOf(
+    "com.google.gson.annotations.SerializedName" to "io.github.aedev.flow.shared.compat.SerializedName",
     "android.util.Log" to "io.github.aedev.flow.shared.compat.Log",
     "java.util.ArrayDeque" to "io.github.aedev.flow.shared.compat.ArrayDeque",
     "java.util.Base64" to "io.github.aedev.flow.shared.compat.Base64",

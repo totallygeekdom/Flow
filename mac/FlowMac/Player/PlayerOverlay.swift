@@ -9,6 +9,9 @@ struct PlayerOverlay: View {
     @AppStorage("skipSeconds") private var skipSeconds = 10
     @AppStorage("frameStepButtons") private var frameStepButtons = false
     @AppStorage("overlayNextPrevEnabled") private var nextPreviousButtons = true
+    @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = false
+    @AppStorage("overlaySponsorBlockEnabled") private var sponsorBlockButton = true
+    @AppStorage("sbSkipButtonStyle") private var skipButtonStyle = "FULL"
     @State private var showsQueue = false
     @State private var showsChapters = false
     @Environment(PlayerController.self) private var controller
@@ -36,6 +39,11 @@ struct PlayerOverlay: View {
                     .transition(.opacity)
                 controls(volume: $controller.volume)
                     .transition(.opacity)
+            }
+
+            // The skip button stays while the other controls are hidden, as on Android.
+            if let segment = controller.skipButtonSegment {
+                skipButton(segment)
             }
         }
         .environment(\.colorScheme, .dark)
@@ -197,6 +205,58 @@ struct PlayerOverlay: View {
         }
     }
 
+    private var seekBarMarks: [SlimSlider.Mark] {
+        guard controller.duration > 0, !controller.isSponsorBlockOffForVideo else { return [] }
+        return controller.sponsorSegments.compactMap { segment in
+            // A whole-video label sits at [0, 0] and has nothing to paint.
+            guard segment.isPoint || segment.end > segment.start else { return nil }
+            return SlimSlider.Mark(
+                start: segment.start / controller.duration,
+                end: segment.isPoint ? segment.start / controller.duration : segment.end / controller.duration,
+                color: SponsorCategory.color(segment.category)
+            )
+        }
+    }
+
+    /// The segment under a scrub: the shortest one there, as on Android.
+    private func segmentAt(_ time: Double) -> SponsorSegment? {
+        controller.sponsorSegments
+            .filter { $0.end > $0.start && time >= $0.start && time <= $0.end }
+            .min { $0.end - $0.start < $1.end - $1.start }
+    }
+
+    private func skipButton(_ segment: SponsorSegment) -> some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                Button { controller.useSkipButton() } label: {
+                    HStack(spacing: 6) {
+                        if skipButtonStyle != "ICON_ONLY" {
+                            Text(skipButtonLabel(segment))
+                        }
+                        Image(systemName: "forward.end.fill")
+                    }
+                    .font(.callout.weight(.semibold))
+                    .pill()
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(skipButtonLabel(segment))
+                .accessibilityLabel(skipButtonLabel(segment))
+                .clickable()
+            }
+        }
+        .padding(.trailing, 16)
+        .padding(.bottom, 96)
+        .foregroundStyle(.white)
+    }
+
+    private func skipButtonLabel(_ segment: SponsorSegment) -> String {
+        if skipButtonStyle == "COMPACT" { return segment.isPoint ? "Jump" : "Skip" }
+        return segment.isPoint ? "Jump to highlight" : "Skip \(SponsorCategory.title(segment.category))"
+    }
+
     private var optionsPill: some View {
         HStack(spacing: 14) {
             // The way to the queue in full screen and theater mode, where the page's card is hidden.
@@ -261,6 +321,13 @@ struct PlayerOverlay: View {
             .fixedSize()
             .tooltip("Playback Speed")
 
+            if sponsorBlockEnabled, sponsorBlockButton, !controller.sponsorSegments.isEmpty {
+                IconButton(controller.isSponsorBlockOffForVideo ? "Turn SponsorBlock on for this video" : "Turn SponsorBlock off for this video",
+                           systemImage: controller.isSponsorBlockOffForVideo ? "shield.slash" : "shield.fill") {
+                    controller.toggleSponsorBlockForVideo()
+                }
+            }
+
             Button { controller.isLooping.toggle() } label: {
                 Image(systemName: "repeat")
                     .foregroundStyle(controller.isLooping ? Color.accentColor : .white)
@@ -280,13 +347,15 @@ struct PlayerOverlay: View {
                 value: Binding(get: { controller.currentTime }, set: { controller.seek(to: $0) }),
                 range: 0...max(controller.duration, 1),
                 gaps: controller.duration > 0 ? controller.chapters.map { $0.start / controller.duration } : [],
-                onEditingChanged: { isScrubbing = $0; showControls() }
+                marks: seekBarMarks,
+                onEditingChanged: { isScrubbing = $0; controller.isScrubbing = $0; showControls() }
             )
             .overlay(alignment: .top) {
                 if isScrubbing {
                     ScrubReadout(
                         time: controller.currentTime,
                         chapter: controller.currentChapter?.title,
+                        segment: segmentAt(controller.currentTime),
                         fraction: controller.currentTime / max(controller.duration, 1)
                     )
                     .offset(y: -36)
@@ -379,6 +448,15 @@ struct SlimSlider: View {
     var range: ClosedRange<Double>
     /// Fractions of the track where a small gap marks a new chapter.
     var gaps: [Double] = []
+    /// Colored stretches of the track (SponsorBlock segments), as fractions.
+    var marks: [Mark] = []
+
+    struct Mark {
+        let start: Double
+        let end: Double
+        let color: Color
+    }
+
     var onEditingChanged: (Bool) -> Void = { _ in }
 
     @State private var isHovering = false
@@ -399,6 +477,14 @@ struct SlimSlider: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.25))
                     Capsule().fill(.white).frame(width: geometry.size.width * fraction)
+                    ForEach(marks.indices, id: \.self) { index in
+                        let mark = marks[index]
+                        // A highlight is a single moment, drawn as a small tick.
+                        Rectangle()
+                            .fill(mark.color.opacity(0.78))
+                            .frame(width: max(geometry.size.width * (mark.end - mark.start), 3))
+                            .offset(x: geometry.size.width * mark.start)
+                    }
                 }
                 .frame(height: 4)
                 .mask(SegmentedTrack(fractions: gaps))

@@ -89,6 +89,15 @@ final class PlayerController {
     private var captionCues: [CaptionCue] = []
     /// The lines to show right now, if subtitles are on.
     var currentCaption: String? { selectedCaption == nil ? nil : CaptionParser.text(in: captionCues, at: currentTime) }
+    /// SponsorBlock (see `PlayerController+SponsorBlock`).
+    @ObservationIgnored let sponsorBlock = SponsorBlockEngine()
+    var sponsorSegments: [SponsorSegment] = []
+    var skipButtonSegment: SponsorSegment?
+    var isSponsorBlockOffForVideo = false
+    /// The seek bar is being dragged, so nothing is skipped until it's let go.
+    var isScrubbing = false {
+        didSet { if oldValue, !isScrubbing { seek(to: currentTime) } }
+    }
     /// The video's chapters, in order.
     private(set) var chapters: [Chapter] = []
     var currentChapter: Chapter? { Chapter.current(in: chapters, at: currentTime) }
@@ -164,6 +173,7 @@ final class PlayerController {
                 guard let self else { return }
                 self.currentTime = time.seconds.isFinite ? time.seconds : 0
                 self.furthestTime = max(self.furthestTime, self.currentTime)
+                if !self.isScrubbing { self.sponsorBlockTick() }
                 if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 { self.hasShownFrames = true }
                 if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
                     self.duration = itemDuration
@@ -222,6 +232,10 @@ final class PlayerController {
         let ticket = request
         requestedID = video.id
         finishCurrentVideo()
+        applySponsorBlockSettings()
+        sponsorBlock.load(video.id)
+        player.isMuted = false
+        refreshSponsorState()
         related = []
         commentsToken = nil
         likeCount = nil
@@ -366,6 +380,10 @@ final class PlayerController {
         selectedCaption = nil
         captionCues = []
         pictureInPicture?.stopPictureInPicture()
+        sponsorBlock.reset()
+        player.isMuted = false
+        sponsorSegments = []
+        skipButtonSegment = nil
         queue.clear()
         queue.clearHistory()
         nowPlaying = nil
@@ -471,6 +489,11 @@ final class PlayerController {
     }
 
     func seek(to seconds: Double) {
+        jump(to: isScrubbing ? seconds : sponsorBlockTarget(for: seconds))
+    }
+
+    /// A seek that SponsorBlock doesn't adjust.
+    func jump(to seconds: Double) {
         hasEnded = false
         currentTime = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
@@ -493,8 +516,15 @@ final class PlayerController {
 
     func skip(by seconds: Double) {
         hasEnded = false
-        let target = player.currentTime() + CMTime(seconds: seconds, preferredTimescale: 600)
-        player.seek(to: max(target, .zero))
+        let now = player.currentTime().seconds
+        let wanted = max((now.isFinite ? now : currentTime) + seconds, 0)
+        let landing = sponsorBlockTarget(for: wanted)
+        // A skipped segment's end has to be hit exactly, or the video would land back inside it.
+        if landing == wanted {
+            player.seek(to: CMTime(seconds: wanted, preferredTimescale: 600))
+        } else {
+            jump(to: landing)
+        }
     }
 
     // MARK: Now Playing and media keys

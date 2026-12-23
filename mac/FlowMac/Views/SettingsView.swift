@@ -6,7 +6,6 @@ import FlowCore
 /// `@AppStorage` saves a value in UserDefaults automatically, so it survives
 /// relaunches with no extra code.
 struct SettingsView: View {
-    @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = true
     // Every default below matches Android Flow's.
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
@@ -79,7 +78,6 @@ struct SettingsView: View {
                     Text("Auto Picture-in-Picture")
                     Text("Switch to picture-in-picture when you leave the app")
                 }
-                Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
                 Section("Shorts") {
                     Picker("Playback mode", selection: $shortsPlaybackMode) {
                         ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
@@ -174,6 +172,9 @@ struct SettingsView: View {
                     .help("Keep the original titles")
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }
+
+            SponsorBlockSettingsView()
+                .tabItem { Label("SponsorBlock", systemImage: "shield") }
 
             CaptionSettingsView()
                 .tabItem { Label("Subtitles", systemImage: "captions.bubble") }
