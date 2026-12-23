@@ -12,37 +12,45 @@ struct QueueMenuItems: View {
     }
 }
 
-/// What plays next, on the video page while there's a queue. Click it to see the whole queue.
-struct QueueCard: View {
+/// The queue at the top of the video page's side column, as YouTube shows a playlist. Folded,
+/// it says what plays next.
+struct QueueColumn: View {
     @Environment(PlayerController.self) private var controller
-    @State private var showsQueue = false
+    @AppStorage("videoQueueOpen") private var isOpen = true
 
     var body: some View {
-        let queue = controller.queue
-        if queue.isVisible {
-            Button { showsQueue = true } label: {
-                HStack(spacing: 12) {
-                    if let next = queue.nextShown {
-                        QueueThumbnail(video: next, width: 72)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(nextLine).font(.caption.weight(.semibold)).foregroundStyle(.tint)
-                        Text(queue.nextShown?.title ?? "Playlist queue").font(.callout.weight(.semibold)).lineLimit(1)
-                        if let title = queue.title, !title.isEmpty {
-                            Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: "list.triangle")
+        if controller.queue.isVisible {
+            Group {
+                if isOpen {
+                    QueuePanel(onCollapse: { isOpen = false })
+                } else {
+                    folded
                 }
-                .padding(12)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .tooltip("Playlist queue")
-            .popover(isPresented: $showsQueue) { QueuePanel() }
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
         }
+    }
+
+    private var folded: some View {
+        let queue = controller.queue
+        return Button { isOpen = true } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(nextLine).font(.caption.weight(.semibold)).foregroundStyle(.tint)
+                    Text(queue.nextShown?.title ?? "Playlist queue").font(.callout.weight(.semibold)).lineLimit(1)
+                    if let title = queue.title, !title.isEmpty {
+                        Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down")
+            }
+            .padding(12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .clickable()
+        .tooltip("Show queue")
     }
 
     private var nextLine: String {
@@ -55,6 +63,8 @@ struct QueueCard: View {
 /// swipe left or right-click to remove.
 struct QueuePanel: View {
     @Environment(PlayerController.self) private var controller
+    /// Set when the panel sits in the video page's side column; closing folds it up.
+    var onCollapse: (() -> Void)?
 
     private struct Row: Identifiable {
         /// Survives removals and moves: a queue can hold the same video twice.
@@ -88,6 +98,9 @@ struct QueuePanel: View {
                     controller.cycleRepeatMode()
                 }
                 .foregroundStyle(controller.repeatMode == .off ? Color.primary : .accentColor)
+                if let onCollapse {
+                    IconButton("Hide queue", systemImage: "chevron.up", action: onCollapse)
+                }
             }
             .buttonStyle(.borderless)
             .padding(12)
@@ -125,11 +138,12 @@ struct QueuePanel: View {
                     }
                 }
                 // Show the current video with the two before it still in view.
+                .scrollContentBackground(onCollapse == nil ? .automatic : .hidden)
                 .onAppear { scroll(proxy, rows: rows) }
                 .onChange(of: queue.currentIndex) { withAnimation { scroll(proxy, rows: self.rows) } }
             }
         }
-        .frame(width: 420, height: 460)
+        .frame(width: onCollapse == nil ? 420 : nil, height: onCollapse == nil ? 460 : 400)
     }
 
     private func scroll(_ proxy: ScrollViewProxy, rows: [Row]) {

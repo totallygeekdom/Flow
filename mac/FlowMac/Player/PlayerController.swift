@@ -85,6 +85,7 @@ final class PlayerController {
     private(set) var commentsToken: String?
     /// YouTube's own like count for the current video, when the watch page has one.
     private(set) var likeCount: Int?
+    private(set) var subscriberText: String?
     /// Subtitles: the tracks on offer, the one showing (nil = off), and its lines.
     private(set) var captionTracks: [CaptionTrack] = []
     private(set) var selectedCaption: CaptionTrack?
@@ -283,6 +284,7 @@ final class PlayerController {
         related = []
         commentsToken = nil
         likeCount = nil
+        subscriberText = nil
         chapters = []
         captionTracks = []
         selectedCaption = nil
@@ -405,6 +407,7 @@ final class PlayerController {
         commentsToken = next.commentsToken
         chapters = next.chapters
         likeCount = next.likeCount
+        subscriberText = next.subscriberText
     }
 
     /// Whether the full video page is showing. When it isn't, the video keeps
@@ -432,6 +435,7 @@ final class PlayerController {
         related = []
         commentsToken = nil
         likeCount = nil
+        subscriberText = nil
         chapters = []
         captionTracks = []
         selectedCaption = nil

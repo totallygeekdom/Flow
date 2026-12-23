@@ -80,6 +80,7 @@ public enum BackupSettings {
         "lastSubscriptionCheck", // when new uploads were last looked for
         "searchHistory",     // past searches, which the import doesn't bring over yet
         "playlistSort.\\(playlistId)", // one per playlist: `values(from:)` sets these
+        "videoQueueOpen",    // whether the queue beside a video is folded
         // Local media: Android keeps these in a per-device store its backup leaves out.
         "localSort", "localFoldersView", "localLengthFilter", "localQualityFilter",
         "localPortraitOnly", "localUnwatchedOnly", "localVideosAsGrid",
