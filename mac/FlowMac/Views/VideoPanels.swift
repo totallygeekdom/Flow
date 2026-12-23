@@ -8,6 +8,7 @@ enum VideoPanel: Equatable {
     /// The queue isn't a panel of its own state: it's what the column shows when nothing else is open.
     case queue
     case chapters
+    case transcript
     case save
     case sleepTimer
     case settings(PlayerSettingsPage)
@@ -23,6 +24,8 @@ struct PanelHeader: View {
     var subtitle: String?
     /// Set on a page inside a panel, to go back to the panel's first page.
     var onBack: (() -> Void)?
+    /// A panel's own menu, beside the close button.
+    var accessory: AnyView?
     var onClose: () -> Void
 
     var body: some View {
@@ -36,6 +39,7 @@ struct PanelHeader: View {
                 if let subtitle { Text(subtitle).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer()
+            accessory
             IconButton("Close", systemImage: "xmark", action: onClose)
                 .buttonStyle(.borderless)
         }

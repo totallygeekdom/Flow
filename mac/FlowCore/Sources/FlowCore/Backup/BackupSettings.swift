@@ -214,6 +214,7 @@ public enum BackupSettings {
         // Captions
         .toggle("autoEnableSubtitles", "auto_enable_subtitles"),
         .text("preferredSubtitleLanguage", "preferred_subtitle_language"),
+        .text("transcriptLanguage", "transcript_language"),
         .number("subtitleFontSize", "subtitle_font_size"),
         .toggle("subtitleBold", "subtitle_bold"),
         .colour("subtitleTextColor", "subtitle_text_color"),

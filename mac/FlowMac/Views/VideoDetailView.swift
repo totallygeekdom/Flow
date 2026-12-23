@@ -103,6 +103,11 @@ struct VideoDetailView: View {
         playerController.info?.video.id == video.id && !playerController.chapters.isEmpty
     }
 
+    /// A transcript is read from the captions, so it needs a track.
+    private var hasTranscript: Bool {
+        playerController.info?.video.id == video.id && !playerController.captionTracks.isEmpty
+    }
+
     private var showsComments: Bool {
         commentsEnabled && commentsToken != nil && playerController.info?.isLive != true
     }
@@ -213,9 +218,9 @@ struct VideoDetailView: View {
         .background(.black)
     }
 
-    /// The open panel, unless it's a chapter list this video doesn't have.
+    /// The open panel, unless this video has nothing to put in it.
     private var openedPanel: VideoPanel? {
-        panel == .chapters && !hasChapters ? nil : panel
+        (panel == .chapters && !hasChapters) || (panel == .transcript && !hasTranscript) ? nil : panel
     }
 
     /// The open panel, or the queue when none is, with related videos below. In one column
@@ -238,6 +243,7 @@ struct VideoDetailView: View {
         switch opened {
         case .queue: EmptyView()
         case .chapters: ChaptersPanel { panel = nil }
+        case .transcript: TranscriptPanel(video: shown) { panel = nil }
         case .save: SavePanel(video: shown) { panel = nil }
         case .sleepTimer: SleepTimerSidePanel { panel = nil }
         case .settings(let page):
@@ -309,7 +315,12 @@ struct VideoDetailView: View {
             if descriptionOpen, hasChapters {
                 chapterStrip
             }
-            if descriptionText != nil || hasChapters {
+            if descriptionOpen, hasTranscript {
+                Button("Show transcript") { panel = .transcript }
+                    .clickable()
+                    .help("Read along with the captions")
+            }
+            if descriptionText != nil || hasChapters || hasTranscript {
                 Button(descriptionOpen ? "Show less" : "...more") { descriptionOpen.toggle() }
                     .buttonStyle(.plain)
                     .fontWeight(.semibold)
