@@ -72,6 +72,9 @@ struct ContentView: View {
                 .navigationDestination(for: ExploreSeeAll.self) { seeAll in
                     ExploreSeeAllView(seeAll: seeAll).modifier(SwipeBackPage())
                 }
+                .navigationDestination(for: DownloadsPage.self) { _ in
+                    DownloadsView().modifier(SwipeBackPage())
+                }
                 .navigationDestination(for: ShortsSelection.self) { selection in
                     ShortsPlayerView(selection: selection).modifier(SwipeBackPage())
                 }

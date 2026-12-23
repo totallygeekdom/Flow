@@ -12,13 +12,17 @@ struct FlowMacApp: App {
     @State private var appState = AppState()
     @State private var library: LibraryModel
     @State private var playerController: PlayerController
-    @State private var downloads = DownloadManager()
+    @State private var downloads: DownloadManager
 
     init() {
         // The player tells the library what you watched, so both share one instance.
         let library = LibraryModel()
         _library = State(initialValue: library)
-        _playerController = State(initialValue: PlayerController(library: library))
+        let downloads = DownloadManager()
+        _downloads = State(initialValue: downloads)
+        let player = PlayerController(library: library)
+        player.downloadedCopy = { [weak downloads] id in downloads?.copy(of: id) }
+        _playerController = State(initialValue: player)
     }
 
     var body: some Scene {

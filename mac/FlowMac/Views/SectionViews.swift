@@ -249,9 +249,7 @@ struct LibraryView: View {
                 }
             }
             Section {
-                NavigationLink {
-                    DownloadsView()
-                } label: {
+                NavigationLink(value: DownloadsPage()) {
                     Label {
                         Text("Downloads")
                         Text(downloads.jobs.isEmpty ? "\(downloads.items.count) videos"

@@ -21,6 +21,12 @@ final class DownloadManager {
         var duration: Double?
         var thumbnail: URL?
         var subtitlePath: String?
+        var channelId: String?
+
+        var video: Video {
+            Video(id: id, title: title, channelName: channelName, channelId: channelId, duration: duration,
+                  thumbnailURL: thumbnail ?? URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg"))
+        }
 
         var fileSize: Int {
             (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0
@@ -95,6 +101,14 @@ final class DownloadManager {
 
     func isDownloaded(_ videoId: String) -> Bool {
         items.contains { $0.id == videoId && FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    /// The files to play instead of streaming, when the video is saved.
+    func copy(of videoId: String) -> DownloadedCopy? {
+        guard let item = items.first(where: { $0.id == videoId }),
+              FileManager.default.fileExists(atPath: item.path) else { return nil }
+        let subtitle = item.subtitlePath.flatMap { FileManager.default.fileExists(atPath: $0) ? URL(fileURLWithPath: $0) : nil }
+        return DownloadedCopy(file: URL(fileURLWithPath: item.path), subtitle: subtitle)
     }
 
     func state(of videoId: String) -> State? {
@@ -258,7 +272,7 @@ final class DownloadManager {
         items.insert(Item(id: video.id, title: video.title, channelName: video.channelName, path: files.file.path,
                           date: Date(), audioOnly: job.request.audioOnly, quality: files.quality,
                           duration: video.duration, thumbnail: video.thumbnailURL,
-                          subtitlePath: files.subtitle?.path), at: 0)
+                          subtitlePath: files.subtitle?.path, channelId: video.channelId), at: 0)
         save()
         notify(video.title, "Download complete", path: files.file.path)
         pump()

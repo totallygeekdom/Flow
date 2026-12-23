@@ -1,10 +1,15 @@
 import FlowCore
 import SwiftUI
 
+/// The Downloads page, pushed from Library.
+struct DownloadsPage: Hashable {}
+
 /// Android's Downloads screen: what's still downloading, then everything saved, with search,
 /// sorting, a storage summary and deleting several at once.
 struct DownloadsView: View {
     @Environment(DownloadManager.self) private var downloads
+    @Environment(PlayerController.self) private var player
+    @Environment(AppState.self) private var appState
     @AppStorage("downloadsStorageCard") private var showsStorage = true
     @AppStorage("downloadsConfirmDelete") private var confirmsDelete = true
     @AppStorage("downloadsSort") private var sort = "NEWEST"
@@ -57,14 +62,15 @@ struct DownloadsView: View {
         .contextMenu(forSelectionType: String.self) { ids in
             let items = downloads.items.filter { ids.contains($0.id) }
             if items.count == 1, let item = items.first {
-                Button("Open") { downloads.open(item) }
+                Button("Play") { play(item) }
+                Button("Open in Another App") { downloads.open(item) }
                 Button("Show in Finder") { downloads.reveal(item.id) }
             }
             if !items.isEmpty {
                 Button("Delete…", role: .destructive) { delete(ids) }
             }
         } primaryAction: { ids in
-            downloads.items.filter { ids.contains($0.id) }.prefix(1).forEach(downloads.open)
+            if let item = shown.first(where: { ids.contains($0.id) }) { play(item) }
         }
         .onDeleteCommand { delete(selection) }
         .searchable(text: $search, prompt: "Search downloads")
@@ -92,6 +98,15 @@ struct DownloadsView: View {
         }
         .confirmationDialog("Cancel every unfinished download?", isPresented: $confirmingCancelAll) {
             Button("Cancel Downloads", role: .destructive) { downloads.cancelAll() }
+        }
+    }
+
+    /// As on Android, the downloads play as a playlist from the one you picked.
+    private func play(_ item: DownloadManager.Item) {
+        let videos = shown.map(\.video)
+        let index = videos.firstIndex { $0.id == item.id } ?? 0
+        if let start = player.queue.set(videos, startIndex: index, title: "Downloads", shuffle: false) {
+            appState.path.append(start)
         }
     }
 
