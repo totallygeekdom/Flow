@@ -384,7 +384,9 @@ struct VideoDetailView: View {
 
     /// "1,234 views · 2 days ago", with whichever parts are known.
     private var facts: String? {
-        let parts = [shown.viewCount.map { "\($0.formatted()) views" }, shown.publishedText].compactMap { $0 }
+        let parts = [shown.viewCount.map { "\($0.formatted()) views" },
+                     // Android has one date setting for under the title and one for the description.
+                     shown.dateText(descriptionOpen ? .description : .watch)].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -452,9 +454,15 @@ struct VideoDetailView: View {
             if let facts {
                 Text(facts).font(.headline)
             }
-            LinkedText(text: descriptionText ?? "No description.")
-                .lineLimit(descriptionOpen ? nil : 3)
-                .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if let descriptionText {
+                    TranslatableText(text: descriptionText)
+                } else {
+                    Text("No description.")
+                }
+            }
+            .lineLimit(descriptionOpen ? nil : 3)
+            .fixedSize(horizontal: false, vertical: true)
             if descriptionOpen, hasChapters {
                 chapterStrip
             }

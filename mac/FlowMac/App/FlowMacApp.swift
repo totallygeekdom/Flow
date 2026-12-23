@@ -47,6 +47,7 @@ struct FlowMacApp: App {
                 .task { AppTheme.apply() }
                 .task { Language.apply() }
                 .wellbeing(playerController)
+                .appLockable()
                 .themed()
                 .followsDeepFlow { playerController.pause() }
                 .frame(minWidth: 800, minHeight: 500)
@@ -73,6 +74,7 @@ struct FlowMacApp: App {
                 .environment(playerController)
                 .environment(downloads)
                 .environment(notifications)
+                .appLockable()
                 .themed()
         }
         // The window can be dragged larger than its smallest layout.

@@ -24,6 +24,9 @@ targets:
       - path: ../app/src/main/resources/neuro
         type: folder
         buildPhase: resources
+      # The licences shown in Settings > About.
+      - path: ../app/src/main/assets/licenses/notices.txt
+        buildPhase: resources
     # Lets a download folder you chose still be reached after a relaunch.
     entitlements:
       path: FlowMac.entitlements
@@ -39,6 +42,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.aedev.flow.mac
         PRODUCT_NAME: Flow
         GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: FlowMac-Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Flow Mac
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
         ENABLE_HARDENED_RUNTIME: YES

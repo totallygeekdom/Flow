@@ -175,8 +175,7 @@ struct CommentRow: View {
                 }
                 .font(.subheadline)
 
-                LinkedText(text: comment.text)
-                    .fixedSize(horizontal: false, vertical: true)
+                TranslatableText(text: comment.text)
 
                 if let image = comment.imageURL, comment.imageWidth > 0, comment.imageHeight > 0 {
                     CommentImageView(url: image, ratio: Double(comment.imageWidth) / Double(comment.imageHeight))

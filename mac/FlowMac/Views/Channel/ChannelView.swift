@@ -78,14 +78,15 @@ struct ChannelView: View {
     private func tabBar(_ screen: ChannelScreenInfo) -> some View {
         VStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
-                Picker("Tab", selection: $model.selectedTab) {
-                    ForEach(Array(screen.tabs.enumerated()), id: \.offset) { index, tab in
-                        Text(tab.title).tag(index)
+                GlassEffectContainer(spacing: 8) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(screen.tabs.enumerated()), id: \.offset) { index, tab in
+                            FlowChip(tab.title, isSelected: model.selectedTab == index) { model.selectedTab = index }
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                .controlSize(.large)
+                .padding(.vertical, 2)
             }
             if let tab = model.tab, tab.kind != "About" {
                 let state = model.state(of: tab)

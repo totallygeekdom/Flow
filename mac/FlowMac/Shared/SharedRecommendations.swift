@@ -153,6 +153,25 @@ enum SharedRecommendations {
         try await started().exportBrain()
     }
 
+    static func tasteDetails() async throws -> TasteDetails {
+        let found = try await started().tasteDetails()
+        return TasteDetails(
+            favoured: found.channelsFavoured.map { TasteChannel(id: $0.id, name: $0.name, score: $0.score) },
+            counts: [
+                ("Interactions", Int(found.interactions)), ("Topics", Int(found.topics)), ("Channels", Int(found.channels)),
+                ("History", Int(found.history)), ("Feed Memory", Int(found.feedMemory)),
+                ("Suppressed", Int(found.suppressed)), ("Shorts Seen", Int(found.shortsSeen)),
+            ],
+            recentQueries: found.recentQueries)
+    }
+
+    static func rememberedChannels() async throws -> [TasteChannel] {
+        try await FlowHome.shared.rememberedChannels().map { TasteChannel(id: $0.id, name: $0.name, score: $0.score) }
+    }
+
+    static func forgetChannel(_ id: String) async throws { try await FlowHome.shared.forgetChannel(channelId: id) }
+    static func clearChannelMemory() async throws { try await FlowHome.shared.clearChannelMemory() }
+
     /// Replaces what the engine has learned. False, changing nothing, if `json` isn't a brain.
     static func importBrain(_ json: String) async throws -> Bool {
         let imported = try await started().importBrain(json: json).boolValue
@@ -182,4 +201,18 @@ private extension CoreInteraction {
         if case .subscribed = self { return true }
         return false
     }
+}
+
+/// A channel as Your taste lists it.
+struct TasteChannel: Identifiable {
+    let id: String
+    let name: String
+    let score: Double
+}
+
+/// What Your taste shows about the engine's memory.
+struct TasteDetails {
+    var favoured: [TasteChannel] = []
+    var counts: [(name: String, value: Int)] = []
+    var recentQueries: [String] = []
 }
