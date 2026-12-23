@@ -110,7 +110,8 @@ struct ContentView: View {
                     if let playlist = request.renaming {
                         library.renamePlaylist(playlist.id, to: name)
                     } else {
-                        library.createPlaylist(named: name, adding: request.adding)
+                        let id = library.createPlaylist(named: name, adding: request.adding)
+                        if !request.addingAll.isEmpty { library.addToPlaylist(request.addingAll, to: id) }
                     }
                 }
                 library.nameRequest = nil

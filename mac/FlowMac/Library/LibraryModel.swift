@@ -8,6 +8,8 @@ struct PlaylistNameRequest: Identifiable {
     let id = UUID()
     var renaming: UserPlaylist?
     var adding: Video?
+    /// "Add all" from a playlist page into a new one.
+    var addingAll: [Video] = []
 }
 
 @MainActor
@@ -257,6 +259,23 @@ final class LibraryModel {
 
     func togglePlaylistMembership(_ video: Video, in id: String) {
         data.togglePlaylistMembership(video, in: id)
+        save()
+    }
+
+    /// Adds the videos a playlist doesn't have yet, in order.
+    func addToPlaylist(_ videos: [Video], to id: String) {
+        data.addToPlaylist(videos, id: id)
+        save()
+    }
+
+    func removeFromPlaylist(_ videoIds: Set<String>, from id: String) {
+        data.removeFromPlaylist(videoIds, id: id)
+        save()
+    }
+
+    /// Keeps your own order; `videoIds` is the whole playlist in its new order.
+    func reorderPlaylist(_ id: String, videoIds: [String]) {
+        data.reorderPlaylist(id, videoIds: videoIds)
         save()
     }
 
