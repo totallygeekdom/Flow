@@ -127,6 +127,7 @@ val recapFiles =
         "data/stats/VideoStatsModels.kt",
         "data/stats/VideoStatsRecorder.kt",
         "ui/screens/player/WatchSessionTracker.kt",
+        "ui/screens/recap/story/StoryPage.kt",
     ).map { "io/github/aedev/flow/$it" }
 
 val channelFiles = listOf(

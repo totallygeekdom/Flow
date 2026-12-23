@@ -19,6 +19,7 @@ import io.github.aedev.flow.shared.compat.synchronized
 import io.github.aedev.flow.ui.screens.player.viewEventFor
 import io.github.aedev.flow.ui.screens.player.watchSignalFor
 import io.github.aedev.flow.ui.screens.player.watchedStep
+import io.github.aedev.flow.ui.screens.recap.story.storyPages
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
@@ -78,6 +79,8 @@ data class SharedRecap(
     val sponsorSavedMs: Long,
     /** Android's RecapInsight names. */
     val insights: List<String>,
+    /** The story's pages in order, by Android's StoryPage names. */
+    val story: List<String>,
 )
 
 /**
@@ -100,6 +103,9 @@ object FlowRecap {
 
     private var session: Session? = null
     private var recorder: VideoStatsRecorder? = null
+    private var shownFile: File? = null
+    private const val MIN_ACTIVITY = 20
+    private const val MIN_YEAR_ACTIVITY = 100
     private val history = WatchHistoryDao()
     // The Mac has no pause-history or Deep Flow switch yet, so nothing turns these on.
     private var historyPaused = false
@@ -122,6 +128,7 @@ object FlowRecap {
      */
     fun start(directory: String, watched: Map<String, String>) {
         history.replace(emptyList(), watched)
+        shownFile = File(directory).resolve("recap_last_shown")
         recorder(Context(File(directory)))
     }
 
@@ -281,7 +288,33 @@ object FlowRecap {
             topQueries = video.topQueries.map(::row),
             sponsorSavedMs = video.sponsorSavedMs,
             insights = summary.insights.map { it.name },
+            story = storyPages(summary).map { it::class.simpleName.orEmpty() },
         )
+    }
+
+    /**
+     * Android's RecapReadiness: the month, or in January the year, that just closed with enough in
+     * it to offer, as "2026-11" or "2026". Null once it was opened or dismissed. [today] is a
+     * parameter for the tests.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun readyPeriod(today: String? = null): String? {
+        val recorder = recorder ?: return null
+        val shown = shownFile?.takeIf { it.exists() }?.readText()
+        val now = today?.let(YearMonth::parse) ?: YearMonth.now()
+        if (now.monthValue == 1) {
+            val year = now.year - 1
+            val activity = (1..12).sumOf { recorder.monthViews(LedgerTime.monthKey(YearMonth.of(year, it))) }
+            if (shown != year.toString() && activity >= MIN_YEAR_ACTIVITY) return year.toString()
+        }
+        val key = LedgerTime.monthKey(now.minusMonths(1))
+        if (shown == key) return null
+        return key.takeIf { recorder.monthViews(key) >= MIN_ACTIVITY }
+    }
+
+    /** The recap offered as [period] was opened or dismissed; it isn't offered again. */
+    fun markShown(period: String) {
+        shownFile?.writeText(period)
     }
 
     private fun row(item: RankedItem) =

@@ -118,15 +118,7 @@ struct LibraryView: View {
                 }
             }
             Section {
-                NavigationLink(value: RecapPage()) {
-                    Label {
-                        Text("Flow Recap")
-                        Text("What you watched, month by month").foregroundStyle(.secondary)
-                    } icon: {
-                        Image(systemName: "chart.bar.xaxis")
-                    }
-                    .clickable()
-                }
+                RecapEntryRow()
             }
             Section("History") {
                 let history = library.data.history.filter { matches($0.video) }

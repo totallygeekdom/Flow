@@ -18,6 +18,7 @@ struct RecapView: View {
     @State private var year = ""
     @State private var recap: RecapData?
     @State private var loading = true
+    @State private var story: RecapStory?
 
     /// "2026-12", "2026" or "" for all time.
     private var period: String {
@@ -53,6 +54,7 @@ struct RecapView: View {
             .padding()
         }
         .navigationTitle("Flow Recap")
+        .sheet(item: $story) { RecapStoryView(period: $0.period) }
         .task {
             months = await Recap.months()
             month = months.first ?? ""
@@ -154,6 +156,14 @@ struct RecapView: View {
                 number("\(recap.activeDays)", "Days active")
                 number(counted(Int(recap.longestStreak), "day"), "Longest streak")
             }
+            // Android has no story for all time.
+            if span != .all {
+                Button { story = RecapStory(period: period) } label: {
+                    Label("Play your recap", systemImage: "play.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                .clickable()
+            }
         }
     }
 
@@ -169,7 +179,7 @@ struct RecapView: View {
     private func insights(_ names: [String]) -> some View {
         card("What stood out") {
             ForEach(names, id: \.self) { name in
-                let text = Self.insightText[name] ?? (name, "")
+                let text = RecapText.insights[name] ?? (name, "")
                 VStack(alignment: .leading) {
                     Text(text.0).font(.body.bold()).foregroundStyle(.tint)
                     Text(text.1).foregroundStyle(.secondary)
@@ -177,16 +187,6 @@ struct RecapView: View {
             }
         }
     }
-
-    private static let insightText: [String: (String, String)] = [
-        "NIGHT_OWL": ("Night owl", "A big share of your time was late at night"),
-        "EARLY_BIRD": ("Early bird", "You like to start early in the day"),
-        "WEEKEND_WATCHER": ("Weekend regular", "Weekends are when you settle in"),
-        "LOYAL": ("Loyal viewer", "One channel got a big part of your time"),
-        "EXPLORER": ("Explorer", "You found lots of new channels and artists"),
-        "MARATHON": ("Marathoner", "At least one day went past three hours"),
-        "TIME_SAVER": ("Time saver", "SponsorBlock gave you real time back"),
-    ]
 
     private struct Bar: Identifiable {
         let id: Int
@@ -206,7 +206,7 @@ struct RecapView: View {
         var bars: [Bar] = []
         if span == .month {
             let byDay = Dictionary(recap.days.map { (Int($0.date.suffix(2)) ?? 0, $0.watchedMs) }, uniquingKeysWith: +)
-            bars = (1...daysInMonth(month)).map { Bar(id: $0, label: "\($0)", value: Double(byDay[$0] ?? 0) / 60_000) }
+            bars = (1...RecapText.daysInMonth(month)).map { Bar(id: $0, label: "\($0)", value: Double(byDay[$0] ?? 0) / 60_000) }
         } else {
             let byMonth = Dictionary(recap.days.map { (String($0.date.prefix(7)), $0.watchedMs) }, uniquingKeysWith: +)
             let keys = span == .year ? (1...12).map { "\(year)-\(String(format: "%02d", $0))" }
@@ -243,27 +243,8 @@ struct RecapView: View {
     }
 
     private func calendarCard(_ recap: RecapData) -> some View {
-        let byDay = Dictionary(recap.days.map { (Int($0.date.suffix(2)) ?? 0, $0.watchedMs) }, uniquingKeysWith: +)
-        let most = Double(max(byDay.values.max() ?? 1, 1))
-        // How many blank squares come before the 1st, in a week that starts on Monday.
-        let lead = day(month + "-01").map { (Calendar.current.component(.weekday, from: $0) + 5) % 7 } ?? 0
-        return card("Your calendar", subtitle: counted(byDay.values.filter { $0 > 0 }.count, "day")) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
-                ForEach(0..<(lead + daysInMonth(month)), id: \.self) { index in
-                    let number = index - lead + 1
-                    if number > 0 {
-                        let time = byDay[number] ?? 0
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(time > 0 ? Color.accentColor.opacity(0.25 + 0.75 * Double(time) / most)
-                                           : Color.secondary.opacity(0.12))
-                            .frame(height: 30)
-                            .overlay(Text("\(number)").font(.caption2))
-                            .help(spent(time))
-                    } else {
-                        Color.clear.frame(height: 30)
-                    }
-                }
-            }
+        card("Your calendar", subtitle: counted(recap.days.filter { $0.watchedMs > 0 }.count, "day")) {
+            RecapCalendar(month: month, days: recap.days)
         }
     }
 
@@ -317,21 +298,16 @@ struct RecapView: View {
         card("Topics you explored") {
             ForEach(recap.topTopics, id: \.id) { topic in
                 HStack {
-                    Text(topicName(topic.name))
+                    Text(RecapText.topic(topic.name))
                     Spacer()
                     Text("\(topic.count)").foregroundStyle(.secondary).monospacedDigit()
                 }
             }
             if !recap.newTopics.isEmpty {
-                Text("New to you: \(recap.newTopics.map(topicName).joined(separator: ", "))")
+                Text("New to you: \(recap.newTopics.map(RecapText.topic).joined(separator: ", "))")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-    }
-
-    private func topicName(_ raw: String) -> String {
-        let spaced = raw.replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespaces)
-        return spaced.prefix(1).uppercased() + spaced.dropFirst()
     }
 
     private func formats(_ recap: RecapData) -> some View {
@@ -419,21 +395,11 @@ struct RecapView: View {
         }
     }
 
-    private func counted(_ count: Int, _ noun: String) -> String {
-        "\(count) \(noun)\(count == 1 ? "" : "s")"
-    }
+    private func counted(_ count: Int, _ noun: String) -> String { RecapText.counted(count, noun) }
 
-    private func spent(_ milliseconds: Int64) -> String {
-        let minutes = Int(milliseconds / 60_000)
-        return minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : "\(minutes) min"
-    }
+    private func spent(_ milliseconds: Int64) -> String { RecapText.spent(milliseconds) }
 
-    /// The day "2026-12-23" names.
-    private func day(_ text: String) -> Date? {
-        let parts = text.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
-    }
+    private func day(_ text: String) -> Date? { RecapText.day(text) }
 
     private func lastTwelveMonths(to key: String) -> [String] {
         let parts = key.split(separator: "-").compactMap { Int($0) }
@@ -444,14 +410,39 @@ struct RecapView: View {
         }
     }
 
-    private func daysInMonth(_ key: String) -> Int {
-        day(key + "-01").flatMap { Calendar.current.range(of: .day, in: .month, for: $0)?.count } ?? 31
-    }
-
     private func monthName(_ key: String) -> String { monthName(key, year: true) }
 
     private func monthName(_ key: String, year: Bool) -> String {
         guard let date = day(key + "-01") else { return key }
         return date.formatted(year ? .dateTime.month(.abbreviated).year() : .dateTime.month(.abbreviated))
+    }
+}
+
+/// A month as a grid of days, Monday first, darker for more time.
+struct RecapCalendar: View {
+    let month: String
+    let days: [RecapData.Day]
+
+    var body: some View {
+        let byDay = Dictionary(days.map { (Int($0.date.suffix(2)) ?? 0, $0.watchedMs) }, uniquingKeysWith: +)
+        let most = Double(max(byDay.values.max() ?? 1, 1))
+        // How many blank squares come before the 1st, in a week that starts on Monday.
+        let lead = RecapText.day(month + "-01").map { (Calendar.current.component(.weekday, from: $0) + 5) % 7 } ?? 0
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
+            ForEach(0..<(lead + RecapText.daysInMonth(month)), id: \.self) { index in
+                let number = index - lead + 1
+                if number > 0 {
+                    let time = byDay[number] ?? 0
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(time > 0 ? Color.accentColor.opacity(0.25 + 0.75 * Double(time) / most)
+                                       : Color.secondary.opacity(0.12))
+                        .frame(height: 30)
+                        .overlay(Text("\(number)").font(.caption2))
+                        .help(RecapText.spent(time))
+                } else {
+                    Color.clear.frame(height: 30)
+                }
+            }
+        }
     }
 }

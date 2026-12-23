@@ -45,6 +45,11 @@ enum Recap {
     /// The recap forgets the words you searched for, keeping only how many searches.
     static func searchHistoryCleared() { shared.searchHistoryCleared() }
 
+    /// The month or year that just closed with a recap waiting, "2026-11" or "2026".
+    static func ready() async -> String? { (try? await shared.readyPeriod(today: nil)) ?? nil }
+
+    static func markShown(_ period: String) { shared.markShown(period: period) }
+
     static func months() async -> [String] { (try? await shared.months()) ?? [] }
 
     static func summary(_ period: String) async -> RecapData? {
@@ -60,7 +65,7 @@ enum Recap {
             discoveredChannels: recap.discoveredChannels.map(row), skippedVideos: recap.skippedVideos.map(row),
             likes: Int(recap.likes), saves: Int(recap.saves), downloads: Int(recap.downloads),
             notInterested: Int(recap.notInterested), blocked: Int(recap.blocked), searches: Int(recap.searches),
-            topQueries: recap.topQueries.map(row), sponsorSavedMs: recap.sponsorSavedMs, insights: recap.insights
+            topQueries: recap.topQueries.map(row), sponsorSavedMs: recap.sponsorSavedMs, insights: recap.insights, story: recap.story
         )
     }
 

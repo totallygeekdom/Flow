@@ -27,6 +27,10 @@ class FlowRecapTests {
         assertEquals("Title", recap.topVideos.single().name)
         assertEquals(1, recap.discoveredChannels.size)
         assertEquals(1, FlowRecap.summary("")!!.views)
+        assertEquals("Intro", recap.story.first())
+        assertEquals("Summary", recap.story.last())
+        // One view is too little to be offered as a recap.
+        assertEquals(null, FlowRecap.readyPeriod())
         FlowRecap.flush()
     }
 }
