@@ -1,0 +1,70 @@
+import AVFoundation
+
+/// SponsorBlock: Android's rules (run by the shared engine) applied to the player.
+extension PlayerController {
+    /// Reads Settings > SponsorBlock. Android's defaults: off, and on for each video when enabled.
+    func applySponsorBlockSettings() {
+        let defaults = UserDefaults.standard
+        var actions: [String: String] = [:]
+        for category in SponsorCategory.all {
+            actions[category.id] = defaults.string(forKey: category.actionKey) ?? category.defaultAction
+        }
+        sponsorBlock.configure(
+            enabled: defaults.bool(forKey: "sponsorBlockEnabled"),
+            startsOff: defaults.bool(forKey: "sbStartOff"),
+            actions: actions
+        )
+        refreshSponsorState()
+    }
+
+    /// Called as the video plays: skips, mutes or announces, and keeps the button and seek bar current.
+    func sponsorBlockTick() {
+        guard let loaded = info, loaded.video.id == requestedID, !loaded.isLive else { return }
+        apply(sponsorBlock.tick(at: currentTime))
+        refreshSponsorState()
+    }
+
+    /// For a seek into a segment that's skipped automatically: where to land instead.
+    func sponsorBlockTarget(for seconds: Double) -> Double {
+        guard info?.isLive != true else { return seconds }
+        let tick = sponsorBlock.targetForSeek(to: seconds)
+        announce(tick)
+        return tick.seekTo ?? seconds
+    }
+
+    func useSkipButton() {
+        guard let segment = skipButtonSegment, let target = sponsorBlock.useButton(segment.id) else { return }
+        jump(to: target)
+        refreshSponsorState()
+    }
+
+    /// The player's SponsorBlock button: off or on for this video only.
+    func toggleSponsorBlockForVideo() {
+        sponsorBlock.setOffForVideo(!isSponsorBlockOffForVideo, at: currentTime)
+        if isSponsorBlockOffForVideo == false { player.isMuted = false }
+        refreshSponsorState()
+        announce(isSponsorBlockOffForVideo ? "SponsorBlock off for this video" : "SponsorBlock on for this video")
+    }
+
+    func refreshSponsorState() {
+        let segments = sponsorBlock.segments
+        if segments != sponsorSegments { sponsorSegments = segments }
+        let button = sponsorBlock.buttonSegment(at: currentTime, ended: hasEnded)
+        if button != skipButtonSegment { skipButtonSegment = button }
+        let off = sponsorBlock.isOffForVideo
+        if off != isSponsorBlockOffForVideo { isSponsorBlockOffForVideo = off }
+    }
+
+    private func apply(_ tick: SponsorTick) {
+        if let mute = tick.mute { player.isMuted = mute }
+        if let target = tick.seekTo { jump(to: target) }
+        announce(tick)
+    }
+
+    private func announce(_ tick: SponsorTick) {
+        if let category = tick.skipped, UserDefaults.standard.object(forKey: "sbSkipNotice") as? Bool ?? true {
+            announce("Skipped \(SponsorCategory.title(category))")
+        }
+        if let category = tick.notice { announce("\(SponsorCategory.title(category)) segment") }
+    }
+}

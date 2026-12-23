@@ -6,7 +6,6 @@ import FlowCore
 /// `@AppStorage` saves a value in UserDefaults automatically, so it survives
 /// relaunches with no extra code.
 struct SettingsView: View {
-    @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = true
     // Every default below matches Android Flow's.
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
@@ -16,6 +15,15 @@ struct SettingsView: View {
     @AppStorage("miniPlayerShowSkipControls") private var miniPlayerShowSkipControls = false
     @AppStorage("frameStepButtons") private var frameStepButtons = false
     @AppStorage("queueAutoplayEnabled") private var queueAutoplayEnabled = true
+    @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
+    @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
+    @AppStorage("videoAmbientResponsive") private var ambientResponsive = false
+    @AppStorage("breakReminder") private var breakReminder = false
+    @AppStorage("breakFrequency") private var breakFrequency = 30
+    @AppStorage("doubleTapSeekSeconds") private var doubleTapSeekSeconds = 10
+    @AppStorage("doubleTapSeekZone") private var doubleTapSeekZone = "NORMAL"
+    @AppStorage("seekIndicatorStyle") private var seekIndicatorStyle = "DOME"
+    @AppStorage("autoPipEnabled") private var autoPipEnabled = true
     @AppStorage("overlayNextPrevEnabled") private var overlayNextPrevEnabled = true
     @AppStorage("showRelatedVideos") private var showRelatedVideos = true
     @AppStorage("hideWatchedSubscriptions") private var hideWatchedSubscriptions = false
@@ -66,7 +74,10 @@ struct SettingsView: View {
                     Text("Previous and Next Buttons")
                     Text("Show previous and next video buttons on the video player overlay")
                 }
-                Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
+                Toggle(isOn: $autoPipEnabled) {
+                    Text("Auto Picture-in-Picture")
+                    Text("Switch to picture-in-picture when you leave the app")
+                }
                 Section("Shorts") {
                     Picker("Playback mode", selection: $shortsPlaybackMode) {
                         ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
@@ -89,6 +100,43 @@ struct SettingsView: View {
                     Toggle("Hide watched Shorts", isOn: $hideWatchedShorts)
                         .help("Leave Shorts you finished out of the Shorts feed")
                 }
+                Picker("Double-click seek", selection: $doubleTapSeekSeconds) {
+                    ForEach([5, 10, 15, 20, 30], id: \.self) { Text("\($0) seconds").tag($0) }
+                    Text("Off").tag(0)
+                }
+                .help("How far a double click on either side of the video jumps")
+                Picker("Seek zone width", selection: $doubleTapSeekZone) {
+                    Text("Normal (thirds)").tag("NORMAL")
+                    Text("Narrow (quarters)").tag("NARROW")
+                }
+                .help("How much of each side a double click seeks on")
+                Picker("Seek indicator", selection: $seekIndicatorStyle) {
+                    Text("Classic").tag("DOME")
+                    Text("Pill").tag("PILL")
+                }
+                .help("How double-click seeking shows on the video")
+                Toggle(isOn: $ambientMode) {
+                    Text("Ambient mode")
+                    Text("Fills black bars with the video's colors")
+                }
+                Toggle(isOn: $ambientGlow) {
+                    Text("Ambient glow")
+                    Text("The video's colors glow around the player")
+                }
+                Picker("Ambient motion", selection: $ambientResponsive) {
+                    Text("Smooth").tag(false)
+                    Text("Responsive").tag(true)
+                }
+                .disabled(!ambientMode && !ambientGlow)
+                .help("How quickly the colors follow the video")
+                Toggle(isOn: $breakReminder) {
+                    Text("Break Reminder")
+                    Text("Take regular breaks while watching")
+                }
+                Picker("Break frequency", selection: $breakFrequency) {
+                    ForEach([5, 10, 15, 20, 30, 45, 60, 90, 120], id: \.self) { Text("Every \($0) minutes").tag($0) }
+                }
+                .disabled(!breakReminder)
                 Picker("Skip length", selection: $skipSeconds) {
                     ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
                 }
@@ -124,6 +172,12 @@ struct SettingsView: View {
                     .help("Keep the original titles")
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }
+
+            PlayerSettingsView()
+                .tabItem { Label("Player", systemImage: "slider.horizontal.below.rectangle") }
+
+            SponsorBlockSettingsView()
+                .tabItem { Label("SponsorBlock", systemImage: "shield") }
 
             CaptionSettingsView()
                 .tabItem { Label("Subtitles", systemImage: "captions.bubble") }
@@ -187,7 +241,7 @@ struct SettingsView: View {
             .tabItem { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 480)
+        .frame(width: 640, height: 520)
     }
 }
 

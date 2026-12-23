@@ -99,3 +99,7 @@ annotation class Inject
 
 @Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD)
 annotation class ApplicationContext
+
+/** Gson's field name annotation; the Mac reads JSON with kotlinx instead. */
+@Target(AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.VALUE_PARAMETER)
+annotation class SerializedName(val value: String)

@@ -16,6 +16,9 @@ struct VideoDetailView: View {
     @AppStorage("commentsEnabled") private var commentsEnabled = true
     @AppStorage("commentsPreviewEnabled") private var commentsPreview = true
     /// The panel you opened: in the side column when the window is wide, else over the lower page.
+    // Android's "Ambient glow" and "Ambient mode", both off by default.
+    @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
+    @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
     @State private var panel: VideoPanel?
     /// Closing the comments the side column shows by itself leaves the description there.
     @State private var closedComments = false
@@ -39,7 +42,7 @@ struct VideoDetailView: View {
     var body: some View {
         Group {
             if appState.isTheaterMode {
-                player(openChapters: nil)
+                player(openChapters: nil, openComments: nil)
             } else {
                 GeometryReader { geometry in
                     // Android's tablet layout: from 840 wide in a landscape window, the video and
@@ -48,9 +51,17 @@ struct VideoDetailView: View {
                     HStack(spacing: 0) {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 12) {
-                                player(openChapters: { panel = .chapters })
+                                player(
+                                    openChapters: { panel = .chapters },
+                                    openComments: isAvailable(.comments) ? { panel = .comments } : nil
+                                )
                                     .aspectRatio(16 / 9, contentMode: .fit)
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .background {
+                                        if ambientGlow {
+                                            AmbientPicture().scaleEffect(1.06).opacity(0.7)
+                                        }
+                                    }
                                 details
                                 if !wide {
                                     QueueCard()
@@ -87,6 +98,11 @@ struct VideoDetailView: View {
         .task(id: commentsEnabled ? commentsToken : nil) {
             await comments.start(commentsEnabled ? commentsToken : nil)
         }
+        // "Open videos in fullscreen".
+        .onChange(of: playerController.fullscreenRequests, initial: false) {
+            appState.isTheaterMode = true
+            if let window = NSApp.keyWindow, !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+        }
         .task(id: video.id) {
             await playerController.play(video)
         }
@@ -115,10 +131,13 @@ struct VideoDetailView: View {
         playerController.info?.video.id == video.id && !playerController.chapters.isEmpty
     }
 
-    private func player(openChapters: (() -> Void)?) -> some View {
+    private func player(openChapters: (() -> Void)?, openComments: (() -> Void)?) -> some View {
         ZStack {
-            PlayerSurface(playerController: playerController)
-            PlayerOverlay(title: shown.title, openChapters: openChapters)
+            if ambientMode {
+                AmbientPicture().clipped()
+            }
+            PlayerSurface(playerController: playerController, clearBackground: ambientMode)
+            PlayerOverlay(title: shown.title, openChapters: openChapters, openComments: openComments)
             if playerController.isLoading {
                 ProgressView().controlSize(.large)
             } else if let message = playerController.errorMessage {
