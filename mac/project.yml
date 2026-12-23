@@ -20,6 +20,7 @@ targets:
     platform: macOS
     sources:
       - FlowMac
+      - FlowWidgetsShared
       # FlowNeuro's word lists, read by the shared core from Contents/Resources/neuro.
       - path: ../app/src/main/resources/neuro
         type: folder
@@ -32,7 +33,11 @@ targets:
       path: FlowMac.entitlements
       properties:
         com.apple.security.files.bookmarks.app-scope: true
+        # The one folder the widgets can read (FlowWidgetsShared/WidgetSnapshot.swift).
+        com.apple.security.temporary-exception.files.home-relative-path.read-write:
+          - /Library/Application Support/FlowWidgets/
     dependencies:
+      - target: FlowWidgets
       - package: FlowCore
       # Flow's shared Kotlin core; `make shared` builds it.
       - framework: SharedCore/build/XCFrameworks/debug/FlowShared.xcframework
@@ -55,6 +60,29 @@ targets:
         ENABLE_USER_SELECTED_FILES: readwrite
         ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
         ENABLE_INCOMING_NETWORK_CONNECTIONS: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+  # Desktop and Notification Centre widgets.
+  FlowWidgets:
+    type: app-extension
+    platform: macOS
+    sources:
+      - FlowWidgets
+      - FlowWidgetsShared
+    entitlements:
+      path: FlowWidgets.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.temporary-exception.files.home-relative-path.read-only:
+          - /Library/Application Support/FlowWidgets/
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.aedev.flow.mac.widgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: FlowWidgets-Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Flow
+        ENABLE_HARDENED_RUNTIME: YES
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
 schemes:

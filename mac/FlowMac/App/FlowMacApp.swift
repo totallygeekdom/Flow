@@ -46,6 +46,10 @@ struct FlowMacApp: App {
                 .environment(downloads)
                 .environment(notifications)
                 .task { await notifications.keepChecking() }
+                .task { await WidgetFeed.keepCurrent(library: library, downloads: downloads) }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+                    Task { await WidgetFeed.update(library: library, downloads: downloads) }
+                }
                 .modifier(OpenedFromOutside(appState: appState, player: playerController, library: library))
                 .task { AppTheme.apply() }
                 .task { Language.apply() }

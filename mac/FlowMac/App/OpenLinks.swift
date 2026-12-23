@@ -59,6 +59,14 @@ final class LinkOpener: NSObject {
         }
     }
 
+    /// A video the library doesn't hold, such as a download's.
+    func playNow(_ id: String) {
+        Task {
+            let video = (try? await SharedEngine.player(videoId: id))?.video ?? Video(id: id, title: "", channelName: "")
+            appState?.path.append(video)
+        }
+    }
+
     func openClipboard() {
         if let text = NSPasteboard.general.string(forType: .string) { open(text) } else { NSSound.beep() }
     }
@@ -86,7 +94,11 @@ struct OpenedFromOutside: ViewModifier {
             // Opened in this window rather than a new one.
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             .onOpenURL { url in
-                if url.isFileURL { library.importPlaylists([url]) }
+                if url.isFileURL {
+                    library.importPlaylists([url])
+                } else if url.scheme == "flowmac" {
+                    openFromWidget(url)
+                }
             }
             .confirmationDialog(appState.sharedLink?.title ?? "", isPresented: Binding(
                 get: { appState.sharedLink != nil }, set: { if !$0 { appState.sharedLink = nil } }
@@ -104,6 +116,48 @@ struct OpenedFromOutside: ViewModifier {
             } message: { _ in
                 Text("Play now replaces what is playing.")
             }
+    }
+}
+
+extension OpenedFromOutside {
+    /// A click on a widget: a video, or one of the app's pages.
+    fileprivate func openFromWidget(_ url: URL) {
+        let id = url.lastPathComponent
+        Task {
+            while AppLock.shared.locked { try? await Task.sleep(for: .milliseconds(300)) }
+            appState.isTheaterMode = false
+            func show(_ section: SidebarItem, _ page: (any Hashable)? = nil) {
+                appState.selectedSection = section
+                // Changing section empties the stack, so the page goes on after that.
+                Task {
+                    appState.path = NavigationPath()
+                    if let page { appState.path.append(page) }
+                }
+            }
+            switch url.host() {
+            case "video":
+                if let video = library.data.history.first(where: { $0.video.id == id })?.video
+                    ?? library.data.watchLater.first(where: { $0.id == id }) {
+                    appState.path.append(video)
+                } else {
+                    LinkOpener.shared.playNow(id)
+                }
+            case "search": show(.search)
+            case "history": show(.library, HistoryPage())
+            case "downloads": show(.library, DownloadsPage())
+            case "recap": show(.library, RecapPage())
+            case "shorts": show(.shorts)
+            case "subscriptions": show(.subscriptions)
+            case "library": show(.library)
+            case "playlist":
+                if id == WidgetSnapshot.watchLaterID {
+                    show(.library, WatchLaterPage())
+                } else if let playlist = library.data.userPlaylists.first(where: { $0.id == id }) {
+                    show(.library, playlist)
+                }
+            default: break
+            }
+        }
     }
 }
 
