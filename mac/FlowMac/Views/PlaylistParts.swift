@@ -153,42 +153,6 @@ struct AddAllMenu: View {
     }
 }
 
-/// Downloads every video of a playlist that isn't downloaded yet, after asking.
-struct DownloadAllButton: View {
-    /// Loads any pages still missing, then gives the videos.
-    let videos: () async -> [Video]
-
-    @Environment(DownloadManager.self) private var downloads
-    @State private var pending: [Video] = []
-    @State private var isAsking = false
-    @State private var isLoading = false
-    @State private var nothingLeft = false
-
-    var body: some View {
-        Button {
-            isLoading = true
-            Task {
-                pending = await videos().filter { !downloads.isDownloaded($0.id) }
-                isLoading = false
-                if pending.isEmpty { nothingLeft = true } else { isAsking = true }
-            }
-        } label: {
-            if isLoading {
-                ProgressView().controlSize(.small)
-            } else {
-                Image(systemName: "arrow.down.circle")
-            }
-        }
-        .disabled(isLoading)
-        .tooltip("Download all")
-        .clickable()
-        .confirmationDialog("Download \(pending.count) videos?", isPresented: $isAsking) {
-            Button("Download") { for video in pending { downloads.start(video) } }
-        }
-        .alert("Every video is already downloaded.", isPresented: $nothingLeft) {}
-    }
-}
-
 /// Search within the playlist and its sort order.
 struct PlaylistListControls: View {
     @Binding var query: String

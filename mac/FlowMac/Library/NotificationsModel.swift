@@ -140,6 +140,11 @@ final class NotificationsModel: NSObject, UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse
     ) async {
         let info = response.notification.request.content.userInfo
+        // A finished download's notification shows its file.
+        if let path = info["path"] as? String {
+            await MainActor.run { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+            return
+        }
         guard let videoId = info["videoId"] as? String else { return }
         let title = info["title"] as? String ?? ""
         let channel = info["channel"] as? String ?? ""

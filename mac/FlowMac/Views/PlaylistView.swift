@@ -92,10 +92,10 @@ struct PlaylistView: View {
                 .tooltip(library.isSaved(shown) ? "Remove from Library" : "Save to Library")
                 .clickable()
                 if !videos.isEmpty {
-                    DownloadAllButton {
+                    PlaylistDownloadButton(id: playlist.id, title: shown.title, videos: videos, allVideos: {
                         await loadAll()
                         return videos
-                    }
+                    }, iconOnly: true)
                     AddAllMenu(videos: videos)
                 }
                 if let link = URL(string: "https://www.youtube.com/playlist?list=\(playlist.id)") {

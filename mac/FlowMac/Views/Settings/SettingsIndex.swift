@@ -15,7 +15,7 @@ extension SettingsPage {
         (nil, [.yourTaste]),
         ("Look & feel", [.appearance]),
         ("Watching", [.playback, .quality, .feeds, .subscriptions, .integrations]),
-        ("Your data", [.backup]),
+        ("Your data", [.downloads, .backup]),
         ("System", [.notifications, .wellbeing]),
     ]
 

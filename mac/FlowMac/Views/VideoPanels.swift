@@ -9,6 +9,7 @@ enum VideoPanel: Equatable {
     case queue
     case chapters
     case save
+    case download
     case sleepTimer
     case settings(PlayerSettingsPage)
 }

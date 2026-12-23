@@ -63,41 +63,17 @@ struct LibraryView: View {
                     }
                 }
             }
-            if !downloads.items.isEmpty || !downloads.states.isEmpty {
-                Section("Downloads") {
-                    ForEach(downloads.activeIDs, id: \.self) { id in
-                        HStack {
-                            Text(downloads.videos[id]?.title ?? id).lineLimit(1)
-                            Spacer()
-                            switch downloads.states[id] {
-                            case .downloading(let fraction)?:
-                                ProgressView(value: fraction).frame(width: 120)
-                            case .failed(let message)?:
-                                Text(message).foregroundStyle(.red).lineLimit(1)
-                            default:
-                                ProgressView().controlSize(.small)
-                            }
-                            IconButton("Cancel", systemImage: "xmark.circle") { downloads.cancel(id) }
-                                .buttonStyle(.plain)
-                        }
+            Section {
+                NavigationLink(value: DownloadsPage()) {
+                    Label {
+                        Text("Downloads")
+                        Text(downloads.jobs.isEmpty ? "\(downloads.items.count) videos"
+                             : "\(downloads.items.count) videos, \(downloads.jobs.count) downloading")
+                            .foregroundStyle(.secondary)
+                    } icon: {
+                        Image(systemName: "arrow.down.circle")
                     }
-                    ForEach(downloads.items) { item in
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(item.title).lineLimit(1)
-                                Text(item.channelName).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Button("Show in Finder") {
-                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
-                            }
-                            .buttonStyle(.link)
-                        }
-                        .contextMenu {
-                            Button("Open") { NSWorkspace.shared.open(URL(fileURLWithPath: item.path)) }
-                            Button("Delete File", role: .destructive) { downloads.remove(item) }
-                        }
-                    }
+                    .clickable()
                 }
             }
             videoSection("Watch Later", all: library.data.watchLater,
@@ -161,7 +137,7 @@ struct LibraryView: View {
     /// the whole list, filtered or not, and starts there.
     private func videoSection(_ title: String, all: [Video], empty: String) -> some View {
         let videos = all.filter(matches)
-        return Section(title) {
+        return Section {
             if videos.isEmpty {
                 Text(empty).foregroundStyle(.secondary)
             }
@@ -178,6 +154,15 @@ struct LibraryView: View {
                 .contextMenu {
                     QueueMenuItems(video: video)
                     AddToPlaylistMenu(video: video)
+                }
+            }
+        } header: {
+            HStack {
+                Text(title)
+                Spacer()
+                if !all.isEmpty {
+                    PlaylistDownloadButton(id: title, title: title, videos: all)
+                        .buttonStyle(.link)
                 }
             }
         }
