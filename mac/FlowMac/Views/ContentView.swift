@@ -10,14 +10,27 @@ struct ContentView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
     @State private var playlistName = ""
+    @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
 
     var body: some View {
         // `@Bindable` lets us create two-way bindings ($...) into an @Observable object.
         @Bindable var appState = appState
 
         NavigationSplitView(columnVisibility: Binding(
-            get: { appState.isTheaterMode ? .detailOnly : .automatic },
-            set: { if $0 != .detailOnly { appState.isTheaterMode = false } }
+            // Theater mode hides the sidebar on top of whatever you chose; leaving it restores your choice.
+            get: { appState.isTheaterMode ? .detailOnly : sidebarVisibility },
+            set: { newValue in
+                if appState.isTheaterMode {
+                    if newValue != .detailOnly {
+                        appState.isTheaterMode = false
+                        sidebarVisibility = newValue
+                    }
+                } else {
+                    // The toolbar button and View > Hide Sidebar land here. This used to be dropped,
+                    // so the sidebar could never be hidden.
+                    sidebarVisibility = newValue
+                }
+            }
         )) {
             List(SidebarItem.allCases, selection: $appState.selectedSection) { item in
                 Label(item.title, systemImage: item.systemImage)
