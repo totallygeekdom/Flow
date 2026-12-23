@@ -166,25 +166,51 @@ struct PlayerOverlay: View {
         .clickable()
     }
 
+    /// The arrows only make sense on a paused picture, as on Android.
+    private var showsFrameStep: Bool { frameStepButtons && controller.canStepFrames }
+
     private var centerButtons: some View {
-        HStack(spacing: 36) {
-            if nextPreviousButtons {
-                videoButton("backward.end.fill", label: "Previous Video", shortcut: "⇧⌘←",
-                            enabled: controller.canPlayPrevious) { controller.playPreviousVideo() }
+        GeometryReader { geometry in
+            let layout = rowLayout(in: geometry.size.width)
+            HStack(spacing: layout.spacing) {
+                if nextPreviousButtons {
+                    videoButton("backward.end.fill", label: "Previous Video", shortcut: "⇧⌘←",
+                                enabled: controller.canPlayPrevious) { controller.playPreviousVideo() }
+                }
+                if showsFrameStep { frameStepButton("backward.frame.fill", help: "Previous Frame", forward: false) }
+                circleButton("gobackward.\(skipSeconds)", label: "Back \(skipSeconds) Seconds", shortcut: "⌘←", size: 40) { controller.skipBack() }
+                circleButton(controller.isPlaying ? "pause.fill" : "play.fill",
+                             label: controller.isPlaying ? "Pause" : "Play", shortcut: "⌘P", size: 60) {
+                    controller.togglePlayPause()
+                }
+                circleButton("goforward.\(skipSeconds)", label: "Forward \(skipSeconds) Seconds", shortcut: "⌘→", size: 40) { controller.skipForward() }
+                if showsFrameStep { frameStepButton("forward.frame.fill", help: "Next Frame", forward: true) }
+                if nextPreviousButtons {
+                    videoButton("forward.end.fill", label: "Next Video", shortcut: "⇧⌘→",
+                                enabled: controller.canPlayNext) { controller.playNextVideo() }
+                }
             }
-            if frameStepButtons { frameStepButton("backward.frame.fill", help: "Previous Frame", forward: false) }
-            circleButton("gobackward.\(skipSeconds)", label: "Back \(skipSeconds) Seconds", shortcut: "⌘←", size: 40) { controller.skipBack() }
-            circleButton(controller.isPlaying ? "pause.fill" : "play.fill",
-                         label: controller.isPlaying ? "Pause" : "Play", shortcut: "⌘P", size: 60) {
-                controller.togglePlayPause()
-            }
-            circleButton("goforward.\(skipSeconds)", label: "Forward \(skipSeconds) Seconds", shortcut: "⌘→", size: 40) { controller.skipForward() }
-            if frameStepButtons { frameStepButton("forward.frame.fill", help: "Next Frame", forward: true) }
-            if nextPreviousButtons {
-                videoButton("forward.end.fill", label: "Next Video", shortcut: "⇧⌘→",
-                            enabled: controller.canPlayNext) { controller.playNextVideo() }
-            }
+            .fixedSize()
+            .scaleEffect(layout.scale)
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .animation(.easeInOut(duration: 0.2), value: showsFrameStep)
         }
+        .frame(height: 60)
+    }
+
+    /// Android's transportRowLayout: the buttons sit 48 points apart, close up to 12 on a narrow
+    /// player, and only then shrink, to no less than 0.7. 8 points stay free at each end.
+    private func rowLayout(in width: CGFloat) -> (spacing: CGFloat, scale: CGFloat) {
+        var sizes: [CGFloat] = [40, 60, 40]
+        if nextPreviousButtons { sizes += [36, 36] }
+        if showsFrameStep { sizes += [32, 32] }
+        let available = width - 16
+        let content = sizes.reduce(0, +)
+        guard available > 0 else { return (48, 1) }
+        let gaps = CGFloat(sizes.count - 1)
+        let spacing = min(max((available - content) / gaps, 12), 48)
+        let needed = content + spacing * gaps
+        return (spacing, needed > available ? max(available / needed, 0.7) : 1)
     }
 
     private func videoButton(_ symbol: String, label: String, shortcut: String, enabled: Bool,
@@ -194,13 +220,9 @@ struct PlayerOverlay: View {
             .opacity(enabled ? 1 : 0.4)
     }
 
-    /// The arrows only make sense on a paused picture, as on Android. While the video plays they keep
-    /// their place but can't be seen or clicked, so the other buttons don't jump when you pause.
     private func frameStepButton(_ symbol: String, help: String, forward: Bool) -> some View {
         circleButton(symbol, label: help, size: 32) { controller.stepFrame(forward: forward) }
-            .opacity(controller.canStepFrames ? 1 : 0)
-            .allowsHitTesting(controller.canStepFrames)
-            .accessibilityHidden(!controller.canStepFrames)
+            .transition(.scale.combined(with: .opacity))
     }
 
     /// The current chapter's name; click it for the list of chapters.
