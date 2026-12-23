@@ -74,6 +74,12 @@ struct ContentView: View {
                     ShortsPlayerView(selection: selection)
                 }
             }
+            // The page follows a back swipe (see BackGesture), with the page before it underneath.
+            .background(Color(nsColor: .windowBackgroundColor))
+            .shadow(color: .black.opacity(appState.swipeOffset > 0 ? 0.25 : 0), radius: 12)
+            .offset(x: appState.swipeOffset)
+            .background { pageUnderneath }
+            .clipped()
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)
             .onChange(of: appState.selectedSection) { appState.path = NavigationPath() }
@@ -118,6 +124,30 @@ struct ContentView: View {
         }
         // Two-finger swipe right and the mouse back button go back a page.
         .backGesture(appState)
+    }
+}
+
+extension ContentView {
+    /// What shows while a back swipe slides the current page away: the section's own page
+    /// when you're one level in, which is the usual Home → video case. Deeper (or in
+    /// Search, whose results would start blank) it's just the window background.
+    @ViewBuilder
+    fileprivate var pageUnderneath: some View {
+        if appState.swipeOffset > 0 {
+            ZStack {
+                Color(nsColor: .windowBackgroundColor)
+                if appState.path.count == 1 {
+                    switch appState.selectedSection {
+                    case .home: HomeView()
+                    case .explore: ExploreView()
+                    case .subscriptions: SubscriptionsView()
+                    case .library: LibraryView()
+                    default: EmptyView()
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+        }
     }
 }
 

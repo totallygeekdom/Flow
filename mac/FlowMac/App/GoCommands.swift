@@ -9,7 +9,7 @@ struct GoCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Go") {
-            Button("Back") { appState.goBack() }
+            Button("Back") { appState.completeBack() }
                 .keyboardShortcut("[", modifiers: .command)
                 .disabled(!appState.canGoBack)
             Divider()

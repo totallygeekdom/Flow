@@ -16,6 +16,34 @@ final class AppState {
 
     var canGoBack: Bool { !path.isEmpty }
 
+    /// How far the current page has been dragged to the right by a back swipe (points).
+    var swipeOffset: CGFloat = 0
+    /// Width of the window, so a finished swipe knows how far to slide the page.
+    var pageWidth: CGFloat = 900
+
+    /// Slides the page off to the right, then goes back. Used when a swipe is let go past
+    /// the halfway-ish point, and by the mouse back button and the menu. Theater mode
+    /// has nothing to slide, so it just leaves.
+    func completeBack() {
+        guard canGoBack, !isTheaterMode else { goBack(); swipeOffset = 0; return }
+        withAnimation(.easeOut(duration: 0.22)) {
+            swipeOffset = pageWidth
+        } completion: {
+            // The page is already gone, so pop without a second animation.
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                self.goBack()
+                self.swipeOffset = 0
+            }
+        }
+    }
+
+    /// A swipe let go too early: the page springs back.
+    func cancelBack() {
+        withAnimation(.spring(duration: 0.3, bounce: 0.15)) { swipeOffset = 0 }
+    }
+
     /// Leaves the current page: theater mode first, then the page itself.
     func goBack() {
         if isTheaterMode {
