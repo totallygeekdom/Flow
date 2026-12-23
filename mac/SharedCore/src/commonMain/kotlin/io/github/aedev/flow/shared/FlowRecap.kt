@@ -15,6 +15,7 @@ import io.github.aedev.flow.data.stats.ViewFormat
 import io.github.aedev.flow.shared.compat.Context
 import io.github.aedev.flow.shared.compat.File
 import io.github.aedev.flow.shared.compat.YearMonth
+import io.github.aedev.flow.shared.compat.synchronized
 import io.github.aedev.flow.ui.screens.player.viewEventFor
 import io.github.aedev.flow.ui.screens.player.watchSignalFor
 import io.github.aedev.flow.ui.screens.player.watchedStep
@@ -94,16 +95,20 @@ object FlowRecap {
     private var session: Session? = null
     private var recorder: VideoStatsRecorder? = null
     private val history = WatchHistoryDao()
+    // The Mac has no pause-history or Deep Flow switch yet, so nothing turns these on.
     private var historyPaused = false
     private var deepFlow = false
 
     /** The one recorder, which Home reads for its Watched chip too. */
     internal fun recorder(context: Context): VideoStatsRecorder =
-        recorder ?: VideoStatsRecorder(
-            context,
-            history,
-            PrivacyGate(deepFlowActive = { deepFlow }, watchHistoryPaused = { historyPaused }),
-        ).also { recorder = it }
+        // Home asks from a background thread, the app from the main one; the files allow one only.
+        synchronized(history) {
+            recorder ?: VideoStatsRecorder(
+                context,
+                history,
+                PrivacyGate(deepFlowActive = { deepFlow }, watchHistoryPaused = { historyPaused }),
+            ).also { recorder = it }
+        }
 
     /**
      * [watched] maps each video in watch history to its channel, so channels you already knew
