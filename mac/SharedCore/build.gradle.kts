@@ -99,6 +99,17 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/utils/protobuf/**",
     "io/github/aedev/flow/player/sabr/proto/ProtobufReader.kt",
     "io/github/aedev/flow/data/profile/StoreScope.kt",
+    // Android's Home mixing: pure Kotlin, so the Mac builds the same page.
+    "io/github/aedev/flow/ui/screens/home/HomeFeedMixer.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeFeedRanking.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeFeedFilters.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeFeedAssembly.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeLaneMix.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeSubjectSpacing.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeFeedGraphCandidates.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeSearchPages.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeFirstRound.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeCardOrigin.kt",
 ) + flowNeuroFiles + syncFiles
 
 
@@ -125,6 +136,7 @@ val twinned = listOf(
 /** Java and Android imports, and the Mac stand-ins they're pointed at. */
 val compatImports = mapOf(
     "android.util.Log" to "io.github.aedev.flow.shared.compat.Log",
+    "java.util.ArrayDeque" to "io.github.aedev.flow.shared.compat.ArrayDeque",
     "java.util.Base64" to "io.github.aedev.flow.shared.compat.Base64",
     "java.util.Locale" to "io.github.aedev.flow.shared.compat.Locale",
     "java.net.URLDecoder" to "io.github.aedev.flow.shared.compat.URLDecoder",

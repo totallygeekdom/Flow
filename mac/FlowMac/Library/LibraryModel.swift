@@ -234,8 +234,9 @@ final class LibraryModel {
     func isInWatchLater(_ video: Video) -> Bool { data.isInWatchLater(video.id) }
     func isSaved(_ playlist: Playlist) -> Bool { data.isSaved(playlist.id) }
 
-    func toggleLike(_ video: Video, description: String? = nil) {
-        if data.toggleLike(video) {
+    /// `learns` is false for Shorts: Android records no recommendation signal for a Short's like.
+    func toggleLike(_ video: Video, description: String? = nil, learns: Bool = true) {
+        if data.toggleLike(video), learns {
             learn(.liked, video: video, description: description)
             homeIsStale = true
         }
@@ -249,6 +250,26 @@ final class LibraryModel {
             learn(.disliked, video: video, description: description)
             homeIsStale = true
         }
+        save()
+    }
+
+    /// Android's Mark watched: the whole video counts as watched, and FlowNeuro learns only
+    /// the part you actually played (from 20%).
+    func setWatched(_ watched: Bool, video: Video) {
+        let played = watchedFraction(video.id)
+        if watched, played >= 0.2 { learn(.watched(progress: played), video: video) }
+        data.setWatched(watched, video: video)
+        save()
+    }
+
+    /// "I want more like this" on a video card: a like for FlowNeuro, not added to Liked.
+    func markInterested(_ video: Video) {
+        learn(.liked, video: video)
+        save()
+    }
+
+    func setNote(_ text: String, videoId: String) {
+        data.setNote(text, videoId: videoId)
         save()
     }
 

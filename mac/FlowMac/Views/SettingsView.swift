@@ -12,6 +12,8 @@ struct SettingsView: View {
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
     @AppStorage("skipSeconds") private var skipSeconds = 10
     @AppStorage("returnYouTubeDislike") private var returnYouTubeDislike = true
+    @AppStorage("miniPlayerScale") private var miniPlayerScale = 0.45
+    @AppStorage("miniPlayerShowSkipControls") private var miniPlayerShowSkipControls = false
     @AppStorage("frameStepButtons") private var frameStepButtons = false
     @AppStorage("showRelatedVideos") private var showRelatedVideos = true
     @AppStorage("hideWatchedSubscriptions") private var hideWatchedSubscriptions = false
@@ -39,7 +41,16 @@ struct SettingsView: View {
                     .help("Adds previous and next frame buttons to the player")
                 Toggle("Show related videos", isOn: $showRelatedVideos)
                     .help("The Up next list under a video")
-                Toggle("Show like and dislike counts", isOn: $returnYouTubeDislike)
+                Picker("Mini player size", selection: $miniPlayerScale) {
+                    Text("Small").tag(0.35)
+                    Text("Normal").tag(0.45)
+                    Text("Large").tag(0.55)
+                }
+                Toggle("Skip buttons on the mini player", isOn: $miniPlayerShowSkipControls)
+                Toggle(isOn: $returnYouTubeDislike) {
+                    Text("Return YouTube Dislike")
+                    Text("Show dislike counts from Return YouTube Dislike")
+                }
                     .help("Counts from Return YouTube Dislike")
                 Toggle("DeArrow", isOn: $dearrowEnabled)
                     .help("Replace clickbait thumbnails and titles with community-made ones (dearrow.ajay.app)")
@@ -48,6 +59,9 @@ struct SettingsView: View {
                     .help("Keep the original titles")
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }
+
+            ActionButtonsSettings()
+                .tabItem { Label("Buttons", systemImage: "hand.thumbsup") }
 
             Form {
                 LabeledContent("Videos learned from", value: library.totalInteractions.formatted())

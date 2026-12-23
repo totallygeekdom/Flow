@@ -8,7 +8,6 @@ struct VideoDetailView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
-    @Environment(DownloadManager.self) private var downloads
     @AppStorage("showRelatedVideos") private var showRelated = true
     /// Android's "Return YouTube Dislike" setting (on by default).
     @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
@@ -133,64 +132,48 @@ struct VideoDetailView: View {
         }
     }
 
-    @ViewBuilder
-    private var downloadButton: some View {
-        if downloads.isDownloaded(shown.id) {
-            Label("Downloaded", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
-        } else if case .downloading(let fraction)? = downloads.states[shown.id] {
-            Label("\(Int(fraction * 100))%", systemImage: "arrow.down.circle")
-        } else if downloads.states[shown.id] != nil {
-            ProgressView().controlSize(.small)
-        } else {
-            Button { downloads.start(shown) } label: { Label("Download", systemImage: "arrow.down.circle") }
-                .help("Save this video to your Downloads folder")
-        }
-    }
-
-    private func voteCount(_ count: Int) -> some View {
-        Text(count.formatted(.number.notation(.compactName)))
-            .font(.callout)
-            .foregroundStyle(.secondary)
-    }
-
-    /// Like, Dislike, Watch Later and Share. Likes stay on this Mac and teach FlowNeuro.
-    private var actions: some View {
-        HStack(spacing: 8) {
+    /// Android's segmented Like | Dislike: the like side shows the count (or "Like"/"Liked"),
+    /// the dislike side shows a count only when there is one.
+    private var likeDislike: some View {
+        let liked = library.isLiked(shown)
+        let disliked = library.isDisliked(shown)
+        // YouTube's own count always shows; Return YouTube Dislike only fills in when there is none.
+        let watchPageLikes = playerController.info?.video.id == shown.id ? playerController.likeCount ?? 0 : 0
+        let likes = watchPageLikes > 0 ? watchPageLikes : (showVoteCounts ? votes?.likes ?? 0 : 0)
+        let dislikes = showVoteCounts ? votes?.dislikes ?? 0 : 0
+        return ControlGroup {
             Button {
                 library.toggleLike(shown, description: playerController.info?.description)
             } label: {
-                Label("Like", systemImage: library.isLiked(shown) ? "hand.thumbsup.fill" : "hand.thumbsup")
+                Label(likes > 0 ? compact(likes) : (liked ? "Liked" : "Like"),
+                      systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
+                    .labelStyle(.titleAndIcon)
             }
-            .help(library.isLiked(shown) ? "Remove from Liked Videos" : "Add to Liked Videos")
-            if showVoteCounts, let votes { voteCount(votes.likes) }
-
+            .help(liked ? "Remove Like" : "Like")
             Button {
                 library.toggleDislike(shown, description: playerController.info?.description)
             } label: {
-                Label("Dislike", systemImage: library.isDisliked(shown) ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                if dislikes > 0 {
+                    Label(compact(dislikes), systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                        .labelStyle(.titleAndIcon)
+                } else {
+                    Label("Dislike", systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                        .labelStyle(.iconOnly)
+                }
             }
-            .help(library.isDisliked(shown) ? "Remove Dislike" : "Dislike (shows you less like this)")
-            if showVoteCounts, let votes { voteCount(votes.dislikes) }
-
-            Button {
-                library.toggleWatchLater(shown)
-            } label: {
-                Label("Watch Later", systemImage: library.isInWatchLater(shown) ? "clock.fill" : "clock")
-            }
-            .help(library.isInWatchLater(shown) ? "Remove from Watch Later" : "Save to Watch Later")
-
-            downloadButton
-
-            AddToPlaylistMenu(video: shown, label: Label("Add to Playlist", systemImage: "text.badge.plus"))
-                .menuIndicator(.hidden)
-                .fixedSize()
-
-            ShareLink(item: URL(string: "https://youtu.be/\(video.id)")!) {
-                Label("Share", systemImage: "square.and.arrow.up")
-            }
+            .help(disliked ? "Remove Dislike" : "Dislike")
         }
-        .labelStyle(.iconOnly)
-        .controlSize(.large)
+        .fixedSize()
+    }
+
+    private func compact(_ count: Int) -> String { count.formatted(.number.notation(.compactName)) }
+
+    private var actions: some View {
+        WatchActionRow(
+            video: shown,
+            isLive: playerController.info?.video.id == shown.id && playerController.info?.isLive == true,
+            likeDislike: likeDislike
+        )
     }
 
     @ViewBuilder

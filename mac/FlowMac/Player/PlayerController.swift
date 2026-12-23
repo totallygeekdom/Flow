@@ -46,6 +46,8 @@ final class PlayerController {
     /// Up next for the current video, and the token that loads its comments.
     private(set) var related: [Video] = []
     private(set) var commentsToken: String?
+    /// YouTube's own like count for the current video, when the watch page has one.
+    private(set) var likeCount: Int?
     /// The video's chapters (shared engine only), in order.
     /// Subtitles: the tracks on offer, the one showing (nil = off), and its lines.
     private(set) var captionTracks: [CaptionTrack] = []
@@ -139,6 +141,7 @@ final class PlayerController {
         finishCurrentVideo()
         related = []
         commentsToken = nil
+        likeCount = nil
         chapters = []
         captionTracks = []
         selectedCaption = nil
@@ -229,6 +232,7 @@ final class PlayerController {
         related = next.related
         commentsToken = next.commentsToken
         chapters = next.chapters
+        likeCount = next.likeCount
     }
 
     /// Whether the full video page is showing. When it isn't, the video keeps
