@@ -75,7 +75,7 @@ struct ContentView: View {
                     PlaylistView(playlist: playlist).modifier(SwipeBackPage())
                 }
                 .navigationDestination(for: UserPlaylist.self) { playlist in
-                    UserPlaylistView(playlistId: playlist.id).modifier(SwipeBackPage())
+                    UserPlaylistView(list: .playlist(playlist.id)).modifier(SwipeBackPage())
                 }
                 .navigationDestination(for: HistoryPage.self) { _ in
                     HistoryView().modifier(SwipeBackPage())
@@ -88,6 +88,15 @@ struct ContentView: View {
                 }
                 .navigationDestination(for: NotesPage.self) { _ in
                     NotesView().modifier(SwipeBackPage())
+                }
+                .navigationDestination(for: WatchLaterPage.self) { _ in
+                    UserPlaylistView(list: .watchLater).modifier(SwipeBackPage())
+                }
+                .navigationDestination(for: LikedVideosPage.self) { _ in
+                    UserPlaylistView(list: .liked).modifier(SwipeBackPage())
+                }
+                .navigationDestination(for: PlaylistsPage.self) { _ in
+                    PlaylistsView().modifier(SwipeBackPage())
                 }
                 .navigationDestination(for: SavedShortsPage.self) { _ in
                     SavedShortsView().modifier(SwipeBackPage())
