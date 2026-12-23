@@ -8,7 +8,7 @@ import FlowShared
 ///
 /// It's the app's only YouTube engine for browsing: search, related videos, comments,
 /// playlists, channels, Shorts, Explore and Home recommendations all go through it.
-/// (FlowCore's own client still does playback, downloads and the Subscriptions RSS feed.)
+/// (FlowCore's own client still does the Subscriptions RSS feed.)
 enum SharedEngine {
     /// One page of video results, and the token for the next.
     static func searchVideos(_ query: String, continuation: String? = nil, params: String? = nil) async throws -> CoreSearchResults {
