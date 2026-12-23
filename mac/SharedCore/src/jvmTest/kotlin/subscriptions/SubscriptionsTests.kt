@@ -4,6 +4,7 @@ import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.subscriptions.ChannelRssClient
 import io.github.aedev.flow.data.subscriptions.ChannelRssParser
 import io.github.aedev.flow.shared.FlowSubscriptions
+import io.github.aedev.flow.shared.SharedNotificationsState
 import io.github.aedev.flow.shared.SharedSubscription
 import io.github.aedev.flow.shared.SharedSubscriptionsState
 import io.github.aedev.flow.shared.SharedWatch
@@ -153,6 +154,56 @@ class SubscriptionsTests {
             state { it.videos.any { row -> row.video.id == "videozed0001" } }
             PlayerPreferences.set("hideUnplayableSubscriptions", false)
         }
+
+    /** The bell, the background check and the notifications list. */
+    @Test
+    fun checksBelledChannelsAndListsNewUploads() =
+        runBlocking {
+            val directory = Files.createTempDirectory("flow-subs").toString()
+            val subscriptions = listOf(SharedSubscription("UCzed", "Zed", ""), SharedSubscription("UCamy", "Amy", ""))
+            val old = entry("videozed0001", "watch?v=videozed0001", yesterday)
+            var entries = arrayOf(old)
+            FlowSubscriptions.restart(directory)
+            FlowSubscriptions.fakeFeeds { url ->
+                if ("UCzed" in url) 200 to feed(*entries) else 200 to feed(entry("videoamy0001", "watch?v=videoamy0001", yesterday))
+            }
+            FlowSubscriptions.setSubscriptions(subscriptions)
+            state { !it.isLoading && it.lastRefreshText != null }
+            assertEquals(emptyList(), FlowSubscriptions.checkForNewUploads { "" }.notices, "no bell is on")
+
+            FlowSubscriptions.setChannelBell("UCzed", true)
+            assertEquals(listOf("UCzed"), inbox { it.belledChannelIds.isNotEmpty() }.belledChannelIds)
+            FlowSubscriptions.checkForNewUploads { "" }
+            entries = arrayOf(entry("videozed0002", "watch?v=videozed0002", Instant.now().plusSeconds(5)), old)
+            val found = FlowSubscriptions.checkForNewUploads { "" }
+            assertEquals(listOf("videozed0002"), found.notices.map { it.videoId })
+            assertEquals("Zed", found.notices.single().channelName)
+
+            val listed = inbox { list -> list.items.any { it.videoId == "videozed0002" } }
+            assertEquals(1, listed.items.count { it.videoId == "videozed0002" })
+            assertTrue(listed.unreadCount > 0)
+            FlowSubscriptions.markNotificationsRead()
+            inbox { it.unreadCount == 0 }
+
+            // The list and the bell survive a relaunch.
+            FlowSubscriptions.restart(directory)
+            FlowSubscriptions.setSubscriptions(subscriptions)
+            val reopened = inbox { it.items.isNotEmpty() }
+            assertEquals(listOf("UCzed"), reopened.belledChannelIds)
+            FlowSubscriptions.clearNotifications()
+            inbox { it.items.isEmpty() }
+            Unit
+        }
+
+    private suspend fun inbox(ready: (SharedNotificationsState) -> Boolean): SharedNotificationsState {
+        val latest = MutableStateFlow<SharedNotificationsState?>(null)
+        val observer = FlowSubscriptions.observeNotifications { latest.value = it }
+        return try {
+            withTimeout(60_000) { latest.filterNotNull().first(ready) }
+        } finally {
+            observer.cancel()
+        }
+    }
 
     private suspend fun state(ready: (SharedSubscriptionsState) -> Boolean): SharedSubscriptionsState {
         val latest = MutableStateFlow<SharedSubscriptionsState?>(null)

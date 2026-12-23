@@ -6,7 +6,7 @@ package io.github.aedev.flow.shared.compat
 annotation class Entity(val tableName: String = "")
 
 @Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
-annotation class PrimaryKey
+annotation class PrimaryKey(val autoGenerate: Boolean = false)
 
 @Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.FIELD, AnnotationTarget.PROPERTY)
 annotation class ColumnInfo(val name: String = "", val defaultValue: String = "")

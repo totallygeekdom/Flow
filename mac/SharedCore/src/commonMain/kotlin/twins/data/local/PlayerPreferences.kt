@@ -93,12 +93,27 @@ class PlayerPreferences(@Suppress("UNUSED_PARAMETER") context: Context) {
     suspend fun setSubscriptionShortsChannelExcluded(channelId: String, excluded: Boolean) =
         editSet("subsShortsHiddenChannels") { if (excluded) it + channelId else it - channelId }
 
-    // Automatic channel downloads: the Mac has none yet, so these stay off.
-    val channelAutoDownloadEnabled: Flow<Boolean> = flowOf(false)
-    val autoDownloadChannels: Flow<Set<String>> = flowOf(emptySet())
+    // Automatic channel downloads, with the keys the Mac's downloads use.
+    val channelAutoDownloadEnabled = boolean("channelAutoDownloadEnabled", false)
+    val autoDownloadChannels = stringSet("autoDownloadChannels")
+    val channelAutoDownloadShorts = boolean("channelAutoDownloadShorts", false)
 
-    @Suppress("UNUSED_PARAMETER")
-    suspend fun setChannelAutoDownload(channelId: String, enabled: Boolean) = Unit
+    suspend fun setChannelAutoDownload(channelId: String, enabled: Boolean) =
+        editSet("autoDownloadChannels") { if (enabled) it + channelId else it - channelId }
+
+    // Notifications.
+    val notificationsEnabled = boolean("notificationsEnabled", true)
+    val notifNewVideosEnabled = boolean("notifNewVideosEnabled", true)
+    val notifShortsEnabled = boolean("notifShortsEnabled", true)
+    val inboxSource: Flow<InboxSource> =
+        string("inboxSource").map { name -> InboxSource.entries.firstOrNull { it.name == name } ?: InboxSource.ALL }
+
+    /** Where the inbox starts listing feed uploads: [initial] on first use, kept from then on. */
+    suspend fun inboxFeedSince(initial: Long): Long =
+        synchronized(lock) {
+            if (!KeyValueStore.has("inboxFeedSince")) set("inboxFeedSince", initial)
+            KeyValueStore.long("inboxFeedSince")
+        }
 
     // Refresh bookkeeping.
     val subscriptionLastRefreshTime: Flow<Long> = read { KeyValueStore.long("subsLastRefreshTime") }
@@ -169,4 +184,10 @@ class PlayerPreferences(@Suppress("UNUSED_PARAMETER") context: Context) {
             synchronized(lock) { version.value += 1 }
         }
     }
+}
+
+/** Which followed channels fill the notification inbox. */
+enum class InboxSource {
+    ALL,
+    BELLED,
 }

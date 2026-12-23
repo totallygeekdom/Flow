@@ -63,6 +63,12 @@ val subscriptionFiles = listOf(
     "SubscriptionsViewModel",
 ).map { "io/github/aedev/flow/ui/screens/subscriptions/$it.kt" } + listOf(
     "io/github/aedev/flow/data/innertube/RssSubscriptionService.kt",
+    "io/github/aedev/flow/data/local/NotificationRepository.kt",
+    "io/github/aedev/flow/data/local/entity/NotificationEntity.kt",
+    "io/github/aedev/flow/notification/NewVideoKind.kt",
+    "io/github/aedev/flow/notification/SubscriptionCheckPlan.kt",
+    "io/github/aedev/flow/notification/SubscriptionInbox.kt",
+    "io/github/aedev/flow/notification/SubscriptionNotificationPolicy.kt",
     "io/github/aedev/flow/data/innertube/SubscriptionSweepFeed.kt",
     "io/github/aedev/flow/data/shorts/ChannelReelIndex.kt",
     "io/github/aedev/flow/data/shorts/ShortsFeedOrdering.kt",

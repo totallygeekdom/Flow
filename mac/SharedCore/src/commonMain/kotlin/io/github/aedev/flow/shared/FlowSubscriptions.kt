@@ -11,6 +11,8 @@ import io.github.aedev.flow.data.local.ChannelSubscription
 import io.github.aedev.flow.data.local.DownloadRecord
 import io.github.aedev.flow.data.local.DownloadWithItems
 import io.github.aedev.flow.data.local.PlayerPreferences
+import io.github.aedev.flow.data.local.dao.NotificationDao
+import io.github.aedev.flow.data.local.NotificationRepository
 import io.github.aedev.flow.data.local.SubscriptionRepository
 import io.github.aedev.flow.data.local.WatchProgressStore
 import io.github.aedev.flow.data.local.dao.CacheDao
@@ -57,6 +59,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -170,21 +173,29 @@ object FlowSubscriptions {
         val database = AppDatabase(cacheDao)
         val groupDao = SubscriptionGroupDao(File(context.filesDir, "subscription_groups.json"))
         val history = WatchHistoryDao()
-        val repository = SubscriptionRepository(File(context.filesDir, "subscription_fetched.json"), cacheDao)
+        val repository =
+            SubscriptionRepository(
+                File(context.filesDir, "subscription_fetched.json"),
+                File(context.filesDir, "subscription_checks.json"),
+                cacheDao,
+            )
+        val inbox = NotificationRepository(NotificationDao(File(context.filesDir, "notifications.json")))
+        val reelIndex = ChannelReelIndex()
         val rss = ChannelRssClient()
         val uploads = ChannelUploadsClient()
         val feed =
             SubscriptionFeedRepository(
                 repository,
-                RssSubscriptionService(rss, ChannelReelIndex(), uploads),
+                RssSubscriptionService(rss, reelIndex, uploads),
                 cacheDao,
                 database,
                 preferences,
                 ChannelCollabIndex(),
                 groupDao,
-                SubscriptionInbox(),
+                SubscriptionInbox(inbox, preferences, repository),
                 SubscriptionLengthTopUp(uploads),
             )
+        val check = SubscriptionCheck(repository, feed, rss, reelIndex, preferences, inbox)
         val posts = SubscriptionPostsRepository(repository, feed)
         val blocked = MutableStateFlow(emptySet<String>())
         var postsChannels = emptyList<PostsChannel>()
@@ -472,6 +483,55 @@ object FlowSubscriptions {
             sessionLogs = Log.recentLines().joinToString("\n"),
         )
     }
+
+    // Notifications: Android's inbox, bell and new-upload check.
+
+    /** Calls [onChange] with the notifications list and the bells, then on every change. */
+    fun observeNotifications(onChange: (SharedNotificationsState) -> Unit): SharedSubscriptionsObserver {
+        val engine = engine
+        return SharedSubscriptionsObserver(
+            engine.model.viewModelScope.launch {
+                combine(engine.inbox.allNotifications, engine.repository.getAllSubscriptions()) { rows, channels ->
+                    SharedNotificationsState(
+                        items = rows.map(::sharedNotification),
+                        unreadCount = rows.count { !it.isRead },
+                        belledChannelIds = channels.filter { it.isNotificationEnabled }.map { it.channelId },
+                    )
+                }.collect { onChange(it) }
+            },
+        )
+    }
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun setChannelBell(channelId: String, enabled: Boolean) {
+        engine.repository.updateNotificationState(channelId, enabled)
+    }
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun markNotificationsRead() = engine.inbox.markAllAsRead()
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun deleteNotifications(rows: List<SharedNotification>) = engine.inbox.deleteNotifications(rows.map { it.row() })
+
+    /** Puts deleted rows back, as read. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun restoreNotifications(rows: List<SharedNotification>) =
+        engine.inbox.restoreNotifications(rows.map { it.row().copy(isRead = true) })
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun clearNotifications() = engine.inbox.clearAll()
+
+    /** The feed's copy of a notification's video, which has its channel and length. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun notificationVideo(videoId: String): SharedFeedVideo? = engine.feed.cachedVideo(videoId)?.let(::feedVideo)
+
+    /**
+     * Android's background subscription check: polls the channels with the bell on (and those set
+     * to download on their own). [startText] formats a stream's or premiere's start time.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun checkForNewUploads(startText: (Long) -> String): SharedCheckResult =
+        engine.check.run().shared(startText)
 
     private fun act(block: SubscriptionsViewModel.() -> Unit) {
         val model = engine.model
