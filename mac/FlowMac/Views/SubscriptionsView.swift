@@ -73,7 +73,7 @@ struct SubscriptionsView: View {
             }
         }
         .onChange(of: downloads.items.map(\.id), initial: true) { _, ids in model.setDownloaded(ids) }
-        .onDisappear { model.screenHidden() }
+        .onDisappear { if !isSwipeUnderlay { model.screenHidden() } }
     }
 
     private var feed: some View {
@@ -307,7 +307,8 @@ struct SubscriptionsView: View {
                 .frame(maxWidth: .infinity)
                 .padding(40)
         } else if state.isGrid {
-            VideoGrid(videos: state.videos, badges: state.badges, onVisibility: { model.setVisible($0, $1) })
+            VideoGrid(videos: state.videos, badges: state.badges,
+                      onVisibility: { if !isSwipeUnderlay { model.setVisible($0, $1) } })
         } else {
             LazyVStack(alignment: .leading, spacing: 4) {
                 ForEach(state.videos) { video in
@@ -316,8 +317,8 @@ struct SubscriptionsView: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu { VideoMenuItems(video: video) }
-                    .onAppear { model.setVisible(video.id, true) }
-                    .onDisappear { model.setVisible(video.id, false) }
+                    .onAppear { if !isSwipeUnderlay { model.setVisible(video.id, true) } }
+                    .onDisappear { if !isSwipeUnderlay { model.setVisible(video.id, false) } }
                 }
             }
             .padding()

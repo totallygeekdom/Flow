@@ -5,6 +5,7 @@ import FlowCore
 /// Explore tab. Pick a category from the bar at the top. Landing pages are rows of videos,
 /// each with a "See All"; Gaming and Music are a single grid.
 struct ExploreView: View {
+    @Environment(\.isSwipeUnderlay) private var isSwipeUnderlay
     // @AppStorage saves the choice in UserDefaults, so Explore reopens where you left it.
     @AppStorage("exploreCategory") private var category: ExploreCategory = .live
     @AppStorage("exploreStartCategory") private var startCategory = "LAST"
@@ -16,7 +17,7 @@ struct ExploreView: View {
             .id(category)
             .onAppear {
                 // "Open Explore on": once per visit, not on the way back from a video.
-                guard !openedOnStart else { return }
+                guard !openedOnStart, !isSwipeUnderlay else { return }
                 openedOnStart = true
                 if let start = ExploreCategory(rawValue: startCategory.lowercased()) { category = start }
             }
@@ -45,12 +46,15 @@ struct ExploreSeeAll: Hashable {
 private struct ExploreCategoryPage: View {
     let category: ExploreCategory
 
+    @Environment(\.isSwipeUnderlay) private var isSwipeUnderlay
+    /// The pages loaded so far, for the copy shown under a back swipe.
+    @MainActor private static var loaded: [ExploreCategory: ExploreContent] = [:]
     @State private var content: ExploreContent?
     @State private var errorMessage: String?
 
     var body: some View {
         Group {
-            if let content {
+            if let content = content ?? (isSwipeUnderlay ? Self.loaded[category] : nil) {
                 ScrollView {
                     if content.shelves.isEmpty {
                         if let title = content.title {
@@ -78,7 +82,7 @@ private struct ExploreCategoryPage: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task { await load() }
+        .task { if !isSwipeUnderlay { await load() } }
     }
 
     private func load() async {
@@ -89,6 +93,7 @@ private struct ExploreCategoryPage: View {
                 errorMessage = "YouTube has nothing here right now."
             } else {
                 content = page
+                Self.loaded[category] = page
             }
         } catch {
             errorMessage = error.localizedDescription

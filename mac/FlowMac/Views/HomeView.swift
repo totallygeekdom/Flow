@@ -164,7 +164,7 @@ struct HomeView: View {
                         } else {
                             ForEach(state.chipVideos) { video in
                                 VideoGridCell(video: video, asRow: isList)
-                                    .onAppear { home.chipCardShown(video.id) }
+                                    .onAppear { if !isSwipeUnderlay { home.chipCardShown(video.id) } }
                             }
                         }
                     }
@@ -284,8 +284,8 @@ struct HomeView: View {
                     }
                 }
             }
-            .onAppear { home.cardAppeared(card.id) }
-            .modifier(SeenAfterASecond { home.cardSeen(card.id) })
+            .onAppear { if !isSwipeUnderlay { home.cardAppeared(card.id) } }
+            .modifier(SeenAfterASecond { if !isSwipeUnderlay { home.cardSeen(card.id) } })
     }
 
     private static func canPreview(_ video: Video) -> Bool {
@@ -486,6 +486,7 @@ private struct ContinueWatchingRow: View {
 private struct HomeShortsRow: View {
     let shorts: [Video]
     @Environment(LibraryModel.self) private var library
+    @Environment(\.isSwipeUnderlay) private var isSwipeUnderlay
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -497,7 +498,7 @@ private struct HomeShortsRow: View {
                             ShortCard(video: short)
                         }
                         .buttonStyle(.plain)
-                        .modifier(SeenAfterASecond { library.home.shortSeen(short.id) })
+                        .modifier(SeenAfterASecond { if !isSwipeUnderlay { library.home.shortSeen(short.id) } })
                     }
                 }
             }
