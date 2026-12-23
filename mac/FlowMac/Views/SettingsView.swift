@@ -133,6 +133,9 @@ struct SettingsView: View {
             }
             .tabItem { Label("Blocked", systemImage: "nosign") }
 
+            BackupSettingsView()
+                .tabItem { Label("Backup", systemImage: "externaldrive") }
+
             Form {
                 Text("Link this Mac to the Flow Android app. Coming in step 4.")
                     .foregroundStyle(.secondary)

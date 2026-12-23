@@ -78,6 +78,16 @@ enum SharedRecommendations {
         try await started().reset()
     }
 
+    /// Everything the engine has learned, in Android's backup format.
+    static func exportBrain() async throws -> String {
+        try await started().exportBrain()
+    }
+
+    /// Replaces what the engine has learned. False, changing nothing, if `json` isn't a brain.
+    static func importBrain(_ json: String) async throws -> Bool {
+        try await started().importBrain(json: json).boolValue
+    }
+
     private static func sharedVideo(_ video: CoreVideo) -> SharedVideo {
         SharedVideo(
             id: video.id,

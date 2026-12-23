@@ -1,0 +1,81 @@
+import Foundation
+
+/// Translates Android's settings into the Mac app's.
+///
+/// **Adding a setting to the Mac app?** If Android has it too, add a line to `rules`, and
+/// importing a backup will set it.
+public enum BackupSettings {
+    /// A value ready for `UserDefaults`.
+    public enum Value: Equatable, Sendable {
+        case bool(Bool)
+        case int(Int)
+        case double(Double)
+        case string(String)
+
+        public var object: Any {
+            switch self {
+            case .bool(let value): value
+            case .int(let value): value
+            case .double(let value): value
+            case .string(let value): value
+            }
+        }
+    }
+
+    struct Rule: Sendable {
+        /// The Mac's `UserDefaults` / `@AppStorage` key.
+        var mac: String
+        /// Reads the matching Android setting, or nil to leave the Mac's as it is.
+        var read: @Sendable (AndroidBackup.Settings) -> Value?
+
+        static func toggle(_ mac: String, _ android: String) -> Rule {
+            Rule(mac: mac) { $0.booleans?[android].map(Value.bool) }
+        }
+    }
+
+    static let rules: [Rule] = [
+        .toggle("sponsorBlockEnabled", "sponsor_block_enabled"),
+        .toggle("dearrowEnabled", "dearrow_enabled"),
+        .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
+        .toggle("returnYouTubeDislike", "rytd_enabled"),
+        .toggle("autoplay", "autoplay_enabled"),
+        .toggle("showRelatedVideos", "show_related_videos"),
+        .toggle("hideWatchedSubscriptions", "hide_watched_subscriptions"),
+        .toggle("hideUnplayableSubscriptions", "hide_unplayable_subscriptions"),
+        .toggle("refreshSubscriptionsOnLaunch", "subs_refresh_on_startup"),
+        .toggle("miniPlayerShowSkipControls", "mini_player_show_skip_controls"),
+        // Small, Normal or Large in both apps.
+        Rule(mac: "miniPlayerScale") { settings in
+            settings.floats?["mini_player_scale"].flatMap { closest(to: $0, in: [0.35, 0.45, 0.55]) }.map(Value.double)
+        },
+        // The Mac's picker offers only these lengths, so use the closest.
+        Rule(mac: "skipSeconds") { settings in
+            settings.ints?["double_tap_seek_seconds"].flatMap { closest(to: $0, in: [5, 10, 15, 30]) }.map(Value.int)
+        },
+        // Android's "Auto" has no Mac equivalent; the Mac keeps its own choice.
+        Rule(mac: "preferredQuality") { settings in
+            guard let label = settings.strings?["default_quality_wifi"], label.hasSuffix("p"), let height = Int(label.dropLast()) else { return nil }
+            return closest(to: height, in: [2160, 1440, 1080, 720, 480, 360]).map { .string("\($0)p") }
+        },
+        // A caption language on the Mac also turns captions on, so only when Android does that too.
+        Rule(mac: "captionLanguage") { settings in
+            guard settings.booleans?["auto_enable_subtitles"] == true,
+                  let language = settings.strings?["preferred_subtitle_language"], !language.isEmpty, language != "none" else { return nil }
+            return .string(language)
+        },
+    ]
+
+    /// Every `UserDefaults` key an import can change, so they can be saved first and put back.
+    public static var macKeys: [String] { rules.map(\.mac) }
+
+    public static func values(from settings: AndroidBackup.Settings?) -> [String: Value] {
+        guard let settings else { return [:] }
+        var values: [String: Value] = [:]
+        for rule in rules { values[rule.mac] = rule.read(settings) }
+        return values
+    }
+
+    private static func closest<Number: SignedNumeric & Comparable>(to value: Number, in options: [Number]) -> Number? {
+        options.min { abs($0 - value) < abs($1 - value) }
+    }
+}
