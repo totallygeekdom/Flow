@@ -72,6 +72,8 @@ val syncFiles = listOf(
     "io/github/aedev/flow/sync2/roster/**",
     "io/github/aedev/flow/sync2/changes/PushSchedule.kt",
     "io/github/aedev/flow/sync2/engine/LinkedException.kt",
+    "io/github/aedev/flow/sync/apply/SyncChangeTracker.kt",
+    "io/github/aedev/flow/sync/apply/SyncChangeLedgerStore.kt",
     "io/github/aedev/flow/sync2/linking/Membership.kt",
     "io/github/aedev/flow/sync/transport/WsServer.kt",
     "io/github/aedev/flow/utils/LanAddress.kt",

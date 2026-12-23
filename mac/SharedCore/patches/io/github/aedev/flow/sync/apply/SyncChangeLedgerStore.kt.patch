@@ -1,0 +1,43 @@
+No Hilt, and an unreadable ledger starts empty here rather than through DataStore's corruption handler, which is safe: an empty ledger never reports a deletion.
+<<<<<<< FIND
+import androidx.datastore.core.CorruptionException
+=======
+>>>>>>>
+<<<<<<< FIND
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+=======
+>>>>>>>
+<<<<<<< FIND
+import dagger.hilt.android.qualifiers.ApplicationContext
+=======
+>>>>>>>
+<<<<<<< FIND
+import javax.inject.Inject
+=======
+>>>>>>>
+<<<<<<< FIND
+import javax.inject.Singleton
+=======
+>>>>>>>
+<<<<<<< FIND
+@Singleton
+class SyncChangeLedgerStore
+    @Inject
+    constructor(
+        @ApplicationContext private val context: Context,
+=======
+class SyncChangeLedgerStore
+    constructor(
+        private val context: Context,
+>>>>>>>
+<<<<<<< FIND
+                    corruptionHandler = ReplaceFileCorruptionHandler { CollectionLedger() },
+
+=======
+>>>>>>>
+<<<<<<< FIND
+            throw CorruptionException("Corrupted sync ledger", e)
+=======
+            Log.w(TAG, "Corrupted sync ledger, starting empty: ${e.message}")
+            defaultValue
+>>>>>>>

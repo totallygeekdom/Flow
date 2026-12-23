@@ -1,0 +1,70 @@
+The Mac doesn't sync settings yet, so their mapping (which needs Android's settings backup) stays out.
+<<<<<<< FIND
+import io.github.aedev.flow.sync.mapping.PlaylistMapper
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync.mapping.SettingsMapper
+=======
+>>>>>>>
+<<<<<<< FIND
+import javax.inject.Inject
+=======
+>>>>>>>
+<<<<<<< FIND
+import javax.inject.Singleton
+=======
+>>>>>>>
+<<<<<<< FIND
+        // --- settings ---
+
+        suspend fun settings(node: String): List<CanonicalSetting> {
+            val live = data.readSettings(hlc = "")
+            val at = now()
+            val ledger = store.update(SETTINGS) { it.observe(live.associate { s -> s.key to s.value.toString().hashCode() }, at) }
+            val liveKeys = live.mapTo(HashSet()) { it.key }
+            val relayed =
+                store
+                    .load(SETTINGS_RELAY)
+                    .entries
+                    .filterKeys { it !in liveKeys }
+                    .values
+                    .mapNotNull { e -> e.record?.let { decodeOrNull(it, CanonicalSetting.serializer()) } }
+            return live.map { it.copy(hlc = stamp(ledger.stampOf(it.key), node)) } + relayed
+        }
+
+        /** Settings this build has no slot for (the desktop's own) are kept and passed on unchanged. */
+        suspend fun settleSettings(merged: List<CanonicalSetting>) {
+            settle(
+                SETTINGS,
+                data.readSettings(hlc = "").associate { it.key to it.value.toString().hashCode() },
+                emptyMap(),
+                stamps = merged.associate { it.key to physical(it.hlc) },
+            )
+            val known = SettingsMapper.WHITELIST.mapTo(HashSet()) { it.canonical }
+            store.update(SETTINGS_RELAY) {
+                CollectionLedger(
+                    initialized = true,
+                    entries =
+                        merged
+                            .filter { it.key !in known }
+                            .associate { it.key to LedgerEntry(record = json.encodeToString(CanonicalSetting.serializer(), it)) },
+                )
+            }
+        }
+=======
+>>>>>>>
+<<<<<<< FIND
+@Singleton
+class SyncChangeTracker
+    @Inject
+    constructor(
+=======
+class SyncChangeTracker
+    constructor(
+>>>>>>>
+<<<<<<< FIND
+PlaylistMapper.SAVED_SHORTS_ID)
+=======
+"saved_shorts")
+>>>>>>>
