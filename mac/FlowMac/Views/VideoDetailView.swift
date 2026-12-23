@@ -8,7 +8,6 @@ struct VideoDetailView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
-    @Environment(DownloadManager.self) private var downloads
     @AppStorage("showRelatedVideos") private var showRelated = true
     /// Android's "Return YouTube Dislike" setting (on by default).
     @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
@@ -133,20 +132,6 @@ struct VideoDetailView: View {
         }
     }
 
-    @ViewBuilder
-    private var downloadButton: some View {
-        if downloads.isDownloaded(shown.id) {
-            Label("Downloaded", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
-        } else if case .downloading(let fraction)? = downloads.states[shown.id] {
-            Label("\(Int(fraction * 100))%", systemImage: "arrow.down.circle")
-        } else if downloads.states[shown.id] != nil {
-            ProgressView().controlSize(.small)
-        } else {
-            Button { downloads.start(shown) } label: { Label("Download", systemImage: "arrow.down.circle") }
-                .help("Save this video to your Downloads folder")
-        }
-    }
-
     /// Android's segmented Like | Dislike: the like side shows the count (or "Like"/"Liked"),
     /// the dislike side shows a count only when there is one.
     private var likeDislike: some View {
@@ -183,30 +168,12 @@ struct VideoDetailView: View {
 
     private func compact(_ count: Int) -> String { count.formatted(.number.notation(.compactName)) }
 
-    /// Like, Dislike, Watch Later and Share. Likes stay on this Mac and teach FlowNeuro.
     private var actions: some View {
-        HStack(spacing: 8) {
-            likeDislike
-
-            Button {
-                library.toggleWatchLater(shown)
-            } label: {
-                Label("Watch Later", systemImage: library.isInWatchLater(shown) ? "clock.fill" : "clock")
-            }
-            .help(library.isInWatchLater(shown) ? "Remove from Watch Later" : "Save to Watch Later")
-
-            downloadButton
-
-            AddToPlaylistMenu(video: shown, label: Label("Add to Playlist", systemImage: "text.badge.plus"))
-                .menuIndicator(.hidden)
-                .fixedSize()
-
-            ShareLink(item: URL(string: "https://youtu.be/\(video.id)")!) {
-                Label("Share", systemImage: "square.and.arrow.up")
-            }
-        }
-        .labelStyle(.iconOnly)
-        .controlSize(.large)
+        WatchActionRow(
+            video: shown,
+            isLive: playerController.info?.video.id == shown.id && playerController.info?.isLive == true,
+            likeDislike: likeDislike
+        )
     }
 
     @ViewBuilder
