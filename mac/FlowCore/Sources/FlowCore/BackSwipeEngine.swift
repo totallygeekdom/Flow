@@ -106,10 +106,13 @@ public final class BackSwipeEngine {
             if sideways, canGoBack(), !isTheaterMode() {
                 mode = .swiping
                 log("decided: swiping (h \(Int(horizontal)), v \(Int(vertical)))")
-            } else if sideways, isTheaterMode(), horizontal > 80 {
-                mode = .ignored
-                log("decided: leave theater mode")
-                leaveTheaterMode()
+            } else if sideways, isTheaterMode() {
+                // Leaving theater mode has nothing to slide, so wait for a clear swipe first.
+                if horizontal > 80 {
+                    mode = .ignored
+                    log("decided: leave theater mode")
+                    leaveTheaterMode()
+                }
             } else if !sideways {
                 mode = .ignored
                 log("decided: ignored, not sideways (h \(Int(horizontal)), v \(Int(vertical)))")
