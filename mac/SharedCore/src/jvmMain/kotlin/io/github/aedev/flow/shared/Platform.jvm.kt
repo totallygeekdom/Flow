@@ -5,3 +5,5 @@ import java.util.Locale
 internal actual fun platformLanguageTag(): String = Locale.getDefault().toLanguageTag()
 
 internal actual fun platformCountry(): String = Locale.getDefault().country
+
+internal actual fun platformLog(message: String) = System.err.println(message)

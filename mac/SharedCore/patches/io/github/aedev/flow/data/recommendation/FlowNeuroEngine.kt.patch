@@ -5,3 +5,8 @@ A fully qualified Java atomic split over two lines, which the import rewrite can
 =======
         io.github.aedev.flow.shared.compat.AtomicBoolean(false)
 >>>>>>>
+<<<<<<< FIND
+    private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+=======
+    private val saveScope = io.github.aedev.flow.shared.engineScope("FlowNeuro", Dispatchers.IO)
+>>>>>>>
