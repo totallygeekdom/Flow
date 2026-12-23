@@ -208,6 +208,10 @@ object FlowSubscriptions {
     }
     private val engine: Engine get() = started ?: error("FlowSubscriptions.start wasn't called")
 
+    /** What Home reads the followed channels and their uploads from. */
+    internal val repository get() = engine.repository
+    internal val feed get() = engine.feed
+
     /** Keeps the feed and groups under [directory]. */
     fun start(directory: String) {
         if (started == null) started = Engine(directory)

@@ -117,15 +117,25 @@ private class SynchronizedSet<T> : AbstractMutableSet<T>() {
     override fun remove(element: T): Boolean = synchronized(this) { set.remove(element) }
 }
 
-/** A queue safe to add to from several coroutines. */
-class ConcurrentLinkedQueue<E> : AbstractMutableCollection<E>() {
-    private val items = ArrayList<E>()
+/** java.util.concurrent.ConcurrentLinkedQueue, as far as collecting results from several coroutines. */
+class ConcurrentLinkedQueue<E> private constructor(private val items: MutableList<E>) : Collection<E> {
+    constructor() : this(mutableListOf())
+
+    private fun copy(): List<E> = synchronized(this) { items.toList() }
 
     override val size: Int get() = synchronized(this) { items.size }
 
-    override fun add(element: E): Boolean = synchronized(this) { items.add(element) }
+    override fun isEmpty(): Boolean = size == 0
 
-    override fun addAll(elements: Collection<E>): Boolean = synchronized(this) { items.addAll(elements) }
+    override fun contains(element: E): Boolean = element in copy()
 
-    override fun iterator(): MutableIterator<E> = synchronized(this) { items.toMutableList().iterator() }
+    override fun containsAll(elements: Collection<E>): Boolean = copy().containsAll(elements)
+
+    override fun iterator(): Iterator<E> = copy().iterator()
+
+    fun add(element: E): Boolean = synchronized(this) { items.add(element) }
+
+    operator fun plusAssign(more: Iterable<E>) {
+        synchronized(this) { items.addAll(more) }
+    }
 }

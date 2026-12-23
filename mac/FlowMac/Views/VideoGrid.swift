@@ -10,7 +10,9 @@ struct VideoGrid: View {
     /// Told when a card comes on screen and when it leaves.
     var onVisibility: ((String, Bool) -> Void)?
 
-    @Environment(LibraryModel.self) private var library
+    /// Off where the page around the grid is already padded.
+    var isInset = true
+
     @AppStorage("homeFeedColumns") private var feedColumns = FeedColumns.auto.rawValue
     @State private var width: CGFloat = 0
 
@@ -26,58 +28,40 @@ struct VideoGrid: View {
     var body: some View {
         LazyVGrid(columns: columns, spacing: 20) {
             ForEach(videos) { video in
-                VStack(spacing: 6) {
-                    NavigationLink(value: video) {
-                        VideoCard(video: video, badge: badges[video.id])
-                    }
-                    .buttonStyle(.plain)
-                    CardFeedback(video: video)
-                }
-                .contextMenu { VideoMenuItems(video: video, showsNotInterested: showsNotInterested) }
-                .onAppear { onVisibility?(video.id, true) }
-                .onDisappear { onVisibility?(video.id, false) }
+                VideoGridCell(video: video, showsNotInterested: showsNotInterested, badge: badges[video.id])
+                    .onAppear { onVisibility?(video.id, true) }
+                    .onDisappear { onVisibility?(video.id, false) }
             }
         }
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .padding()
+        .padding(.all, isInset ? nil : 0)
     }
 }
 
-/// The right-click menu of a video in a grid or list.
-struct VideoMenuItems: View {
+/// One video of a grid, with its buttons and right-click menu.
+struct VideoGridCell: View {
     let video: Video
     var showsNotInterested = false
-
-    @Environment(DownloadManager.self) private var downloads
-    @Environment(LibraryModel.self) private var library
+    /// A line under the title saying why the video is here.
+    var reason: String?
+    /// Home's list layout: a row instead of a card.
+    var asRow = false
+    var badge: String?
 
     var body: some View {
-        QueueMenuItems(video: video)
-        if let channelId = video.channelId {
-            NavigationLink("Go to Channel", value: Channel(id: channelId, name: video.channelName))
-        }
-        AddToPlaylistMenu(video: video)
-        if !downloads.isDownloaded(video.id) {
-            Button("Download") { downloads.start(video) }
-        }
-        if let channelId = video.channelId {
-            Button("Block Channel") { library.blockChannel(Channel(id: channelId, name: video.channelName)) }
-        }
-        if let channelId = video.channelId, library.isSubscribed(channelId) {
-            let channel = Channel(id: channelId, name: video.channelName)
-            let hidden = library.data.hidesShorts(from: channelId)
-            Button(hidden ? "Show Shorts from This Channel" : "Hide Shorts from This Channel") {
-                library.setShortsHidden(!hidden, for: channel)
+        VStack(spacing: 6) {
+            NavigationLink(value: video) {
+                if asRow {
+                    VideoRow(video: video, badge: badge).frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    VideoCard(video: video, badge: badge, reason: reason)
+                }
             }
+            .buttonStyle(.plain)
+            CardFeedback(video: video)
         }
-        if showsNotInterested {
-            Button("Not Interested") { library.notInterested(video) }
-        }
-        Button("Copy Link") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString("https://youtu.be/\(video.id)", forType: .string)
-        }
+        .contextMenu { VideoMenuItems(video: video, showsNotInterested: showsNotInterested) }
     }
 }
 
@@ -120,17 +104,20 @@ private struct CardFeedback: View {
 struct VideoCard: View {
     let video: Video
     var badge: String?
-    /// Settings > Playback. Same options and defaults as Android: off, and when on it can leave titles alone.
+    var reason: String?
+    /// Settings > Playback. Same options and defaults as Android: off, and "thumbnails only" never shows the uploader's picture.
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
     @State private var branding: DeArrowBranding?
+    @State private var brandingAnswered = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Color.clear
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay {
-                    AsyncImage(url: (dearrowEnabled ? branding?.thumbnailURL : nil) ?? video.thumbnailURL) { image in
+                    AsyncImage(url: DeArrow.cardThumbnail(for: video, branding: branding, answered: brandingAnswered,
+                                                          enabled: dearrowEnabled, thumbnailsOnly: dearrowThumbnailsOnly)) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
                     } placeholder: {
                         Rectangle().fill(.quaternary)
@@ -153,7 +140,7 @@ struct VideoCard: View {
             HStack(alignment: .top, spacing: 10) {
                 VideoChannelAvatar(video: video, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text((dearrowEnabled && !dearrowThumbnailsOnly ? branding?.title : nil) ?? video.title)
+                    Text((dearrowEnabled ? branding?.title : nil) ?? video.title)
                         .font(.headline)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
@@ -161,6 +148,9 @@ struct VideoCard: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    if let reason {
+                        Text(reason).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                    }
                 }
             }
         }
@@ -169,6 +159,7 @@ struct VideoCard: View {
         .task(id: video.id) {
             guard dearrowEnabled, !video.isShort else { return }
             branding = await DeArrow.branding(for: video.id)
+            brandingAnswered = true
         }
     }
 

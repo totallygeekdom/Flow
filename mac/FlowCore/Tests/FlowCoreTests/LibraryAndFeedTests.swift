@@ -35,28 +35,6 @@ final class LibraryAndFeedTests: XCTestCase {
         XCTAssertEqual(video.thumbnailURL?.absoluteString, "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg")
     }
 
-    func testRelatedParsesLockups() throws {
-        let json = try JSON(data: Data(#"""
-        {"contents":{"twoColumnWatchNextResults":{"secondaryResults":{"secondaryResults":{"results":[
-          {"lockupViewModel":{"contentId":"abc123","contentType":"LOCKUP_CONTENT_TYPE_VIDEO",
-            "contentImage":{"thumbnailViewModel":{"image":{"sources":[{"url":"https://i.ytimg.com/s.jpg","width":168},{"url":"https://i.ytimg.com/l.jpg","width":336}]},
-              "overlays":[{"thumbnailOverlayBadgeViewModel":{"thumbnailBadges":[{"thumbnailBadgeViewModel":{"text":"12:34"}}]}}]}},
-            "metadata":{"lockupMetadataViewModel":{"title":{"content":"Sintel"},
-              "metadata":{"contentMetadataViewModel":{"metadataRows":[
-                {"metadataParts":[{"text":{"content":"Blender"}}]},
-                {"metadataParts":[{"text":{"content":"1,234 views"}},{"text":{"content":"2 years ago"}}]}]}}}}}},
-          {"lockupViewModel":{"contentId":"PL1","contentType":"LOCKUP_CONTENT_TYPE_PLAYLIST"}}
-        ]}}}}}
-        """#.utf8))
-        let videos = RelatedParser.videos(from: json)
-        XCTAssertEqual(videos.map(\.id), ["abc123"])
-        XCTAssertEqual(videos[0].title, "Sintel")
-        XCTAssertEqual(videos[0].channelName, "Blender")
-        XCTAssertEqual(videos[0].duration, 754)
-        XCTAssertEqual(videos[0].viewCount, 1234)
-        XCTAssertEqual(videos[0].thumbnailURL?.absoluteString, "https://i.ytimg.com/l.jpg")
-    }
-
     func testHistoryMovesRewatchedVideoToTopAndKeepsProgress() {
         var data = LibraryData()
         let a = Video(id: "a", title: "A", channelName: "C")

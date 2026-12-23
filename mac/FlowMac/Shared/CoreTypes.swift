@@ -5,6 +5,9 @@ import FlowCore
 // names FlowCore's types through these aliases. This file imports only FlowCore, which
 // makes each alias point at the right one.
 typealias CoreVideo = Video
+typealias CorePlayerInfo = PlayerInfo
+typealias CoreStreamFormat = StreamFormat
+typealias CoreCaptionTrack = CaptionTrack
 typealias CoreComment = Comment
 typealias CorePlaylist = Playlist
 typealias CoreSearchResults = SearchResults

@@ -6,7 +6,6 @@ import FlowCore
 /// `@AppStorage` saves a value in UserDefaults automatically, so it survives
 /// relaunches with no extra code.
 struct SettingsView: View {
-    @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = true
     // Every default below matches Android Flow's.
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
@@ -16,11 +15,22 @@ struct SettingsView: View {
     @AppStorage("miniPlayerShowSkipControls") private var miniPlayerShowSkipControls = false
     @AppStorage("frameStepButtons") private var frameStepButtons = false
     @AppStorage("queueAutoplayEnabled") private var queueAutoplayEnabled = true
+    @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
+    @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
+    @AppStorage("videoAmbientResponsive") private var ambientResponsive = false
+    @AppStorage("breakReminder") private var breakReminder = false
+    @AppStorage("breakFrequency") private var breakFrequency = 30
+    @AppStorage("doubleTapSeekSeconds") private var doubleTapSeekSeconds = 10
+    @AppStorage("doubleTapSeekZone") private var doubleTapSeekZone = "NORMAL"
+    @AppStorage("seekIndicatorStyle") private var seekIndicatorStyle = "DOME"
+    @AppStorage("autoPipEnabled") private var autoPipEnabled = true
     @AppStorage("overlayNextPrevEnabled") private var overlayNextPrevEnabled = true
     @AppStorage("showRelatedVideos") private var showRelatedVideos = true
     @AppStorage("shortsPlaybackMode") private var shortsPlaybackMode = "loop"
     @AppStorage("shortsAutoScrollSeconds") private var shortsAutoScrollSeconds = 10
     @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
+    @AppStorage("commentsEnabled") private var commentsEnabled = true
+    @AppStorage("commentsPreviewEnabled") private var commentsPreview = true
     @AppStorage("homeFeedColumns") private var feedColumns = FeedColumns.auto.rawValue
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
@@ -61,7 +71,10 @@ struct SettingsView: View {
                     Text("Previous and Next Buttons")
                     Text("Show previous and next video buttons on the video player overlay")
                 }
-                Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
+                Toggle(isOn: $autoPipEnabled) {
+                    Text("Auto Picture-in-Picture")
+                    Text("Switch to picture-in-picture when you leave the app")
+                }
                 Section("Shorts") {
                     Picker("Playback mode", selection: $shortsPlaybackMode) {
                         ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
@@ -84,6 +97,43 @@ struct SettingsView: View {
                     Toggle("Hide watched Shorts", isOn: $hideWatchedShorts)
                         .help("Leave Shorts you finished out of the Shorts feed")
                 }
+                Picker("Double-click seek", selection: $doubleTapSeekSeconds) {
+                    ForEach([5, 10, 15, 20, 30], id: \.self) { Text("\($0) seconds").tag($0) }
+                    Text("Off").tag(0)
+                }
+                .help("How far a double click on either side of the video jumps")
+                Picker("Seek zone width", selection: $doubleTapSeekZone) {
+                    Text("Normal (thirds)").tag("NORMAL")
+                    Text("Narrow (quarters)").tag("NARROW")
+                }
+                .help("How much of each side a double click seeks on")
+                Picker("Seek indicator", selection: $seekIndicatorStyle) {
+                    Text("Classic").tag("DOME")
+                    Text("Pill").tag("PILL")
+                }
+                .help("How double-click seeking shows on the video")
+                Toggle(isOn: $ambientMode) {
+                    Text("Ambient mode")
+                    Text("Fills black bars with the video's colors")
+                }
+                Toggle(isOn: $ambientGlow) {
+                    Text("Ambient glow")
+                    Text("The video's colors glow around the player")
+                }
+                Picker("Ambient motion", selection: $ambientResponsive) {
+                    Text("Smooth").tag(false)
+                    Text("Responsive").tag(true)
+                }
+                .disabled(!ambientMode && !ambientGlow)
+                .help("How quickly the colors follow the video")
+                Toggle(isOn: $breakReminder) {
+                    Text("Break Reminder")
+                    Text("Take regular breaks while watching")
+                }
+                Picker("Break frequency", selection: $breakFrequency) {
+                    ForEach([5, 10, 15, 20, 30, 45, 60, 90, 120], id: \.self) { Text("Every \($0) minutes").tag($0) }
+                }
+                .disabled(!breakReminder)
                 Picker("Skip length", selection: $skipSeconds) {
                     ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
                 }
@@ -91,6 +141,10 @@ struct SettingsView: View {
                     .help("Show step-back and step-forward arrows while paused")
                 Toggle("Show related videos", isOn: $showRelatedVideos)
                     .help("The Up next list under a video")
+                Toggle("Comments", isOn: $commentsEnabled)
+                Toggle("Comments preview", isOn: $commentsPreview)
+                    .help("Show the newest comment on the video page")
+                    .disabled(!commentsEnabled)
                 Picker("Cards per row", selection: $feedColumns) {
                     ForEach(FeedColumns.allCases, id: \.rawValue) { columns in
                         Text(columns.fixedCount.map(String.init) ?? "Auto").tag(columns.rawValue)
@@ -115,6 +169,17 @@ struct SettingsView: View {
                     .help("Keep the original titles")
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }
+
+            PlayerSettingsView()
+                .tabItem { Label("Player", systemImage: "slider.horizontal.below.rectangle") }
+
+            SponsorBlockSettingsView()
+                .tabItem { Label("SponsorBlock", systemImage: "shield") }
+
+            CaptionSettingsView()
+                .tabItem { Label("Subtitles", systemImage: "captions.bubble") }
+            HomeSettings()
+                .tabItem { Label("Home", systemImage: "house") }
 
             ActionButtonsSettings()
                 .tabItem { Label("Buttons", systemImage: "hand.thumbsup") }
@@ -158,6 +223,53 @@ struct SettingsView: View {
             .tabItem { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 480)
+        .frame(width: 640, height: 520)
+    }
+}
+
+/// Android's Home settings, with its starting values.
+private struct HomeSettings: View {
+    @AppStorage("homeSubscriptionsEnabled") private var subscriptionsOnHome = true
+    @AppStorage("homeShortsShelfEnabled") private var shortsShelf = true
+    @AppStorage("homeChipsEnabled") private var chipsEnabled = true
+    @AppStorage("homeFeedEnabled") private var feedEnabled = true
+    @AppStorage("homeViewMode") private var viewMode = "GRID"
+    @AppStorage("continueWatchingEnabled") private var continueWatching = true
+    @AppStorage("homeNewVideosButtonEnabled") private var newVideosButton = true
+    @AppStorage("hideWatchedVideosFromHome") private var hideWatched = false
+    @AppStorage("watchedThreshold") private var watchedThreshold = "ALMOST_FINISHED"
+
+    var body: some View {
+        Form {
+            Toggle(isOn: $feedEnabled) {
+                Text("Enable Home feed")
+                Text("Show recommendations on Home")
+            }
+            Picker("Layout", selection: $viewMode) {
+                Text("Grid").tag("GRID")
+                Text("List").tag("LIST")
+            }
+            Toggle(isOn: $subscriptionsOnHome) {
+                Text("Subscriptions on Home")
+                Text("Mix videos from channels you follow into Home")
+            }
+            Toggle(isOn: $chipsEnabled) {
+                Text("Home chips")
+                Text("Show the row of chips above the feed")
+            }
+            Toggle("Home screen shorts shelf", isOn: $shortsShelf)
+            Toggle("Continue watching", isOn: $continueWatching)
+            Toggle(isOn: $newVideosButton) {
+                Text("New videos button")
+                Text("Show a button when a fresher feed is ready")
+            }
+            Toggle("Hide watched videos from Home", isOn: $hideWatched)
+            Picker("Mark as watched when", selection: $watchedThreshold) {
+                Text("90% played").tag("PERCENT_90")
+                Text("95% played").tag("PERCENT_95")
+                Text("99% played").tag("PERCENT_99")
+                Text("Almost finished (last minute)").tag("ALMOST_FINISHED")
+            }
+        }
     }
 }

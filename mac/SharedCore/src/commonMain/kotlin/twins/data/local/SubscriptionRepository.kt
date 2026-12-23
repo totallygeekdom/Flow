@@ -9,6 +9,7 @@ import io.github.aedev.flow.shared.compat.synchronized
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -50,6 +51,8 @@ class SubscriptionRepository(
     }
 
     fun getAllSubscriptions(): Flow<List<ChannelSubscription>> = channels.filterNotNull()
+
+    suspend fun getAllSubscriptionIds(): Set<String> = getAllSubscriptions().first().mapTo(HashSet()) { it.channelId }
 
     fun getSubscription(channelId: String): Flow<ChannelSubscription?> =
         getAllSubscriptions().map { all -> all.firstOrNull { it.channelId == channelId } }

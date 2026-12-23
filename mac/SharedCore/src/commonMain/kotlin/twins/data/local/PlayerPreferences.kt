@@ -1,6 +1,7 @@
 package io.github.aedev.flow.data.local
 
 import io.github.aedev.flow.shared.KeyValueStore
+import io.github.aedev.flow.shared.MacHomeData
 import io.github.aedev.flow.shared.SharedSettings
 import io.github.aedev.flow.shared.compat.Context
 import io.github.aedev.flow.shared.compat.synchronized
@@ -12,14 +13,29 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /**
- * Twin of the settings the shared code reads from Android's PlayerPreferences, with the same
- * starting values. They live in UserDefaults under the keys named here, which the Mac's Settings
- * also use; after changing one there, call [settingsChanged] so the shared code rereads them.
+ * Twin of the PlayerPreferences settings the shared code reads, with Android's starting values.
+ * The Subscriptions ones live in UserDefaults under the keys named here, which the Mac's Settings
+ * also use; after changing one there, call [settingsChanged]. Home's come from the Swift app
+ * (SharedSettings and MacHomeData).
  */
 class PlayerPreferences(@Suppress("UNUSED_PARAMETER") context: Context) {
     val homeTitlePhrases: Flow<Boolean> get() = flowOf(SharedSettings.neuroTitleSearches)
 
     suspend fun isDeepFlowCurrentlyActive(): Boolean = false
+
+    val trendingRegion: Flow<String> get() = MacHomeData.settings.map { it.region }
+    val homeSubscriptionsEnabled: Flow<Boolean> get() = MacHomeData.settings.map { it.subscriptionsOnHome }
+    val effectiveHomeShortsShelfEnabled: Flow<Boolean> get() = MacHomeData.settings.map { it.shortsShelf }
+
+    /** Where the rotation through a long subscription list has got to; kept between launches. */
+    val homeSubsRotationCursor: Flow<Int>
+        get() = flowOf(rotationFile.takeIf { it.exists() }?.let { runCatching { it.readText().trim().toInt() }.getOrNull() } ?: 0)
+
+    suspend fun setHomeSubsRotationCursor(cursor: Int) {
+        runCatching { rotationFile.writeText(cursor.toString()) }
+    }
+
+    private val rotationFile get() = MacHomeData.requireContext().filesDir.resolve("home_subs_cursor")
 
     // Subscriptions: what the feed shows.
     val subscriptionShowVideos = boolean("subsShowVideos", true)

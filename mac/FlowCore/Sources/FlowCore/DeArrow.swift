@@ -49,6 +49,19 @@ public enum DeArrow {
         return out
     }
 
+    /// The picture a card shows. With `thumbnailsOnly` the uploader's own is never asked for, as on
+    /// Android: the card waits for DeArrow's answer, then shows its frame or YouTube's automatic one.
+    /// Shorts, and videos without a length (live and upcoming), keep their own picture.
+    public static func cardThumbnail(for video: Video, branding: DeArrowBranding?, answered: Bool,
+                                     enabled: Bool, thumbnailsOnly: Bool) -> URL? {
+        guard enabled else { return video.thumbnailURL }
+        guard thumbnailsOnly, !video.isShort, video.duration != nil else {
+            return branding?.thumbnailURL ?? video.thumbnailURL
+        }
+        guard answered else { return nil }
+        return branding?.thumbnailURL ?? URL(string: "https://i.ytimg.com/vi/\(video.id)/hq2.jpg")
+    }
+
     public static func branding(for videoId: String) async -> DeArrowBranding? {
         await cache.branding(for: videoId)
     }

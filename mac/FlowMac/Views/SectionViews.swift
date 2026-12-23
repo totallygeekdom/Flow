@@ -2,65 +2,8 @@ import SwiftUI
 import FlowCore
 
 // Placeholder screens. Each one becomes a real feature in later steps:
-// Home and Subscriptions in step 3, Search in step 2, Library in step 3.
+// Subscriptions in step 3, Search in step 2, Library in step 3.
 // `ContentUnavailableView` is Apple's built-in "nothing here yet" layout.
-
-struct HomeView: View {
-    @Environment(\.isSwipeUnderlay) private var isSwipeUnderlay
-    @Environment(LibraryModel.self) private var library
-
-    var body: some View {
-        Group {
-            if library.homeFeed.isEmpty && library.isLoadingHome {
-                ProgressView("Finding videos for you…")
-            } else if library.homeFeed.isEmpty {
-                ContentUnavailableView {
-                    Label("Nothing Here Yet", systemImage: "sparkles")
-                } description: {
-                    Text(library.lastError ?? "Search for something and watch a few videos, or subscribe to channels. FlowNeuro learns what you like, right here on your Mac.")
-                } actions: {
-                    Button("Refresh") { Task { await library.refreshHome() } }
-                }
-            } else {
-                ScrollView {
-                    let interests = library.topInterests()
-                    if !interests.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack {
-                                ForEach(interests, id: \.self) { interest in
-                                    Text(interest)
-                                        .font(.callout)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 5)
-                                        .background(.quaternary, in: Capsule())
-                                }
-                            }
-                            .padding(.horizontal)
-                        }
-                        .padding(.top)
-                        .help("What FlowNeuro thinks you're into")
-                    }
-                    VideoGrid(videos: library.homeFeed, showsNotInterested: true)
-                }
-            }
-        }
-        .navigationTitle("Home")
-        .toolbar {
-            Button { Task { await library.refreshHome() } } label: {
-                Label("Refresh", systemImage: "arrow.clockwise")
-            }
-            .keyboardShortcut("r", modifiers: .command)
-            .help("Refresh (⌘R)")
-            .disabled(library.isLoadingHome)
-        }
-        .task {
-            // Not awaited: at launch the view is rebuilt right after it appears,
-            // which cancels its task and would cancel every request in the load.
-            guard !isSwipeUnderlay else { return }
-            if library.homeFeed.isEmpty || library.homeIsStale { Task { await library.refreshHome() } }
-        }
-    }
-}
 
 struct SearchView: View {
     @Environment(LibraryModel.self) private var library
