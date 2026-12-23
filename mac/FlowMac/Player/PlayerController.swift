@@ -647,6 +647,8 @@ final class PlayerController {
 
     // MARK: Controls
 
+    func pause() { player.pause() }
+
     func togglePlayPause() {
         // `info` is nil while the next video loads, when the player still holds the last one.
         guard info != nil, player.currentItem != nil else { return }

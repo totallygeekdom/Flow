@@ -74,6 +74,7 @@ public enum BackupSettings {
 
     /// Keys the Mac app saves that have nothing to import.
     static let macOnly: Set<String> = [
+        "deepFlowActive", "deepFlowActivatedAt", // whether it is on right now belongs to this device
         "downloadsSort",     // Android's Downloads page has no saved sort
         "lastBatchDownloadQuality",      // device-only on Android, never in its backups
         "lastDownloadSubtitleLanguage",  // device-only on Android, never in its backups
@@ -96,6 +97,9 @@ public enum BackupSettings {
         .toggle("commentsEnabled", "comments_enabled"),
         .toggle("liveChatEnabled", "live_chat_enabled"),
         .toggle("commentsPreviewEnabled", "comments_preview_enabled"),
+        .int("deepFlowExpireHours", "deep_flow_expire_hours"),
+        .toggle("deepFlowSaveToHistory", "deep_flow_save_history"),
+        .toggle("deepFlowOnSearch", "deep_flow_on_search"),
         .toggle("dearrowEnabled", "dearrow_enabled"),
         .toggle("dearrowRandomFrame", "dearrow_random_frame"),
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),

@@ -44,6 +44,7 @@ struct FlowMacApp: App {
                 .environment(downloads)
                 .environment(notifications)
                 .task { await notifications.keepChecking() }
+                .followsDeepFlow { playerController.pause() }
                 .frame(minWidth: 800, minHeight: 500)
                 .task { BreakReminder.shared.start() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
@@ -59,6 +60,7 @@ struct FlowMacApp: App {
             SidebarCommands()
             GoCommands(appState: appState)
             PlaybackCommands(playerController: playerController)
+            DeepFlowCommands()
         }
 
         Settings {
