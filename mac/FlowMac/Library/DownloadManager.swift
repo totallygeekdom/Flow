@@ -53,13 +53,30 @@ final class DownloadManager {
         case failed(String)
     }
 
+    /// A downloaded playlist: which of its videos were taken, and which were left out.
+    struct Collection: Identifiable, Codable, Hashable {
+        var id: String          // the playlist id
+        var title: String
+        var videoIds: [String]
+        var excluded: Set<String> = []
+        /// A `DownloadBatchQuality` name, used again for videos added later.
+        var quality: String
+    }
+
     private struct Saved: Codable {
         var items: [Item] = []
         var jobs: [Job]?
+        var collections: [Collection]?
+        /// New uploads held until the network isn't metered.
+        var pendingUploads: [Video]?
     }
 
     private(set) var items: [Item]
     private(set) var jobs: [Job]
+    private(set) var collections: [Collection]
+    @ObservationIgnored private var pendingUploads: [Video]
+    /// Videos whose automatic download you undid; not asked for again until the next launch.
+    @ObservationIgnored private var declined: Set<String> = []
     /// The video whose download sheet is open.
     var sheetVideo: Video?
     private var finishing: Set<String> = []
@@ -80,6 +97,8 @@ final class DownloadManager {
         DownloadFolder.openRemembered()
         let saved = store.load()
         items = saved?.items ?? []
+        collections = saved?.collections ?? []
+        pendingUploads = saved?.pendingUploads ?? []
         // Whatever was downloading when the app quit goes back in the queue.
         jobs = (saved?.jobs ?? []).map {
             var job = $0
@@ -194,7 +213,117 @@ final class DownloadManager {
             }
         }
         items.removeAll { ids.contains($0.id) }
+        // Deleting one video of a downloaded playlist leaves it out from then on.
+        for index in collections.indices {
+            collections[index].excluded.formUnion(ids.intersection(collections[index].videoIds))
+        }
         save()
+    }
+
+    // MARK: Playlists
+
+    func collection(_ id: String) -> Collection? { collections.first { $0.id == id } }
+
+    /// Videos on the playlist that weren't there when it was downloaded.
+    func newVideos(in id: String, from videos: [Video]) -> [Video] {
+        guard let collection = collection(id) else { return [] }
+        let known = Set(collection.videoIds)
+        return videos.filter { !known.contains($0.id) }
+    }
+
+    /// Queues a whole playlist, skipping what's already saved or waiting.
+    func downloadPlaylist(id: String, title: String, videos: [Video], quality: DownloadBatchQuality) {
+        guard !videos.isEmpty else { return }
+        var collection = collection(id) ?? Collection(id: id, title: title, videoIds: [], quality: quality.rawValue)
+        collection.title = title
+        collection.quality = quality.rawValue
+        let listed = videos.map(\.id)
+        collection.videoIds = listed + collection.videoIds.filter { !listed.contains($0) }
+        collection.excluded.subtract(listed)
+        collections.removeAll { $0.id == id }
+        collections.insert(collection, at: 0)
+        videos.forEach { queueQuietly($0, quality.request) }
+        save()
+        pump()
+    }
+
+    /// Forgets a downloaded playlist and moves its videos to the Trash, except those another
+    /// downloaded playlist also has.
+    func removeCollection(_ id: String) {
+        guard let gone = collection(id) else { return }
+        collections.removeAll { $0.id == id }
+        let kept = Set(collections.flatMap(\.videoIds))
+        let ids = Set(gone.videoIds).subtracting(kept)
+        ids.forEach(discard)
+        remove(ids)
+        pump()
+    }
+
+    /// Android's "Download new items in downloaded playlists" (off by default).
+    func playlistChanged(id: String, videos: [Video]) {
+        guard UserDefaults.standard.bool(forKey: "autoDownloadPlaylistAdditions"),
+              let collection = collection(id) else { return }
+        let fresh = newVideos(in: id, from: videos)
+        guard !fresh.isEmpty else { return }
+        downloadPlaylist(id: id, title: collection.title, videos: fresh,
+                         quality: DownloadBatchQuality(rawValue: collection.quality) ?? .SAME_AS_DOWNLOADS)
+    }
+
+    // MARK: Automatic
+
+    @discardableResult
+    private func queueQuietly(_ video: Video, _ request: DownloadRequest) -> Bool {
+        guard !isDownloaded(video.id), !jobs.contains(where: { $0.id == video.id && $0.status != "FAILED" }) else { return false }
+        discard(video.id)
+        jobs.append(Job(video: video, request: request))
+        askToNotify()
+        return true
+    }
+
+    /// Android's "Download videos you open". True when it queued one.
+    func autoDownloadOpened(_ video: Video) -> Bool {
+        let mode = UserDefaults.standard.string(forKey: "autoDownloadOpenedVideos") ?? "OFF"
+        guard mode != "OFF", mode != "WIFI" || (online && !metered), !declined.contains(video.id),
+              queueQuietly(video, DownloadBatchQuality.SAME_AS_DOWNLOADS.request) else { return false }
+        save()
+        pump()
+        return true
+    }
+
+    /// Undoes an automatic download.
+    func decline(_ videoId: String) {
+        declined.insert(videoId)
+        cancel(videoId)
+    }
+
+    /// Android's "New uploads from channels": call with uploads that have just appeared.
+    func deliver(newUploads: [Video]) {
+        pendingUploads += newUploads.filter { video in !pendingUploads.contains { $0.id == video.id } }
+        pendingUploads = Array(pendingUploads.suffix(200))
+        queuePendingUploads()
+    }
+
+    private func queuePendingUploads() {
+        let defaults = UserDefaults.standard
+        guard !pendingUploads.isEmpty else { return }
+        guard defaults.bool(forKey: "channelAutoDownloadEnabled") else {
+            pendingUploads = []
+            save()
+            return
+        }
+        if defaults.object(forKey: "channelAutoDownloadWifiOnly") as? Bool ?? true, metered || !online {
+            save()
+            return
+        }
+        let channels = Set(defaults.stringArray(forKey: "autoDownloadChannels") ?? [])
+        let shorts = defaults.bool(forKey: "channelAutoDownloadShorts")
+        let quality = DownloadBatchQuality(rawValue: defaults.string(forKey: "channelAutoDownloadQuality") ?? "") ?? .SAME_AS_DOWNLOADS
+        for video in pendingUploads where channels.contains(video.channelId ?? "") && (shorts || !video.isShort) {
+            queueQuietly(video, quality.request)
+        }
+        pendingUploads = []
+        save()
+        pump()
     }
 
     // MARK: The queue
@@ -299,6 +428,7 @@ final class DownloadManager {
         self.online = online
         self.metered = metered
         if cameBack { jobs.forEach { waits.clear($0.id) } }
+        queuePendingUploads()
         if wifiOnly && metered {
             for id in Array(running.keys) {
                 update(id) { $0.status = "PENDING" }
@@ -349,7 +479,9 @@ final class DownloadManager {
         if let index = jobs.firstIndex(where: { $0.id == videoId }) { change(&jobs[index]) }
     }
 
-    private func save() { try? store.save(Saved(items: items, jobs: jobs)) }
+    private func save() {
+        try? store.save(Saved(items: items, jobs: jobs, collections: collections, pendingUploads: pendingUploads))
+    }
 
     // MARK: Notifications
 

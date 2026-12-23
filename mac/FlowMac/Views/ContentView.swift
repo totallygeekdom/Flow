@@ -102,6 +102,12 @@ struct ContentView: View {
                 Task { await playerController.play(next) }
             }
         }
+        // "Download new items in downloaded playlists", for your own lists.
+        .onChange(of: library.data.userPlaylists) { _, lists in
+            for list in lists { downloads.playlistChanged(id: list.id, videos: list.videos) }
+        }
+        .onChange(of: library.data.watchLater) { _, videos in downloads.playlistChanged(id: "Watch Later", videos: videos) }
+        .onChange(of: library.data.liked) { _, videos in downloads.playlistChanged(id: "Liked Videos", videos: videos) }
         // The Download button's sheet, for whichever page asked.
         .sheet(item: Binding(get: { downloads.sheetVideo }, set: { downloads.sheetVideo = $0 })) { video in
             DownloadSheet(video: video)

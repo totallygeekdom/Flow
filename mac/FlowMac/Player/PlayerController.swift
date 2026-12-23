@@ -173,6 +173,8 @@ final class PlayerController {
     private let library: LibraryModel
     /// The saved file of a video, when you've downloaded it. Set by the app.
     @ObservationIgnored var downloadedCopy: (String) -> DownloadedCopy? = { _ in nil }
+    /// A video you chose to open, for "Download videos you open". Set by the app.
+    @ObservationIgnored var openedVideo: (Video) -> Void = { _ in }
     /// The furthest point reached in the current video, for watch history.
     private var furthestTime: Double = 0
 
@@ -342,6 +344,7 @@ final class PlayerController {
                 Task { await self.selectCaption(track) }
             }
             library.didStartWatching(info.video)
+            if openedByYou && copy == nil && !info.isLive && !info.video.isShort { openedVideo(info.video) }
             currentTime = 0
             furthestTime = 0
             duration = info.video.duration ?? 0

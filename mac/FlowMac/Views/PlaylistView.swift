@@ -36,6 +36,9 @@ struct PlaylistView: View {
                             .buttonStyle(.borderedProminent)
                         Button("Shuffle", systemImage: "shuffle") { play(from: Int.random(in: videos.indices), shuffle: true) }
                     }
+                    if !videos.isEmpty {
+                        PlaylistDownloadButton(id: playlist.id, title: shown.title, videos: videos, allVideos: wholeList)
+                    }
                     Button {
                         library.toggleSaved(shown)
                     } label: {
@@ -107,6 +110,21 @@ struct PlaylistView: View {
             }
             isLoading = false
         }
+    }
+
+    /// Every page of the playlist.
+    private func wholeList() async throws -> [Video] {
+        var all = videos
+        var token = continuation
+        while let next = token {
+            let page = try await SharedEngine.playlist(id: playlist.id, continuation: next)
+            let known = Set(all.map(\.id))
+            let fresh = page.videos.filter { !known.contains($0.id) }
+            if fresh.isEmpty { break }
+            all += fresh
+            token = page.continuation
+        }
+        return all
     }
 
     /// The whole playlist becomes the queue, and keeps loading its later pages as it plays.

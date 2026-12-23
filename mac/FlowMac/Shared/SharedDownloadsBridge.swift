@@ -53,7 +53,8 @@ struct DownloadChoices: Sendable {
 
     /// The resolution Android would open on: the best one no taller than `preferred`.
     func video(preferredHeight preferred: Int) -> DownloadVideoChoice? {
-        videos.first { $0.height <= preferred } ?? videos.last
+        if preferred <= 0 { return videos.first }   // the best there is
+        return videos.first { $0.height <= preferred } ?? videos.last
     }
 }
 

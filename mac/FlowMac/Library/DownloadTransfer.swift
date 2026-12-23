@@ -2,6 +2,38 @@ import AVFoundation
 import FlowCore
 import Foundation
 
+/// Android's quality choices for downloading many videos at once.
+enum DownloadBatchQuality: String, CaseIterable, Identifiable {
+    case SAME_AS_DOWNLOADS, BEST, Q_2160P, Q_1440P, Q_1080P, Q_720P, Q_480P, AUDIO_ONLY
+
+    var id: String { rawValue }
+
+    func label(yourQuality: String) -> String {
+        switch self {
+        case .SAME_AS_DOWNLOADS: "Your quality (\(yourQuality))"
+        case .BEST: "Best"
+        case .AUDIO_ONLY: "Audio only"
+        default: "\(height)p"
+        }
+    }
+
+    private var height: Int {
+        switch self {
+        case .SAME_AS_DOWNLOADS:
+            Int((UserDefaults.standard.string(forKey: "defaultDownloadQuality") ?? "720p").dropLast()) ?? 720
+        case .BEST: 0
+        case .Q_2160P: 2160
+        case .Q_1440P: 1440
+        case .Q_1080P: 1080
+        case .Q_720P: 720
+        case .Q_480P: 480
+        case .AUDIO_ONLY: 0
+        }
+    }
+
+    var request: DownloadRequest { DownloadRequest(height: height, audioOnly: self == .AUDIO_ONLY) }
+}
+
 /// What was asked for. An itag is one YouTube stream; a height stands in when none was picked.
 struct DownloadRequest: Codable, Hashable {
     var height: Int

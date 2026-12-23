@@ -87,6 +87,12 @@ public enum BackupSettings {
         .toggle("downloadsStorageCard", "downloads_storage_card"),
         .toggle("downloadsConfirmDelete", "downloads_confirm_delete"),
         .toggle("notifDownloadsEnabled", "notif_downloads_enabled"),
+        .toggle("autoDownloadPlaylistAdditions", "auto_download_playlist_additions"),
+        .toggle("channelAutoDownloadEnabled", "channel_auto_download_enabled"),
+        .toggle("channelAutoDownloadShorts", "channel_auto_download_shorts"),
+        .toggle("channelAutoDownloadWifiOnly", "channel_auto_download_wifi_only"),
+        Rule(mac: "channelAutoDownloadQuality") { $0.strings?["channel_auto_download_quality"].map(Value.string) },
+        Rule(mac: "autoDownloadOpenedVideos") { $0.strings?["auto_download_opened_videos"].map(Value.string) },
         Rule(mac: "concurrentDownloads") { $0.ints?["concurrent_downloads"].map(Value.int) },
         Rule(mac: "downloadThreads") { $0.ints?["download_threads"].map(Value.int) },
         Rule(mac: "defaultDownloadQuality") { settings in

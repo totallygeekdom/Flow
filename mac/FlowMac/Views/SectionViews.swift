@@ -312,7 +312,7 @@ struct LibraryView: View {
     /// the whole list, filtered or not, and starts there.
     private func videoSection(_ title: String, all: [Video], empty: String) -> some View {
         let videos = all.filter(matches)
-        return Section(title) {
+        return Section {
             if videos.isEmpty {
                 Text(empty).foregroundStyle(.secondary)
             }
@@ -329,6 +329,15 @@ struct LibraryView: View {
                 .contextMenu {
                     QueueMenuItems(video: video)
                     AddToPlaylistMenu(video: video)
+                }
+            }
+        } header: {
+            HStack {
+                Text(title)
+                Spacer()
+                if !all.isEmpty {
+                    PlaylistDownloadButton(id: title, title: title, videos: all)
+                        .buttonStyle(.link)
                 }
             }
         }

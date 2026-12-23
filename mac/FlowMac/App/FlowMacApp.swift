@@ -22,6 +22,11 @@ struct FlowMacApp: App {
         _downloads = State(initialValue: downloads)
         let player = PlayerController(library: library)
         player.downloadedCopy = { [weak downloads] id in downloads?.copy(of: id) }
+        player.openedVideo = { [weak downloads, weak player] video in
+            if downloads?.autoDownloadOpened(video) == true {
+                player?.announce("Saving for offline") { downloads?.decline(video.id) }
+            }
+        }
         _playerController = State(initialValue: player)
     }
 

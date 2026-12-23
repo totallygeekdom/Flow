@@ -66,6 +66,7 @@ struct UserPlaylistView: View {
                             Button("Shuffle", systemImage: "shuffle") {
                                 play(playlist, from: Int.random(in: playlist.videos.indices), shuffle: true)
                             }
+                            PlaylistDownloadButton(id: playlist.id, title: playlist.name, videos: playlist.videos)
                         }
                     }
                 }

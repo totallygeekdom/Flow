@@ -17,11 +17,21 @@ struct DownloadsView: View {
     @State private var selection: Set<String> = []
     @State private var deleting: Set<String> = []
     @State private var confirmingCancelAll = false
+    /// The downloaded playlist the list is narrowed to.
+    @State private var collection: String?
+    @State private var removing: DownloadManager.Collection?
 
     private var shown: [DownloadManager.Item] {
-        let matching = search.isEmpty ? downloads.items : downloads.items.filter {
+        var listed = downloads.items
+        if let collection, let order = downloads.collection(collection)?.videoIds {
+            // A playlist keeps its own order.
+            let byId = Dictionary(listed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            listed = order.compactMap { byId[$0] }
+        }
+        let matching = search.isEmpty ? listed : listed.filter {
             "\($0.title) \($0.channelName)".localizedCaseInsensitiveContains(search)
         }
+        if collection != nil { return matching }
         switch sort {
         case "OLDEST": return matching.sorted { $0.date < $1.date }
         case "LARGEST": return matching.sorted { $0.fileSize > $1.fileSize }
@@ -34,6 +44,7 @@ struct DownloadsView: View {
     var body: some View {
         List(selection: $selection) {
             if showsStorage { storage }
+            if !downloads.collections.isEmpty { playlists }
             if !downloads.jobs.isEmpty {
                 Section {
                     ForEach(downloads.jobs) { job in DownloadJobRow(job: job) }
@@ -45,7 +56,7 @@ struct DownloadsView: View {
                     }
                 }
             }
-            Section("Downloaded") {
+            Section(collection.flatMap { downloads.collection($0)?.title } ?? "Downloaded") {
                 if shown.isEmpty {
                     Text(search.isEmpty ? "Videos you download will appear here." : "No matches.")
                         .foregroundStyle(.secondary)
@@ -96,6 +107,15 @@ struct DownloadsView: View {
                 selection = []
             }
         }
+        .confirmationDialog(
+            "Remove the downloads of \"\(removing?.title ?? "")\"?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })
+        ) {
+            Button("Move to Trash", role: .destructive) {
+                if let removing { downloads.removeCollection(removing.id) }
+                collection = nil
+            }
+        }
         .confirmationDialog("Cancel every unfinished download?", isPresented: $confirmingCancelAll) {
             Button("Cancel Downloads", role: .destructive) { downloads.cancelAll() }
         }
@@ -118,6 +138,31 @@ struct DownloadsView: View {
         } else {
             downloads.remove(ids)
             selection = []
+        }
+    }
+
+    private var playlists: some View {
+        Section("Playlists") {
+            ScrollView(.horizontal) {
+                HStack {
+                    ForEach(downloads.collections) { list in
+                        let saved = list.videoIds.filter { downloads.isDownloaded($0) }.count
+                        Button { collection = collection == list.id ? nil : list.id } label: {
+                            VStack(alignment: .leading) {
+                                Text(list.title).lineLimit(1)
+                                Text("\(saved) of \(list.videoIds.count - list.excluded.count) videos")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            .padding(8)
+                            .frame(width: 180, alignment: .leading)
+                            .background(collection == list.id ? Color.accentColor.opacity(0.25) : Color.primary.opacity(0.06),
+                                        in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu { Button("Remove Downloads…", role: .destructive) { removing = list } }
+                    }
+                }
+            }
         }
     }
 

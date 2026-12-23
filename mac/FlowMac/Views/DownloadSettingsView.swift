@@ -4,6 +4,14 @@ import SwiftUI
 /// Settings > Downloads, with Android's options and starting values.
 struct DownloadSettingsView: View {
     @Environment(DownloadManager.self) private var downloads
+    @Environment(LibraryModel.self) private var library
+    @AppStorage("autoDownloadPlaylistAdditions") private var playlistAdditions = false
+    @AppStorage("autoDownloadOpenedVideos") private var opened = "OFF"
+    @AppStorage("channelAutoDownloadEnabled") private var channelsOn = false
+    @AppStorage("channelAutoDownloadQuality") private var channelQuality = "SAME_AS_DOWNLOADS"
+    @AppStorage("channelAutoDownloadShorts") private var channelShorts = false
+    @AppStorage("channelAutoDownloadWifiOnly") private var channelWifiOnly = true
+    @State private var chosen = Set(UserDefaults.standard.stringArray(forKey: "autoDownloadChannels") ?? [])
     @AppStorage("defaultDownloadQuality") private var quality = "720p"
     @AppStorage("downloadAskEveryTime") private var askEveryTime = true
     @AppStorage("downloadOverWifiOnly") private var wifiOnly = false
@@ -47,6 +55,54 @@ struct DownloadSettingsView: View {
                     Text("Save captions in your subtitle language beside videos downloaded without the menu")
                 }
                 Toggle("Download notifications", isOn: $notifications)
+            }
+            Section("Automatic downloads") {
+                Toggle(isOn: $playlistAdditions) {
+                    Text("Download new items in downloaded playlists")
+                    Text("Videos you add are saved for offline too")
+                }
+                Picker(selection: $opened) {
+                    Text("Off").tag("OFF")
+                    Text("On Wi-Fi").tag("WIFI")
+                    Text("Always").tag("ALWAYS")
+                } label: {
+                    Text("Download videos you open")
+                    Text("Uses your default quality")
+                }
+            }
+            Section("New uploads from channels") {
+                Toggle(isOn: $channelsOn) {
+                    Text("Download new uploads")
+                    Text("From the channels below, as they appear")
+                }
+                if channelsOn {
+                    Picker("Quality", selection: $channelQuality) {
+                        ForEach(DownloadBatchQuality.allCases) {
+                            Text($0 == .SAME_AS_DOWNLOADS ? "Same as download quality" : $0.label(yourQuality: quality)).tag($0.rawValue)
+                        }
+                    }
+                    Toggle(isOn: $channelShorts) {
+                        Text("Include Shorts")
+                        Text("Also download new Shorts")
+                    }
+                    Toggle(isOn: $channelWifiOnly) {
+                        Text("Only on Wi-Fi")
+                        Text("Waits for Wi-Fi before downloading")
+                    }
+                    DisclosureGroup("Channels, \(chosen.count) of \(library.data.subscriptions.count)") {
+                        if library.data.subscriptions.isEmpty {
+                            Text("Subscribe to a channel to choose it here").foregroundStyle(.secondary)
+                        }
+                        ForEach(library.data.subscriptions) { channel in
+                            Toggle(channel.name, isOn: Binding(
+                                get: { chosen.contains(channel.id) },
+                                set: { on in
+                                    if on { chosen.insert(channel.id) } else { chosen.remove(channel.id) }
+                                    UserDefaults.standard.set(chosen.sorted(), forKey: "autoDownloadChannels")
+                                }))
+                        }
+                    }
+                }
             }
             Section("Downloads screen") {
                 Toggle(isOn: $storageCard) {
