@@ -152,8 +152,7 @@ struct LibraryView: View {
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
-                    QueueMenuItems(video: video)
-                    AddToPlaylistMenu(video: video)
+                    VideoMenuItems(video: video)
                 }
             }
         } header: {

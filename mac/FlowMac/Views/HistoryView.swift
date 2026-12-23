@@ -44,7 +44,11 @@ struct SavedShortsView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
-                            Button("Remove from Saved Shorts", role: .destructive) { library.toggleSavedShort(short) }
+                            VideoMenuItems(video: short) {
+                                Button("Remove from Saved Shorts", systemImage: "trash", role: .destructive) {
+                                    library.toggleSavedShort(short)
+                                }
+                            }
                         }
                     }
                 }
@@ -88,10 +92,10 @@ struct HistoryRow: View {
             }
         }
         .contextMenu {
-            QueueMenuItems(video: entry.video)
-            AddToPlaylistMenu(video: entry.video)
-            Button("Remove from History", systemImage: "trash") {
-                if let remove { remove() } else { library.removeFromHistory(entry.id) }
+            VideoMenuItems(video: entry.video) {
+                Button("Remove from History", systemImage: "trash") {
+                    if let remove { remove() } else { library.removeFromHistory(entry.id) }
+                }
             }
         }
     }

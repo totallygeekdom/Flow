@@ -140,8 +140,7 @@ struct PlaylistView: View {
                 .buttonStyle(.plain)
                 .clickable()
                 .contextMenu {
-                    QueueMenuItems(video: video)
-                    AddToPlaylistMenu(video: video)
+                    VideoMenuItems(video: video)
                 }
                 .padding(.horizontal)
             }

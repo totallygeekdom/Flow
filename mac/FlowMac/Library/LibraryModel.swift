@@ -18,6 +18,8 @@ final class LibraryModel {
     private(set) var data: LibraryData
     /// Set to ask for a playlist name (new, or renaming); ContentView shows the alert.
     var nameRequest: PlaylistNameRequest?
+    /// The video whose Details the window shows.
+    var detailsVideo: Video?
 
     private(set) var subscriptionFeed: [Video] = []
     private(set) var isLoadingSubscriptions = false
@@ -311,6 +313,13 @@ final class LibraryModel {
         Recap.action("NOT_INTERESTED")
         home.notInterested(video)
         save()
+    }
+
+    /// Android's "Mark as repetitive": FlowNeuro rests the video's subject for a while, and the
+    /// card leaves Home.
+    func markRepetitive(_ video: Video) {
+        sharedNeuro("repetitive") { try await SharedRecommendations.repetitive(video) }
+        home.markedWatched(video.id)   // only hides it from the feed
     }
 
     /// Hides a channel everywhere: Home, Subscriptions and related lists.

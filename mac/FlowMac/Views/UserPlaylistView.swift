@@ -176,14 +176,14 @@ struct UserPlaylistView: View {
         .buttonStyle(.plain)
         .clickable()
         .contextMenu {
-            QueueMenuItems(video: video)
-            AddToPlaylistMenu(video: video)
-            if order == .manual {
-                Button("Move to Top") { move(video.id, toStart: true, in: playlist) }
-                Button("Move to Bottom") { move(video.id, toStart: false, in: playlist) }
-            }
-            Button("Remove from Playlist", role: .destructive) {
-                library.removeFromPlaylist([video.id], from: playlist.id)
+            VideoMenuItems(video: video) {
+                if order == .manual {
+                    Button("Move to Top", systemImage: "arrow.up.to.line") { move(video.id, toStart: true, in: playlist) }
+                    Button("Move to Bottom", systemImage: "arrow.down.to.line") { move(video.id, toStart: false, in: playlist) }
+                }
+                Button("Remove from Playlist", systemImage: "text.badge.minus", role: .destructive) {
+                    library.removeFromPlaylist([video.id], from: playlist.id)
+                }
             }
         }
     }
