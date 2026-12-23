@@ -334,6 +334,15 @@ final class LibraryModel {
         save()
     }
 
+    /// The Shorts feed without blocked channels and, unless you turn it off, Shorts you finished.
+    func shortsForFeed(_ shorts: [Video]) -> [Video] {
+        let hidesWatched = UserDefaults.standard.object(forKey: "hideWatchedShorts") as? Bool ?? true
+        let finished = hidesWatched
+            ? Set(data.history.filter { $0.progress >= WatchRules.shortCompleteFraction }.map(\.id))
+            : []
+        return visible(shorts).filter { !finished.contains($0.id) }
+    }
+
     func markPlayable(_ videoId: String) {
         guard data.unplayableVideoIds.contains(videoId) else { return }
         data.markPlayable(videoId)

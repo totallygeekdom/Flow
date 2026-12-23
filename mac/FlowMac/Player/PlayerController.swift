@@ -49,6 +49,30 @@ final class PlayerController {
 
     /// Shorts always loop, whatever the Loop setting says.
     var loopsCurrentVideo = false
+    /// Goes up each time a Short reaches its end, for the Shorts playback modes.
+    private(set) var shortLoopCount = 0
+    /// Shorts have their own speed and quality (Android's defaults: 1x and 720p).
+    var shortsRate = Float(UserDefaults.standard.object(forKey: "shortsPlaybackSpeed") as? Double ?? 1) {
+        didSet {
+            UserDefaults.standard.set(Double(shortsRate), forKey: "shortsPlaybackSpeed")
+            if isPlaying, loopsCurrentVideo { player.rate = shortsRate }
+        }
+    }
+    var shortsMaxHeight = UserDefaults.standard.object(forKey: "shortsMaxHeight") as? Int ?? 720 {
+        didSet {
+            UserDefaults.standard.set(shortsMaxHeight, forKey: "shortsMaxHeight")
+            applyQualityCap(to: player.currentItem)
+        }
+    }
+    /// The speed to play at, and the height to cap at, for whatever is on screen.
+    private var playRate: Float { loopsCurrentVideo ? shortsRate : rate }
+    private var heightCap: Int { loopsCurrentVideo ? shortsMaxHeight : maxHeight }
+
+    /// Holding on a Short plays it at 2x until you let go.
+    func setSpeedBoost(_ on: Bool) {
+        guard info != nil, player.currentItem != nil, isPlaying else { return }
+        player.rate = on ? 2 : playRate
+    }
 
     /// Play the first Up next video when one ends, like Flow on Android.
     var autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true {
@@ -138,7 +162,8 @@ final class PlayerController {
                 self.hasEnded = !(self.isLooping || self.loopsCurrentVideo)
                 if self.isLooping || self.loopsCurrentVideo {
                     self.player.seek(to: .zero)
-                    self.player.rate = self.rate
+                    self.player.rate = self.playRate
+                    if self.loopsCurrentVideo { self.shortLoopCount += 1 }
                 } else {
                     self.advanceAfterEnd()
                 }
@@ -199,7 +224,7 @@ final class PlayerController {
         do {
             var info = try await InnerTube.shared.player(videoId: video.id)
             guard ticket == request else { return }
-            guard let source = info.bestSource(maxHeight: maxHeight) else {
+            guard let source = info.bestSource(maxHeight: heightCap) else {
                 throw InnerTubeError.noPlayableStream
             }
             let item = try await Self.makeItem(for: source, fallback: info)
@@ -234,7 +259,7 @@ final class PlayerController {
                 currentTime = resume
                 furthestTime = resume
             }
-            player.rate = rate
+            player.rate = playRate
             updateNowPlayingInfo()
             await loadWatchNext(for: info.video.id)
         } catch {
@@ -343,7 +368,7 @@ final class PlayerController {
 
     /// HLS picks its own quality as bandwidth allows; this caps it.
     private func applyQualityCap(to item: AVPlayerItem?) {
-        let height = Double(maxHeight)
+        let height = Double(heightCap)
         item?.preferredMaximumResolution = CGSize(width: height * 16 / 9, height: height)
     }
 
@@ -409,7 +434,7 @@ final class PlayerController {
         // `info` is nil while the next video loads, when the player still holds the last one.
         guard info != nil, player.currentItem != nil else { return }
         if hasEnded { seek(to: 0) }
-        if player.rate == 0 { player.rate = rate } else { player.pause() }
+        if player.rate == 0 { player.rate = playRate } else { player.pause() }
     }
 
     func togglePictureInPicture() {

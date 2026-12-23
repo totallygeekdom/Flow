@@ -1,0 +1,184 @@
+import SwiftUI
+import FlowCore
+
+/// One Short: the video (or its thumbnail until it's the active one) in a 9:16 frame, with the
+/// channel, title and sound over the bottom and the seek bar under them.
+///
+/// Click plays and pauses, double click likes, and holding plays at 2x.
+struct ShortPage: View {
+    let video: Video
+    let info: ShortInfo?
+    let isActive: Bool
+    let isBoosting: Bool
+    let size: CGSize
+    let like: () -> Void
+    let boost: (Bool) -> Void
+    let showDescription: () -> Void
+
+    @Environment(PlayerController.self) private var controller
+    /// The play or pause picture shown for a moment after a click.
+    @State private var flash: String?
+    @State private var flashCount = 0
+    /// So letting go after holding doesn't also count as a click.
+    @State private var boostEnded = Date.distantPast
+
+    private var poster: some View {
+        AsyncImage(url: video.thumbnailURL) { image in
+            image.resizable().aspectRatio(contentMode: .fill)
+        } placeholder: {
+            Color.black
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+    }
+
+    var body: some View {
+        let height = size.height - 32
+        let width = height * 9 / 16
+        ZStack(alignment: .bottomLeading) {
+            picture
+            status
+            VStack(alignment: .leading, spacing: 6) {
+                metadata
+                if isActive && controller.duration > 0 {
+                    SlimSlider(
+                        label: "Position",
+                        value: Binding(get: { controller.currentTime }, set: { controller.seek(to: $0) }),
+                        range: 0...controller.duration
+                    )
+                    .frame(height: 16)
+                }
+            }
+            .foregroundStyle(.white)
+            .shadow(radius: 4)
+            .padding(16)
+        }
+        .animation(.easeOut(duration: 0.2), value: controller.hasShownFrames)
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .frame(width: size.width, height: size.height)
+    }
+
+    private var picture: some View {
+        ZStack {
+            if isActive {
+                PlayerSurface(playerController: controller, ownsPictureInPicture: false)
+                // Black (the player's own background) stays over the player until frames are really
+                // playing, so there's no flash of the previous Short or of a differently framed picture.
+                if !controller.hasShownFrames { Color.black.transition(.opacity) }
+            } else {
+                poster
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { if isActive { like() } }
+        .onTapGesture { click() }
+        .onLongPressGesture(minimumDuration: 0.4) {
+            if isActive { boost(true) }
+        } onPressingChanged: { pressing in
+            if !pressing, isBoosting {
+                boostEnded = .now
+                boost(false)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var status: some View {
+        if isActive && controller.isLoading {
+            ProgressView().controlSize(.large).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if isActive, let message = controller.errorMessage {
+            VStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle").font(.system(size: 32))
+                Text(message).multilineTextAlignment(.center)
+                Button("Try Again") { Task { await controller.play(video) } }
+            }
+            .foregroundStyle(.white)
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if isActive, let flash {
+            Image(systemName: flash)
+                .font(.system(size: 44))
+                .foregroundStyle(.white.opacity(0.85))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .allowsHitTesting(false)
+        }
+        if isActive && isBoosting {
+            Text("2x")
+                .font(.headline)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.black.opacity(0.6), in: Capsule())
+                .padding(.top, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder
+    private var metadata: some View {
+        if !video.channelName.isEmpty {
+            HStack(spacing: 8) {
+                VideoChannelAvatar(video: video, size: 28)
+                if let channelId = video.channelId {
+                    NavigationLink(value: Channel(id: channelId, name: video.channelName)) {
+                        Text(video.channelName).font(.headline).lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                    .clickable()
+                    SubscribeButton(channel: Channel(id: channelId, name: video.channelName,
+                                                     thumbnailURL: video.channelThumbnailURL))
+                        .controlSize(.small)
+                } else {
+                    Text(video.channelName).font(.headline)
+                }
+            }
+        }
+        if !video.title.isEmpty {
+            Button(action: showDescription) {
+                Text(video.title).font(.callout).lineLimit(2).multilineTextAlignment(.leading)
+            }
+            .buttonStyle(.plain)
+            .clickable()
+        }
+        if !details.isEmpty {
+            Text(details).font(.caption)
+        }
+        if let linked = info?.linkedVideo {
+            NavigationLink(value: linked) {
+                SwiftUI.Label(linked.title.isEmpty ? "Watch the full video" : linked.title, systemImage: "play.rectangle")
+                    .font(.caption)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(.black.opacity(0.5), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .clickable()
+        }
+        if let sound = info?.sound, !sound.isEmpty {
+            SwiftUI.Label(sound, systemImage: "music.note").font(.caption).lineLimit(1)
+        }
+    }
+
+    /// "1.2M views · 3 days ago"
+    private var details: String {
+        var parts: [String] = []
+        if let views = video.viewCount { parts.append("\(views.formatted(.number.notation(.compactName))) views") }
+        if let published = video.publishedText { parts.append(published) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func click() {
+        guard isActive, Date.now.timeIntervalSince(boostEnded) > 0.3 else { return }
+        flash = controller.isPlaying ? "pause.fill" : "play.fill"
+        controller.togglePlayPause()
+        flashCount += 1
+        let count = flashCount
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            if count == flashCount { flash = nil }
+        }
+    }
+}

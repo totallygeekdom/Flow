@@ -100,10 +100,36 @@ enum SharedEngine {
         return (posts, page.continuation)
     }
 
-    /// A Short's title and channel, for Shorts that arrived without them.
-    static func shortDetails(id: String) async -> CoreVideo? {
-        guard let details = try? await FlowYouTube.shared.shortDetails(videoId: id) else { return nil }
-        return video(from: details)
+    /// Everything about one Short that the feed leaves out; nil when YouTube won't say.
+    static func shortInfo(id: String) async -> ShortInfo? {
+        guard let short = try? await FlowYouTube.shared.shortDetails(videoId: id) else { return nil }
+        var found = video(from: short.video)
+        found.isShort = true
+        return ShortInfo(
+            video: found,
+            likeCount: short.likeCount >= 0 ? Int(short.likeCount) : nil,
+            commentCount: short.commentCount >= 0 ? Int(short.commentCount) : nil,
+            sound: short.soundTitle,
+            linkedVideo: short.linkedVideoId.isEmpty ? nil : CoreVideo(
+                id: short.linkedVideoId,
+                title: short.linkedVideoTitle,
+                channelName: found.channelName,
+                channelId: found.channelId,
+                thumbnailURL: URL(string: "https://i.ytimg.com/vi/\(short.linkedVideoId)/hqdefault.jpg")
+            ),
+            description: short.description_,
+            commentsToken: short.commentsToken,
+            commentsTurnedOff: short.commentsTurnedOff
+        )
+    }
+
+    /// A page of a Short's own comments.
+    static func shortComments(_ token: String) async throws -> CoreCommentsPage {
+        commentsPage(from: try await FlowYouTube.shared.shortComments(token: token))
+    }
+
+    static func shortCommentReplies(_ token: String) async throws -> CoreCommentsPage {
+        commentsPage(from: try await FlowYouTube.shared.shortCommentReplies(token: token))
     }
 
     /// Replies under a comment, or their next page. Only the shared engine gives
