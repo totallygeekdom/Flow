@@ -34,6 +34,9 @@ final class LibraryModel {
     var nameRequest: PlaylistNameRequest?
     /// The video whose Details the window shows.
     var detailsVideo: Video?
+    /// The channel whose note a video's menu asked to edit, and the one it asked to start a group with.
+    var noteChannel: Channel?
+    var newGroupChannel: String?
     var collaboratorRequest: CollaboratorRequest?
     /// The video whose channel you're about to report to AiSList.
     var aiReportVideo: Video?

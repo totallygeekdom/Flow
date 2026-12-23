@@ -91,6 +91,7 @@ struct VideoDetailView: View {
                 downloads.sheetVideo = nil
             }
         }
+        .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id))
         .pageSelection()
         .navigationTitle(displayTitle)
         // `.task(id:)` runs when the view appears and again if the id changes.

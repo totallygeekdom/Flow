@@ -134,6 +134,7 @@ public enum BackupSettings {
             $0.stringSets?["hidden_library_sections"].map { .string($0.sorted().joined(separator: ",")) }
         },
         .toggle("playlistsCompactLayout", "playlists_compact_layout"),
+        .toggle("playlistCompactCards", "playlists_compact_cards"),
         .toggle("removeWatchedFromWatchLater", "remove_watched_from_watch_later"),
         .toggle("combineShareActions", "combine_share_actions"),
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),

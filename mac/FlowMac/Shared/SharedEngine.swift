@@ -145,6 +145,8 @@ enum SharedEngine {
         format.fps = stream.fps > 0 ? Int(stream.fps) : nil
         format.audioTrackID = stream.audioTrackId.isEmpty ? nil : stream.audioTrackId
         format.audioTrackName = stream.audioTrackName.isEmpty ? nil : stream.audioTrackName
+        format.sampleRate = stream.sampleRate > 0 ? Int(stream.sampleRate) : nil
+        format.contentLength = stream.contentLength > 0 ? stream.contentLength : nil
         return format
     }
 

@@ -279,6 +279,8 @@ private fun sharedStream(format: PlayerResponse.StreamingData.Format, gainDb: Do
         audioTrackName = format.audioTrack?.displayName.orEmpty(),
         isStableVolume = format.isDynamicRangeCompressed,
         loudnessGainDb = gainDb,
+        sampleRate = format.audioSampleRate ?: 0,
+        contentLength = format.contentLength ?: 0,
     )
 }
 
@@ -332,4 +334,7 @@ class SharedStream(
     val isStableVolume: Boolean = false,
     /** How far YouTube's loudness data says to turn this audio down, in dB; 0 when it says nothing. */
     val loudnessGainDb: Double = 0.0,
+    /** 0 when YouTube didn't say. */
+    val sampleRate: Int = 0,
+    val contentLength: Long = 0,
 )

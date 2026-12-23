@@ -9,7 +9,7 @@ extension SettingsPage {
             DownloadSettings.wifiInfo, DownloadSettings.subtitleInfo, DownloadSettings.notificationsInfo,
             DownloadSettings.additionsInfo, DownloadSettings.openedInfo, DownloadSettings.channelsInfo,
             DownloadSettings.storageInfo, DownloadSettings.confirmInfo, DownloadSettings.concurrentInfo,
-            DownloadSettings.threadsInfo,
+            DownloadSettings.threadsInfo, DownloadSettings.findInfo,
         ]
     ) { DownloadSettings() }
 }
@@ -34,6 +34,7 @@ struct DownloadSettings: View {
     static let concurrentInfo = SettingInfo("Downloads at once")
     static let threadsInfo = SettingInfo("Connections per download")
     static let locationInfo = SettingInfo("Download location")
+    static let findInfo = SettingInfo("Find earlier downloads", "Add videos in the download folders that aren't listed")
 
     @Environment(DownloadManager.self) private var downloads
     @Environment(LibraryModel.self) private var library
@@ -55,6 +56,7 @@ struct DownloadSettings: View {
     @AppStorage("concurrentDownloads") private var concurrent = 3
     @AppStorage("downloadThreads") private var threads = 3
     @AppStorage(DownloadFolder.pathKey) private var chosenPath = ""
+    @State private var findResult: String?
 
     var body: some View {
         Form {
@@ -129,6 +131,23 @@ struct DownloadSettings: View {
             Section("Downloads screen") {
                 SettingToggle(Self.storageInfo, isOn: $storageCard)
                 SettingToggle(Self.confirmInfo, isOn: $confirmDelete)
+            }
+            Section("Library") {
+                LabeledContent {
+                    Button(downloads.isSearchingFiles ? "Searching…" : "Search") {
+                        Task {
+                            let found = await downloads.findEarlier()
+                            findResult = found > 0 ? DownloadsView.found(found)
+                                : "No downloads from an earlier install were found"
+                        }
+                    }
+                    .disabled(downloads.isSearchingFiles)
+                    .clickable()
+                } label: {
+                    SettingLabel(Self.findInfo)
+                    if let findResult { Text(findResult) }
+                }
+                .id(Self.findInfo.title)
             }
             Section("Performance") {
                 Stepper(value: $concurrent, in: 1...5) {

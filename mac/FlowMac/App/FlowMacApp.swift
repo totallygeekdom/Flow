@@ -33,6 +33,8 @@ struct FlowMacApp: App {
             }
         }
         _playerController = State(initialValue: player)
+        // Set as early as possible, so a link that launched the app isn't lost.
+        DispatchQueue.main.async { NSApp.servicesProvider = LinkOpener.shared }
     }
 
     var body: some Scene {
@@ -44,6 +46,12 @@ struct FlowMacApp: App {
                 .environment(downloads)
                 .environment(notifications)
                 .task { await notifications.keepChecking() }
+                .task { LinkOpener.shared.attach(appState) }
+                .dropDestination(for: URL.self) { urls, _ in
+                    guard let url = urls.first(where: { !$0.isFileURL }) else { return false }
+                    LinkOpener.shared.open(url.absoluteString)
+                    return true
+                }
                 .task { AppTheme.apply() }
                 .task { Language.apply() }
                 .wellbeing(playerController)
@@ -63,6 +71,7 @@ struct FlowMacApp: App {
         }
         .commands {
             SidebarCommands()
+            LinkCommands()
             GoCommands(appState: appState)
             PlaybackCommands(playerController: playerController)
             DeepFlowCommands()

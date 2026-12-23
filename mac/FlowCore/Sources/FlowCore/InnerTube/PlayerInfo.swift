@@ -20,6 +20,9 @@ public struct StreamFormat: Sendable, Hashable {
     public var isStableVolume = false
     /// How far YouTube's loudness data says to turn this audio down, in dB (0 or less).
     public var loudnessGainDb = 0.0
+    /// Samples a second and the file's size in bytes, when YouTube says.
+    public var sampleRate: Int?
+    public var contentLength: Int64?
 
     public init(itag: Int, url: URL, mimeType: String, bitrate: Int, width: Int?, height: Int?,
                 qualityLabel: String?, isDefaultAudioTrack: Bool) {
