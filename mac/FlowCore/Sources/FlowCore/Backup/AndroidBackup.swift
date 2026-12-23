@@ -20,6 +20,8 @@ public struct AndroidBackup: Sendable {
     public var appData: AppData
     /// FlowNeuro's brain, still as the JSON text Android wrote. The shared engine reads it.
     public var brainJSON: String?
+    /// `app_data.json` untouched, including fields this app doesn't read.
+    public var rawAppData: Data?
 
     public init(appData: AppData, brainJSON: String? = nil) {
         self.appData = appData
@@ -30,6 +32,7 @@ public struct AndroidBackup: Sendable {
     public init(zip data: Data) throws {
         let archive = try ZipArchive(data: data)
         guard let json = try archive.data(for: Self.appDataName) else { throw BackupError.notAFlowBackup }
+        rawAppData = json
         appData = try JSONDecoder().decode(AppData.self, from: json)
         brainJSON = try archive.data(for: Self.brainName).map { String(decoding: $0, as: UTF8.self) }
     }

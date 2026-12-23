@@ -49,6 +49,12 @@ class SharedNeuroTests {
         assertTrue(SharedNeuro.importBrain(blocking))
         assertEquals(before, SharedNeuro.totalInteractions())
         assertEquals(listOf("b1"), SharedNeuro.rank(listOf(video("b1", "Guitar pedal repair", "Builder")), emptyList()))
+        // Undoing an import on a new Mac puts back a brain that has learned nothing.
+        SharedNeuro.reset()
+        val untrained = SharedNeuro.exportBrain()
+        assertTrue(SharedNeuro.importBrain(json) && SharedNeuro.importBrain(untrained))
+        assertEquals(0, SharedNeuro.totalInteractions())
+        assertTrue(SharedNeuro.importBrain(json))
         assertTrue(!SharedNeuro.importBrain("not a brain"))
         assertEquals(before, SharedNeuro.totalInteractions())
     }

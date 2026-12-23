@@ -93,6 +93,9 @@ struct SettingsView: View {
                 Text("Your subscriptions and history stay. Home starts learning from scratch.")
             }
 
+            BackupSettingsView()
+                .tabItem { Label("Backup", systemImage: "externaldrive") }
+
             Form {
                 Text("Link this Mac to the Flow Android app. Coming in step 4.")
                     .foregroundStyle(.secondary)

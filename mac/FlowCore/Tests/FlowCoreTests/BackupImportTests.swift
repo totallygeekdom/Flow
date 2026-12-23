@@ -98,6 +98,43 @@ final class BackupImportTests: XCTestCase {
         XCTAssertEqual(empty.merged(into: here, parts: libraryParts, mode: .replace).library, here)
     }
 
+    func testSnapshotPutsBackOnlyTheImportedParts() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        XCTAssertNil(ImportSnapshot.latest(in: directory))
+        var before = LibraryData()
+        before.subscriptions = [Channel(id: "UCmine", name: "Mine")]
+        try ImportSnapshot.save(
+            in: directory, parts: [.settings, .subscriptions], library: before, brainJSON: "{}",
+            settings: ["skipSeconds": 10, "autoplay": true], appData: Data("raw".utf8)
+        )
+
+        var now = BackupLibrary(try backup()).merged(into: before, parts: libraryParts, mode: .replace).library
+        let snapshot = try XCTUnwrap(ImportSnapshot.latest(in: directory))
+        XCTAssertEqual(snapshot.info.parts, [.subscriptions, .settings])
+        XCTAssertEqual(snapshot.brainJSON, "{}")
+        XCTAssertEqual(snapshot.settings?["skipSeconds"] as? Int, 10)
+        XCTAssertEqual(snapshot.settings?["autoplay"] as? Bool, true)
+        now.restore(snapshot.info.parts, from: try XCTUnwrap(snapshot.library))
+        XCTAssertEqual(now.subscriptions, before.subscriptions)
+        XCTAssertEqual(now.history.count, 2, "history wasn't part of that import")
+        snapshot.delete()
+        XCTAssertNil(ImportSnapshot.latest(in: directory))
+    }
+
+    func testOnlyTheNewestSnapshotsAreKept() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for minute in 1...7 {
+            try ImportSnapshot.save(
+                in: directory, parts: [.liked], library: LibraryData(), brainJSON: nil, settings: nil, appData: nil,
+                date: Date(timeIntervalSince1970: 1_700_000_000 + Double(minute) * 60)
+            )
+        }
+        let kept = ImportSnapshot.all(in: directory).map(\.info.date.timeIntervalSince1970)
+        XCTAssertEqual(kept, [7, 6, 5, 4, 3].map { 1_700_000_000 + $0 * 60 })
+    }
+
     func testSettings() throws {
         let values = BackupSettings.values(from: try backup().appData.settings)
         XCTAssertEqual(values, [
