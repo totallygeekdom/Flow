@@ -72,6 +72,84 @@ final class VideoTests: XCTestCase {
         XCTAssertEqual(data.userPlaylists.count, 1)
     }
 
+    // MARK: Back swipe
+
+    private final class SwipeRig {
+        let engine = BackSwipeEngine()
+        var offset = 0.0
+        var completed = 0
+        var cancelled = 0
+        var theaterLeft = 0
+        init(canGoBack: Bool = true, theater: Bool = false) {
+            engine.canGoBack = { canGoBack }
+            engine.isTheaterMode = { theater }
+            engine.pageWidth = { 1000 }
+            engine.setOffset = { [unowned self] in offset = $0 }
+            engine.complete = { [unowned self] in completed += 1 }
+            engine.cancel = { [unowned self] in cancelled += 1 }
+            engine.leaveTheaterMode = { [unowned self] in theaterLeft += 1 }
+        }
+        @discardableResult
+        func send(_ phase: ScrollSample.Phase, momentum: ScrollSample.Phase = [], dx: Double = 0, dy: Double = 0, scroller: Bool = false) -> Bool {
+            engine.process(ScrollSample(phase: phase, momentumPhase: momentum, dx: dx, dy: dy), startsOverSidewaysScroller: scroller)
+        }
+    }
+
+    func testBackSwipeFollowsFingersThenCompletes() {
+        let rig = SwipeRig()
+        rig.send(.mayBegin)
+        XCTAssertTrue(rig.send(.began, dx: 20, dy: 1))
+        XCTAssertEqual(rig.offset, 20)
+        XCTAssertTrue(rig.send(.changed, dx: 150, dy: 3))
+        XCTAssertEqual(rig.offset, 170)
+        XCTAssertTrue(rig.send(.changed, dx: 200, dy: 3))
+        XCTAssertEqual(rig.offset, 370)
+        XCTAssertTrue(rig.send(.ended))
+        XCTAssertEqual(rig.completed, 1)
+        XCTAssertEqual(rig.cancelled, 0)
+        // Momentum after the lift is swallowed, until it ends.
+        XCTAssertTrue(rig.send([], momentum: .changed, dx: 30))
+        XCTAssertTrue(rig.send([], momentum: .ended))
+        XCTAssertFalse(rig.send([], momentum: .changed, dx: 30))
+    }
+
+    func testBackSwipeLetGoEarlyCancels() {
+        let rig = SwipeRig()
+        rig.send(.began, dx: 30, dy: 0)
+        rig.send(.changed, dx: 40, dy: 0)
+        rig.send(.changed, dx: -20, dy: 0)   // slowing back
+        rig.send(.changed, dx: -20, dy: 0)
+        XCTAssertTrue(rig.send(.ended))
+        XCTAssertEqual(rig.cancelled, 1)
+        XCTAssertEqual(rig.completed, 0)
+    }
+
+    func testBackSwipeIgnoresVerticalScrollingAndSidewaysRows() {
+        let vertical = SwipeRig()
+        vertical.send(.began, dx: 2, dy: 30)
+        XCTAssertFalse(vertical.send(.changed, dx: 3, dy: 40))
+        XCTAssertEqual(vertical.offset, 0)
+        XCTAssertFalse(vertical.send(.ended))
+
+        let row = SwipeRig()
+        XCTAssertFalse(row.send(.began, dx: 50, dy: 0, scroller: true))
+        XCTAssertFalse(row.send(.changed, dx: 80, dy: 0))
+        XCTAssertEqual(row.offset, 0)
+    }
+
+    func testBackSwipeNeedsAPageToGoBackTo() {
+        let rig = SwipeRig(canGoBack: false)
+        XCTAssertFalse(rig.send(.began, dx: 100, dy: 0))
+        XCTAssertFalse(rig.send(.changed, dx: 100, dy: 0))
+        XCTAssertEqual(rig.offset, 0)
+
+        let theater = SwipeRig(canGoBack: true, theater: true)
+        theater.send(.began, dx: 50, dy: 0)
+        theater.send(.changed, dx: 60, dy: 0)
+        XCTAssertEqual(theater.theaterLeft, 1)
+        XCTAssertEqual(theater.offset, 0)
+    }
+
     func testBlockedChannels() throws {
         var data = LibraryData()
         data.blockChannel(Channel(id: "UC1", name: "One"))
