@@ -22,5 +22,8 @@ class SharedDeepFlowTests {
         KeyValueStore.set("deepFlowActivatedAt", 1L)
         assertTrue(FlowDeepFlow.isActive())
         FlowDeepFlow.setActive(false)
+        KeyValueStore.set("watchHistoryPaused", true)
+        assertTrue(FlowDeepFlow.blocksWatchHistory())
+        KeyValueStore.set("watchHistoryPaused", null)
     }
 }

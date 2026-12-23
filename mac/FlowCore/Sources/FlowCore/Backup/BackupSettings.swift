@@ -240,6 +240,7 @@ public enum BackupSettings {
         .colour("subtitleBorderColor", "subtitle_border_color"),
 
         // Search (Android keeps the history ones beside its search history).
+        .toggle("watchHistoryPaused", "watch_history_paused"),
         .toggle("searchHistoryEnabled", "search_history_enabled"),
         .toggle("searchSuggestionsEnabled", "search_suggestions_enabled"),
         .toggle("searchHistoryAutoDelete", "auto_delete_history"),

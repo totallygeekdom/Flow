@@ -107,8 +107,6 @@ object FlowRecap {
     private const val MIN_ACTIVITY = 20
     private const val MIN_YEAR_ACTIVITY = 100
     private val history = WatchHistoryDao()
-    // The Mac has no pause-history switch yet, so nothing turns this on.
-    private var historyPaused = false
 
     /** The one recorder, which Home reads for its Watched chip too. */
     internal fun recorder(context: Context): VideoStatsRecorder =
@@ -117,7 +115,7 @@ object FlowRecap {
             recorder ?: VideoStatsRecorder(
                 context,
                 history,
-                PrivacyGate(deepFlowActive = { FlowDeepFlow.isActive() }, watchHistoryPaused = { historyPaused }),
+                PrivacyGate(deepFlowActive = { FlowDeepFlow.isActive() }, watchHistoryPaused = { FlowDeepFlow.watchHistoryPaused() }),
             ).also { recorder = it }
         }
 

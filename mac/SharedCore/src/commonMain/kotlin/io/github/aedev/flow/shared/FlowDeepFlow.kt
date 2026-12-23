@@ -37,6 +37,9 @@ object FlowDeepFlow {
         KeyValueStore.set(ACTIVATED_AT, if (active) System.currentTimeMillis() else 0L)
     }
 
-    /** Whether a watch may be written to history. */
-    fun blocksWatchHistory(): Boolean = isActive() && !KeyValueStore.boolean(SAVE_HISTORY)
+    /** Settings' "Pause watch history". */
+    fun watchHistoryPaused(): Boolean = KeyValueStore.boolean("watchHistoryPaused")
+
+    /** Whether a watch may be written to history: paused history and Deep Flow both stop it. */
+    fun blocksWatchHistory(): Boolean = watchHistoryPaused() || (isActive() && !KeyValueStore.boolean(SAVE_HISTORY))
 }
