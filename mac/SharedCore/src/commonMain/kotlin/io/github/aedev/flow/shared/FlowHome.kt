@@ -11,6 +11,7 @@ import io.github.aedev.flow.data.local.SubscriptionRepository
 import io.github.aedev.flow.data.local.VideoHistoryEntry
 import io.github.aedev.flow.data.local.ViewHistory
 import io.github.aedev.flow.data.local.WatchedThreshold
+import io.github.aedev.flow.data.local.dao.VideoDao
 import io.github.aedev.flow.data.local.dao.WatchProgress
 import io.github.aedev.flow.data.recommendation.ChannelMemoryRepository
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
@@ -19,12 +20,14 @@ import io.github.aedev.flow.data.recommendation.NeighbourChannelsRepository
 import io.github.aedev.flow.data.recommendation.NeuroNeighbourStore
 import io.github.aedev.flow.data.recommendation.featuresAnyChannel
 import io.github.aedev.flow.data.repository.YouTubeRepository
+import io.github.aedev.flow.data.stats.VideoStatsRecorder
 import io.github.aedev.flow.data.subscriptions.ChannelUploadsClient
 import io.github.aedev.flow.data.subscriptions.HomeSubscriptionUploads
 import io.github.aedev.flow.data.subscriptions.SubscriptionFeedRepository
 import io.github.aedev.flow.platform.memory.DeviceTier
 import io.github.aedev.flow.shared.compat.Context
 import io.github.aedev.flow.shared.compat.File
+import io.github.aedev.flow.shared.compat.SavedStateHandle
 import io.github.aedev.flow.ui.screens.home.HOME_PREFETCH_AHEAD_VIDEO_COUNT
 import io.github.aedev.flow.ui.screens.home.HOME_PREFETCH_TRIGGER_REMAINING_VIDEOS
 import io.github.aedev.flow.ui.screens.home.HomeCardOrigin
@@ -44,7 +47,11 @@ import io.github.aedev.flow.ui.screens.home.HomeSearchPages
 import io.github.aedev.flow.ui.screens.home.HomeSnapshotRecorder
 import io.github.aedev.flow.ui.screens.home.HomeUiState
 import io.github.aedev.flow.ui.screens.home.HomeWave2Discovery
+import io.github.aedev.flow.ui.screens.home.chips.ChipFeed
+import io.github.aedev.flow.ui.screens.home.chips.ChipFeedContext
+import io.github.aedev.flow.ui.screens.home.chips.HomeChip
 import io.github.aedev.flow.ui.screens.home.chips.HomeChipFeeds
+import io.github.aedev.flow.ui.screens.home.chips.HomeChipsState
 import io.github.aedev.flow.ui.screens.home.feedImpressionIds
 import io.github.aedev.flow.ui.screens.home.feedWithPendingAppended
 import io.github.aedev.flow.ui.screens.home.feedWithPendingApplied
@@ -131,6 +138,17 @@ object FlowHome {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun dropChannel(channelId: String): Unit = onHome { it.dropChannel(channelId) }
 
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun selectChip(key: String): Unit = onHome { it.selectChip(key) }
+
+    /** Refresh while a chip is selected reloads that chip alone. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun refreshChip(): Unit = onHome { it.chipFeeds.refreshSelected() }
+
+    /** A card of a chip's feed came on screen: fill in what it lacks. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun chipCardShown(videoId: String): Unit = onHome { it.chipCardShown(videoId) }
+
     /** Waits for a state newer than [after] (a [SharedHomeState.version]). */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun nextState(after: Long): SharedHomeState = published.first { it.version > after }
@@ -184,6 +202,20 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
             persistentHomeFeedCache = cache,
         )
     private var refreshFailures = 0
+    val chipFeeds =
+        HomeChipFeeds(
+            repository = repository,
+            feedSources = feedSources,
+            subscriptionFeed = subscriptionFeedRepository,
+            subscriptions = subscriptionRepository,
+            channelMemory = channelMemory,
+            viewHistory = viewHistory,
+            likedVideos = likedVideos,
+            videoStats = VideoStatsRecorder(),
+            homeFeedCache = cache,
+            videoDao = VideoDao(),
+        )
+    private var chipsEnabled = true
     private val loader =
         HomeFeedLoader(
             scope = scope,
@@ -204,7 +236,7 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
                     .filter { it.duration > 0 }
                     .map { LiveTitlePlay(it.videoId, it.title, it.timestamp) }
             },
-            chipFeeds = HomeChipFeeds(),
+            chipFeeds = chipFeeds,
             snapshotRecorder = HomeSnapshotRecorder(),
             enricher = enricher,
             wave2 = wave2,
@@ -243,11 +275,17 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
 
     init {
         scope.launch { enricher.enrichLandedChannels() }
-        scope.launch { combine(uiState, continueWatching) { _, _ -> }.collect { publish() } }
+        chipFeeds.attach(
+            scope = scope,
+            savedState = SavedStateHandle(),
+            context = ChipFeedContext(session::cacheFilters, session::feedExclusions) { session.watchedVideoIds.value },
+        )
+        scope.launch { combine(uiState, continueWatching, chipFeeds.state) { _, _, _ -> }.collect { publish() } }
     }
 
     private fun publish() {
-        published.value = sharedHomeState(uiState.value, continueWatching.value, ++version, refreshFailures)
+        val chips = if (chipsEnabled) chipFeeds.state.value else HomeChipsState(chips = listOf(HomeChip.All))
+        published.value = sharedHomeState(uiState.value, continueWatching.value, ++version, refreshFailures, chips)
     }
 
     suspend fun apply(library: SharedHomeLibrary, new: SharedHomeSettings) {
@@ -263,7 +301,7 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
             library.liked.map {
                 LikedVideoInfo(
                     it.id, it.title, it.thumbnailUrl, it.channelName,
-                    channelId = it.channelId, durationSeconds = it.durationSeconds,
+                    channelId = it.channelId, durationSeconds = it.durationSeconds, likedAt = 0L,
                 )
             }
         MacHomeData.disliked.value = library.dislikedIds.toHashSet()
@@ -276,6 +314,13 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
         blocked = nowBlocked
 
         applyHistory(history)
+
+        // Turning chips off drops the selection too, so a chip's feed stops loading behind the main one.
+        chipsEnabled = new.chipsEnabled
+        if (!new.chipsEnabled && !chipFeeds.state.value.isAll) chipFeeds.select(HomeChip.All.key)
+        // Which chips there are depends on the library.
+        if (old == null) chipFeeds.refreshChips()
+        publish()
 
         if (old != null) {
             if (!new.shortsShelf && old.shortsShelf) uiState.update { it.copy(shorts = emptyList()) }
@@ -306,6 +351,13 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
             if (videos != state.videos || shorts != state.shorts) HomeFeedCache.update(videos, shorts)
             state.copy(videos = videos, shorts = shorts)
         }
+    }
+
+    fun selectChip(key: String) = chipFeeds.select(key)
+
+    fun chipCardShown(videoId: String) {
+        val feed = chipFeeds.state.value.feed as? ChipFeed.Videos ?: return
+        feed.videos.firstOrNull { it.id == videoId }?.let(chipFeeds::enrichVisible)
     }
 
     fun show() {

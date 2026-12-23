@@ -5,6 +5,7 @@ import io.github.aedev.flow.data.model.VideoCollaborator
 import io.github.aedev.flow.data.model.needsCollaboratorResolution
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.innertube.models.response.WatchMetadataResponse
+import io.github.aedev.flow.innertube.pages.YouTubeCountParser
 import io.github.aedev.flow.innertube.pages.parseYouTubeViewCount
 import io.github.aedev.flow.innertube.pages.search.resultVideos
 import io.github.aedev.flow.shared.compat.LruCache
@@ -32,6 +33,40 @@ class YouTubeRepository {
 
     suspend fun searchVideoPage(query: String, continuation: String? = null): Result<Pair<List<Video>, String?>> =
         YouTube.videoSearch(query, continuation = continuation).map { page -> page.resultVideos() to page.continuation }
+
+    suspend fun searchVideos(query: String, params: String? = null): Pair<List<Video>, String?> =
+        YouTube.videoSearch(query, params = params)
+            .map { page -> page.resultVideos() to page.continuation }
+            .getOrElse { emptyList<Video>() to null }
+
+    /** Mirrors upstream's mergeWatchMetadata. */
+    suspend fun refreshVideoMetadata(video: Video): Video? {
+        val response = watchMetadata(video.id) ?: return null
+        val uploadDate = response.uploadDate()?.takeIf { it.isNotBlank() } ?: return null
+        val hl = YouTube.locale.hl
+        val timestamp =
+            video.timestamp.takeIf { video.timestampIsExact }
+                ?: response.relativeUploadDate()?.let { RelativeUploadDateParser.parse(it, hl) }
+                // Android also reads absolute dates here; its date parser needs java.time.
+                ?: video.timestamp
+        val avatarUrl = response.channelAvatarUrl().orEmpty().ifBlank { video.channelThumbnailUrl }
+        val channelId = response.channelId().orEmpty().ifBlank { video.channelId }
+        return video.copy(
+            title = response.title().orEmpty().ifBlank { video.title },
+            channelName = response.channelName().orEmpty().ifBlank { video.channelName },
+            channelId = channelId,
+            channelHandle = response.channelHandle() ?: video.channelHandle.takeIf { channelId == video.channelId },
+            viewCount = YouTubeCountParser.parse(response.viewCountText(), hl) ?: video.viewCount,
+            likeCount = YouTubeCountParser.parse(response.likeCountText(), hl) ?: video.likeCount,
+            uploadDate = uploadDate,
+            timestamp = timestamp,
+            description = response.description().orEmpty().ifBlank { video.description },
+            channelThumbnailUrl = avatarUrl,
+            channelThumbnailUrls =
+                if (avatarUrl.isNotBlank()) (listOf(avatarUrl) + video.channelThumbnailUrls).distinct()
+                else video.channelThumbnailUrls,
+        )
+    }
 
     suspend fun getRelatedCandidates(videoId: String, forFeed: Boolean = false): List<Video> {
         val response = watchMetadata(videoId) ?: return emptyList()

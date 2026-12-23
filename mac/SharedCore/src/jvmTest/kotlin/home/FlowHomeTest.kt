@@ -39,7 +39,7 @@ class FlowHomeTest {
                     playlistVideos = emptyList(),
                     blockedChannelIds = listOf("UC2"),
                 )
-            FlowHome.update(library, SharedHomeSettings("US", true, true, false, "ALMOST_FINISHED", true, true))
+            FlowHome.update(library, SharedHomeSettings("US", true, true, false, "ALMOST_FINISHED", true, true, true))
             FlowHome.show()
             var state: SharedHomeState = FlowHome.nextState(0)
             withTimeout(120_000) {
@@ -51,5 +51,22 @@ class FlowHomeTest {
             assertTrue("video1" !in ids && "video2" !in ids, "cards: $ids")
             assertEquals(listOf("video1"), state.continueWatchingIds)
             assertEquals("From a channel you follow", state.cards.first().why.lineSequence().first())
+
+            // A chip loads only its own sources; with YouTube unreachable it has the stored uploads.
+            assertEquals("All", state.chips.chips.first().label)
+            assertTrue(state.chips.chips.any { it.key == "recent" })
+            FlowHome.selectChip("recent")
+            withTimeout(120_000) {
+                while (state.chips.status == "all" || state.chips.status == "loading") state = FlowHome.nextState(state.version)
+            }
+            assertEquals("recent", state.chips.selected)
+            assertEquals("videos", state.chips.status)
+            assertTrue(state.chips.videos.none { it.id == "video1" || it.id == "video2" })
+
+            FlowHome.update(library, SharedHomeSettings("US", true, true, false, "ALMOST_FINISHED", true, true, false))
+            state = FlowHome.nextState(state.version)
+            withTimeout(10_000) {
+                while (state.chips.selected != "all" || state.chips.chips.size != 1) state = FlowHome.nextState(state.version)
+            }
         }
 }

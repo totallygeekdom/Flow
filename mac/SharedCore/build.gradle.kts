@@ -117,6 +117,9 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/data/feed/FeedPrefetchQueue.kt",
     "io/github/aedev/flow/data/local/ContinueWatchingRule.kt",
     "io/github/aedev/flow/data/local/WatchedThreshold.kt",
+    "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
+    "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
+    "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
 ) + flowNeuroFiles + queueFiles
 
 
@@ -142,6 +145,7 @@ val twinned = listOf(
 
 /** Java and Android imports, and the Mac stand-ins they're pointed at. */
 val compatImports = mapOf(
+    "androidx.lifecycle.SavedStateHandle" to "io.github.aedev.flow.shared.compat.SavedStateHandle",
     "android.util.Log" to "io.github.aedev.flow.shared.compat.Log",
     "java.util.ArrayDeque" to "io.github.aedev.flow.shared.compat.ArrayDeque",
     "java.util.Base64" to "io.github.aedev.flow.shared.compat.Base64",

@@ -154,6 +154,31 @@ class HomeFeedCacheRepository(context: Context) {
         }
     }
 
+    suspend fun loadVideoMetadata(
+        ids: Collection<String>,
+        now: Long = io.github.aedev.flow.shared.compat.System.currentTimeMillis(),
+    ): Map<String, Video> {
+        if (ids.isEmpty()) return emptyMap()
+        val wanted = ids.toHashSet()
+        return read(now) { rows ->
+            rows.filter { it.bucket == BUCKET_VIDEO_META && it.expiresAt > now && it.video.id in wanted }
+                .associate { it.video.id to it.video.toVideo() }
+        }
+    }
+
+    suspend fun saveVideoMetadata(videos: List<Video>, now: Long = io.github.aedev.flow.shared.compat.System.currentTimeMillis()) {
+        if (videos.isEmpty()) return
+        write { rows ->
+            val added =
+                videos.distinctBy { it.id }.map {
+                    CacheRow(BUCKET_VIDEO_META, BUCKET_VIDEO_META, null, 0, now, now + VIDEO_META_TTL_MS, StoredVideo.of(it))
+                }
+            val all = rows.upsert(added)
+            val kept = all.filter { it.bucket == BUCKET_VIDEO_META }.sortedByDescending { it.cachedAt }.take(VIDEO_META_CAP)
+            all.filterNot { it.bucket == BUCKET_VIDEO_META } + kept
+        }
+    }
+
     suspend fun deleteVideo(videoId: String) {
         if (videoId.isNotBlank()) write { rows -> rows.filterNot { it.video.id == videoId } }
     }
@@ -179,6 +204,9 @@ class HomeFeedCacheRepository(context: Context) {
         private const val BUCKET_LAST_FEED = "LAST_FEED"
         private const val BUCKET_RESERVE = "RESERVE"
         private const val BUCKET_RELATED = "RELATED"
+        private const val BUCKET_VIDEO_META = "VIDEO_META"
+        private const val VIDEO_META_CAP = 600
+        private const val VIDEO_META_TTL_MS = 7L * 24L * 60L * 60L * 1000L
 
         private const val LAST_FEED_CAP = 60
         private const val RESERVE_CAP = 200

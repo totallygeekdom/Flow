@@ -5,6 +5,9 @@ import io.github.aedev.flow.data.local.WatchedThreshold
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.ui.screens.home.HomeCardOrigin
 import io.github.aedev.flow.ui.screens.home.HomeUiState
+import io.github.aedev.flow.ui.screens.home.chips.ChipFeed
+import io.github.aedev.flow.ui.screens.home.chips.HomeChip
+import io.github.aedev.flow.ui.screens.home.chips.HomeChipsState
 
 // What crosses between the Swift app and FlowHome. Kotlin's default arguments don't reach
 // Swift, so there are none here.
@@ -40,6 +43,7 @@ class SharedHomeSettings(
     val watchedThreshold: String,
     val continueWatching: Boolean,
     val hideWatchedShorts: Boolean,
+    val chipsEnabled: Boolean,
 ) {
     internal fun toMac() =
         MacHomeSettings(
@@ -62,6 +66,76 @@ class SharedHomeCard(
     val why: String,
 )
 
+class SharedHomeChip(val key: String, val label: String)
+
+class SharedHomeMix(val seed: SharedVideo, val videos: List<SharedVideo>)
+
+/** The chips above Home and, when one other than All is selected, what it shows. */
+class SharedHomeChips(
+    /** Just All while chips are turned off: there's no row to show then. */
+    val chips: List<SharedHomeChip>,
+    val selected: String,
+    /** "all", "loading", "videos", "mixes", "empty" or "failed". */
+    val status: String,
+    val videos: List<SharedVideo>,
+    val mixes: List<SharedHomeMix>,
+    val isRefreshing: Boolean,
+) {
+    internal companion object {
+        val none = SharedHomeChips(listOf(SharedHomeChip("all", "All")), "all", "all", emptyList(), emptyList(), false)
+    }
+}
+
+internal fun sharedHomeChips(state: HomeChipsState): SharedHomeChips {
+    val feed = state.feed
+    return SharedHomeChips(
+        chips = state.chips.map { SharedHomeChip(it.key, it.words()) },
+        selected = state.selected,
+        status =
+            when {
+                state.isAll -> "all"
+                feed is ChipFeed.Videos -> "videos"
+                feed is ChipFeed.Mixes -> "mixes"
+                feed == ChipFeed.Empty -> "empty"
+                feed == ChipFeed.Failed -> "failed"
+                else -> "loading"
+            },
+        videos = (feed as? ChipFeed.Videos)?.videos.orEmpty().distinctBy { it.id }.map(::sharedVideo),
+        mixes = (feed as? ChipFeed.Mixes)?.mixes.orEmpty().map { mix -> SharedHomeMix(sharedVideo(mix.seed), mix.videos.map(::sharedVideo)) },
+        isRefreshing = state.isRefreshing,
+    )
+}
+
+/** HomeChipRow's labels, with strings.xml's English. */
+private fun HomeChip.words(): String =
+    when (this) {
+        HomeChip.All -> "All"
+        is HomeChip.Interest -> interest.category?.let(::themeWords) ?: interest.label
+        HomeChip.NewToYou -> "New to you"
+        HomeChip.RecentlyUploaded -> "Recently uploaded"
+        HomeChip.Mixes -> "Mixes"
+        HomeChip.Live -> "Live"
+        HomeChip.Watched -> "Watched"
+    }
+
+private fun themeWords(category: String): String? =
+    when (category) {
+        "music" -> "Music"
+        "gaming" -> "Gaming"
+        "sports" -> "Sports"
+        "education" -> "Education"
+        "news" -> "News"
+        "science" -> "Science & tech"
+        "comedy" -> "Comedy"
+        "film" -> "Film & animation"
+        "autos" -> "Cars & vehicles"
+        "pets" -> "Pets & animals"
+        "travel" -> "Travel"
+        "howto" -> "How-to & style"
+        "nonprofits" -> "Nonprofits"
+        else -> null
+    }
+
 class SharedHomeState(
     val version: Long,
     val cards: List<SharedHomeCard>,
@@ -78,9 +152,10 @@ class SharedHomeState(
     val hasNewVideos: Boolean,
     /** Counts refreshes that failed while the old feed stayed up. */
     val refreshFailures: Int,
+    val chips: SharedHomeChips,
 ) {
     internal companion object {
-        val empty = SharedHomeState(0, emptyList(), emptyList(), emptyList(), false, false, false, true, false, null, false, 0)
+        val empty = SharedHomeState(0, emptyList(), emptyList(), emptyList(), false, false, false, true, false, null, false, 0, SharedHomeChips.none)
     }
 }
 
@@ -89,6 +164,7 @@ internal fun sharedHomeState(
     continueWatching: List<VideoHistoryEntry>,
     version: Long,
     refreshFailures: Int,
+    chips: HomeChipsState,
 ): SharedHomeState =
     SharedHomeState(
         version = version,
@@ -111,6 +187,7 @@ internal fun sharedHomeState(
         error = state.error,
         hasNewVideos = state.pendingFeed != null,
         refreshFailures = refreshFailures,
+        chips = sharedHomeChips(chips),
     )
 
 /** HomeCardOrigin's `explanation`, with strings.xml's English. */
