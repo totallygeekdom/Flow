@@ -74,7 +74,6 @@ public enum BackupSettings {
 
     /// Keys the Mac app saves that have nothing to import.
     static let macOnly: Set<String> = [
-        "downloadsSort",     // Android's Downloads page has no saved sort
         "lastBatchDownloadQuality",      // device-only on Android, never in its backups
         "lastDownloadSubtitleLanguage",  // device-only on Android, never in its backups
         "exploreCategory",   // the Explore tab you were last on
