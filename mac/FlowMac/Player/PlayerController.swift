@@ -91,6 +91,10 @@ final class PlayerController {
     }
     /// Up next for the current video, and the token that loads its comments.
     private(set) var related: [Video] = []
+    /// Where the next page of related videos loads from; nil at the end.
+    private(set) var relatedContinuation: String?
+    private(set) var relatedLoadFailed = false
+    @ObservationIgnored private var isLoadingRelated = false
     private(set) var commentsToken: String?
     /// YouTube's own like count for the current video, when the watch page has one.
     private(set) var likeCount: Int?
@@ -297,6 +301,8 @@ final class PlayerController {
         player.isMuted = false
         refreshSponsorState()
         related = []
+        relatedContinuation = nil
+        relatedLoadFailed = false
         commentsToken = nil
         likeCount = nil
         subscriberText = nil
@@ -463,13 +469,53 @@ final class PlayerController {
     private func loadWatchNext(for videoId: String) async {
         guard let next = try? await SharedEngine.watchNext(videoId: videoId),
               info?.video.id == videoId else { return }
-        related = next.related
+        related = withoutWatched(suggestable(next.related, to: videoId))
+        relatedContinuation = next.relatedContinuation
         commentsToken = next.commentsToken
         chapters = next.chapters
         likeCount = next.likeCount
         subscriberText = next.subscriberText
         liveChatToken = next.liveChatToken
         chatReplayToken = next.chatReplayToken
+    }
+
+    /// The next page of related videos, once the end of the list is reached.
+    func loadMoreRelated() async {
+        guard let token = relatedContinuation, !isLoadingRelated, let videoId = info?.video.id else { return }
+        isLoadingRelated = true
+        relatedLoadFailed = false
+        defer { isLoadingRelated = false }
+        do {
+            let page = try await SharedEngine.moreRelated(token)
+            // The video may have changed while YouTube answered.
+            guard relatedContinuation == token, info?.video.id == videoId else { return }
+            var shown = Set(related.map(\.id))
+            // A later page drops watched videos outright: the list already has others.
+            related += suggestable(page.videos, to: videoId)
+                .filter { !isHiddenAsWatched($0) && shown.insert($0.id).inserted }
+            relatedContinuation = page.continuation
+        } catch {
+            if relatedContinuation == token { relatedLoadFailed = true }
+        }
+    }
+
+    /// Android's related rules: not this video, each once, and no Shorts when they're turned off.
+    private func suggestable(_ videos: [Video], to videoId: String) -> [Video] {
+        let shorts = UserDefaults.standard.object(forKey: "shortsContentEnabled") as? Bool ?? true
+        var seen: Set<String> = [videoId]
+        return videos.filter { (shorts || !$0.isShort) && seen.insert($0.id).inserted }
+    }
+
+    private func isHiddenAsWatched(_ video: Video) -> Bool {
+        UserDefaults.standard.bool(forKey: "hideWatchedSuggestions")
+            && library.visible([video], hideWatched: true).isEmpty
+            && !library.data.isBlocked(video.channelId)
+    }
+
+    /// The first page keeps everything when all of it is watched, so autoplay can carry on.
+    private func withoutWatched(_ videos: [Video]) -> [Video] {
+        let unwatched = videos.filter { !isHiddenAsWatched($0) }
+        return unwatched.isEmpty ? videos : unwatched
     }
 
     /// Whether the full video page is showing. When it isn't, the video keeps
@@ -495,6 +541,8 @@ final class PlayerController {
         clearError()
         hasEnded = false
         related = []
+        relatedContinuation = nil
+        relatedLoadFailed = false
         commentsToken = nil
         likeCount = nil
         subscriberText = nil

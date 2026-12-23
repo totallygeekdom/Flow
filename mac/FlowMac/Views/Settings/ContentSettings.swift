@@ -8,7 +8,7 @@ extension SettingsPage {
             ContentSettings.homeFeed, ContentSettings.homeChips, ContentSettings.newVideosButton,
             ContentSettings.continueWatching, ContentSettings.shortsShelf, ContentSettings.subscriptionsOnHome,
             ContentSettings.hideWatchedHome, ContentSettings.watchedThreshold,
-            ContentSettings.hideWatched, ContentSettings.hideUnplayable, ContentSettings.refreshOnLaunch,
+            ContentSettings.hideWatched, ContentSettings.hideWatchedSuggestions, ContentSettings.hideUnplayable, ContentSettings.refreshOnLaunch,
             ContentSettings.hideWatchedShorts, ContentSettings.personalNotes, ContentSettings.videoNotes,
         ]
     ) { ContentSettings() }
@@ -31,6 +31,8 @@ struct ContentSettings: View {
     static let hideUnplayable = SettingInfo("Hide Unplayable Videos from Subscriptions",
                                             "Hide private, removed and restricted videos that fail to play")
     static let refreshOnLaunch = SettingInfo("Refresh subscriptions at startup", "Check your subscription feed when the app opens")
+    static let hideWatchedSuggestions = SettingInfo("Hide watched videos from suggestions",
+                                                    "Keep them out of Up next and autoplay")
     static let hideWatchedShorts = SettingInfo("Hide watched Shorts", "Keep Shorts you finished out of shelves and the Shorts feed")
     static let personalNotes = SettingInfo("Personal notes", "Keep private notes on channels and videos")
     static let videoNotes = SettingInfo("Video notes", "Show a note in the video description", keywords: ["personal notes"])
@@ -47,6 +49,7 @@ struct ContentSettings: View {
     @AppStorage("hideUnplayableSubscriptions") private var hideUnplayableSubscriptions = false
     @AppStorage("refreshSubscriptionsOnLaunch") private var refreshSubscriptionsOnLaunch = false
     @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
+    @AppStorage("hideWatchedSuggestions") private var hideWatchedSuggestions = false
     @AppStorage("videoNotesEnabled") private var videoNotesEnabled = true
     @AppStorage("notesEnabled") private var notesEnabled = true
 
@@ -91,6 +94,7 @@ struct ContentSettings: View {
                 SettingToggle(Self.hideWatchedShorts, isOn: $hideWatchedShorts)
             }
             Section("Watched videos") {
+                SettingToggle(Self.hideWatchedSuggestions, isOn: $hideWatchedSuggestions)
                 SettingPicker(Self.watchedThreshold, selection: $threshold) {
                     Text("90% played").tag("PERCENT_90")
                     Text("95% played").tag("PERCENT_95")

@@ -608,6 +608,15 @@ struct VideoDetailView: View {
                             }
                     }
                 }
+                if playerController.relatedLoadFailed {
+                    Button("Couldn't load more. Try Again") { Task { await playerController.loadMoreRelated() } }
+                        .frame(maxWidth: .infinity)
+                } else if let token = playerController.relatedContinuation {
+                    // Lazy, so the next page is only asked for once the end scrolls into view.
+                    LazyVStack {
+                        LoadMoreRow { await playerController.loadMoreRelated() }.id(token)
+                    }
+                }
             }
         }
     }

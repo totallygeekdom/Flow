@@ -141,6 +141,7 @@ public enum BackupSettings {
 
         // Shorts
         .toggle("hideWatchedShorts", "hide_watched_shorts"),
+        .toggle("hideWatchedSuggestions", "hide_watched_suggestions"),
         .choice("shortsPlaybackMode", "shorts_playback_mode", ["loop", "auto_next", "auto_interval"]),
         Rule(mac: "shortsAutoScrollSeconds") { settings in
             settings.ints?["shorts_auto_scroll_seconds"].map { .int(min(max($0, 5), 20)) }

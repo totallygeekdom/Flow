@@ -70,6 +70,8 @@ public struct WatchNext: Sendable {
     /// Where a stream's chat starts, live or replayed.
     public var liveChatToken: String?
     public var chatReplayToken: String?
+    /// Where the next page of [related] loads from.
+    public var relatedContinuation: String?
 
     public init(related: [Video], commentsToken: String?, chapters: [Chapter] = [], likeCount: Int? = nil) {
         self.likeCount = likeCount
