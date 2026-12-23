@@ -52,6 +52,7 @@ public enum BackupSettings {
         .toggle("overlayNextPrevEnabled", "overlay_next_prev_enabled"),
         .toggle("videoCardActionsEnabled", "video_card_actions_enabled"),
         .toggle("videoCardMarkWatchedEnabled", "video_card_mark_watched_enabled"),
+        .toggle("notesEnabled", "notes_enabled"),
         .toggle("videoNotesEnabled", "video_notes_enabled"),
         .toggle("combineShareActions", "combine_share_actions"),
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),

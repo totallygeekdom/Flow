@@ -10,6 +10,7 @@ struct LibraryView: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
+    @AppStorage("notesEnabled") private var notesEnabled = true
     @State private var deleting: UserPlaylist?
     @State private var width: CGFloat = 0
     /// Filters Watch Later, Liked Videos and History by title or channel.
@@ -103,6 +104,19 @@ struct LibraryView: View {
                          empty: filter.isEmpty ? "Click the clock on a video to save it for later." : "No matches.")
             videoSection("Liked Videos", all: library.data.liked,
                          empty: filter.isEmpty ? "Videos you like will appear here." : "No matches.")
+            if notesEnabled {
+                Section("Notes") {
+                    NavigationLink(value: NotesPage()) {
+                        Label {
+                            Text("Notes")
+                            Text("\(library.data.notes.count) notes").foregroundStyle(.secondary)
+                        } icon: {
+                            Image(systemName: "note.text")
+                        }
+                        .clickable()
+                    }
+                }
+            }
             Section("History") {
                 let history = library.data.history.filter { matches($0.video) }
                 if history.isEmpty {

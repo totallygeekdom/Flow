@@ -131,6 +131,8 @@ public struct LibraryData: Codable, Sendable, Equatable {
     public var videoNotes: [String: String] = [:]
     /// Your own notes on channels, by channel id.
     public var channelNotes: [String: String] = [:]
+    /// What the Notes page shows about each note, by `Note.key`.
+    public var noteInfo: [String: NoteInfo] = [:]
     /// Newest first.
     public var history: [HistoryEntry] = []
     /// Videos you liked, newest first. Kept on this Mac; Flow uses no Google account.
@@ -199,6 +201,7 @@ public struct LibraryData: Codable, Sendable, Equatable {
         dislikedVideoIds = try container.decodeIfPresent([String].self, forKey: .dislikedVideoIds) ?? []
         videoNotes = try container.decodeIfPresent([String: String].self, forKey: .videoNotes) ?? [:]
         channelNotes = try container.decodeIfPresent([String: String].self, forKey: .channelNotes) ?? [:]
+        noteInfo = try container.decodeIfPresent([String: NoteInfo].self, forKey: .noteInfo) ?? [:]
     }
 
     /// Makes an empty playlist and returns its id.

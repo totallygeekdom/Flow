@@ -15,7 +15,9 @@ struct WatchActionRow<LikeDislike: View>: View {
     @AppStorage("hiddenWatchActions") private var hidden = ""
     @AppStorage("combineShareActions") private var combineShare = true
     @AppStorage("watchActionsIconOnly") private var iconOnly = false
-    @AppStorage("videoNotesEnabled") private var notesEnabled = true
+    @AppStorage("videoNotesEnabled") private var videoNotesEnabled = true
+    @AppStorage("notesEnabled") private var personalNotes = true
+    private var notesEnabled: Bool { personalNotes && videoNotesEnabled }
     @State private var editingNote = false
     @State private var noteDraft = ""
 
@@ -166,13 +168,13 @@ struct WatchActionRow<LikeDislike: View>: View {
                 HStack {
                     if note != nil {
                         Button("Delete", role: .destructive) {
-                            library.setNote("", videoId: video.id)
+                            library.setNote("", on: video)
                             editingNote = false
                         }
                     }
                     Spacer()
                     Button("Save") {
-                        library.setNote(noteDraft, videoId: video.id)
+                        library.setNote(noteDraft, on: video)
                         editingNote = false
                     }
                     .keyboardShortcut(.defaultAction)

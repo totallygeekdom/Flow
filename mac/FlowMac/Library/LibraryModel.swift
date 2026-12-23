@@ -65,8 +65,8 @@ final class LibraryModel {
         save()
     }
 
-    func setChannelNote(_ text: String, channelId: String) {
-        data.setChannelNote(text, channelId: channelId)
+    func setChannelNote(_ text: String, on channel: Channel) {
+        data.setNote(text, on: channel)
         save()
     }
 
@@ -224,8 +224,28 @@ final class LibraryModel {
         save()
     }
 
-    func setNote(_ text: String, videoId: String) {
-        data.setNote(text, videoId: videoId)
+    func setNote(_ text: String, on video: Video) {
+        data.setNote(text, on: video)
+        save()
+    }
+
+    func editNote(_ note: Note, to text: String) {
+        data.editNote(note, to: text)
+        save()
+    }
+
+    func deleteNotes(_ notes: [Note]) {
+        data.deleteNotes(notes)
+        save()
+    }
+
+    func restoreNotes(_ notes: [Note]) {
+        data.restoreNotes(notes)
+        save()
+    }
+
+    func orderNotes(_ notes: [Note]) {
+        data.orderNotes(notes)
         save()
     }
 
