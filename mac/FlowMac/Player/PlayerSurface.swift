@@ -17,6 +17,9 @@ struct PlayerSurface: NSViewRepresentable {
         view.playerLayer.videoGravity = .resizeAspect
         if ownsPictureInPicture {
             playerController.pictureInPicture = AVPictureInPictureController(playerLayer: view.playerLayer)
+            view.onVisibilityChange = { [weak playerController] visible in
+                playerController?.playerWindowChanged(visible: visible)
+            }
         }
         return view
     }
@@ -26,6 +29,34 @@ struct PlayerSurface: NSViewRepresentable {
 
 final class PlayerLayerView: NSView {
     let playerLayer = AVPlayerLayer()
+    /// Told when the window holding the video goes out of sight or comes back: minimized,
+    /// hidden, fully covered, or left behind on another Space.
+    var onVisibilityChange: ((Bool) -> Void)?
+    private var occlusionObserver: NSObjectProtocol?
+    private var settling: Task<Void, Never>?
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
+        occlusionObserver = nil
+        settling?.cancel()
+        guard onVisibilityChange != nil, let window else { return }
+        occlusionObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.visibilityMayHaveChanged() }
+        }
+    }
+
+    /// Waits a moment first, so a window that's only animating (into full screen, say) doesn't count.
+    private func visibilityMayHaveChanged() {
+        settling?.cancel()
+        settling = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled, let self, let window = self.window else { return }
+            self.onVisibilityChange?(window.occlusionState.contains(.visible))
+        }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)

@@ -125,6 +125,25 @@ final class PlayerController {
     /// True while the video is in the floating Picture in Picture window.
     private(set) var isPictureInPictureActive = false
     @ObservationIgnored private var pipObserver: NSKeyValueObservation?
+    /// Picture in Picture was opened by leaving the app, so coming back closes it.
+    @ObservationIgnored private var startedAutoPictureInPicture = false
+
+    /// Android's "Auto Picture-in-Picture" (on by default): a video that's playing moves to the
+    /// floating window when you leave the app, and back when you return. On a Mac "leaving" means
+    /// the video's window can no longer be seen; beside another app it just stays where it is.
+    func playerWindowChanged(visible: Bool) {
+        guard let pictureInPicture else { return }
+        if visible {
+            guard startedAutoPictureInPicture else { return }
+            startedAutoPictureInPicture = false
+            pictureInPicture.stopPictureInPicture()
+        } else if UserDefaults.standard.object(forKey: "autoPipEnabled") as? Bool ?? true,
+                  isPlaying, isOnVideoPage,
+                  !pictureInPicture.isPictureInPictureActive, pictureInPicture.isPictureInPicturePossible {
+            startedAutoPictureInPicture = true
+            pictureInPicture.startPictureInPicture()
+        }
+    }
 
     private let library: LibraryModel
     /// The furthest point reached in the current video, for watch history.
@@ -443,6 +462,7 @@ final class PlayerController {
 
     func togglePictureInPicture() {
         guard let pictureInPicture else { return }
+        startedAutoPictureInPicture = false
         if pictureInPicture.isPictureInPictureActive {
             pictureInPicture.stopPictureInPicture()
         } else {

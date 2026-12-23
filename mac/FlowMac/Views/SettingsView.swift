@@ -15,6 +15,7 @@ struct SettingsView: View {
     @AppStorage("miniPlayerShowSkipControls") private var miniPlayerShowSkipControls = false
     @AppStorage("frameStepButtons") private var frameStepButtons = false
     @AppStorage("queueAutoplayEnabled") private var queueAutoplayEnabled = true
+    @AppStorage("autoPipEnabled") private var autoPipEnabled = true
     @AppStorage("overlayNextPrevEnabled") private var overlayNextPrevEnabled = true
     @AppStorage("showRelatedVideos") private var showRelatedVideos = true
     @AppStorage("hideWatchedSubscriptions") private var hideWatchedSubscriptions = false
@@ -61,6 +62,10 @@ struct SettingsView: View {
                 Toggle(isOn: $overlayNextPrevEnabled) {
                     Text("Previous and Next Buttons")
                     Text("Show previous and next video buttons on the video player overlay")
+                }
+                Toggle(isOn: $autoPipEnabled) {
+                    Text("Auto Picture-in-Picture")
+                    Text("Switch to picture-in-picture when you leave the app")
                 }
                 Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
                 Section("Shorts") {
