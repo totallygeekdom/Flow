@@ -6,9 +6,8 @@ import FlowShared
 /// compiled for the Mac (see mac/SharedCore). Kotlin `suspend` functions show up
 /// in Swift as `async throws`, so calling them looks like any other Swift API.
 ///
-/// It's the app's only YouTube engine for browsing: search, related videos, comments,
-/// playlists, channels, Shorts, Explore and Home recommendations all go through it.
-/// (FlowCore's own client still does the Subscriptions RSS feed.)
+/// It's the app's only YouTube engine: search, related videos, comments,
+/// playlists, channels, Shorts, Explore, Home recommendations and Subscriptions all go through it.
 enum SharedEngine {
     // MARK: Calls views use
 
