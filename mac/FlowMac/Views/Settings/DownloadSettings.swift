@@ -5,7 +5,7 @@ extension SettingsPage {
     static let downloads = SettingsPage(
         id: "downloads", title: "Downloads", symbol: "arrow.down.circle",
         settings: [
-            DownloadSettings.locationInfo, DownloadSettings.qualityInfo, DownloadSettings.askInfo,
+            DownloadSettings.locationInfo, DownloadSettings.qualityInfo, DownloadSettings.codecInfo, DownloadSettings.askInfo,
             DownloadSettings.wifiInfo, DownloadSettings.subtitleInfo, DownloadSettings.notificationsInfo,
             DownloadSettings.additionsInfo, DownloadSettings.openedInfo, DownloadSettings.channelsInfo,
             DownloadSettings.storageInfo, DownloadSettings.confirmInfo, DownloadSettings.concurrentInfo,
@@ -17,6 +17,11 @@ extension SettingsPage {
 /// Settings > Downloads, with Android's options and starting values.
 struct DownloadSettings: View {
     static let qualityInfo = SettingInfo("Download quality", "Selected first when you download")
+    static let codecInfo = SettingInfo(
+        "Default download codec",
+        DownloadCodec.playsAV1
+            ? "Auto takes H.264 where there is one, and AV1 above 1080p"
+            : "This Mac can't play AV1, so downloads are H.264, up to 1080p")
     static let askInfo = SettingInfo("Ask every time", "When off, Download uses your download quality")
     static let wifiInfo = SettingInfo("Download over Wi-Fi only", "Holds downloads on an iPhone hotspot or another metered network")
     static let subtitleInfo = SettingInfo("Subtitle file", "Save captions in your subtitle language beside videos downloaded without the menu")
@@ -41,6 +46,7 @@ struct DownloadSettings: View {
     @State private var chosen = Set(UserDefaults.standard.stringArray(forKey: "autoDownloadChannels") ?? [])
     @AppStorage("defaultDownloadQuality") private var quality = "720p"
     @AppStorage("downloadAskEveryTime") private var askEveryTime = true
+    @AppStorage(DownloadCodec.key) private var codec = "Auto"
     @AppStorage("downloadOverWifiOnly") private var wifiOnly = false
     @AppStorage("downloadSubtitleFile") private var subtitleFile = false
     @AppStorage("notifDownloadsEnabled") private var notifications = true
@@ -70,6 +76,11 @@ struct DownloadSettings: View {
             Section("Download defaults") {
                 SettingPicker(Self.qualityInfo, selection: $quality) {
                     ForEach([2160, 1440, 1080, 720, 480, 360, 240, 144], id: \.self) { Text(verbatim: "\($0)p").tag("\($0)p") }
+                }
+                SettingPicker(Self.codecInfo, selection: $codec) {
+                    Text("Auto").tag("Auto")
+                    Text("H.264").tag("H.264")
+                    if DownloadCodec.playsAV1 { Text("AV1").tag("AV1") }
                 }
                 SettingToggle(Self.askInfo, isOn: $askEveryTime)
                 SettingToggle(Self.wifiInfo, isOn: $wifiOnly)

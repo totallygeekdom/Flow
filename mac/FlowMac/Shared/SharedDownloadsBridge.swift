@@ -1,6 +1,7 @@
 import FlowCore
 import Foundation
 import FlowShared
+import VideoToolbox
 
 /// One stream a download can take. `trackId` tells dubbed sound tracks apart.
 struct DownloadStream: Sendable {
@@ -9,13 +10,17 @@ struct DownloadStream: Sendable {
     var url: URL
 }
 
-/// One resolution in the download sheet.
+/// One picture stream in the download sheet.
 struct DownloadVideoChoice: Identifiable, Sendable {
     var stream: DownloadStream
     var height: Int
     var label: String
     var badge: String?
     var bytes: Int
+    /// Android's codec key, "h264" or "av1" (or "vp9" among those that can't be saved).
+    var codec: String
+    var codecLabel: String
+    var hdr: Bool
     var id: Int { stream.itag }
 }
 
@@ -40,8 +45,12 @@ struct DownloadChoices: Sendable {
     var duration: Double
     /// Stream links only answer the client that was given them.
     var userAgent: String
-    /// Highest first.
+    /// One per resolution, highest first, in the codec Android would open on.
     var videos: [DownloadVideoChoice]
+    /// Every codec of every resolution.
+    var formats: [DownloadVideoChoice]
+    /// Resolutions YouTube has that this Mac can't save.
+    var unsaveable: [DownloadVideoChoice]
     var audios: [DownloadAudioChoice]
     var audioTracks: [DownloadAudioChoice]
     var primaryAudios: [DownloadAudioChoice]
@@ -70,16 +79,21 @@ extension SharedEngine {
                                        kbps: Int(a.kbps), language: a.language, isOriginal: a.isOriginal, bytes: Int(a.bytes))
         }
         let muxed = answer.muxedFormats.max { $0.height < $1.height }
+        func picture(_ v: SharedDownloadVideo) -> DownloadVideoChoice? {
+            guard let url = URL(string: v.url) else { return nil }
+            return DownloadVideoChoice(stream: DownloadStream(itag: Int(v.itag), trackId: nil, url: url),
+                                       height: Int(v.height), label: v.label, badge: v.badge, bytes: Int(v.bytes),
+                                       codec: v.codec, codecLabel: v.codecLabel, hdr: v.hdr)
+        }
+        let av1 = DownloadCodec.playsAV1
         return DownloadChoices(
             title: answer.title,
             channelName: answer.channelName,
             duration: Double(answer.lengthSeconds),
             userAgent: answer.userAgent,
-            videos: options.videos.compactMap { v in
-                guard let url = URL(string: v.url) else { return nil }
-                return DownloadVideoChoice(stream: DownloadStream(itag: Int(v.itag), trackId: nil, url: url),
-                                           height: Int(v.height), label: v.label, badge: v.badge, bytes: Int(v.bytes))
-            },
+            videos: options.videos(av1: av1, preferredCodec: DownloadCodec.preferredKey).compactMap(picture),
+            formats: options.videoFormats(av1: av1).compactMap(picture),
+            unsaveable: options.unsaveable(av1: av1).compactMap(picture),
             audios: options.audios.compactMap(audio),
             audioTracks: options.audioTracks.compactMap(audio),
             primaryAudios: options.primaryAudios(preferredLanguage: nil).compactMap(audio),
@@ -94,6 +108,22 @@ extension SharedEngine {
             },
             captionTranslationLanguages: answer.captionTranslationLanguages
         )
+    }
+}
+
+/// Android's "Default Download Codec", stored under its labels.
+enum DownloadCodec {
+    static let key = "defaultDownloadCodec"
+    /// An AV1 picture is only worth saving where the Mac has a decoder for it (M3 and later).
+    static let playsAV1 = VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1)
+
+    /// Nil for Auto, and for VP9, which can't be saved here.
+    static var preferredKey: String? {
+        switch UserDefaults.standard.string(forKey: key) {
+        case "H.264": "h264"
+        case "AV1": "av1"
+        default: nil
+        }
     }
 }
 

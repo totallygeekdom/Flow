@@ -74,7 +74,7 @@ private actor DownloadLink {
     func refresh(newVisitor: Bool) async {
         if newVisitor { SharedEngine.resetVisitor() }
         guard let choices = try? await SharedEngine.downloadChoices(videoId: videoId) else { return }
-        let streams = choices.videos.map(\.stream) + choices.audios.map(\.stream) + [choices.muxed].compactMap { $0 }
+        let streams = choices.formats.map(\.stream) + choices.audios.map(\.stream) + [choices.muxed].compactMap { $0 }
         if let fresh = streams.first(where: { $0.itag == itag && $0.trackId == trackId }) {
             url = fresh.url
             agent = choices.userAgent
@@ -94,7 +94,7 @@ enum DownloadTransfer {
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
 
         let picture = request.audioOnly ? nil
-            : choices.videos.first { $0.stream.itag == request.videoItag } ?? choices.video(preferredHeight: request.height)
+            : choices.formats.first { $0.stream.itag == request.videoItag } ?? choices.video(preferredHeight: request.height)
         let sound = choices.audios.first { $0.itag == request.audioItag && $0.trackId == request.audioTrackId }
             ?? choices.defaultAudio
         let title = choices.title.isEmpty ? video.title : choices.title

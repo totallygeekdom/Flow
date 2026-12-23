@@ -12,6 +12,8 @@ struct DownloadSheet: View {
     @State private var choices: DownloadChoices?
     @State private var failure: String?
     @State private var height: Int?
+    /// The codec and range picked under the tiles, which carries over to another resolution.
+    @State private var format: DownloadVideoChoice?
     @State private var audioOnly: DownloadAudioChoice?
     @State private var track: DownloadAudioChoice?
     @State private var subtitle: CaptionTrack?
@@ -74,13 +76,33 @@ struct DownloadSheet: View {
             if !choices.videos.isEmpty {
                 Text("Video").font(.headline)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3)) {
-                    ForEach(choices.videos) { item in
+                    ForEach(choices.videos) { best in
+                        let item = option(at: best, in: choices)
                         tile(item.label, detail: size(item.bytes), badge: item.badge,
                              checked: audioOnly == nil && item.height == selected(choices)?.height) {
                             height = item.height
                             audioOnly = nil
                         }
                     }
+                }
+                if audioOnly == nil, let picture = selected(choices) {
+                    let options = choices.formats.filter { $0.height == picture.height }
+                    if options.count > 1 {
+                        Picker("Format", selection: Binding(get: { picture.id }, set: { id in
+                            format = options.first { $0.id == id }
+                        })) {
+                            ForEach(options) { Text($0.hdr ? "\($0.codecLabel) HDR" : $0.codecLabel).tag($0.id) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                    }
+                }
+            }
+            if !choices.unsaveable.isEmpty {
+                ForEach(choices.unsaveable) { item in
+                    Label(whyNot(item), systemImage: "exclamationmark.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
             }
             if audioOnly == nil, !choices.videos.isEmpty {
@@ -137,8 +159,20 @@ struct DownloadSheet: View {
     }
 
     private func selected(_ choices: DownloadChoices) -> DownloadVideoChoice? {
-        choices.videos.first { $0.height == height }
+        let best = choices.videos.first { $0.height == height }
             ?? choices.video(preferredHeight: Int(defaultQuality.dropLast()) ?? 720)
+        return best.map { option(at: $0, in: choices) }
+    }
+
+    /// As on Android, the picked codec and range when that resolution has them, else its own pick.
+    private func option(at best: DownloadVideoChoice, in choices: DownloadChoices) -> DownloadVideoChoice {
+        choices.formats.first { $0.height == best.height && $0.codec == format?.codec && $0.hdr == format?.hdr } ?? best
+    }
+
+    private func whyNot(_ item: DownloadVideoChoice) -> String {
+        item.codec == "av1"
+            ? "\(item.label) can't be saved: YouTube only has it in AV1, which this Mac can't play."
+            : "\(item.label) can't be saved: YouTube only has it as VP9 in a WebM file, which macOS can't read."
     }
 
     private func subtitleOptions(_ choices: DownloadChoices) -> [CaptionTrack] {
