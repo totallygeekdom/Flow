@@ -1,0 +1,8 @@
+FIND
+enum class Duration {
+=======
+// Swift would otherwise see this as its own `Duration`.
+@OptIn(kotlin.experimental.ExperimentalObjCName::class)
+@kotlin.native.ObjCName("SearchDuration")
+enum class Duration {
+>>>>>>>
