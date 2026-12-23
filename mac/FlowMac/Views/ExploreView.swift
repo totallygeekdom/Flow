@@ -152,6 +152,7 @@ struct ExploreSeeAllView: View {
 
     @State private var content: ExploreContent?
     @State private var errorMessage: String?
+    @State private var attempt = 0
 
     var body: some View {
         Group {
@@ -167,8 +168,10 @@ struct ExploreSeeAllView: View {
             }
         }
         .navigationTitle(seeAll.title)
-        .task {
+        .task(id: attempt) {
+            guard content == nil else { return }
             do { content = try await SharedExplore.seeAll(seeAll.category, moreParams: seeAll.moreParams) } catch {
+                if Task.isCancelled { return }
                 errorMessage = error.localizedDescription
             }
         }
