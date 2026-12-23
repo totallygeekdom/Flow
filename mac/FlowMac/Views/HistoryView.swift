@@ -231,6 +231,7 @@ struct HistoryView: View {
                 ForEach(Kind.allCases.filter { shortsEnabled || $0 != .shorts }, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
+            .controlSize(.large)
             .labelsHidden()
             .fixedSize()
             Picker("Sort", selection: $oldestFirst) {

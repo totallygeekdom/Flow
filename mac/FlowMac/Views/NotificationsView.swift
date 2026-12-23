@@ -257,6 +257,6 @@ struct NotificationsView: View {
     private func thumbnail(_ url: URL?) -> some View {
         AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.2) }
             .frame(width: 96, height: 54)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .thumbnailShape(Design.rowThumbnailRadius)
     }
 }

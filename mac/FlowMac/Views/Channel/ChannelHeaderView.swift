@@ -20,7 +20,7 @@ struct ChannelHeaderView: View {
                             Rectangle().fill(.quaternary)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .thumbnailShape(Design.panelRadius)
                     .padding([.horizontal, .top])
             }
             HStack(spacing: 14) {

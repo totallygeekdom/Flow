@@ -31,6 +31,9 @@ struct SubscribeButton: View {
             } primaryAction: {
                 notifications.setBell(channel.id, !belled)
             }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
             .fixedSize()
             .help(belled ? "Turn off notifications for \(channel.name)" : "Turn on notifications for \(channel.name)")
             .sheet(isPresented: $editingNote) { ChannelNoteSheet(channel: channel) }
@@ -41,7 +44,9 @@ struct SubscribeButton: View {
             } label: {
                 Label("Subscribe", systemImage: "plus")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
             .clickable()
             .tint(.red)
             .help("Subscribe to \(channel.name)")

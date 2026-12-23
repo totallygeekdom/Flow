@@ -36,11 +36,11 @@ struct SearchView: View {
                     fill: { appState.searchText = $0 }
                 )
             } else {
-                VStack(spacing: 0) {
-                    SearchFilterBar(filter: search.filter) { search.apply($0, library: library) }
-                    SearchResultsBody(isListMode: isListMode) { submit($0) }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                SearchResultsBody(isListMode: isListMode) { submit($0) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .safeAreaBar(edge: .top) {
+                        SearchFilterBar(filter: search.filter) { search.apply($0, library: library) }
+                    }
             }
         }
         .navigationTitle(search.query.isEmpty ? "Search" : search.query)

@@ -185,6 +185,9 @@ final class LibraryModel {
         if video.isShort, progress >= WatchRules.shortCompleteFraction { progress = 1 }
         if !DeepFlow.blocksWatchHistory {
             data.updateProgress(videoId: video.id, progress: progress, position: position)
+            if UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater"), data.isWatched(video.id) {
+                data.watchLater.removeAll { $0.id == video.id }
+            }
         }
 
         let signal = video.isShort
@@ -239,6 +242,9 @@ final class LibraryModel {
         let played = watchedFraction(video.id)
         if watched, played >= 0.2 { learn(.watched(progress: played), video: video) }
         data.setWatched(watched, video: video)
+        if watched && UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater") {
+            data.watchLater.removeAll { $0.id == video.id }
+        }
         save()
         if watched { home.markedWatched(video.id) }
     }
@@ -540,15 +546,155 @@ final class LibraryModel {
         let lesson = watched && played >= 0.2 && !LocalMedia.isLocal(video.id)
             ? teach { try await SharedRecommendations.watched(video, played: played) } : nil
         data.setWatched(watched, video: video)
+        let later = data.watchLater
+        let leaves = watched && UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater")
+        if leaves { data.watchLater.removeAll { $0.id == video.id } }
         save()
         if watched { home.markedWatched(video.id) }
         announce(watched ? "Marked as watched" : "Marked as unwatched") { [weak self] in
             guard let self else { return }
+            if leaves { data.watchLater = later }
             data.history.removeAll { $0.id == video.id }
             if let entry, let index { data.history.insert(entry, at: min(index, data.history.count)) }
             save()
             unteach(lesson)
             if watched { home.restored(video.id) }
+        }
+    }
+
+    /// The order of the lists of playlists, Android's "playlist_list_order".
+    var listOrder = UserDefaults.standard.string(forKey: "playlistListOrder")
+        .flatMap(PlaylistListOrder.init) ?? .newest {
+        didSet { UserDefaults.standard.set(listOrder.rawValue, forKey: "playlistListOrder") }
+    }
+
+    func removeFromWatchLater(_ ids: Set<String>) {
+        let before = data.watchLater
+        data.watchLater.removeAll { ids.contains($0.id) }
+        save()
+        announce("Removed from Watch Later") { [weak self] in
+            self?.data.watchLater = before
+            self?.save()
+        }
+    }
+
+    func orderWatchLater(_ ids: [String]) {
+        let byId = Dictionary(data.watchLater.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        data.watchLater = ids.compactMap { byId[$0] }
+        save()
+    }
+
+    func removeLikes(_ ids: Set<String>) {
+        let before = data.liked
+        data.liked.removeAll { ids.contains($0.id) }
+        save()
+        announce("Removed from Liked Videos") { [weak self] in
+            self?.data.liked = before
+            self?.save()
+        }
+    }
+
+    /// Android's "Remove watched videos" for Watch Later, off unless turned on.
+    func sweepWatchLater() {
+        guard UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater") else { return }
+        let watched = Set(data.watchLater.map(\.id).filter(data.isWatched))
+        guard !watched.isEmpty else { return }
+        let before = data.watchLater
+        data.watchLater.removeAll { watched.contains($0.id) }
+        save()
+        announce("Removed \(watched.count) watched video\(watched.count == 1 ? "" : "s")") { [weak self] in
+            self?.data.watchLater = before
+            self?.save()
+        }
+    }
+
+    /// Android's playlist import: each file becomes a new playlist, or adds to Watch Later, Liked
+    /// Videos or Saved Shorts when it holds one of those.
+    func importPlaylists(_ urls: [URL]) {
+        var imported: [(name: String, count: Int)] = []
+        var failure: String?
+        // Each new playlist takes the next older time, so sorting by newest keeps the saved order.
+        var created = Foundation.Date.now
+        for url in urls {
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            guard let texts = try? PlaylistFiles.texts(in: url) else {
+                failure = "Couldn't read that file"
+                continue
+            }
+            for text in texts.files {
+                let read = SharedEngine.readPlaylistFile(text)
+                guard let file = read.file else {
+                    failure = read.tooNew ? "That file is from a newer Flow" : "That isn't a playlist file"
+                    continue
+                }
+                // As on Android, an empty playlist is only kept as part of a whole library.
+                if file.videos.isEmpty && (!file.kind.isEmpty || !texts.inArchive) {
+                    failure = "That playlist has no videos"
+                    continue
+                }
+                imported.append(add(file, createdAt: created))
+                created.addTimeInterval(-0.001)
+            }
+        }
+        save()
+        if imported.count > 1 {
+            announce("Imported \(imported.count) playlists")
+        } else if let only = imported.first {
+            announce("Imported \(only.count) videos into \(only.name)")
+        } else if let failure {
+            announce(failure)
+        }
+    }
+
+    private func add(_ file: PlaylistFileContents, createdAt: Foundation.Date) -> (name: String, count: Int) {
+        func missing(from list: [Video]) -> [Video] {
+            let known = Set(list.map(\.id))
+            return file.videos.filter { !known.contains($0.id) }
+        }
+        switch file.kind {
+        case "watch_later":
+            let new = missing(from: data.watchLater)
+            data.watchLater += new
+            return ("Watch Later", new.count)
+        case "liked":
+            let new = missing(from: data.liked)
+            data.liked += new
+            return ("Liked Videos", new.count)
+        case "saved_shorts":
+            let id = data.savedShortsPlaylist?.id ?? data.createPlaylist(named: LibraryData.savedShortsName)
+            let new = missing(from: data.savedShortsPlaylist?.videos ?? []).map { video in
+                var short = video
+                short.isShort = true
+                return short
+            }
+            data.addToPlaylist(new, id: id)
+            return (LibraryData.savedShortsName, new.count)
+        default:
+            let playlist = UserPlaylist(name: file.name.isEmpty ? "Imported playlist" : file.name,
+                                        videos: file.videos, createdAt: createdAt)
+            var described = playlist
+            described.description = file.about.isEmpty ? nil : file.about
+            data.userPlaylists.insert(described, at: 0)
+            return (described.name, file.videos.count)
+        }
+    }
+
+    /// Every playlist of yours, Watch Later, Liked Videos and Saved Shorts, as Android names them.
+    var exportablePlaylists: [(name: String, text: String)] {
+        let shorts = data.savedShortsPlaylist
+        let lists: [(name: String, kind: String, videos: [Video])] = [
+            ("Watch later", "watch_later", data.watchLater),
+            ("Liked videos", "liked", data.liked),
+            ("Saved Shorts", "saved_shorts", shorts?.videos ?? []),
+        ].filter { !$0.videos.isEmpty }
+        let fixed = lists.map { list in
+            (name: list.name, text: SharedEngine.playlistExportText(
+                name: list.name, description: "", kind: list.kind, videos: list.videos))
+        }
+        return fixed + data.userPlaylists.filter { $0.id != shorts?.id }.map { playlist in
+            (name: playlist.name, text: SharedEngine.playlistExportText(
+                name: playlist.name, description: playlist.description ?? "", kind: "", videos: playlist.videos))
         }
     }
 

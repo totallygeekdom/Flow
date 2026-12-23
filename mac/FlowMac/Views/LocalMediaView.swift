@@ -51,7 +51,7 @@ struct LocalMediaView: View {
                     Text("Choose the folders whose videos Flow should show. Flow can read MP4, M4V, MOV and 3GP files.")
                 } actions: {
                     Button("Add Folder…") { store.addFolders() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .clickable()
                 }
             } else {
@@ -238,7 +238,7 @@ struct LocalMediaView: View {
                     }
                     .padding(8)
                     .background(folder.id == openFolderId ? Color.accentColor.opacity(0.2) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 8))
+                                in: .rect(cornerRadius: Design.rowThumbnailRadius, style: .continuous))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
