@@ -13,6 +13,12 @@ struct PlayerOverlay: View {
     @AppStorage("overlaySponsorBlockEnabled") private var sponsorBlockButton = true
     @AppStorage("sbSkipButtonStyle") private var skipButtonStyle = "FULL"
     @AppStorage("speedSliderEnabled") private var speedSlider = false
+    @AppStorage("overlayCastEnabled") private var airPlayButton = true
+    @AppStorage("overlayCcEnabled") private var captionsButton = false
+    @AppStorage("overlayPipEnabled") private var pipButton = false
+    @AppStorage("overlayAutoplayEnabled") private var autoplayButton = false
+    @AppStorage("overlaySpeedIndicatorEnabled") private var speedIndicator = false
+    @AppStorage("overlayCommentsEnabled") private var commentsButton = true
     @AppStorage("overlaySleepTimerEnabled") private var sleepTimerButton = true
     @State private var showsSpeed = false
     @State private var showsSleepTimer = false
@@ -23,6 +29,8 @@ struct PlayerOverlay: View {
     let title: String
     /// Opens the chapter list beside the video. Nil when there's no room, so it opens over the player.
     var openChapters: (() -> Void)?
+    /// Opens the comments beside (or under) the video. Nil when the video has none to open.
+    var openComments: (() -> Void)?
 
     @State private var isVisible = true
     @State private var hideTask: Task<Void, Never>?
@@ -114,13 +122,18 @@ struct PlayerOverlay: View {
 
     private var topLeftPill: some View {
         HStack(spacing: 14) {
-            IconButton(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture",
-                       systemImage: controller.isPictureInPictureActive ? "pip.exit" : "pip.enter") {
-                controller.togglePictureInPicture()
+            // While the video floats, the button to bring it back is always there.
+            if pipButton || controller.isPictureInPictureActive {
+                IconButton(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture",
+                           systemImage: controller.isPictureInPictureActive ? "pip.exit" : "pip.enter") {
+                    controller.togglePictureInPicture()
+                }
             }
-            AirPlayButton(player: controller.player)
-                .frame(width: 18, height: 18)
-                .tooltip("AirPlay")
+            if airPlayButton {
+                AirPlayButton(player: controller.player)
+                    .frame(width: 18, height: 18)
+                    .tooltip("AirPlay")
+            }
             IconButton(appState.isTheaterMode ? "Exit Theater Mode" : "Theater Mode",
                        systemImage: appState.isTheaterMode ? "rectangle.inset.filled.and.person.filled" : "rectangle.inset.filled") {
                 appState.isTheaterMode.toggle()
@@ -272,37 +285,11 @@ struct PlayerOverlay: View {
                 IconButton("Playlist queue", systemImage: "list.triangle") { showsQueue = true }
                     .popover(isPresented: $showsQueue) { QueuePanel().environment(\.colorScheme, .dark) }
             }
-            Menu {
-                Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
-                    ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
-                }
-                .pickerStyle(.inline)
-            } label: {
-                Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .tooltip("Quality")
+            playerMenu
 
-            if !controller.captionTracks.isEmpty {
+            if captionsButton, !controller.captionTracks.isEmpty {
                 Menu {
-                    Button {
-                        Task { await controller.selectCaption(nil) }
-                    } label: {
-                        if controller.selectedCaption == nil { Label("Off", systemImage: "checkmark") } else { Text("Off") }
-                    }
-                    Divider()
-                    ForEach(controller.captionTracks) { track in
-                        Button {
-                            Task { await controller.selectCaption(track) }
-                        } label: {
-                            let name = track.isAutomatic && !track.isTranslated ? "\(track.name) (auto)" : track.name
-                            if controller.selectedCaption == track { Label(name, systemImage: "checkmark") } else { Text(name) }
-                        }
-                    }
-                    Divider()
-                    SettingsLink { Text("Subtitle Style…") }
+                    captionChoices
                 } label: {
                     Image(systemName: controller.selectedCaption == nil ? "captions.bubble" : "captions.bubble.fill")
                 }
@@ -312,7 +299,18 @@ struct PlayerOverlay: View {
                 .tooltip("Captions")
             }
 
-            speedControl
+            if speedIndicator { speedControl }
+
+            if autoplayButton {
+                Button { controller.autoplay.toggle() } label: {
+                    Image(systemName: controller.autoplay ? "play.circle.fill" : "play.circle")
+                }
+                .tooltip(controller.autoplay ? "Turn Autoplay Off" : "Turn Autoplay On")
+            }
+
+            if commentsButton, let openComments {
+                IconButton("Comments", systemImage: "text.bubble", action: openComments)
+            }
 
             if sleepTimerButton {
                 Button { showsSleepTimer = true } label: {
@@ -338,6 +336,58 @@ struct PlayerOverlay: View {
         .font(.system(size: 13, weight: .medium))
         .pill()
         .clickable()
+    }
+
+    /// Android's player settings: quality, captions, speed and picture in picture in one menu.
+    private var playerMenu: some View {
+        Menu {
+            Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
+                ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
+            }
+            if !controller.captionTracks.isEmpty {
+                Menu("Captions") { captionChoices }
+            }
+            if speedSlider {
+                Button("Playback Speed…") { showsSpeed = true }
+            } else {
+                Picker("Playback Speed", selection: Binding(get: { controller.rate }, set: { controller.chooseSpeed($0) })) {
+                    ForEach(PlayerController.rateOptions, id: \.self) { Text(rateLabel($0)).tag($0) }
+                }
+            }
+            Button(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture") {
+                controller.togglePictureInPicture()
+            }
+        } label: {
+            Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .tooltip("Player Settings")
+        // With the speed button hidden, the slider opens from here.
+        .popover(isPresented: Binding(get: { showsSpeed && !speedIndicator }, set: { showsSpeed = $0 })) {
+            SpeedSliderPanel()
+        }
+    }
+
+    @ViewBuilder
+    private var captionChoices: some View {
+        Button {
+            Task { await controller.selectCaption(nil) }
+        } label: {
+            if controller.selectedCaption == nil { Label("Off", systemImage: "checkmark") } else { Text("Off") }
+        }
+        Divider()
+        ForEach(controller.captionTracks) { track in
+            Button {
+                Task { await controller.selectCaption(track) }
+            } label: {
+                let name = track.isAutomatic && !track.isTranslated ? "\(track.name) (auto)" : track.name
+                if controller.selectedCaption == track { Label(name, systemImage: "checkmark") } else { Text(name) }
+            }
+        }
+        Divider()
+        SettingsLink { Text("Subtitle Style…") }
     }
 
     @ViewBuilder

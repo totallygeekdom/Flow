@@ -42,7 +42,7 @@ struct VideoDetailView: View {
     var body: some View {
         Group {
             if appState.isTheaterMode {
-                player(openChapters: nil)
+                player(openChapters: nil, openComments: nil)
             } else {
                 GeometryReader { geometry in
                     // Android's tablet layout: from 840 wide in a landscape window, the video and
@@ -51,7 +51,10 @@ struct VideoDetailView: View {
                     HStack(spacing: 0) {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 12) {
-                                player(openChapters: { panel = .chapters })
+                                player(
+                                    openChapters: { panel = .chapters },
+                                    openComments: isAvailable(.comments) ? { panel = .comments } : nil
+                                )
                                     .aspectRatio(16 / 9, contentMode: .fit)
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
                                     .background {
@@ -128,13 +131,13 @@ struct VideoDetailView: View {
         playerController.info?.video.id == video.id && !playerController.chapters.isEmpty
     }
 
-    private func player(openChapters: (() -> Void)?) -> some View {
+    private func player(openChapters: (() -> Void)?, openComments: (() -> Void)?) -> some View {
         ZStack {
             if ambientMode {
                 AmbientPicture().clipped()
             }
             PlayerSurface(playerController: playerController, clearBackground: ambientMode)
-            PlayerOverlay(title: shown.title, openChapters: openChapters)
+            PlayerOverlay(title: shown.title, openChapters: openChapters, openComments: openComments)
             if playerController.isLoading {
                 ProgressView().controlSize(.large)
             } else if let message = playerController.errorMessage {

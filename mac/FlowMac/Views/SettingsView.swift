@@ -173,6 +173,9 @@ struct SettingsView: View {
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }
 
+            PlayerSettingsView()
+                .tabItem { Label("Player", systemImage: "slider.horizontal.below.rectangle") }
+
             SponsorBlockSettingsView()
                 .tabItem { Label("SponsorBlock", systemImage: "shield") }
 
@@ -236,6 +239,6 @@ struct SettingsView: View {
             .tabItem { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
         }
         .formStyle(.grouped)
-        .frame(width: 520, height: 480)
+        .frame(width: 640, height: 520)
     }
 }
