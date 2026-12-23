@@ -214,7 +214,9 @@ private struct SwipeBackPage: ViewModifier {
             .shadow(color: .black.opacity(appState.swipeOffset > 0 ? 0.25 : 0), radius: 12)
             .offset(x: appState.swipeOffset)
             .background { PageUnderneath() }
-            .clipped()
+            // Keeps the sliding page inside its column, without cutting it off at the title bar:
+            // `clipped()` did, so nothing (the video's glow) could ever show behind the bar.
+            .mask { Rectangle().ignoresSafeArea(.container, edges: .top) }
     }
 }
 
