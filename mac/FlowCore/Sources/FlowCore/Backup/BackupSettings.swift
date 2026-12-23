@@ -9,12 +9,14 @@ public enum BackupSettings {
     public enum Value: Equatable, Sendable {
         case bool(Bool)
         case int(Int)
+        case double(Double)
         case string(String)
 
         public var object: Any {
             switch self {
             case .bool(let value): value
             case .int(let value): value
+            case .double(let value): value
             case .string(let value): value
             }
         }
@@ -41,6 +43,11 @@ public enum BackupSettings {
         .toggle("hideWatchedSubscriptions", "hide_watched_subscriptions"),
         .toggle("hideUnplayableSubscriptions", "hide_unplayable_subscriptions"),
         .toggle("refreshSubscriptionsOnLaunch", "subs_refresh_on_startup"),
+        .toggle("miniPlayerShowSkipControls", "mini_player_show_skip_controls"),
+        // Small, Normal or Large in both apps.
+        Rule(mac: "miniPlayerScale") { settings in
+            settings.floats?["mini_player_scale"].flatMap { closest(to: $0, in: [0.35, 0.45, 0.55]) }.map(Value.double)
+        },
         // The Mac's picker offers only these lengths, so use the closest.
         Rule(mac: "skipSeconds") { settings in
             settings.ints?["double_tap_seek_seconds"].flatMap { closest(to: $0, in: [5, 10, 15, 30]) }.map(Value.int)
@@ -68,7 +75,7 @@ public enum BackupSettings {
         return values
     }
 
-    private static func closest(to value: Int, in options: [Int]) -> Int? {
+    private static func closest<Number: SignedNumeric & Comparable>(to value: Number, in options: [Number]) -> Number? {
         options.min { abs($0 - value) < abs($1 - value) }
     }
 }

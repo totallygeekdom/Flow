@@ -143,6 +143,8 @@ final class BackupImportTests: XCTestCase {
         ], "only settings in the backup; captions stay off unless Android turns them on by itself")
         let auto = AndroidBackup.Settings(strings: ["default_quality_wifi": "Auto", "preferred_subtitle_language": "fr"], booleans: ["auto_enable_subtitles": true])
         XCTAssertEqual(BackupSettings.values(from: auto), ["captionLanguage": .string("fr")])
+        let mini = AndroidBackup.Settings(booleans: ["mini_player_show_skip_controls": true], floats: ["mini_player_scale": 0.5500001])
+        XCTAssertEqual(BackupSettings.values(from: mini), ["miniPlayerShowSkipControls": .bool(true), "miniPlayerScale": .double(0.55)])
     }
 
     /// Made with a script from invented data.

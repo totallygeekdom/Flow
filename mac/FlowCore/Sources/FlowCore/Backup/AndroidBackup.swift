@@ -129,12 +129,14 @@ public struct AndroidBackup: Sendable {
         public var strings: [String: String]?
         public var booleans: [String: Bool]?
         public var ints: [String: Int]?
+        public var floats: [String: Double]?
         public var stringSets: [String: [String]]?
 
-        public init(strings: [String: String]? = nil, booleans: [String: Bool]? = nil, ints: [String: Int]? = nil, stringSets: [String: [String]]? = nil) {
+        public init(strings: [String: String]? = nil, booleans: [String: Bool]? = nil, ints: [String: Int]? = nil, floats: [String: Double]? = nil, stringSets: [String: [String]]? = nil) {
             self.strings = strings
             self.booleans = booleans
             self.ints = ints
+            self.floats = floats
             self.stringSets = stringSets
         }
     }
