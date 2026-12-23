@@ -153,23 +153,54 @@ object FlowYouTube {
         return SharedVideoPage(videos, page.continuation)
     }
 
-    /** One Short's title and channel, which the feed leaves out; null when YouTube won't say. */
+    /**
+     * Everything about one Short that the feed leaves out: title, channel, counts, sound, linked
+     * video, description and where its comments load from. Null when YouTube won't say.
+     */
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun shortDetails(videoId: String): SharedVideo? {
-        val overlay = YouTube.reelItem(videoId).getOrNull()?.overlay ?: return null
-        return SharedVideo(
-            id = videoId,
-            title = overlay.title.orEmpty(),
-            channelName = overlay.channelName.orEmpty(),
-            channelId = overlay.channelId.orEmpty(),
-            thumbnailUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
-            durationSeconds = 0,
-            viewCount = 0,
-            uploadDate = overlay.relativeTimestamp.orEmpty(),
-            isShort = true,
-            isLive = false,
-            channelThumbnailUrl = overlay.channelAvatarUrl.orEmpty(),
+    suspend fun shortDetails(videoId: String): SharedShort? {
+        val item = YouTube.reelItem(videoId).getOrNull() ?: return null
+        val overlay = item.overlay ?: return null
+        val video =
+            SharedVideo(
+                id = videoId,
+                title = overlay.title.orEmpty(),
+                channelName = overlay.channelName.orEmpty(),
+                channelId = overlay.channelId.orEmpty(),
+                thumbnailUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
+                durationSeconds = 0,
+                viewCount = item.description?.viewCount ?: 0,
+                uploadDate = overlay.relativeTimestamp ?: item.description?.publishedDateText.orEmpty(),
+                isShort = true,
+                isLive = false,
+                channelThumbnailUrl = overlay.channelAvatarUrl.orEmpty(),
+            )
+        val section = item.comments?.section
+        return SharedShort(
+            video = video,
+            likeCount = overlay.likeCount ?: -1,
+            commentCount = overlay.commentCount ?: -1,
+            soundTitle = overlay.soundTitle.orEmpty(),
+            linkedVideoId = overlay.companionVideoId.orEmpty(),
+            linkedVideoTitle = overlay.companionVideoTitle.orEmpty(),
+            description = item.description?.description?.text.orEmpty(),
+            commentsToken = (section as? VideoCommentsSection.Open)?.token,
+            commentsTurnedOff = section is VideoCommentsSection.TurnedOff,
         )
+    }
+
+    /** A page of a Short's comments, from [SharedShort.commentsToken] or a page's continuation. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun shortComments(token: String): SharedCommentPage {
+        val page = YouTube.reelComments(token, ownVideoId = null).getOrThrow()
+        return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, page.totalText)
+    }
+
+    /** Replies under a Short's comment, or their next page. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun shortCommentReplies(token: String): SharedCommentPage {
+        val page = YouTube.reelCommentReplies(token, ownVideoId = null).getOrThrow()
+        return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, page.totalText)
     }
 
     /** A channel's community posts, or the next page when [continuation] is set. */
@@ -275,6 +306,19 @@ class SharedWatchNext(
     /** The uploader's chapters, or YouTube's generated ones; empty when there are none. */
     val chapters: List<SharedChapter> = emptyList(),
     val likeCount: Long? = null,
+)
+
+/** One Short in full. A count is -1 when YouTube doesn't give it; an empty string means there's none. */
+class SharedShort(
+    val video: SharedVideo,
+    val likeCount: Long,
+    val commentCount: Long,
+    val soundTitle: String,
+    val linkedVideoId: String,
+    val linkedVideoTitle: String,
+    val description: String,
+    val commentsToken: String?,
+    val commentsTurnedOff: Boolean,
 )
 
 class SharedChapter(val title: String, val startSeconds: Int, val thumbnailUrl: String?)

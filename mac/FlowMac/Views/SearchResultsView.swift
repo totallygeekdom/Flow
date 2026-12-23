@@ -72,6 +72,8 @@ struct SearchResultsView: View {
                 LazyHStack(alignment: .top, spacing: 14) { content() }
                     .padding(.horizontal)
             }
+            // A lazy sideways row has no height of its own, so it can stretch down the page.
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -112,6 +114,7 @@ struct ChannelRow: View {
                     Spacer()
                 }
                 .contentShape(Rectangle())
+                .clickable()
             }
             .buttonStyle(.plain)
             SubscribeButton(channel: channel)
@@ -145,6 +148,7 @@ struct ShortCard: View {
             }
         }
         .contentShape(Rectangle())
+        .clickable()
     }
 }
 
@@ -182,5 +186,6 @@ struct PlaylistCard: View {
             }
         }
         .contentShape(Rectangle())
+        .clickable()
     }
 }

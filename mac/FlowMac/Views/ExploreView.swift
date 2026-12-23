@@ -114,6 +114,8 @@ private struct ShelfRow: View {
                 }
                 .padding(.horizontal)
             }
+            // A lazy sideways row has no height of its own, so it can stretch down the page.
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

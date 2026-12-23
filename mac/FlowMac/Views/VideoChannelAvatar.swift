@@ -67,6 +67,7 @@ struct VideoChannelAvatar: View {
             if opensChannel {
                 Button { appState.path.append(channel) } label: { avatar }
                     .buttonStyle(.plain)
+                    .clickable()
                     .tooltip(video.channelName)
             } else {
                 avatar

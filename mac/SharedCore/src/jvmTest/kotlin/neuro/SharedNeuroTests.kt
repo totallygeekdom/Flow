@@ -11,16 +11,18 @@ import kotlinx.coroutines.runBlocking
 
 /** Android's FlowNeuro, run through the Mac facade on the JVM, learning and ranking offline. */
 class SharedNeuroTests {
+    /** SharedNeuro starts once per process, so every test shares one folder. */
+    private val dir: String get() = shared
+
     private fun video(id: String, title: String, channel: String) =
         SharedVideo(id, title, channel, "UC$channel", "", 600, 10_000, "1 day ago", false, false)
 
     @Test
     fun learnsAndRanks() = runBlocking {
-        val dir = Files.createTempDirectory("neuro").toString()
         SharedNeuro.start(dir)
         val redstone = (1..6).map { video("r$it", "Minecraft redstone computer tutorial part $it", "Redstoner") }
-        redstone.forEach { SharedNeuro.record(it, SharedInteraction.WATCHED, 95f, "Building logic gates with redstone in Minecraft survival") }
-        SharedNeuro.record(video("c1", "Easy pasta carbonara recipe", "Chef"), SharedInteraction.SKIPPED, 3f, "")
+        redstone.forEach { SharedNeuro.record(it, SharedInteraction.WATCHED, 0.95f, "Building logic gates with redstone in Minecraft survival") }
+        SharedNeuro.record(video("c1", "Easy pasta carbonara recipe", "Chef"), SharedInteraction.SKIPPED, 0.03f, "")
         assertTrue(SharedNeuro.totalInteractions() >= 6, "interactions ${SharedNeuro.totalInteractions()}")
 
         val candidates = listOf(
@@ -32,5 +34,32 @@ class SharedNeuroTests {
         println("NEURO ranked $ranked, queries ${SharedNeuro.discoveryQueries()}, interests ${SharedNeuro.interests()}")
         assertEquals("x2", ranked.first())
         assertTrue(java.io.File("$dir/datastore").exists() || java.io.File(dir).list()!!.isNotEmpty(), "nothing saved under $dir")
+    }
+
+    @Test
+    fun importsAnExportedBrain() = runBlocking {
+        SharedNeuro.start(dir)
+        (1..6).forEach { SharedNeuro.record(video("i$it", "Guitar pedal build tutorial $it", "Luthier"), SharedInteraction.WATCHED, 90f, "Building a fuzz pedal") }
+        val before = SharedNeuro.totalInteractions()
+        val json = SharedNeuro.exportBrain()
+        // Swap in a blocked channel, as an Android backup would have.
+        val blocking = json.replaceFirst("{", "{\"blockedChannels\":[\"UCBuilder\"],").replaceFirst(Regex(",\\s*\"blockedChannels\"\\s*:\\s*\\[\\s*]"), "")
+        SharedNeuro.reset()
+        assertEquals(0, SharedNeuro.totalInteractions())
+        assertTrue(SharedNeuro.importBrain(blocking))
+        assertEquals(before, SharedNeuro.totalInteractions())
+        assertEquals(listOf("b1"), SharedNeuro.rank(listOf(video("b1", "Guitar pedal repair", "Builder")), emptyList()))
+        // Undoing an import on a new Mac puts back a brain that has learned nothing.
+        SharedNeuro.reset()
+        val untrained = SharedNeuro.exportBrain()
+        assertTrue(SharedNeuro.importBrain(json) && SharedNeuro.importBrain(untrained))
+        assertEquals(0, SharedNeuro.totalInteractions())
+        assertTrue(SharedNeuro.importBrain(json))
+        assertTrue(!SharedNeuro.importBrain("not a brain"))
+        assertEquals(before, SharedNeuro.totalInteractions())
+    }
+
+    private companion object {
+        val shared: String = Files.createTempDirectory("neuro").toString()
     }
 }

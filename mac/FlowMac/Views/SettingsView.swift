@@ -6,7 +6,6 @@ import SwiftUI
 /// relaunches with no extra code.
 struct SettingsView: View {
     @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = true
-    @AppStorage("preferredQuality") private var preferredQuality = "1080p"
     // Every default below matches Android Flow's.
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
@@ -21,6 +20,9 @@ struct SettingsView: View {
     @AppStorage("hideWatchedSubscriptions") private var hideWatchedSubscriptions = false
     @AppStorage("hideUnplayableSubscriptions") private var hideUnplayableSubscriptions = false
     @AppStorage("refreshSubscriptionsOnLaunch") private var refreshSubscriptionsOnLaunch = false
+    @AppStorage("shortsPlaybackMode") private var shortsPlaybackMode = "loop"
+    @AppStorage("shortsAutoScrollSeconds") private var shortsAutoScrollSeconds = 10
+    @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
     @State private var confirmingReset = false
@@ -28,8 +30,12 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Form {
-                Picker("Preferred quality", selection: $preferredQuality) {
-                    ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag("\($0)p") }
+                // Bound to the player, so the change applies to the video that's playing.
+                Picker("Preferred quality", selection: Binding(
+                    get: { playerController.maxHeight },
+                    set: { playerController.maxHeight = $0 }
+                )) {
+                    ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
                 }
                 Toggle(isOn: Binding(
                     get: { playerController.autoplay },
@@ -57,6 +63,28 @@ struct SettingsView: View {
                     Text("Show previous and next video buttons on the video player overlay")
                 }
                 Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
+                Section("Shorts") {
+                    Picker("Playback mode", selection: $shortsPlaybackMode) {
+                        ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    if shortsPlaybackMode == ShortsPlaybackMode.interval.rawValue {
+                        Stepper("Next Short after \(shortsAutoScrollSeconds) seconds", value: $shortsAutoScrollSeconds, in: 5...20)
+                    }
+                    Picker("Shorts quality", selection: Binding(
+                        get: { playerController.shortsMaxHeight },
+                        set: { playerController.shortsMaxHeight = $0 }
+                    )) {
+                        ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
+                    }
+                    Picker("Shorts speed", selection: Binding(
+                        get: { playerController.shortsRate },
+                        set: { playerController.shortsRate = $0 }
+                    )) {
+                        ForEach(PlayerController.rateOptions, id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
+                    }
+                    Toggle("Hide watched Shorts", isOn: $hideWatchedShorts)
+                        .help("Leave Shorts you finished out of the Shorts feed")
+                }
                 Picker("Skip length", selection: $skipSeconds) {
                     ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
                 }
@@ -95,6 +123,12 @@ struct SettingsView: View {
                 Button("Reset Recommendations…", role: .destructive) { confirmingReset = true }
             }
             .tabItem { Label("Recommendations", systemImage: "sparkles") }
+            .onAppear { library.refreshSharedStats() }
+            .confirmationDialog("Reset what FlowNeuro has learned?", isPresented: $confirmingReset) {
+                Button("Reset", role: .destructive) { library.resetRecommendations() }
+            } message: {
+                Text("Your subscriptions and history stay. Home starts learning from scratch.")
+            }
 
             Form {
                 Toggle("Hide watched videos", isOn: $hideWatchedSubscriptions)
@@ -126,12 +160,9 @@ struct SettingsView: View {
                 }
             }
             .tabItem { Label("Blocked", systemImage: "nosign") }
-            .onAppear { library.refreshSharedStats() }
-            .confirmationDialog("Reset what FlowNeuro has learned?", isPresented: $confirmingReset) {
-                Button("Reset", role: .destructive) { library.resetRecommendations() }
-            } message: {
-                Text("Your subscriptions and history stay. Home starts learning from scratch.")
-            }
+
+            BackupSettingsView()
+                .tabItem { Label("Backup", systemImage: "externaldrive") }
 
             Form {
                 Text("Link this Mac to the Flow Android app. Coming in step 4.")
