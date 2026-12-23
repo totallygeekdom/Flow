@@ -12,6 +12,8 @@ struct PlaylistView: View {
     @State private var continuation: String?
     /// Set when the next page failed; the end of the list then offers to try again.
     @State private var nextPageFailed = false
+    /// Goes up with each Try Again.
+    @State private var attempt = 0
     @Environment(LibraryModel.self) private var library
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
@@ -49,7 +51,7 @@ struct PlaylistView: View {
             if isLoading {
                 ProgressView().frame(maxWidth: .infinity).padding()
             } else if let errorMessage {
-                ContentUnavailableView("Couldn't Load Playlist", systemImage: "wifi.exclamationmark", description: Text(errorMessage))
+                LoadFailed(title: "Couldn't Load Playlist", message: errorMessage) { attempt += 1 }
             } else {
                 ForEach(Array(videos.enumerated()), id: \.element.id) { index, video in
                     Button { play(from: index) } label: {
@@ -87,7 +89,11 @@ struct PlaylistView: View {
           .padding(.vertical)
         }
         .navigationTitle(shown.title)
-        .task(id: playlist.id) {
+        .task(id: "\(playlist.id) \(attempt)") {
+            // Coming back to the page keeps what was loaded, including later pages.
+            guard videos.isEmpty else { return }
+            errorMessage = nil
+            isLoading = true
             do {
                 let page = try await SharedEngine.playlist(id: playlist.id)
                 var details = page.playlist
@@ -96,6 +102,7 @@ struct PlaylistView: View {
                 videos = page.videos
                 continuation = page.continuation
             } catch {
+                if Task.isCancelled { return }
                 errorMessage = error.localizedDescription
             }
             isLoading = false

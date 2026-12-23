@@ -338,6 +338,7 @@ final class PlayerController {
         hasEnded = false
         related = []
         commentsToken = nil
+        likeCount = nil
         chapters = []
         captionTracks = []
         selectedCaption = nil

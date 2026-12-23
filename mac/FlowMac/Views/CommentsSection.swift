@@ -15,6 +15,7 @@ struct CommentsSection: View {
     @State private var comments: [Comment] = []
     @State private var countText: String?
     @State private var nextToken: String?
+    @State private var loadedToken: String?
     @State private var failed = false
     @State private var isExpanded = true
 
@@ -35,12 +36,15 @@ struct CommentsSection: View {
                 Text(countText ?? "Comments").font(.title3.bold())
             }
             // Start over when the video changes (autoplay reuses this view).
+            // Coming back to the page keeps what was loaded.
             .task(id: token) {
+                guard loadedToken != token else { return }
                 comments = []
                 countText = nil
                 failed = false
                 nextToken = nil
                 await load(token, first: true)
+                if !Task.isCancelled && !failed { loadedToken = token }
             }
             .padding(.top, 8)
         }
