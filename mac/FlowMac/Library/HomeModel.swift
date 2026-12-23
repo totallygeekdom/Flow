@@ -9,6 +9,8 @@ final class HomeModel {
     private(set) var snapshot = HomeSnapshot()
     private var queue: Task<Void, Never>?
     private var listener: Task<Void, Never>?
+    /// The card each chip's list was left at. Not observed: scrolling shouldn't redraw Home.
+    @ObservationIgnored var scrollPositions: [String: String] = [:]
 
     /// Home is on screen: hand over the library, then load (the first time) or resume paging.
     func show(data: LibraryData, feed: [Video]) {

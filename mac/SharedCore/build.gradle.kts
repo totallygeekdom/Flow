@@ -233,6 +233,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/data/feed/FeedPrefetchQueue.kt",
     "io/github/aedev/flow/data/local/ContinueWatchingRule.kt",
     "io/github/aedev/flow/data/local/WatchedThreshold.kt",
+    "io/github/aedev/flow/utils/LocaleCatalogs.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
