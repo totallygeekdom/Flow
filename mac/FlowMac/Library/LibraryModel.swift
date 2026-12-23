@@ -18,6 +18,8 @@ final class LibraryModel {
     private(set) var data: LibraryData
     /// Set to ask for a playlist name (new, or renaming); ContentView shows the alert.
     var nameRequest: PlaylistNameRequest?
+    /// The video whose Details the window shows.
+    var detailsVideo: Video?
 
     private(set) var subscriptionFeed: [Video] = []
     private(set) var isLoadingSubscriptions = false
@@ -271,7 +273,36 @@ final class LibraryModel {
 
     func deletePlaylist(_ id: String) {
         data.deletePlaylist(id)
+        PlaylistCovers.delete(id)
         save()
+    }
+
+    func editPlaylist(_ id: String, name: String, description: String) {
+        data.editPlaylist(id, name: name, description: description)
+        save()
+    }
+
+    func setPlaylistCover(_ id: String, _ cover: URL?) {
+        data.setPlaylistCover(id, cover)
+        // A picture copied in earlier isn't needed once another cover is chosen.
+        if cover?.isFileURL != true { PlaylistCovers.delete(id) }
+        save()
+    }
+
+    func orderPlaylists(_ ids: [String]) {
+        data.orderPlaylists(ids)
+        save()
+    }
+
+    func orderSavedPlaylists(_ ids: [String]) {
+        data.orderSavedPlaylists(ids)
+        save()
+    }
+
+    func refreshSaved(_ playlist: Playlist) {
+        let before = data.savedPlaylists
+        data.refreshSaved(playlist)
+        if data.savedPlaylists != before { save() }
     }
 
     func toggleSavedShort(_ video: Video) {
@@ -311,6 +342,13 @@ final class LibraryModel {
         Recap.action("NOT_INTERESTED")
         home.notInterested(video)
         save()
+    }
+
+    /// Android's "Mark as repetitive": FlowNeuro rests the video's subject for a while, and the
+    /// card leaves Home.
+    func markRepetitive(_ video: Video) {
+        sharedNeuro("repetitive") { try await SharedRecommendations.repetitive(video) }
+        home.markedWatched(video.id)   // only hides it from the feed
     }
 
     /// Hides a channel everywhere: Home, Subscriptions and related lists.

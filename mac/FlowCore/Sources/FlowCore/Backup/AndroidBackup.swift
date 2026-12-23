@@ -97,6 +97,8 @@ public struct AndroidBackup: Sendable {
         public var createdAt: Int64?
         public var thumbnailUrl: String?
         public var videoCount: Int?
+        public var description: String?
+        public var customCover: String?
     }
 
     public struct PlaylistVideo: Codable, Sendable {

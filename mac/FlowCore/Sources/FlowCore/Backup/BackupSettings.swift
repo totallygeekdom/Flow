@@ -298,6 +298,7 @@ public enum BackupSettings {
         Rule(mac: "autoDownloadOpenedVideos") { $0.strings?["auto_download_opened_videos"].map(Value.string) },
         Rule(mac: "concurrentDownloads") { $0.ints?["concurrent_downloads"].map(Value.int) },
         Rule(mac: "downloadThreads") { $0.ints?["download_threads"].map(Value.int) },
+        Rule(mac: "playlistListOrder") { $0.strings?["playlist_list_order"].map(Value.string) },
         Rule(mac: "defaultDownloadCodec") { $0.strings?["default_download_codec"].map(Value.string) },
         Rule(mac: "defaultDownloadQuality") { settings in
             guard let label = settings.strings?["default_download_quality"], label.hasSuffix("p"), let height = Int(label.dropLast()) else { return nil }

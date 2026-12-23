@@ -607,8 +607,7 @@ struct VideoDetailView: View {
                         NavigationLink(value: video) { VideoRow(video: video) }
                             .buttonStyle(.plain)
                             .contextMenu {
-                                QueueMenuItems(video: video)
-                                AddToPlaylistMenu(video: video)
+                                VideoMenuItems(video: video)
                             }
                     }
                 }

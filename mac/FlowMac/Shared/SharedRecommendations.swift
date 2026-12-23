@@ -93,6 +93,10 @@ enum SharedRecommendations {
         try await started().record(video: sharedVideo(video), interaction: .click, percentWatched: 0, description: "")
     }
 
+    static func repetitive(_ video: CoreVideo) async throws {
+        try await started().repetitive(video: sharedVideo(video))
+    }
+
     static func searched(_ query: String) async throws {
         try await started().searched(query: query)
     }
