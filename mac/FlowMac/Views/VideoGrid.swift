@@ -112,6 +112,8 @@ private struct CardFeedback: View {
                     .help("Mark watched")
                 }
             }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
             .controlSize(.small)
             .lineLimit(1)
             .clickable()

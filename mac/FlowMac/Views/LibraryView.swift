@@ -335,6 +335,7 @@ struct PlaylistsView: View {
                     ForEach(Ownership.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .controlSize(.large)
                 .labelsHidden()
                 .fixedSize()
                 Picker("Sort", selection: $library.listOrder) {
