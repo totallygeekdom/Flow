@@ -1,0 +1,389 @@
+import AppKit
+import FlowCore
+import SwiftUI
+
+struct LocalMediaPage: Hashable {}
+
+/// Android's Local media screen as on a tablet, for videos (music comes later): search, sort and
+/// filters, folders, a continue-watching row, grid or list, and file actions.
+struct LocalMediaView: View {
+    @Environment(LibraryModel.self) private var library
+    @Environment(PlayerController.self) private var playerController
+    @Environment(AppState.self) private var appState
+    @State private var store = LocalMediaStore.shared
+    @State private var query = ""
+    @State private var openFolderId: String?
+    @State private var selecting = false
+    @State private var selected: Set<Int64> = []
+    @State private var details: LocalFile?
+    @State private var width: CGFloat = 0
+    // Android keeps the sort and filters between visits, not the search.
+    @AppStorage("localSort") private var sort = "DATE_ADDED"
+    @AppStorage("localLengthFilter") private var length = "ANY"
+    @AppStorage("localQualityFilter") private var quality = "ANY"
+    @AppStorage("localPortraitOnly") private var portraitOnly = false
+    @AppStorage("localUnwatchedOnly") private var unwatchedOnly = false
+    @AppStorage("localFoldersView") private var foldersView = false
+    /// Unset, a wide window shows a grid and a narrow one a list.
+    @AppStorage("localVideosAsGrid") private var gridChoice: Bool?
+
+    private var asGrid: Bool { gridChoice ?? (width >= 600) }
+    private var twoPane: Bool { foldersView && width >= 840 && query.isEmpty }
+
+    private var state: LocalState {
+        let played = Dictionary(
+            library.data.history.filter { LocalMedia.isLocal($0.id) }
+                .map { ($0.id, (fraction: $0.progress, at: $0.watchedAt)) },
+            uniquingKeysWith: { first, _ in first })
+        let choice = LocalChoice(query: query, sort: sort, length: length, quality: quality,
+                                 portraitOnly: portraitOnly, unwatchedOnly: unwatchedOnly,
+                                 foldersView: foldersView, openFolderId: openFolderId)
+        return LocalRules.state(store.files, choice: choice, hidden: store.hiddenFolders, played: played)
+    }
+
+    var body: some View {
+        let state = self.state
+        Group {
+            if store.folders.isEmpty {
+                ContentUnavailableView {
+                    Label("Local media", systemImage: "play.rectangle.on.rectangle")
+                } description: {
+                    Text("Choose the folders whose videos Flow should show. Flow can read MP4, M4V, MOV and 3GP files.")
+                } actions: {
+                    Button("Add Folder…") { store.addFolders() }
+                        .buttonStyle(.borderedProminent)
+                        .clickable()
+                }
+            } else {
+                VStack(spacing: 0) {
+                    filterBar(state)
+                    Divider()
+                    if twoPane {
+                        HStack(spacing: 0) {
+                            ScrollView { folderList(state).padding() }.frame(width: 320)
+                            Divider()
+                            content(state, showsFolders: false)
+                        }
+                    } else {
+                        content(state, showsFolders: state.listsFolders)
+                    }
+                    if selecting { selectionBar(state) }
+                }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .navigationTitle("Local media")
+        .searchable(text: $query, prompt: "Search local files")
+        .toolbar { toolbar(state) }
+        .task { store.refresh() }
+        // Beside the folder list, the first folder is open.
+        .onChange(of: "\(twoPane) \(state.folders.map(\.id))", initial: true) {
+            if twoPane, !state.folders.contains(where: { $0.id == openFolderId }) {
+                openFolderId = state.folders.first?.id
+            }
+        }
+        .onChange(of: query) { if !query.isEmpty { openFolderId = nil } }
+        .sheet(item: $details) { LocalFileDetails(file: $0) }
+    }
+
+    @ToolbarContentBuilder
+    private func toolbar(_ state: LocalState) -> some ToolbarContent {
+        ToolbarItemGroup {
+            Button { gridChoice = !asGrid } label: {
+                Image(systemName: asGrid ? "list.bullet" : "square.grid.2x2")
+            }
+            .help(asGrid ? "Show as a list" : "Show as a grid")
+            Button {
+                selecting.toggle()
+                selected = []
+            } label: {
+                Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
+            }
+            .help(selecting ? "Stop selecting" : "Select")
+            .disabled(state.items.isEmpty)
+            Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                .help("Rescan")
+            Menu {
+                Button("Add Folder…") { store.addFolders() }
+                if !store.folders.isEmpty {
+                    Menu("Remove Folder") {
+                        ForEach(store.folders, id: \.self) { folder in
+                            Button(folder.lastPathComponent) { store.removeFolder(folder) }
+                        }
+                    }
+                }
+                if !store.hiddenFolders.isEmpty {
+                    Menu("Show Hidden Folder") {
+                        ForEach(store.hiddenFolders, id: \.self) { path in
+                            Button(URL(fileURLWithPath: path).lastPathComponent) { store.setHidden(path, false) }
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "folder.badge.gearshape")
+            }
+            .help("Folders")
+        }
+    }
+
+    private func filterBar(_ state: LocalState) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 10) {
+                Picker("View", selection: Binding(get: { foldersView }, set: { foldersView = $0; openFolderId = nil })) {
+                    Text("All").tag(false)
+                    Text("Folders").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                Picker("Sort", selection: $sort) {
+                    Text("Date added").tag("DATE_ADDED")
+                    Text("Name").tag("NAME")
+                    Text("Length").tag("LENGTH")
+                    Text("Size").tag("SIZE")
+                    Text("Recently played").tag("RECENTLY_PLAYED")
+                }
+                Picker("Length", selection: $length) {
+                    Text("Any length").tag("ANY")
+                    Text("Under 4 minutes").tag("SHORT")
+                    Text("4 to 20 minutes").tag("MEDIUM")
+                    Text("Over 20 minutes").tag("LONG")
+                }
+                Picker("Quality", selection: $quality) {
+                    Text("Any quality").tag("ANY")
+                    Text("SD").tag("SD")
+                    Text("HD").tag("HD")
+                    Text("Full HD").tag("FULL_HD")
+                    Text("4K").tag("UHD")
+                }
+                Toggle("Portrait", isOn: $portraitOnly)
+                Toggle("Unwatched", isOn: $unwatchedOnly)
+            }
+            .toggleStyle(.button)
+            .fixedSize()
+            .clickable()
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+        }
+    }
+
+    private func content(_ state: LocalState, showsFolders: Bool) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let folder = state.folders.first(where: { $0.id == openFolderId }), !twoPane {
+                    Button { openFolderId = nil } label: { Label(folder.name, systemImage: "chevron.left") }
+                        .buttonStyle(.borderless)
+                        .font(.headline)
+                        .help("Back to all folders")
+                        .clickable()
+                }
+                if showsFolders {
+                    folderList(state)
+                } else {
+                    if openFolderId == nil, query.isEmpty, !state.isFiltering, !state.continueWatching.isEmpty {
+                        Text("Continue watching").font(.headline)
+                        ScrollView(.horizontal) {
+                            HStack(alignment: .top, spacing: 12) {
+                                ForEach(state.continueWatching) { file in
+                                    cell(file, in: state.continueWatching, state: state, grid: true).frame(width: 220)
+                                }
+                            }
+                        }
+                    }
+                    if state.items.isEmpty {
+                        if store.isScanning {
+                            ProgressView("Looking through your folders…").frame(maxWidth: .infinity, minHeight: 240)
+                        } else if state.totalCount == 0 {
+                            ContentUnavailableView("No videos found", systemImage: "play.rectangle",
+                                                   description: Text("Videos in the folders you added will appear here."))
+                        } else {
+                            ContentUnavailableView("No matches", systemImage: "magnifyingglass")
+                        }
+                    } else {
+                        playRow(state.items)
+                        if asGrid {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 16, alignment: .top)], spacing: 20) {
+                                ForEach(state.items) { cell($0, in: state.items, state: state, grid: true) }
+                            }
+                        } else {
+                            LazyVStack(alignment: .leading) {
+                                ForEach(state.items) { cell($0, in: state.items, state: state, grid: false) }
+                            }
+                        }
+                    }
+                }
+                if state.hiddenCount > 0 {
+                    Text("\(state.hiddenCount) hidden. Show them again from the folders menu.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func folderList(_ state: LocalState) -> some View {
+        LazyVStack(spacing: 4) {
+            ForEach(state.folders) { folder in
+                Button { openFolderId = folder.id } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "folder").font(.title2)
+                        VStack(alignment: .leading) {
+                            Text(folder.name)
+                            Text("\(folder.count) video\(folder.count == 1 ? "" : "s") · \(folder.sizeBytes.formatted(.byteCount(style: .file)))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                    }
+                    .padding(8)
+                    .background(folder.id == openFolderId ? Color.accentColor.opacity(0.2) : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 8))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .contextMenu { Button("Hide Folder") { hide(folder.id) } }
+                .clickable()
+            }
+        }
+    }
+
+    private func playRow(_ files: [LocalFile]) -> some View {
+        HStack {
+            Text("\(files.count) video\(files.count == 1 ? "" : "s")").foregroundStyle(.secondary)
+            Spacer()
+            Button { play(files, from: 0) } label: { Label("Play all", systemImage: "play.fill") }
+                .clickable()
+            Button { play(files, from: 0, shuffle: true) } label: { Label("Shuffle", systemImage: "shuffle") }
+                .clickable()
+        }
+    }
+
+    private func cell(_ file: LocalFile, in list: [LocalFile], state: LocalState, grid: Bool) -> some View {
+        Button {
+            if selecting {
+                if selected.remove(file.id) == nil { selected.insert(file.id) }
+            } else {
+                play(list, from: list.firstIndex(of: file) ?? 0)
+            }
+        } label: {
+            Group {
+                if grid {
+                    VideoCard(video: file.video, badge: nil, reason: state.newIds.contains(file.id) ? "New" : nil)
+                } else {
+                    VideoRow(video: file.video)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if selecting {
+                    Image(systemName: selected.contains(file.id) ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .padding(6)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .clickable()
+        .contextMenu {
+            Button("Play Next") {
+                if let start = playerController.queue.playNext(file.video, playing: playerController.nowPlaying) {
+                    appState.path.append(start)
+                }
+            }
+            Button("Add to Queue") { addToQueue([file]) }
+            ShareLink("Share…", item: file.url)
+            Button("Details") { details = file }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
+            Divider()
+            Button("Hide Folder “\(file.folderName)”") { hide(file.folderId) }
+            Button("Move to Trash", role: .destructive) { trash([file]) }
+        }
+    }
+
+    private func selectionBar(_ state: LocalState) -> some View {
+        let picked = state.items.filter { selected.contains($0.id) }
+        return HStack {
+            Text("\(picked.count) selected")
+            Button("Select All") {
+                selected = selected.count == state.items.count ? [] : Set(state.items.map(\.id))
+            }
+            Spacer()
+            Group {
+                Button("Add to Queue") {
+                    addToQueue(picked)
+                    selecting = false
+                }
+                ShareLink("Share…", items: picked.map(\.url))
+                Button("Move to Trash", role: .destructive) {
+                    trash(picked)
+                    selecting = false
+                }
+            }
+            .disabled(picked.isEmpty)
+        }
+        .clickable()
+        .padding()
+        .background(.regularMaterial)
+    }
+
+    private func play(_ files: [LocalFile], from index: Int, shuffle: Bool = false) {
+        let start = playerController.queue.set(files.map(\.video), startIndex: index, title: "Local media",
+                                               shuffle: shuffle)
+        if let start { appState.path.append(start) }
+    }
+
+    private func addToQueue(_ files: [LocalFile]) {
+        for file in files {
+            if let start = playerController.queue.add(file.video, playing: playerController.nowPlaying) {
+                appState.path.append(start)
+            }
+        }
+    }
+
+    private func hide(_ folderId: String) {
+        store.setHidden(folderId, true)
+        if openFolderId == folderId { openFolderId = nil }
+    }
+
+    /// The Trash can be emptied or undone in Finder, so there's no second question.
+    private func trash(_ files: [LocalFile]) {
+        _ = store.trash(files)
+        selected = []
+    }
+}
+
+private struct LocalFileDetails: View {
+    let file: LocalFile
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Details").font(.headline)
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                row("Title", file.title)
+                row("Folder", file.folderId)
+                if file.width > 0 { row("Resolution", "\(file.width) × \(file.height)") }
+                if let duration = file.video.formattedDuration { row("Duration", duration) }
+                row("File size", file.sizeBytes.formatted(.byteCount(style: .file)))
+                row("Added", file.dateAdded.formatted(date: .abbreviated, time: .shortened))
+                if !file.artist.isEmpty { row("Artist", file.artist) }
+            }
+            HStack {
+                Spacer()
+                Button("Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .clickable()
+            }
+        }
+        .padding(20)
+        .frame(width: 440)
+        .textSelection(.enabled)
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        GridRow {
+            Text(label).foregroundStyle(.secondary)
+            Text(value)
+        }
+    }
+}

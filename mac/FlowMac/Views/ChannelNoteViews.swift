@@ -27,7 +27,7 @@ struct ChannelNoteSheet: View {
             HStack {
                 if library.data.channelNotes[channel.id] != nil {
                     Button("Delete", role: .destructive) {
-                        library.setChannelNote("", channelId: channel.id)
+                        library.setChannelNote("", on: channel)
                         dismiss()
                     }
                 }
@@ -35,7 +35,7 @@ struct ChannelNoteSheet: View {
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    library.setChannelNote(text, channelId: channel.id)
+                    library.setChannelNote(text, on: channel)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -51,7 +51,9 @@ struct ChannelNoteCard: View {
     let channel: Channel
 
     @Environment(LibraryModel.self) private var library
-    @AppStorage("channelNotesEnabled") private var isEnabled = true
+    @AppStorage("channelNotesEnabled") private var channelNotesSetting = true
+    @AppStorage("notesEnabled") private var personalNotes = true
+    private var isEnabled: Bool { personalNotes && channelNotesSetting }
     @State private var isEditing = false
 
     var body: some View {

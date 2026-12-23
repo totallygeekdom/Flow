@@ -131,6 +131,8 @@ public struct LibraryData: Codable, Sendable, Equatable {
     public var videoNotes: [String: String] = [:]
     /// Your own notes on channels, by channel id.
     public var channelNotes: [String: String] = [:]
+    /// What the Notes page shows about each note, by `Note.key`.
+    public var noteInfo: [String: NoteInfo] = [:]
     /// Newest first.
     public var history: [HistoryEntry] = []
     /// Videos you liked, newest first. Kept on this Mac; Flow uses no Google account.
@@ -199,6 +201,7 @@ public struct LibraryData: Codable, Sendable, Equatable {
         dislikedVideoIds = try container.decodeIfPresent([String].self, forKey: .dislikedVideoIds) ?? []
         videoNotes = try container.decodeIfPresent([String: String].self, forKey: .videoNotes) ?? [:]
         channelNotes = try container.decodeIfPresent([String: String].self, forKey: .channelNotes) ?? [:]
+        noteInfo = try container.decodeIfPresent([String: NoteInfo].self, forKey: .noteInfo) ?? [:]
     }
 
     /// Makes an empty playlist and returns its id.
@@ -229,6 +232,36 @@ public struct LibraryData: Codable, Sendable, Equatable {
         }
         userPlaylists[index].videos.append(video)
         return true
+    }
+
+    public mutating func addToPlaylist(_ videos: [Video], id: String) {
+        guard let index = userPlaylists.firstIndex(where: { $0.id == id }) else { return }
+        var known = Set(userPlaylists[index].videos.map(\.id))
+        userPlaylists[index].videos += videos.filter { known.insert($0.id).inserted }
+    }
+
+    public mutating func removeFromPlaylist(_ videoIds: Set<String>, id: String) {
+        guard let index = userPlaylists.firstIndex(where: { $0.id == id }) else { return }
+        userPlaylists[index].videos.removeAll { videoIds.contains($0.id) }
+    }
+
+    /// Videos `videoIds` doesn't name keep their places at the end, so none can be lost.
+    public mutating func reorderPlaylist(_ id: String, videoIds: [String]) {
+        guard let index = userPlaylists.firstIndex(where: { $0.id == id }) else { return }
+        let places = Dictionary(videoIds.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        userPlaylists[index].videos = userPlaylists[index].videos.enumerated()
+            .sorted { (places[$0.element.id] ?? videoIds.count + $0.offset) < (places[$1.element.id] ?? videoIds.count + $1.offset) }
+            .map(\.element)
+    }
+
+    /// Puts a removed entry back where its time says, unless it has been watched again since.
+    public mutating func restoreHistory(_ entry: HistoryEntry) {
+        guard !history.contains(where: { $0.id == entry.id }) else { return }
+        history.insert(entry, at: history.firstIndex { $0.watchedAt < entry.watchedAt } ?? history.count)
+    }
+
+    public mutating func clearShortsHistory() {
+        history.removeAll { $0.video.isShort == true }
     }
 
     public static let savedShortsName = "Saved Shorts"

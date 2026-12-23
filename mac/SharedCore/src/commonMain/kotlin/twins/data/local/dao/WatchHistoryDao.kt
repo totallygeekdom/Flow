@@ -26,6 +26,9 @@ class WatchHistoryDao {
         rows.value = history
     }
 
+    /** Every channel in watch history, so the recap doesn't call them new discoveries. */
+    suspend fun getWatchedChannelIds(): List<String> = channelIds.values.filter(String::isNotEmpty).distinct()
+
     suspend fun watchedCountByChannel(): List<ChannelWatchCount> =
         rows.value
             .mapNotNull { row -> channelIds[row.videoId]?.takeIf(String::isNotEmpty) }

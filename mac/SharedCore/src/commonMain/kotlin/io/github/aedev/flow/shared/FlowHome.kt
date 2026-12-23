@@ -19,7 +19,6 @@ import io.github.aedev.flow.data.recommendation.NeighbourChannelsRepository
 import io.github.aedev.flow.data.recommendation.NeuroNeighbourStore
 import io.github.aedev.flow.data.recommendation.featuresAnyChannel
 import io.github.aedev.flow.data.repository.YouTubeRepository
-import io.github.aedev.flow.data.stats.VideoStatsRecorder
 import io.github.aedev.flow.data.subscriptions.ChannelUploadsClient
 import io.github.aedev.flow.data.subscriptions.HomeSubscriptionUploads
 import io.github.aedev.flow.data.subscriptions.SubscriptionFeedRepository
@@ -213,7 +212,7 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
             channelMemory = channelMemory,
             viewHistory = viewHistory,
             likedVideos = likedVideos,
-            videoStats = VideoStatsRecorder(),
+            videoStats = FlowRecap.recorder(context),
             homeFeedCache = cache,
             videoDao = VideoDao(),
         )
