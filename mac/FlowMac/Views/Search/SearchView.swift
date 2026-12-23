@@ -8,7 +8,10 @@ struct SearchView: View {
     @Environment(AppState.self) private var appState
     @State private var suggestions: [SearchSuggestionRow] = []
     @State private var showingFilters = false
-    @AppStorage("searchIsGridMode") private var isListMode = false
+    /// Android's stored value means "list" despite its name. Unset, the layout follows Home's.
+    @AppStorage("searchIsGridMode") private var listChoice: Bool?
+    @AppStorage("homeViewMode") private var homeViewMode = "GRID"
+    private var isListMode: Bool { listChoice ?? (homeViewMode == "LIST") }
     @AppStorage("searchSuggestionsEnabled") private var suggestionsEnabled = true
 
     private var search: SearchModel { appState.search }
@@ -57,7 +60,7 @@ struct SearchView: View {
                         }
                     }
                     Button {
-                        isListMode.toggle()
+                        listChoice = !isListMode
                     } label: {
                         Label("Layout", systemImage: isListMode ? "square.grid.2x2" : "list.bullet")
                     }
