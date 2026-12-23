@@ -1,24 +1,19 @@
 import SwiftUI
 import FlowCore
 
-/// The small floating player that keeps a video going while you browse,
-/// like the mini player in Flow on Android. Click it to go back to the
-/// video page; hover for play/pause and close. Drag it anywhere: on release it settles
-/// into the nearest corner of the window, and stays there when the window is resized.
+/// The floating mini player, ported from Android Flow's (`DraggablePlayerGestureHandler` and
+/// `DraggablePlayerDragMath`): video only, controls on top and a thin progress line.
+///
+/// - Click: back to the video page. Double-click: wide size and back.
+/// - Drag: moves freely, then settles in a corner (a drag or flick of 15% of the way is
+///   enough to switch sides).
+/// - Drag or flick it off the left or right edge to tuck it away; click the tab to bring it back.
+/// - Drag it off the bottom (or flick down from a bottom corner) to close it.
+///
+/// On a Mac the controls show while the pointer is over it, where Android shows them always.
 struct MiniPlayer: View {
     private enum Corner: String {
         case topLeading, topTrailing, bottomLeading, bottomTrailing
-        var alignment: Alignment {
-            switch self {
-            case .topLeading: .topLeading
-            case .topTrailing: .topTrailing
-            case .bottomLeading: .bottomLeading
-            case .bottomTrailing: .bottomTrailing
-            }
-        }
-        var isLeading: Bool { self == .topLeading || self == .bottomLeading }
-        var isTop: Bool { self == .topLeading || self == .topTrailing }
-
         init(isLeading: Bool, isTop: Bool) {
             switch (isTop, isLeading) {
             case (true, true): self = .topLeading
@@ -27,132 +22,200 @@ struct MiniPlayer: View {
             case (false, false): self = .bottomTrailing
             }
         }
+        var isLeading: Bool { self == .topLeading || self == .bottomLeading }
+        var isTop: Bool { self == .topLeading || self == .topTrailing }
     }
 
+    private enum TuckSide { case left, right }
+
     private let margin: CGFloat = 16
+    private let handleWidth: CGFloat = 22
+    // Android's thresholds, in points.
+    private let cornerSwitchFraction: CGFloat = 0.15
+    private let velocityProjection: CGFloat = 0.3
+    private let flingVelocity: CGFloat = 900
 
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     @State private var isHovering = false
-    @AppStorage("skipSeconds") private var skipSeconds = 10
-    @AppStorage("miniPlayerCorner") private var cornerRaw = Corner.bottomTrailing.rawValue
-    /// How far the card is from its corner while you drag (or while it glides in).
+    @State private var isWide = false
+    @State private var tucked: TuckSide?
     @State private var drag = CGSize.zero
-    @State private var cardSize = CGSize(width: 320, height: 250)
+    @State private var isCloseArmed = false
+    @AppStorage("miniPlayerCorner") private var cornerRaw = Corner.bottomTrailing.rawValue
+    /// Android's Small / Normal / Large (`mini_player_scale`, default 0.45).
+    @AppStorage("miniPlayerScale") private var scale = 0.45
+    /// Android's "show skip controls on the mini player" (default off).
+    @AppStorage("miniPlayerShowSkipControls") private var showSkip = false
+    @AppStorage("skipSeconds") private var skipSeconds = 10
+
     private var corner: Corner { Corner(rawValue: cornerRaw) ?? .bottomTrailing }
+    private var width: CGFloat { (320 * CGFloat(scale) / 0.45) * (isWide ? 1.5 : 1) }
+    private var height: CGFloat { width * 9 / 16 }
 
     var body: some View {
         if controller.showsMiniPlayer, let video = controller.info?.video {
             GeometryReader { container in
-                ZStack(alignment: corner.alignment) {
-                    Color.clear
+                let base = center(of: corner, in: container.size)
+                let x = tucked.map { $0 == .left ? -width / 2 : container.size.width + width / 2 } ?? base.x
+                ZStack {
                     card(video)
-                        .padding(margin)
-                        .offset(drag)
                         .gesture(dragGesture(in: container.size))
+                        .position(x: x + drag.width, y: base.y + drag.height)
+                    if let tucked {
+                        handle(tucked)
+                            .position(
+                                x: tucked == .left ? handleWidth / 2 : container.size.width - handleWidth / 2,
+                                y: base.y
+                            )
+                    }
                 }
             }
-            // Only the card takes clicks; the rest of the overlay lets them through.
-            .allowsHitTesting(true)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 
-    private func dragGesture(in container: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 6)
-            .onChanged { drag = $0.translation }
-            .onEnded { value in
-                // Where the card's centre is now, and which corner it's closest to.
-                let old = corner
-                let before = origin(of: old, in: container)
-                let center = CGPoint(x: before.x + value.translation.width, y: before.y + value.translation.height)
-                let new = Corner(
-                    isLeading: center.x < container.width / 2,
-                    isTop: center.y < container.height / 2
-                )
-                let after = origin(of: new, in: container)
-                // Switching corners moves the anchor; keep the card where the fingers left it, then glide.
-                drag = CGSize(width: center.x - after.x, height: center.y - after.y)
-                cornerRaw = new.rawValue
-                withAnimation(.spring(duration: 0.35, bounce: 0.2)) { drag = .zero }
-            }
-    }
-
-    /// The card's centre when it sits in `corner`.
-    private func origin(of corner: Corner, in container: CGSize) -> CGPoint {
+    private func center(of corner: Corner, in container: CGSize) -> CGPoint {
         CGPoint(
-            x: corner.isLeading ? margin + cardSize.width / 2 : container.width - margin - cardSize.width / 2,
-            y: corner.isTop ? margin + cardSize.height / 2 : container.height - margin - cardSize.height / 2
+            x: corner.isLeading ? margin + width / 2 : container.width - margin - width / 2,
+            y: corner.isTop ? margin + height / 2 : container.height - margin - height / 2
         )
     }
 
-    private func card(_ video: Video) -> some View {
-            VStack(alignment: .leading, spacing: 0) {
-                ZStack {
-                    PlayerSurface(playerController: controller, ownsPictureInPicture: false)
-                    if isHovering {
-                        Color.black.opacity(0.35)
-                        HStack(spacing: 28) {
-                            iconButton("gobackward.\(skipSeconds)", help: "Back \(skipSeconds) Seconds") { controller.skipBack() }
-                            iconButton(controller.isPlaying ? "pause.fill" : "play.fill", size: 22,
-                                       help: controller.isPlaying ? "Pause" : "Play") { controller.togglePlayPause() }
-                            iconButton("goforward.\(skipSeconds)", help: "Forward \(skipSeconds) Seconds") { controller.skipForward() }
-                        }
-                    }
-                }
-                .frame(width: 320, height: 180)
-                .contentShape(Rectangle())
-                .onTapGesture { expand(video) }
-                .overlay(alignment: .topTrailing) {
-                    if isHovering {
-                        iconButton("xmark", size: 11, help: "Close") { controller.stop() }
-                            .padding(6)
-                            .background(.black.opacity(0.5), in: Circle())
-                            .padding(8)
-                    }
-                }
+    // MARK: Dragging
 
-                ProgressView(value: controller.duration > 0 ? min(controller.currentTime / controller.duration, 1) : 0)
-                    .progressViewStyle(.linear)
-                    .tint(.red)
-                    .controlSize(.mini)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(video.title).font(.callout.weight(.semibold)).lineLimit(1)
-                    Text(video.channelName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .frame(width: 320, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { expand(video) }
+    private func dragGesture(in container: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .global)
+            .onChanged { value in
+                drag = value.translation
+                let y = center(of: corner, in: container).y + value.translation.height
+                isCloseArmed = y > container.height - margin
             }
-            // A linear ProgressView takes all the width it's offered, which
-            // stretched the card across the window. Pin the whole card.
-            .frame(width: 320)
-            .fixedSize()
-            .background(.regularMaterial)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
-            .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
-            // SwiftUI's onHover doesn't fire over the video layer; track the mouse in AppKit.
-            .background(MouseMoveTracker(onMove: { isHovering = true }, onExit: { isHovering = false }))
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { cardSize = $0 }
-            .help("Click to return to the video; drag to move it")
+            .onEnded { value in
+                isCloseArmed = false
+                release(translation: value.translation, velocity: value.velocity, in: container)
+            }
     }
 
-    private func expand(_ video: Video) {
-        appState.path.append(video)
+    private func release(translation: CGSize, velocity: CGSize, in container: CGSize) {
+        let from = corner
+        let origin = center(of: from, in: container)
+        let now = CGPoint(x: origin.x + translation.width, y: origin.y + translation.height)
+
+        // Off the bottom, or flicked down from a bottom corner: close.
+        let flungDown = !from.isTop && velocity.height > flingVelocity && velocity.height > abs(velocity.width) * 2
+        if now.y > container.height - margin || flungDown {
+            drag = .zero
+            controller.stop()
+            return
+        }
+
+        // Past a side edge by half its width (or flicked sideways off its own side): tuck away.
+        let sideways = abs(velocity.width) > abs(velocity.height) * 3
+        var side: TuckSide?
+        if now.x > container.width - margin { side = .right }
+        else if now.x < margin { side = .left }
+        else if sideways, velocity.width > flingVelocity, !from.isLeading { side = .right }
+        else if sideways, velocity.width < -flingVelocity, from.isLeading { side = .left }
+
+        let projectedX = translation.width + velocity.width * velocityProjection
+        let projectedY = translation.height + velocity.height * velocityProjection
+        let switchX = (container.width - width - margin * 2) * cornerSwitchFraction
+        let switchY = (container.height - height - margin * 2) * cornerSwitchFraction
+        var leading = from.isLeading
+        var top = from.isTop
+        if from.isLeading, projectedX > switchX { leading = false }
+        if !from.isLeading, projectedX < -switchX { leading = true }
+        if from.isTop, projectedY > switchY { top = false }
+        if !from.isTop, projectedY < -switchY { top = true }
+        if let side { leading = side == .left }
+
+        let target = Corner(isLeading: leading, isTop: top)
+        let destination = center(of: target, in: container)
+        // Re-anchor without a jump, then glide.
+        let restX = side.map { $0 == .left ? -width / 2 : container.width + width / 2 } ?? destination.x
+        cornerRaw = target.rawValue
+        tucked = side
+        drag = CGSize(width: now.x - restX, height: now.y - destination.y)
+        withAnimation(.spring(duration: 0.35, bounce: 0.2)) { drag = .zero }
     }
 
-    private func iconButton(_ symbol: String, size: CGFloat = 16, help: String, action: @escaping () -> Void) -> some View {
+    private func handle(_ side: TuckSide) -> some View {
+        Button {
+            withAnimation(.spring(duration: 0.35, bounce: 0.2)) { tucked = nil }
+        } label: {
+            Image(systemName: side == .left ? "chevron.right" : "chevron.left")
+                .font(.system(size: 12, weight: .bold))
+                .frame(width: handleWidth, height: 56)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .tooltip("Show the mini player")
+    }
+
+    // MARK: The card
+
+    private func card(_ video: Video) -> some View {
+        ZStack {
+            PlayerSurface(playerController: controller, ownsPictureInPicture: false)
+            if controller.isLoading { ProgressView().controlSize(.small) }
+            if isHovering { controls }
+            if isCloseArmed {
+                Color.black.opacity(0.55)
+                Image(systemName: "xmark").font(.system(size: 28, weight: .bold)).foregroundStyle(.white)
+            }
+        }
+        .frame(width: width, height: height)
+        .overlay(alignment: .bottomLeading) {
+            Rectangle()
+                .fill(.tint)
+                .frame(width: width * (controller.duration > 0 ? min(controller.currentTime / controller.duration, 1) : 0), height: 2)
+        }
+        .background(.black)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
+        .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { withAnimation(.spring(duration: 0.3)) { isWide.toggle() } }
+        .onTapGesture { appState.path.append(video) }
+        // SwiftUI's onHover doesn't fire over the video layer; track the mouse in AppKit.
+        .background(MouseMoveTracker(onMove: { isHovering = true }, onExit: { isHovering = false }))
+        .help("\(video.title) · click to return, drag to move")
+    }
+
+    private var controls: some View {
+        ZStack {
+            Color.black.opacity(0.25)
+            VStack {
+                HStack {
+                    iconButton(controller.isPlaying ? "pause.fill" : "play.fill", size: 20,
+                               help: controller.isPlaying ? "Pause" : "Play") { controller.togglePlayPause() }
+                    Spacer()
+                    iconButton("xmark", size: 13, help: "Close") { controller.stop() }
+                }
+                Spacer()
+            }
+            .padding(10)
+            if showSkip {
+                HStack(spacing: width * 0.3) {
+                    iconButton("gobackward.\(skipSeconds)", size: 20, help: "Back \(skipSeconds) Seconds") { controller.skipBack() }
+                    iconButton("goforward.\(skipSeconds)", size: 20, help: "Forward \(skipSeconds) Seconds") { controller.skipForward() }
+                }
+            }
+        }
+    }
+
+    private func iconButton(_ symbol: String, size: CGFloat, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .semibold))
                 .foregroundStyle(.white)
-                .contentShape(Rectangle())
+                .padding(6)
+                .background(.black.opacity(0.45), in: Circle())
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help(help)
+        .tooltip(help)
     }
 }

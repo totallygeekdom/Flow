@@ -115,21 +115,18 @@ struct PlayerOverlay: View {
 
     private var topLeftPill: some View {
         HStack(spacing: 14) {
-            Button { controller.togglePictureInPicture() } label: {
-                Image(systemName: controller.isPictureInPictureActive ? "pip.exit" : "pip.enter")
+            IconButton(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture",
+                       systemImage: controller.isPictureInPictureActive ? "pip.exit" : "pip.enter") {
+                controller.togglePictureInPicture()
             }
-            .help("Picture in Picture")
             AirPlayButton(player: controller.player)
                 .frame(width: 18, height: 18)
-                .help("AirPlay")
-            Button { appState.isTheaterMode.toggle() } label: {
-                Image(systemName: appState.isTheaterMode ? "rectangle.inset.filled.and.person.filled" : "rectangle.inset.filled")
+                .tooltip("AirPlay")
+            IconButton(appState.isTheaterMode ? "Exit Theater Mode" : "Theater Mode",
+                       systemImage: appState.isTheaterMode ? "rectangle.inset.filled.and.person.filled" : "rectangle.inset.filled") {
+                appState.isTheaterMode.toggle()
             }
-            .help(appState.isTheaterMode ? "Exit Theater Mode" : "Theater Mode")
-            Button { toggleFullScreen() } label: {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-            }
-            .help("Full Screen")
+            IconButton("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { toggleFullScreen() }
         }
         .font(.system(size: 13, weight: .medium))
         .pill()
@@ -137,7 +134,7 @@ struct PlayerOverlay: View {
 
     private func volumePill(volume: Binding<Float>) -> some View {
         HStack(spacing: 8) {
-            SlimSlider(value: Binding(
+            SlimSlider(label: "Volume", value: Binding(
                 get: { Double(volume.wrappedValue) },
                 set: { volume.wrappedValue = Float($0) }
             ), range: 0...1)
@@ -148,6 +145,7 @@ struct PlayerOverlay: View {
                 Image(systemName: volumeIcon(volume.wrappedValue))
                     .frame(width: 20)
             }
+            .tooltip(volume.wrappedValue > 0 ? "Mute" : "Unmute")
         }
         .font(.system(size: 13, weight: .medium))
         .pill()
@@ -156,11 +154,12 @@ struct PlayerOverlay: View {
     private var centerButtons: some View {
         HStack(spacing: 36) {
             if frameStepButtons { frameStepButton("backward.frame.fill", help: "Previous Frame", forward: false) }
-            circleButton("gobackward.\(skipSeconds)", size: 40) { controller.skipBack() }
-            circleButton(controller.isPlaying ? "pause.fill" : "play.fill", size: 60) {
+            circleButton("gobackward.\(skipSeconds)", label: "Back \(skipSeconds) Seconds", shortcut: "⌘←", size: 40) { controller.skipBack() }
+            circleButton(controller.isPlaying ? "pause.fill" : "play.fill",
+                         label: controller.isPlaying ? "Pause" : "Play", shortcut: "⌘P", size: 60) {
                 controller.togglePlayPause()
             }
-            circleButton("goforward.\(skipSeconds)", size: 40) { controller.skipForward() }
+            circleButton("goforward.\(skipSeconds)", label: "Forward \(skipSeconds) Seconds", shortcut: "⌘→", size: 40) { controller.skipForward() }
             if frameStepButtons { frameStepButton("forward.frame.fill", help: "Next Frame", forward: true) }
         }
     }
@@ -168,8 +167,7 @@ struct PlayerOverlay: View {
     /// The arrows only make sense on a paused picture, as on Android. While the video plays they keep
     /// their place but can't be seen or clicked, so the other buttons don't jump when you pause.
     private func frameStepButton(_ symbol: String, help: String, forward: Bool) -> some View {
-        circleButton(symbol, size: 32) { controller.stepFrame(forward: forward) }
-            .help(help)
+        circleButton(symbol, label: help, size: 32) { controller.stepFrame(forward: forward) }
             .opacity(controller.canStepFrames ? 1 : 0)
             .allowsHitTesting(controller.canStepFrames)
             .accessibilityHidden(!controller.canStepFrames)
@@ -188,7 +186,7 @@ struct PlayerOverlay: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Quality")
+            .tooltip("Quality")
 
             if !controller.captionTracks.isEmpty {
                 Menu {
@@ -212,7 +210,7 @@ struct PlayerOverlay: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("Subtitles")
+                .tooltip("Captions")
             }
 
             Menu {
@@ -230,13 +228,13 @@ struct PlayerOverlay: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .help("Playback Speed")
+            .tooltip("Playback Speed")
 
             Button { controller.isLooping.toggle() } label: {
                 Image(systemName: "repeat")
                     .foregroundStyle(controller.isLooping ? Color.accentColor : .white)
             }
-            .help(controller.isLooping ? "Loop On" : "Loop Off")
+            .tooltip(controller.isLooping ? "Stop Looping" : "Loop Video")
         }
         .font(.system(size: 13, weight: .medium))
         .pill()
@@ -246,6 +244,7 @@ struct PlayerOverlay: View {
         HStack(spacing: 10) {
             Text(Video.format(seconds: controller.currentTime) ?? "0:00")
             SlimSlider(
+                label: "Position",
                 value: Binding(get: { controller.currentTime }, set: { controller.seek(to: $0) }),
                 range: 0...max(controller.duration, 1),
                 onEditingChanged: { isScrubbing = $0; showControls() }
@@ -259,7 +258,8 @@ struct PlayerOverlay: View {
         .glassBackground(in: Capsule())
     }
 
-    private func circleButton(_ symbol: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+    private func circleButton(_ symbol: String, label: String, shortcut: String? = nil, size: CGFloat,
+                              action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: size * 0.42, weight: .semibold))
@@ -267,6 +267,7 @@ struct PlayerOverlay: View {
                 .glassBackground(in: Circle(), interactive: true)
                 .contentShape(Circle())
         }
+        .tooltip(label, shortcut: shortcut)
     }
 
     // MARK: Behaviour
@@ -328,12 +329,19 @@ extension View {
 /// A thin track with a knob, used for the scrubber and volume.
 /// macOS's standard `Slider` is taller and doesn't suit an overlay on video.
 struct SlimSlider: View {
+    /// What VoiceOver calls it.
+    let label: String
     @Binding var value: Double
     var range: ClosedRange<Double>
     var onEditingChanged: (Bool) -> Void = { _ in }
 
     @State private var isHovering = false
     @State private var isDragging = false
+
+    private var percentage: String {
+        let span = range.upperBound - range.lowerBound
+        return span > 0 ? ((value - range.lowerBound) / span).formatted(.percent.precision(.fractionLength(0))) : ""
+    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -365,6 +373,13 @@ struct SlimSlider: View {
             )
         }
         .frame(height: 14)
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityValue(percentage)
+        .accessibilityAdjustableAction { direction in
+            let step = (range.upperBound - range.lowerBound) / 20
+            value = min(max(value + (direction == .increment ? step : -step), range.lowerBound), range.upperBound)
+        }
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovering || isDragging)
     }

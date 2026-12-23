@@ -62,14 +62,12 @@ struct ShortsPlayerView: View {
                 if let short = currentShort {
                     let liked = library.data.isLiked(short.id)
                     let saved = library.data.isSavedShort(short.id)
-                    arrowButton(liked ? "hand.thumbsup.fill" : "hand.thumbsup", help: liked ? "Unlike" : "Like") { library.toggleLike(short) }
+                    arrowButton(liked ? "hand.thumbsup.fill" : "hand.thumbsup", help: liked ? "Unlike" : "Like") { library.toggleLike(short, learns: false) }
                     arrowButton(saved ? "bookmark.fill" : "bookmark", help: saved ? "Remove from Saved Shorts" : "Save to Saved Shorts") { library.toggleSavedShort(short) }
-                    let disliked = library.data.isDisliked(short.id)
-                    arrowButton(disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown", help: disliked ? "Remove Dislike" : "Dislike") { library.toggleDislike(short) }
                     Spacer().frame(height: 8)
                 }
-                arrowButton("chevron.up", help: "Previous Short (↑)") { move(by: -1) }
-                arrowButton("chevron.down", help: "Next Short (↓)") { move(by: 1) }
+                arrowButton("chevron.up", help: "Previous Short", shortcut: "↑") { move(by: -1) }
+                arrowButton("chevron.down", help: "Next Short", shortcut: "↓") { move(by: 1) }
             }
             .padding(.trailing, 20)
         }
@@ -131,7 +129,7 @@ struct ShortsPlayerView: View {
         isFocused = true
     }
 
-    private func arrowButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+    private func arrowButton(_ symbol: String, help: String, shortcut: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
@@ -140,7 +138,7 @@ struct ShortsPlayerView: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(.white)
-        .help(help)
+        .tooltip(help, shortcut: shortcut)
     }
 }
 
