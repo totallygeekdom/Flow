@@ -73,6 +73,9 @@ struct ContentView: View {
                 .navigationDestination(for: HistoryPage.self) { _ in
                     HistoryView().modifier(SwipeBackPage())
                 }
+                .navigationDestination(for: LocalMediaPage.self) { _ in
+                    LocalMediaView().modifier(SwipeBackPage())
+                }
                 .navigationDestination(for: RecapPage.self) { _ in
                     RecapView().modifier(SwipeBackPage())
                 }

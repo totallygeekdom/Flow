@@ -121,6 +121,8 @@ final class LibraryModel {
     /// Teaches both engines. The Swift one always learns, so turning the shared engine
     /// off later still leaves a trained Home.
     private func learn(_ interaction: Interaction, video: Video, description: String? = nil) {
+        // A file on this Mac teaches the recommendations nothing, as on Android.
+        guard !LocalMedia.isLocal(video.id) else { return }
         neuro.record(interaction, video: video, description: description)
         sharedNeuro("record") { try await SharedRecommendations.record(interaction, video: video, description: description) }
     }
@@ -152,8 +154,10 @@ final class LibraryModel {
 
     func didStartWatching(_ video: Video) {
         data.recordWatch(video)
-        home.opened(video.id)
-        sharedNeuro("open") { try await SharedRecommendations.opened(video) }
+        if !LocalMedia.isLocal(video.id) {
+            home.opened(video.id)
+            sharedNeuro("open") { try await SharedRecommendations.opened(video) }
+        }
         save()
     }
 

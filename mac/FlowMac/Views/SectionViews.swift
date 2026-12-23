@@ -119,6 +119,15 @@ struct LibraryView: View {
             }
             Section {
                 RecapEntryRow()
+                NavigationLink(value: LocalMediaPage()) {
+                    Label {
+                        Text("Local media")
+                        Text("Play videos on this Mac").foregroundStyle(.secondary)
+                    } icon: {
+                        Image(systemName: "play.rectangle.on.rectangle")
+                    }
+                    .clickable()
+                }
             }
             Section("History") {
                 let history = library.data.history.filter { matches($0.video) }

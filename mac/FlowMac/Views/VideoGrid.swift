@@ -116,7 +116,7 @@ struct VideoCard: View {
             Color.clear
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay {
-                    AsyncImage(url: DeArrow.cardThumbnail(for: video, branding: branding, answered: brandingAnswered,
+                    AsyncImage(url: LocalMedia.isLocal(video.id) ? video.thumbnailURL : DeArrow.cardThumbnail(for: video, branding: branding, answered: brandingAnswered,
                                                           enabled: dearrowEnabled, thumbnailsOnly: dearrowThumbnailsOnly)) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
                     } placeholder: {
@@ -157,7 +157,7 @@ struct VideoCard: View {
         .contentShape(Rectangle())
         .clickable()
         .task(id: video.id) {
-            guard dearrowEnabled, !video.isShort else { return }
+            guard dearrowEnabled, !video.isShort, !LocalMedia.isLocal(video.id) else { return }
             branding = await DeArrow.branding(for: video.id)
             brandingAnswered = true
         }

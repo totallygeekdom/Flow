@@ -22,8 +22,11 @@ struct WatchActionRow<LikeDislike: View>: View {
     @State private var noteDraft = ""
 
     private var actions: [WatchAction] {
-        WatchAction.row(order: order, hidden: hidden, combineShare: combineShare,
-                        notes: notesEnabled, markWatched: !isLive)
+        let row = WatchAction.row(order: order, hidden: hidden, combineShare: combineShare,
+                                  notes: notesEnabled, markWatched: !isLive)
+        // A file on this Mac has no link and is already here.
+        guard LocalMedia.isLocal(video.id) else { return row }
+        return row.filter { ![.download, .copyLink, .copyAtTime, .share].contains($0) }
     }
 
     var body: some View {

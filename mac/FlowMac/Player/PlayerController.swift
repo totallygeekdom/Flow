@@ -273,7 +273,9 @@ final class PlayerController {
         if openedByYou, UserDefaults.standard.bool(forKey: "openVideosFullscreen") { fullscreenRequests += 1 }
         finishCurrentVideo()
         applySponsorBlockSettings()
-        sponsorBlock.load(video.id)
+        // A file on this Mac: nothing online is asked about it.
+        let isLocal = LocalMedia.isLocal(video.id)
+        if !isLocal { sponsorBlock.load(video.id) }
         player.isMuted = false
         refreshSponsorState()
         related = []
@@ -295,7 +297,9 @@ final class PlayerController {
         defer { if ticket == request { isLoading = false } }
 
         do {
-            var info = try await SharedEngine.player(videoId: video.id)
+            var info = try await isLocal
+                ? LocalMediaStore.shared.playerInfo(for: video)
+                : SharedEngine.player(videoId: video.id)
             guard ticket == request else { return }
             guard let source = info.bestSource(maxHeight: heightCap) else {
                 throw InnerTubeError.noPlayableStream
@@ -353,7 +357,7 @@ final class PlayerController {
             pausedAt = nil
             if !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
             updateNowPlayingInfo()
-            await loadWatchNext(for: info.video.id)
+            if !isLocal { await loadWatchNext(for: info.video.id) }
         } catch {
             // A newer request replaced this one, or you left before it finished: nothing to report.
             guard ticket == request, !Task.isCancelled, !(error is CancellationError),
@@ -460,7 +464,8 @@ final class PlayerController {
 
     /// Watching time for the recap. Only the video that's actually loaded and playing counts.
     private func reportToRecap() {
-        guard let info, info.video.id == requestedID, player.rate != 0 else { return }
+        guard let info, info.video.id == requestedID, player.rate != 0,
+              !LocalMedia.isLocal(info.video.id) else { return }
         Recap.progress(info.video, isLive: info.isLive, position: currentTime, duration: duration)
     }
 

@@ -40,11 +40,14 @@ targets:
         ENABLE_APP_SANDBOX: YES
         ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER: readwrite
         # Lets the app read a backup you pick in the Open dialog (Settings > Backup).
-        ENABLE_USER_SELECTED_FILES: readonly
+        # Local media also moves files to the Trash.
+        ENABLE_USER_SELECTED_FILES: readwrite
         ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
         ENABLE_INCOMING_NETWORK_CONNECTIONS: YES
         CODE_SIGN_IDENTITY: "-"
         CODE_SIGN_STYLE: Manual
+        # Lets the app remember the folders you picked for Local media.
+        CODE_SIGN_ENTITLEMENTS: FlowMac.entitlements
 schemes:
   FlowMac:
     build:
