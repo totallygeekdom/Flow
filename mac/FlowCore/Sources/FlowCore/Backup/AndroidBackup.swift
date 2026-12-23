@@ -11,11 +11,20 @@ public struct AndroidBackup: Sendable {
 
     public enum BackupError: Error, Equatable, LocalizedError {
         case notAFlowBackup
+        case severalBackups
 
         public var errorDescription: String? {
-            "This isn't a Flow backup: it has no app_data.json inside."
+            switch self {
+            case .notAFlowBackup:
+                "That isn't a Flow backup. Choose the flow_master_backup zip from your phone, or the folder it unpacks to."
+            case .severalBackups:
+                "There's more than one Flow backup in there. Choose one of them."
+            }
         }
     }
+
+    /// The most a chosen zip may weigh, so picking some huge file by mistake is turned down unread.
+    static let maxZipSize = 512 * 1024 * 1024
 
     public var appData: AppData
     /// FlowNeuro's brain, still as the JSON text Android wrote. The shared engine reads it.
@@ -28,13 +37,66 @@ public struct AndroidBackup: Sendable {
         self.brainJSON = brainJSON
     }
 
-    /// Opens the zip Android exported.
+    /// Opens what was chosen: the zip Android exported, or the folder it unpacks to
+    /// (Safari unzips downloads by itself). The name and file type don't matter.
+    public init(contentsOf url: URL) throws {
+        let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+        if values.isDirectory == true {
+            try self.init(folder: url)
+        } else {
+            guard (values.fileSize ?? 0) <= Self.maxZipSize else { throw BackupError.notAFlowBackup }
+            try self.init(zip: Data(contentsOf: url))
+        }
+    }
+
+    /// Opens the zip Android exported. Its files may be inside one folder, as when zipped again on a Mac.
     public init(zip data: Data) throws {
-        let archive = try ZipArchive(data: data)
-        guard let json = try archive.data(for: Self.appDataName) else { throw BackupError.notAFlowBackup }
+        let archive: ZipArchive
+        do {
+            archive = try ZipArchive(data: data)
+        } catch ZipArchive.ZipError.notAZip {
+            throw BackupError.notAFlowBackup
+        }
+        var top = ""
+        if !archive.contains(Self.appDataName) {
+            // macOS adds a __MACOSX folder of its own to the zips it makes.
+            let nested = archive.names.filter {
+                let path = $0.split(separator: "/")
+                return path.count == 2 && path[1] == Self.appDataName && path[0] != "__MACOSX"
+            }
+            guard let found = nested.first else { throw BackupError.notAFlowBackup }
+            guard nested.count == 1 else { throw BackupError.severalBackups }
+            top = String(found.dropLast(Self.appDataName.count))
+        }
+        try self.init { try archive.data(for: top + $0) }
+    }
+
+    /// Opens an unpacked backup: `folder` itself, or the one folder inside it that holds one.
+    public init(folder: URL) throws {
+        func holdsBackup(_ directory: URL) -> Bool {
+            FileManager.default.fileExists(atPath: directory.appendingPathComponent(Self.appDataName).path)
+        }
+        var top = folder
+        if !holdsBackup(folder) {
+            let inside = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            let nested = inside.filter(holdsBackup)
+            guard let found = nested.first else { throw BackupError.notAFlowBackup }
+            guard nested.count == 1 else { throw BackupError.severalBackups }
+            top = found
+        }
+        try self.init { name in
+            let file = top.appendingPathComponent(name)
+            guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+            return try Data(contentsOf: file)
+        }
+    }
+
+    /// `file` returns the named file of the backup, or nil if it has none.
+    private init(file: (String) throws -> Data?) throws {
+        guard let json = try file(Self.appDataName) else { throw BackupError.notAFlowBackup }
         rawAppData = json
         appData = try JSONDecoder().decode(AppData.self, from: json)
-        brainJSON = try archive.data(for: Self.brainName).map { String(decoding: $0, as: UTF8.self) }
+        brainJSON = try file(Self.brainName).map { String(decoding: $0, as: UTF8.self) }
     }
 
     // MARK: The JSON, field for field
