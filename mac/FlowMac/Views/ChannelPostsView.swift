@@ -52,7 +52,7 @@ struct ChannelPostsView: View {
                 }
             }
             .padding()
-            .frame(maxWidth: 680)
+            .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
         }
         .pageSelection()
