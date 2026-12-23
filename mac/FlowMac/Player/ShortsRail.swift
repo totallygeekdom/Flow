@@ -66,6 +66,17 @@ struct ShortsRail: View {
                     ForEach(controller.captionTracks, id: \.self) { Text($0.name).tag(CaptionTrack?.some($0)) }
                 }
             }
+            if let tracks = controller.info.flatMap({ $0.video.id == short.id ? $0.audioTracks : nil }), !tracks.isEmpty {
+                Picker("Audio Track", selection: Binding(
+                    get: { controller.audioTrackID ?? tracks.first { $0.isDefault }?.id ?? "" },
+                    set: { id in
+                        guard let track = tracks.first(where: { $0.id == id }) else { return }
+                        Task { await controller.selectAudioTrack(track) }
+                    }
+                )) {
+                    ForEach(tracks) { Text($0.name).tag($0.id) }
+                }
+            }
             Picker("Playback Speed", selection: Binding(get: { controller.shortsRate }, set: { controller.shortsRate = $0 })) {
                 ForEach(PlayerController.rateOptions, id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
             }

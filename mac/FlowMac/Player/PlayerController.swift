@@ -79,6 +79,30 @@ final class PlayerController {
     private var playRate: Float { loopsCurrentVideo ? shortsRate : rate }
     private var heightCap: Int { loopsCurrentVideo ? shortsMaxHeight : maxHeight }
 
+    /// The audio language picked for this video; nil is the original.
+    private(set) var audioTrackID: String?
+
+    /// Carries on from the same place in another of the video's languages.
+    func selectAudioTrack(_ track: AudioTrackChoice) async {
+        guard let info, let source = info.bestSource(maxHeight: heightCap, audioTrack: track.id) else { return }
+        let ticket = request
+        do {
+            let item = try await Self.makeItem(for: source, fallback: info)
+            guard ticket == request else { return }
+            applyQualityCap(to: item)
+            let resume = player.currentTime()
+            let wasPlaying = player.timeControlStatus != .paused
+            player.replaceCurrentItem(with: item)
+            await player.seek(to: resume, toleranceBefore: .zero, toleranceAfter: .zero)
+            guard ticket == request else { return }
+            audioTrackID = track.id
+            streamURL = Self.url(of: source)
+            if wasPlaying { player.rate = playRate }
+        } catch {
+            print("Audio track: couldn't switch to \(track.name): \(error)")
+        }
+    }
+
     /// Holding on the video (or a Short) speeds it up until you let go.
     func setSpeedBoost(_ on: Bool, speed: Float = 2) {
         guard info != nil, player.currentItem != nil, isPlaying else { return }
@@ -344,6 +368,7 @@ final class PlayerController {
         commentsToken = nil
         commentsTurnedOff = false
         collaborators = []
+        audioTrackID = nil
         likeCount = nil
         subscriberText = nil
         liveChatToken = nil
@@ -621,6 +646,7 @@ final class PlayerController {
         commentsToken = nil
         commentsTurnedOff = false
         collaborators = []
+        audioTrackID = nil
         likeCount = nil
         subscriberText = nil
         liveChatToken = nil
@@ -714,7 +740,7 @@ final class PlayerController {
         SharedEngine.reportRefused(url)
         do {
             var fresh = try await SharedEngine.player(videoId: info.video.id)
-            guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap) else { return }
+            guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap, audioTrack: audioTrackID) else { return }
             let item = try await Self.makeItem(for: source, fallback: fresh)
             guard ticket == request else { return }
             applyQualityCap(to: item)

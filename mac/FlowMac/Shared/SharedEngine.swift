@@ -124,6 +124,8 @@ enum SharedEngine {
             isDefaultAudioTrack: stream.isDefaultAudioTrack
         )
         format.fps = stream.fps > 0 ? Int(stream.fps) : nil
+        format.audioTrackID = stream.audioTrackId.isEmpty ? nil : stream.audioTrackId
+        format.audioTrackName = stream.audioTrackName.isEmpty ? nil : stream.audioTrackName
         return format
     }
 
