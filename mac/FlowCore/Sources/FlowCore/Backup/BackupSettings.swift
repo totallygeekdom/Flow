@@ -129,8 +129,6 @@ public enum BackupSettings {
 
         // Player
         .toggle("autoPipEnabled", "auto_pip_enabled"),
-        .toggle("commentsEnabled", "comments_enabled"),
-        .toggle("commentsPreviewEnabled", "comments_preview_enabled"),
         .toggle("videoAmbientModeEnabled", "video_ambient_mode_enabled"),
         .toggle("videoAmbientGlowEnabled", "video_ambient_glow_enabled"),
         .toggle("videoAmbientResponsive", "video_ambient_responsive"),
