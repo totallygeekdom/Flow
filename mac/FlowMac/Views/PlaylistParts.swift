@@ -123,7 +123,7 @@ struct PlaylistHeader<Actions: View>: View {
                             .overlay { Image(systemName: "list.and.film").font(.largeTitle).foregroundStyle(.secondary) }
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .thumbnailShape()
                 .frame(maxWidth: 360)
             Text(title).font(.title.bold())
             if !details.isEmpty { Text(details).foregroundStyle(.secondary) }

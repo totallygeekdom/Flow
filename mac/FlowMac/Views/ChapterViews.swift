@@ -101,7 +101,7 @@ struct ChaptersPanel: View {
                     .padding(3)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .thumbnailShape(Design.rowThumbnailRadius)
     }
 }
 

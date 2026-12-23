@@ -36,11 +36,11 @@ struct SearchView: View {
                     fill: { appState.searchText = $0 }
                 )
             } else {
-                VStack(spacing: 0) {
-                    SearchFilterBar(filter: search.filter) { search.apply($0, library: library) }
-                    SearchResultsBody(isListMode: isListMode) { submit($0) }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                SearchResultsBody(isListMode: isListMode) { submit($0) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .safeAreaBar(edge: .top) {
+                        SearchFilterBar(filter: search.filter) { search.apply($0, library: library) }
+                    }
             }
         }
         .navigationTitle(search.query.isEmpty ? "Search" : search.query)
@@ -77,6 +77,11 @@ struct SearchView: View {
         }
         .searchable(text: $appState.searchText, placement: .toolbar)
         .onSubmit(of: .search) { submit(appState.searchText) }
+        .onChange(of: appState.pendingSearch, initial: true) {
+            guard let query = appState.pendingSearch else { return }
+            appState.pendingSearch = nil
+            submit(query)
+        }
         // Waits for a pause in typing, and drops the request for text you've since changed.
         .task(id: typed) {
             guard suggestionsEnabled, typed.count >= 2, typed != search.query else {

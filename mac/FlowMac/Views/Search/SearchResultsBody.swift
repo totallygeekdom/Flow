@@ -211,7 +211,7 @@ private struct SearchChannelCard: View {
             }
         }
         .padding(14)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
+        .panelSurface()
     }
 
     private var details: String {

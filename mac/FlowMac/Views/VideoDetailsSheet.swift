@@ -19,26 +19,28 @@ struct VideoDetailsSheet: View {
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
             }
             .padding()
-            Divider()
-            List(lines, id: \.label) { line in
-                Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(line.value, forType: .string)
-                } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(line.value)
-                            Text(line.label).font(.caption).foregroundStyle(.secondary)
+            Form {
+                ForEach(lines, id: \.label) { line in
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(line.value, forType: .string)
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(line.value)
+                                Text(line.label).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "doc.on.doc").foregroundStyle(.secondary)
                         }
-                        Spacer()
-                        Image(systemName: "doc.on.doc").foregroundStyle(.secondary)
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .clickable()
+                    .help("Copy \(line.label.lowercased())")
                 }
-                .buttonStyle(.plain)
-                .clickable()
-                .help("Copy \(line.label.lowercased())")
             }
+            .formStyle(.grouped)
         }
         .frame(width: 440, height: 520)
         .task {

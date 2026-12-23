@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Android's PlayerErrorPanel, under the player: what to try when a video won't play.
-/// Android's "Copy logs" isn't here, since the Mac keeps no player log.
+/// The Mac keeps no player log, so "Copy Logs" copies what's known about this failure.
 struct PlayerErrorPanel: View {
     let videoId: String
     let title: String
@@ -26,6 +26,12 @@ struct PlayerErrorPanel: View {
                 } else {
                     retry.buttonStyle(.borderedProminent)
                 }
+                Button("Copy Logs", systemImage: "doc.on.doc") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(report, forType: .string)
+                }
+                .buttonStyle(.bordered)
+                .help("Copy the details of this failure")
                 Button("Open in YouTube", systemImage: "safari") {
                     if let url = URL(string: "https://www.youtube.com/watch?v=\(videoId)") {
                         NSWorkspace.shared.open(url)
@@ -38,6 +44,18 @@ struct PlayerErrorPanel: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var report: String {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        return """
+        Flow Mac \(version), macOS \(ProcessInfo.processInfo.operatingSystemVersionString)
+        \(Date().formatted(.iso8601))
+        Video: \(videoId)
+        \(title)
+        \(controller.errorHint ?? "")
+        \(controller.errorMessage ?? "")
+        """
     }
 
     private var retry: some View {

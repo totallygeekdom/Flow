@@ -218,7 +218,7 @@ private struct QueueThumbnail: View {
             Rectangle().fill(.quaternary)
         }
         .frame(width: width, height: width * 9 / 16)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .thumbnailShape(Design.rowThumbnailRadius)
     }
 }
 

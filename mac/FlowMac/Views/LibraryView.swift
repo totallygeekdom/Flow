@@ -303,7 +303,7 @@ private struct CollectionCard: View {
                             .overlay { Image(systemName: "list.and.film").foregroundStyle(.secondary) }
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .thumbnailShape()
             Text(title).font(.headline).lineLimit(2)
             Text(details).font(.caption).foregroundStyle(.secondary)
         }

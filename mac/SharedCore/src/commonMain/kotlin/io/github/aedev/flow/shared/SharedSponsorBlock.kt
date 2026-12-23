@@ -3,6 +3,8 @@ package io.github.aedev.flow.shared
 import io.github.aedev.flow.data.local.SponsorBlockAction
 import io.github.aedev.flow.data.model.SponsorBlockCategories
 import io.github.aedev.flow.data.model.SponsorBlockSegment
+import io.github.aedev.flow.data.repository.SponsorBlockRepository
+import kotlin.coroutines.cancellation.CancellationException
 import io.github.aedev.flow.player.sponsorblock.SponsorBlockActionPolicy
 import io.github.aedev.flow.player.sponsorblock.SponsorBlockHandler
 import io.github.aedev.flow.ui.components.videoplayer.overlay.findActiveManualSponsorSegment
@@ -66,6 +68,16 @@ class SharedSponsorBlock {
         handler.setStartsOff(startsOff)
         handler.setEnabled(enabled)
     }
+
+    /** The categories a new segment can be given, in Android's order. */
+    val submittableCategories: List<String> get() = SponsorBlockCategories.submittable
+
+    /** Android's "Submit segment". [userId] is this install's private SponsorBlock id. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun submit(videoId: String, startSeconds: Float, endSeconds: Float, category: String, userId: String): Boolean =
+        submissions.submitSegment(videoId, startSeconds, endSeconds, category, userId)
+
+    private val submissions by lazy { SponsorBlockRepository() }
 
     fun load(videoId: String) {
         buttonsUsed.clear()

@@ -61,7 +61,11 @@ struct ContentView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .toolbar { NotificationsButton() }
+                // The spacer gives the bell its own capsule of glass, apart from the page's buttons.
+                .toolbar {
+                    ToolbarSpacer(.fixed)
+                    ToolbarItem { NotificationsButton() }
+                }
                 .navigationDestination(for: NotificationsRoute.self) { _ in
                     NotificationsView().modifier(SwipeBackPage())
                 }

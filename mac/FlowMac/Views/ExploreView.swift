@@ -108,7 +108,8 @@ private struct ShelfRow: View {
                 Spacer()
                 if let params = shelf.moreParams {
                     NavigationLink("See All", value: ExploreSeeAll(category: category, title: shelf.title, moreParams: params))
-                        .buttonStyle(.link)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
                 }
             }
             .padding(.horizontal)

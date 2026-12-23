@@ -69,7 +69,7 @@ struct ChannelNoteCard: View {
                             Spacer(minLength: 0)
                         }
                         .padding(12)
-                        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                        .panelSurface()
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
