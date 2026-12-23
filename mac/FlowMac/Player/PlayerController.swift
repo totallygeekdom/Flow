@@ -83,13 +83,13 @@ final class PlayerController {
     private(set) var commentsToken: String?
     /// YouTube's own like count for the current video, when the watch page has one.
     private(set) var likeCount: Int?
-    /// The video's chapters (shared engine only), in order.
     /// Subtitles: the tracks on offer, the one showing (nil = off), and its lines.
     private(set) var captionTracks: [CaptionTrack] = []
     private(set) var selectedCaption: CaptionTrack?
     private var captionCues: [CaptionCue] = []
     /// The lines to show right now, if subtitles are on.
     var currentCaption: String? { selectedCaption == nil ? nil : CaptionParser.text(in: captionCues, at: currentTime) }
+    /// The video's chapters, in order.
     private(set) var chapters: [Chapter] = []
     var currentChapter: Chapter? { Chapter.current(in: chapters, at: currentTime) }
     /// Set when a video ends and autoplay picked the next one. `ContentView`

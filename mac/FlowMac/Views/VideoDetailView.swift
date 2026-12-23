@@ -12,6 +12,9 @@ struct VideoDetailView: View {
     /// Android's "Return YouTube Dislike" setting (on by default).
     @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
     @State private var votes: ReturnYouTubeDislike.Votes?
+    /// The chapter list is open: in the side column when the window is wide, else over the page.
+    @State private var showsSideChapters = false
+    @State private var showsRowChapters = false
     /// How deep this page sits in the navigation stack, to tell when it's been popped.
     @State private var pageDepth = Int.max
     @State private var pageID = UUID()
@@ -31,19 +34,20 @@ struct VideoDetailView: View {
     var body: some View {
         Group {
             if appState.isTheaterMode {
-                player
+                player(openChapters: nil)
             } else {
                 // Wide windows put "Up next" beside the video, like YouTube on desktop;
                 // narrow ones put it underneath, like Flow on Android.
                 GeometryReader { geometry in
                     let wide = geometry.size.width > 1100
+                    let openChapters: (() -> Void)? = wide ? { showsSideChapters = true } : nil
                     ScrollView {
                         HStack(alignment: .top, spacing: 20) {
                             VStack(alignment: .leading, spacing: 12) {
-                                player
+                                player(openChapters: openChapters)
                                     .aspectRatio(16 / 9, contentMode: .fit)
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
-                                details
+                                details(openChapters: openChapters)
                                 if !wide {
                                     QueueCard()
                                     upNext
@@ -51,11 +55,18 @@ struct VideoDetailView: View {
                                 CommentsSection(videoId: video.id, token: commentsToken)
                             }
                             if wide {
-                                VStack(spacing: 12) {
-                                    QueueCard()
-                                    upNext
+                                // An opened panel takes over the column, as on Android tablets.
+                                if showsSideChapters && hasChapters {
+                                    ChaptersPanel { showsSideChapters = false }
+                                        .frame(width: 380, height: max(geometry.size.height - 32, 300))
+                                        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 10))
+                                } else {
+                                    VStack(spacing: 12) {
+                                        QueueCard()
+                                        upNext
+                                    }
+                                    .frame(width: 380)
                                 }
-                                .frame(width: 380)
                             }
                         }
                         .padding()
@@ -66,6 +77,10 @@ struct VideoDetailView: View {
         .pageSelection()
         .navigationTitle(shown.title)
         // `.task(id:)` runs when the view appears and again if the id changes.
+        .onChange(of: video.id) {
+            showsSideChapters = false
+            showsRowChapters = false
+        }
         .task(id: video.id) {
             await playerController.play(video)
         }
@@ -89,10 +104,15 @@ struct VideoDetailView: View {
         }
     }
 
-    private var player: some View {
+    /// The chapters belong to this page's video once it's the one loaded.
+    private var hasChapters: Bool {
+        playerController.info?.video.id == video.id && !playerController.chapters.isEmpty
+    }
+
+    private func player(openChapters: (() -> Void)?) -> some View {
         ZStack {
             PlayerSurface(playerController: playerController)
-            PlayerOverlay(title: shown.title)
+            PlayerOverlay(title: shown.title, openChapters: openChapters)
             if playerController.isLoading {
                 ProgressView().controlSize(.large)
             } else if let message = playerController.errorMessage {
@@ -104,7 +124,7 @@ struct VideoDetailView: View {
     }
 
     @ViewBuilder
-    private var details: some View {
+    private func details(openChapters: (() -> Void)?) -> some View {
         Text(shown.title)
             .font(.title2.bold())
             .selectableText()
@@ -129,8 +149,14 @@ struct VideoDetailView: View {
             actions
         }
 
-        if playerController.info?.video.id == video.id, !playerController.chapters.isEmpty {
-            ChaptersStrip()
+        if hasChapters {
+            ChaptersRow(count: playerController.chapters.count) {
+                if let openChapters { openChapters() } else { showsRowChapters = true }
+            }
+            .popover(isPresented: $showsRowChapters) {
+                ChaptersPanel { showsRowChapters = false }
+                    .frame(width: 360, height: 420)
+            }
         }
 
         if playerController.info?.video.id == video.id,
@@ -212,66 +238,5 @@ struct VideoDetailView: View {
                 }
             }
         }
-    }
-}
-
-/// The video's chapters in a sideways row. Click one to jump there; the one playing is outlined.
-private struct ChaptersStrip: View {
-    @Environment(PlayerController.self) private var playerController
-
-    var body: some View {
-        let current = playerController.currentChapter
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Chapters").font(.headline)
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(playerController.chapters) { chapter in
-                            Button {
-                                playerController.seek(to: chapter.start)
-                            } label: {
-                                ChapterCard(chapter: chapter, isCurrent: chapter == current)
-                            }
-                            .buttonStyle(.plain)
-                            .clickable()
-                            .id(chapter.id)
-                        }
-                    }
-                }
-                // Keep the playing chapter in view as the video moves on.
-                .onChange(of: current) { _, chapter in
-                    guard let chapter else { return }
-                    withAnimation { proxy.scrollTo(chapter.id, anchor: .center) }
-                }
-            }
-        }
-    }
-}
-
-private struct ChapterCard: View {
-    let chapter: Chapter
-    let isCurrent: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            AsyncImage(url: chapter.thumbnailURL) { image in
-                image.resizable().aspectRatio(contentMode: .fill)
-            } placeholder: {
-                Rectangle().fill(.quaternary)
-            }
-            .frame(width: 160, height: 90)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay {
-                RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: isCurrent ? 3 : 0)
-            }
-            Text(Video.format(seconds: chapter.start) ?? "0:00")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(isCurrent ? Color.accentColor : .secondary)
-            Text(chapter.title)
-                .font(.callout)
-                .lineLimit(2)
-                .frame(width: 160, alignment: .leading)
-        }
-        .contentShape(Rectangle())
     }
 }

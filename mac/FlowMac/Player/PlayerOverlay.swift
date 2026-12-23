@@ -10,9 +10,12 @@ struct PlayerOverlay: View {
     @AppStorage("frameStepButtons") private var frameStepButtons = false
     @AppStorage("overlayNextPrevEnabled") private var nextPreviousButtons = true
     @State private var showsQueue = false
+    @State private var showsChapters = false
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     let title: String
+    /// Opens the chapter list beside the video. Nil when there's no room, so it opens over the player.
+    var openChapters: (() -> Void)?
 
     @State private var isVisible = true
     @State private var hideTask: Task<Void, Never>?
@@ -70,14 +73,11 @@ struct PlayerOverlay: View {
                     Text(title)
                         .font(.title3.weight(.semibold))
                         .lineLimit(1)
+                        .shadow(radius: 4)
                     if let chapter = controller.currentChapter {
-                        Text(chapter.title)
-                            .font(.callout)
-                            .foregroundStyle(.white.opacity(0.8))
-                            .lineLimit(1)
+                        chapterPill(chapter)
                     }
                 }
-                .shadow(radius: 4)
                 Spacer(minLength: 16)
                 optionsPill
             }
@@ -180,6 +180,30 @@ struct PlayerOverlay: View {
             .accessibilityHidden(!controller.canStepFrames)
     }
 
+    /// The current chapter's name; click it for the list of chapters.
+    private func chapterPill(_ chapter: Chapter) -> some View {
+        Button {
+            if let openChapters { openChapters() } else { showsChapters = true }
+        } label: {
+            HStack(spacing: 4) {
+                Text(chapter.title).lineLimit(1)
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.white.opacity(0.7))
+            }
+            .font(.callout.weight(.medium))
+            .frame(maxWidth: 280, alignment: .leading)
+            .fixedSize(horizontal: true, vertical: false)
+            .pill()
+            .contentShape(Capsule())
+        }
+        .help("Chapters")
+        .clickable()
+        .popover(isPresented: $showsChapters) {
+            ChaptersPanel { showsChapters = false }
+                .frame(width: 360, height: 420)
+                .environment(\.colorScheme, .dark)
+        }
+    }
+
     private var optionsPill: some View {
         HStack(spacing: 14) {
             // The way to the queue in full screen and theater mode, where the page's card is hidden.
@@ -262,8 +286,19 @@ struct PlayerOverlay: View {
                 label: "Position",
                 value: Binding(get: { controller.currentTime }, set: { controller.seek(to: $0) }),
                 range: 0...max(controller.duration, 1),
+                gaps: controller.duration > 0 ? controller.chapters.map { $0.start / controller.duration } : [],
                 onEditingChanged: { isScrubbing = $0; showControls() }
             )
+            .overlay(alignment: .top) {
+                if isScrubbing {
+                    ScrubReadout(
+                        time: controller.currentTime,
+                        chapter: controller.currentChapter?.title,
+                        fraction: controller.currentTime / max(controller.duration, 1)
+                    )
+                    .offset(y: -36)
+                }
+            }
             Text("-" + (Video.format(seconds: max(controller.duration - controller.currentTime, 0)) ?? "0:00"))
         }
         .font(.caption.monospacedDigit().weight(.medium))
@@ -295,7 +330,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }
@@ -349,6 +384,8 @@ struct SlimSlider: View {
     let label: String
     @Binding var value: Double
     var range: ClosedRange<Double>
+    /// Fractions of the track where a small gap marks a new chapter.
+    var gaps: [Double] = []
     var onEditingChanged: (Bool) -> Void = { _ in }
 
     @State private var isHovering = false
@@ -366,8 +403,12 @@ struct SlimSlider: View {
             let knob: CGFloat = isHovering || isDragging ? 12 : 8
 
             ZStack(alignment: .leading) {
-                Capsule().fill(.white.opacity(0.25)).frame(height: 4)
-                Capsule().fill(.white).frame(width: geometry.size.width * fraction, height: 4)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.25))
+                    Capsule().fill(.white).frame(width: geometry.size.width * fraction)
+                }
+                .frame(height: 4)
+                .mask(SegmentedTrack(fractions: gaps))
                 Circle()
                     .fill(.white)
                     .frame(width: knob, height: knob)
