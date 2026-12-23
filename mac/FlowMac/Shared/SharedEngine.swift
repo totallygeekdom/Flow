@@ -8,6 +8,18 @@ import FlowShared
 ///
 /// It's the app's only YouTube engine: search, related videos, comments,
 /// playlists, channels, Shorts, Explore, Home recommendations and Subscriptions all go through it.
+/// YouTube won't play a video, in the words Android's player uses.
+struct PlayerRefusal: LocalizedError {
+    let title: String
+    let hint: String
+    /// A new YouTube session may get past it.
+    let offersSessionReset: Bool
+    /// It will still be refused later, so lists can hide the video.
+    let lasting: Bool
+
+    var errorDescription: String? { title }
+}
+
 enum SharedEngine {
     // MARK: Calls views use
 
@@ -22,6 +34,8 @@ enum SharedEngine {
             },
             likeCount: next.likeCount.map { Int($0.int64Value) }
         )
+        found.relatedContinuation = next.relatedContinuation
+        found.commentsTurnedOff = next.commentsTurnedOff
         found.subscriberText = next.subscriberText
         found.liveChatToken = next.liveChatToken
         found.chatReplayToken = next.chatReplayToken
@@ -29,6 +43,15 @@ enum SharedEngine {
     }
 
     /// YouTube refused to serve this stream, so the next player request asks a different client.
+    static func moreRelated(_ continuation: String) async throws -> (videos: [CoreVideo], continuation: String?) {
+        let page = try await FlowYouTube.shared.moreRelated(continuation: continuation)
+        return (page.videos.map(video(from:)), page.continuation)
+    }
+
+    static func resetSession() {
+        FlowPlayer.shared.resetSession()
+    }
+
     static func reportRefused(_ streamURL: URL) {
         FlowPlayer.shared.reportRefused(streamUrl: streamURL.absoluteString)
     }
@@ -41,7 +64,13 @@ enum SharedEngine {
     /// Everything needed to play a video: details, stream URLs and the caption list.
     static func player(videoId: String) async throws -> CorePlayerInfo {
         let answer = try await FlowPlayer.shared.player(videoId: videoId)
-        if let refusal = answer.refusal { throw InnerTubeError.unplayable(reason: refusal) }
+        if let refusal = answer.refusal {
+            guard let error = answer.error else { throw InnerTubeError.unplayable(reason: refusal) }
+            throw PlayerRefusal(
+                title: error.title, hint: error.hint,
+                offersSessionReset: error.offersSessionReset, lasting: error.lasting
+            )
+        }
         let video = CoreVideo(
             id: answer.videoId,
             title: answer.title,
@@ -91,12 +120,6 @@ enum SharedEngine {
     /// A page of comments.
     static func comments(_ token: String) async throws -> CoreCommentsPage {
         return commentsPage(from: try await FlowYouTube.shared.comments(token: token))
-    }
-
-    /// The Shorts feed, or its next stretch. Always the shared engine: FlowCore has no Shorts feed.
-    static func shortsFeed(continuation: String? = nil) async throws -> (shorts: [CoreVideo], continuation: String?) {
-        let page = try await FlowYouTube.shared.shortsFeed(continuation: continuation)
-        return (page.videos.map(video(from:)), page.continuation)
     }
 
     /// A channel's community posts, or the next page. Always the shared engine.
@@ -184,8 +207,8 @@ enum SharedEngine {
 
     private static func commentsPage(from page: SharedCommentPage) -> CoreCommentsPage {
         var result = CoreCommentsPage(
-            comments: page.comments.map { shared in
-                CoreComment(
+            comments: page.comments.map { shared -> CoreComment in
+                var comment = CoreComment(
                     id: shared.id,
                     author: shared.author,
                     authorChannelId: shared.authorChannelId.isEmpty ? nil : shared.authorChannelId,
@@ -196,6 +219,10 @@ enum SharedEngine {
                     replyCount: Int(shared.replyCount),
                     repliesToken: shared.repliesToken
                 )
+                if shared.isPinned {
+                    comment.pinnedText = shared.pinnedByText.isEmpty ? "Pinned by creator" : shared.pinnedByText
+                }
+                return comment
             },
             countText: page.totalText,
             continuation: page.continuation

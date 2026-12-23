@@ -93,8 +93,9 @@ enum SharedHome {
         try await shared.start(directory: directory.path)
     }
 
-    static func update(_ data: LibraryData, feed: [CoreVideo], preferences: HomePreferences) async throws {
-        let library = SharedHomeLibrary(
+    /// What the Kotlin feeds read from the Mac's library.
+    static func sharedLibrary(_ data: LibraryData, feed: [CoreVideo]) -> SharedHomeLibrary {
+        SharedHomeLibrary(
             subscriptions: data.subscriptions.map {
                 SharedChannel(id: $0.id, name: $0.name, thumbnailUrl: $0.thumbnailURL?.absoluteString ?? "", subscriberCount: 0)
             },
@@ -118,6 +119,10 @@ enum SharedHome {
             playlistVideos: (data.watchLater + data.userPlaylists.flatMap(\.videos)).map(SharedRecommendations.sharedVideo),
             blockedChannelIds: data.blockedChannels.map(\.id)
         )
+    }
+
+    static func update(_ data: LibraryData, feed: [CoreVideo], preferences: HomePreferences) async throws {
+        let library = sharedLibrary(data, feed: feed)
         let settings = SharedHomeSettings(
             region: preferences.region,
             subscriptionsOnHome: preferences.subscriptionsOnHome,

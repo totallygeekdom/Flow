@@ -130,6 +130,11 @@ struct CommentRow: View {
             .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 4) {
+                if let pinned = comment.pinnedText {
+                    Label(pinned, systemImage: "pin.fill")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
                 HStack(spacing: 6) {
                     authorName
                     if let published = comment.publishedText {
