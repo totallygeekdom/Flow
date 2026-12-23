@@ -400,7 +400,7 @@ final class PlayerController {
             } else {
                 info = try await isLocal
                     ? LocalMediaStore.shared.playerInfo(for: video)
-                    : SharedEngine.player(videoId: video.id)
+                    : playerInfo(for: video.id)
                 guard ticket == request else { return }
                 guard let best = info.bestSource(maxHeight: heightCap) else {
                     throw InnerTubeError.noPlayableStream
@@ -713,6 +713,26 @@ final class PlayerController {
         // Not you opening it: don't go fullscreen or hold it paused again.
         advancingTo = video.id
         await play(video)
+    }
+
+    /// Stream addresses asked for ahead of time, for the Shorts next in line.
+    @ObservationIgnored private var prepared: [String: (at: Date, info: Task<PlayerInfo, Error>)] = [:]
+
+    /// Asks for a Short's streams before you get to it, as Android prepares the neighbouring ones.
+    func prepare(_ videoId: String) {
+        // YouTube's addresses go stale, so an old answer is asked for again.
+        prepared = prepared.filter { $0.value.at.timeIntervalSinceNow > -600 }
+        guard prepared[videoId] == nil, !LocalMedia.isLocal(videoId), downloadedCopy(videoId) == nil else { return }
+        prepared[videoId] = (Date(), Task { try await SharedEngine.player(videoId: videoId) })
+    }
+
+    private func playerInfo(for videoId: String) async throws -> PlayerInfo {
+        // Used once: whatever goes wrong next is asked about afresh.
+        if let ahead = prepared.removeValue(forKey: videoId), ahead.at.timeIntervalSinceNow > -600,
+           let info = try? await ahead.info.value {
+            return info
+        }
+        return try await SharedEngine.player(videoId: videoId)
     }
 
     /// HLS picks its own quality as bandwidth allows; this caps it.

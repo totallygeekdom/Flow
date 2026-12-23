@@ -184,6 +184,11 @@ struct ShortsPlayerView: View {
         // Android reads on once six or fewer are left.
         if shorts.count - index <= 6 { Task { await loadMore() } }
         await controller.play(video(for: short))
+        // Only once this one is up, so the next ones never hold it back.
+        guard currentID == id else { return }
+        for offset in 1...2 {
+            if let next = shorts[safe: index + offset] { controller.prepare(next.id) }
+        }
     }
 
     private func read(_ id: String) async {
