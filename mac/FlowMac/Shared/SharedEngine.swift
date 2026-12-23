@@ -39,6 +39,13 @@ enum SharedEngine {
         found.subscriberText = next.subscriberText
         found.liveChatToken = next.liveChatToken
         found.chatReplayToken = next.chatReplayToken
+        found.heatmap = next.heatmap.map { map in
+            Heatmap(
+                points: map.points.map { Heatmap.Point(seconds: $0.seconds, intensity: $0.intensity) },
+                peak: map.peakEnd > map.peakStart && map.peakStart >= 0 ? map.peakStart...map.peakEnd : nil,
+                peakLabel: map.peakLabel
+            )
+        }
         return found
     }
 

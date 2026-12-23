@@ -14,11 +14,12 @@ struct PlayerSurface: NSViewRepresentable {
     var watchesWindow = false
     /// Lets whatever is behind show where the video leaves black bars.
     var clearBackground = false
+    var gravity: AVLayerVideoGravity = .resizeAspect
 
     func makeNSView(context: Context) -> PlayerLayerView {
         let view = PlayerLayerView()
         view.playerLayer.player = playerController.player
-        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.videoGravity = gravity
         if ownsPictureInPicture {
             playerController.pictureInPicture = AVPictureInPictureController(playerLayer: view.playerLayer)
         }
@@ -31,6 +32,7 @@ struct PlayerSurface: NSViewRepresentable {
     }
 
     func updateNSView(_ view: PlayerLayerView, context: Context) {
+        view.playerLayer.videoGravity = gravity
         view.layer?.backgroundColor = clearBackground ? NSColor.clear.cgColor : NSColor.black.cgColor
     }
 }

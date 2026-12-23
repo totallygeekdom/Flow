@@ -21,6 +21,12 @@ struct PlayerOverlay: View {
     @AppStorage("overlayCommentsEnabled") private var commentsButton = true
     @AppStorage("overlaySleepTimerEnabled") private var sleepTimerButton = true
     @AppStorage("scrubPreviewStyle") private var previewStyle = "STRIP"
+    @AppStorage("overlayAudioOnlyEnabled") private var soundOnlyButton = true
+    @AppStorage("portraitIdleProgressBar") private var idleProgressBar = "ON_VIDEO"
+    @AppStorage("fullscreenZoomToFill") private var zoomToFill = false
+    @AppStorage("liveChatEnabled") private var liveChatEnabled = true
+    /// The right-hand time: what's left, or the whole length. Android starts on the length.
+    @State private var showsRemaining = false
     @State private var showsSpeed = false
     @State private var showsSleepTimer = false
     @State private var showsQueue = false
@@ -32,6 +38,10 @@ struct PlayerOverlay: View {
     var openPanel: ((VideoPanel) -> Void)?
     /// Opens the comments beside (or under) the video. Nil when the video has none to open.
     var openComments: (() -> Void)?
+    /// Theater mode or full screen, where Android's full-screen buttons apply.
+    var fills = false
+    /// Android's fit (0), stretch (1) and zoom (2), used while the video fills the window.
+    @Binding var resizeMode: Int
 
     @State private var isVisible = true
     @State private var hideTask: Task<Void, Never>?
@@ -52,6 +62,9 @@ struct PlayerOverlay: View {
                     .transition(.opacity)
                 controls(volume: $controller.volume)
                     .transition(.opacity)
+            } else if !fills, idleProgressBar != "OFF" {
+                idleProgress
+                    .transition(.opacity)
             }
 
             if let countdown = controller.countdown {
@@ -69,6 +82,8 @@ struct PlayerOverlay: View {
         .background(MouseMoveTracker { showControls() })
         .onChange(of: controller.isPlaying) { showControls() }
         .onAppear { showControls() }
+        // "Zoom to fill screen" starts full screen zoomed; leaving it goes back to fit.
+        .onChange(of: fills, initial: true) { resizeMode = fills && zoomToFill ? 2 : 0 }
         .animation(.easeInOut(duration: 0.25), value: isVisible)
     }
 
@@ -92,6 +107,9 @@ struct PlayerOverlay: View {
                         .font(.title3.weight(.semibold))
                         .lineLimit(1)
                         .shadow(radius: 4)
+                    if fills, let channel = controller.info?.video.channelName, !channel.isEmpty {
+                        Text(channel).font(.callout).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                    }
                     if let chapter = controller.currentChapter {
                         chapterPill(chapter)
                     }
@@ -130,6 +148,18 @@ struct PlayerOverlay: View {
                     controller.togglePictureInPicture()
                 }
             }
+            if fills {
+                IconButton("Resize: \(Self.resizeLabels[resizeMode])", systemImage: Self.resizeSymbols[resizeMode]) {
+                    resizeMode = (resizeMode + 1) % 3
+                }
+            }
+            if soundOnlyButton {
+                Button { controller.setSoundOnly(!controller.isSoundOnly) } label: {
+                    Image(systemName: "headphones")
+                        .foregroundStyle(controller.isSoundOnly ? Color.accentColor : .white)
+                }
+                .tooltip(controller.isSoundOnly ? "Turn Sound Only Off" : "Sound Only")
+            }
             if airPlayButton {
                 AirPlayButton(player: controller.player)
                     .frame(width: 18, height: 18)
@@ -144,6 +174,27 @@ struct PlayerOverlay: View {
         .font(.system(size: 13, weight: .medium))
         .pill()
         .clickable()
+    }
+
+    private static let resizeLabels = ["Fit", "Fill", "Zoom"]
+    private static let resizeSymbols = ["aspectratio", "arrow.up.left.and.down.right.and.arrow.up.right.and.down.left", "plus.magnifyingglass"]
+
+    /// Android's thin bar along the bottom while the controls are hidden.
+    private var idleProgress: some View {
+        VStack {
+            Spacer()
+            GeometryReader { geometry in
+                let fraction = controller.duration > 0 ? min(controller.currentTime / controller.duration, 1) : 0
+                ZStack(alignment: .leading) {
+                    Rectangle().fill(.white.opacity(0.25))
+                    Rectangle().fill(Color.accentColor).frame(width: geometry.size.width * fraction)
+                }
+            }
+            .frame(height: 3)
+            .offset(y: idleProgressBar == "BELOW_VIDEO" ? 3 : 0)
+        }
+        .opacity(controller.info?.isLive == true || controller.duration <= 0 ? 0 : 1)
+        .allowsHitTesting(false)
     }
 
     private func volumePill(volume: Binding<Float>) -> some View {
@@ -166,6 +217,14 @@ struct PlayerOverlay: View {
         .clickable()
     }
 
+    private var playSymbol: String {
+        controller.hasEnded ? "arrow.counterclockwise" : controller.isPlaying ? "pause.fill" : "play.fill"
+    }
+
+    private var playLabel: String {
+        controller.hasEnded ? "Replay" : controller.isPlaying ? "Pause" : "Play"
+    }
+
     /// The arrows only make sense on a paused picture, as on Android.
     private var showsFrameStep: Bool { frameStepButtons && controller.canStepFrames }
 
@@ -179,9 +238,13 @@ struct PlayerOverlay: View {
                 }
                 if showsFrameStep { frameStepButton("backward.frame.fill", help: "Previous Frame", forward: false) }
                 circleButton("gobackward.\(skipSeconds)", label: "Back \(skipSeconds) Seconds", shortcut: "⌘←", size: 40) { controller.skipBack() }
-                circleButton(controller.isPlaying ? "pause.fill" : "play.fill",
-                             label: controller.isPlaying ? "Pause" : "Play", shortcut: "⌘P", size: 60) {
+                circleButton(playSymbol, label: playLabel, shortcut: "⌘P", size: 60) {
                     controller.togglePlayPause()
+                }
+                .overlay {
+                    if controller.isBuffering {
+                        ProgressView().controlSize(.large).allowsHitTesting(false)
+                    }
                 }
                 circleButton("goforward.\(skipSeconds)", label: "Forward \(skipSeconds) Seconds", shortcut: "⌘→", size: 40) { controller.skipForward() }
                 if showsFrameStep { frameStepButton("forward.frame.fill", help: "Next Frame", forward: true) }
@@ -311,17 +374,21 @@ struct PlayerOverlay: View {
     private var optionsPill: some View {
         HStack(spacing: 14) {
             // The way to the queue in full screen and theater mode, where the page's card is hidden.
-            if controller.queue.isVisible {
+            if fills, controller.queue.isVisible {
                 IconButton("Playlist queue", systemImage: "list.triangle") {
                     if let openPanel { openPanel(.queue) } else { showsQueue = true }
                 }
                     .popover(isPresented: $showsQueue) { QueuePanel().environment(\.colorScheme, .dark) }
             }
             if let openPanel {
-                Button { openPanel(.settings(.main)) } label: {
+                Button { openPanel(.settings(.quality)) } label: {
                     Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
                 }
-                .tooltip("Player Settings")
+                .tooltip("Quality")
+                if fills, hasLiveChat {
+                    IconButton("Live Chat", systemImage: "bubble.left.and.bubble.right") { openPanel(.liveChat) }
+                }
+                IconButton("Player Settings", systemImage: "gearshape") { openPanel(.settings(.main)) }
             } else {
                 playerMenu
             }
@@ -350,9 +417,11 @@ struct PlayerOverlay: View {
                     Image(systemName: controller.autoplay ? "play.circle.fill" : "play.circle")
                 }
                 .tooltip(controller.autoplay ? "Turn Autoplay Off" : "Turn Autoplay On")
+                .disabled(controller.isLooping)
+                .opacity(controller.isLooping ? 0.4 : 1)
             }
 
-            if commentsButton, let openComments {
+            if commentsButton, fills, let openComments {
                 IconButton("Comments", systemImage: "text.bubble", action: openComments)
             }
 
@@ -372,12 +441,6 @@ struct PlayerOverlay: View {
                     controller.toggleSponsorBlockForVideo()
                 }
             }
-
-            Button { controller.isLooping.toggle() } label: {
-                Image(systemName: "repeat")
-                    .foregroundStyle(controller.isLooping ? Color.accentColor : .white)
-            }
-            .tooltip(controller.isLooping ? "Stop Looping" : "Loop Video")
         }
         .font(.system(size: 13, weight: .medium))
         .pill()
@@ -400,11 +463,17 @@ struct PlayerOverlay: View {
                     ForEach(PlayerController.rateOptions, id: \.self) { Text(rateLabel($0)).tag($0) }
                 }
             }
+            Toggle("Loop Video", isOn: Binding(get: { controller.isLooping }, set: { controller.isLooping = $0 }))
+            Toggle("Autoplay Next", isOn: Binding(get: { controller.autoplay }, set: { controller.autoplay = $0 }))
+                .disabled(controller.isLooping)
             Button(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture") {
                 controller.togglePictureInPicture()
             }
         } label: {
-            Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
+            HStack(spacing: 4) {
+                Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
+                Image(systemName: "gearshape")
+            }
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -414,6 +483,10 @@ struct PlayerOverlay: View {
         .popover(isPresented: Binding(get: { showsSpeed && !speedIndicator }, set: { showsSpeed = $0 })) {
             SpeedSliderPanel()
         }
+    }
+
+    private var hasLiveChat: Bool {
+        liveChatEnabled && (controller.info?.isLive == true ? controller.liveChatToken : controller.chatReplayToken) != nil
     }
 
     @ViewBuilder
@@ -468,7 +541,38 @@ struct PlayerOverlay: View {
         }
     }
 
+    @ViewBuilder
     private var scrubber: some View {
+        if controller.info?.isLive == true {
+            // A stream has no length to scrub: the button jumps to what's happening now.
+            HStack {
+                Button { controller.seekToLive() } label: {
+                    HStack(spacing: 6) {
+                        Circle().fill(.red).frame(width: 7, height: 7)
+                        Text("LIVE").font(.caption.weight(.bold))
+                    }
+                    .pill()
+                    .contentShape(Capsule())
+                }
+                .tooltip("Jump to Live")
+                .clickable()
+                Spacer()
+            }
+        } else {
+            seekBar
+        }
+    }
+
+    /// The peak's name is shown with the chapter while scrubbing through it.
+    private func scrubTitle(at time: Double) -> String? {
+        let peak = controller.heatmap.flatMap { map in
+            map.peak?.contains(time) == true && !map.peakLabel.isEmpty ? map.peakLabel : nil
+        }
+        let parts = [controller.currentChapter?.title, peak].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private var seekBar: some View {
         HStack(spacing: 10) {
             Text(Video.format(seconds: controller.currentTime) ?? "0:00")
             SlimSlider(
@@ -477,15 +581,24 @@ struct PlayerOverlay: View {
                 range: 0...max(controller.duration, 1),
                 gaps: controller.duration > 0 ? controller.chapters.map { $0.start / controller.duration } : [],
                 marks: seekBarMarks,
+                buffered: controller.bufferedTime / max(controller.duration, 1),
                 onEditingChanged: { isScrubbing = $0; controller.isScrubbing = $0; showControls() }
             )
+            .background(alignment: .top) {
+                if let heatmap = controller.heatmap, controller.duration > 0 {
+                    HeatmapCurve(heatmap: heatmap, duration: controller.duration)
+                        .frame(height: 24)
+                        .offset(y: -28)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay(alignment: .top) {
                 if isScrubbing {
                     let fraction = controller.currentTime / max(controller.duration, 1)
                     // Android's order from the bar up: the preview pictures, then the time and chapter.
                     ScrubReadout(
                         time: controller.currentTime,
-                        chapter: controller.currentChapter?.title,
+                        chapter: scrubTitle(at: controller.currentTime),
                         segment: segmentAt(controller.currentTime),
                         fraction: fraction
                     )
@@ -497,7 +610,13 @@ struct PlayerOverlay: View {
                     }
                 }
             }
-            Text("-" + (Video.format(seconds: max(controller.duration - controller.currentTime, 0)) ?? "0:00"))
+            Button { showsRemaining.toggle() } label: {
+                Text(showsRemaining
+                     ? "-" + (Video.format(seconds: max(controller.duration - controller.currentTime, 0)) ?? "0:00")
+                     : Video.format(seconds: controller.duration) ?? "0:00")
+            }
+            .tooltip(showsRemaining ? "Show Length" : "Show Time Left")
+            .clickable()
         }
         .font(.caption.monospacedDigit().weight(.medium))
         .foregroundStyle(.white.opacity(0.85))
@@ -586,6 +705,8 @@ struct SlimSlider: View {
     var gaps: [Double] = []
     /// Colored stretches of the track (SponsorBlock segments), as fractions.
     var marks: [Mark] = []
+    /// How much of the track has loaded, as a fraction.
+    var buffered: Double = 0
 
     struct Mark {
         let start: Double
@@ -612,6 +733,8 @@ struct SlimSlider: View {
             ZStack(alignment: .leading) {
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.25))
+                    Capsule().fill(.white.opacity(0.3))
+                        .frame(width: geometry.size.width * min(max(buffered, 0), 1))
                     Capsule().fill(.white).frame(width: geometry.size.width * fraction)
                     ForEach(marks.indices, id: \.self) { index in
                         let mark = marks[index]
@@ -695,5 +818,42 @@ struct MouseMoveTracker: NSViewRepresentable {
         override func mouseExited(with event: NSEvent) { onExit() }
         // Let clicks pass through to the SwiftUI views on top.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+/// Android's "most replayed" curve above the seek bar, with the peak filled harder.
+struct HeatmapCurve: View {
+    let heatmap: Heatmap
+    let duration: Double
+
+    var body: some View {
+        Canvas { context, size in
+            guard let first = heatmap.points.first, let last = heatmap.points.last else { return }
+            func point(_ at: Heatmap.Point) -> CGPoint {
+                CGPoint(x: min(max(at.seconds / duration, 0), 1) * size.width,
+                        y: size.height - min(max(at.intensity, 0.1), 1) * size.height)
+            }
+            var path = Path()
+            path.move(to: CGPoint(x: 0, y: size.height))
+            path.addLine(to: CGPoint(x: 0, y: point(first).y))
+            var previous = point(first)
+            for sample in heatmap.points.dropFirst() {
+                let current = point(sample)
+                path.addQuadCurve(to: CGPoint(x: (previous.x + current.x) / 2, y: (previous.y + current.y) / 2),
+                                  control: previous)
+                previous = current
+            }
+            path.addLine(to: CGPoint(x: size.width, y: point(last).y))
+            path.addLine(to: CGPoint(x: size.width, y: size.height))
+            path.closeSubpath()
+            context.fill(path, with: .color(.white.opacity(0.22)))
+            if let peak = heatmap.peak {
+                let left = peak.lowerBound / duration * size.width
+                let right = peak.upperBound / duration * size.width
+                var clipped = context
+                clipped.clip(to: Path(CGRect(x: left, y: 0, width: right - left, height: size.height)))
+                clipped.fill(path, with: .color(.white.opacity(0.3)))
+            }
+        }
     }
 }

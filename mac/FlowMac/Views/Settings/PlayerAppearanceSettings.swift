@@ -18,6 +18,8 @@ struct PlayerAppearanceSettings: View {
     static let ambientGlow = SettingInfo("Ambient glow", "The video's colors glow around the player")
     static let ambientMotion = SettingInfo("Ambient motion", "How quickly the colors follow the video")
     static let frameStep = SettingInfo("Frame Step Buttons", "Show step-back and step-forward arrows while paused")
+    static let idleProgress = SettingInfo("Progress Bar While Controls Are Hidden", "A thin line along the bottom of the video")
+    static let zoomToFill = SettingInfo("Zoom to Fill Screen", "Full screen starts zoomed, cropping any black bars")
     static let miniPlayerSize = SettingInfo("Mini Player Size")
     static let miniPlayerSkip = SettingInfo("Show Skip Buttons", "Show rewind and forward buttons on the mini player")
 
@@ -26,6 +28,8 @@ struct PlayerAppearanceSettings: View {
     @AppStorage("videoAmbientGlowEnabled") private var ambientGlowEnabled = false
     @AppStorage("videoAmbientResponsive") private var ambientResponsive = false
     @AppStorage("frameStepButtons") private var frameStepButtons = false
+    @AppStorage("portraitIdleProgressBar") private var idleProgressBar = "ON_VIDEO"
+    @AppStorage("fullscreenZoomToFill") private var zoomToFill = false
     @AppStorage("miniPlayerScale") private var miniPlayerScale = 0.45
     @AppStorage("miniPlayerShowSkipControls") private var miniPlayerShowSkipControls = false
 
@@ -46,6 +50,12 @@ struct PlayerAppearanceSettings: View {
                     Text("Single frame").tag("FRAME")
                 }
                 SettingToggle(Self.frameStep, isOn: $frameStepButtons)
+                SettingPicker(Self.idleProgress, selection: $idleProgressBar) {
+                    Text("On the video").tag("ON_VIDEO")
+                    Text("Below the video").tag("BELOW_VIDEO")
+                    Text("Off").tag("OFF")
+                }
+                SettingToggle(Self.zoomToFill, isOn: $zoomToFill)
             }
             Section("Mini player") {
                 SettingPicker(Self.miniPlayerSize, selection: $miniPlayerScale) {

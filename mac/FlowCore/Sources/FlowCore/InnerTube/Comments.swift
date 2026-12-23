@@ -87,6 +87,8 @@ public struct WatchNext: Sendable {
     /// Where a stream's chat starts, live or replayed.
     public var liveChatToken: String?
     public var chatReplayToken: String?
+    /// The "most replayed" curve over the seek bar.
+    public var heatmap: Heatmap?
     /// Where the next page of [related] loads from.
     public var relatedContinuation: String?
     public var commentsTurnedOff = false
@@ -116,5 +118,30 @@ public struct Chapter: Hashable, Sendable, Identifiable {
     /// The chapter playing at `time`: the last one that starts at or before it.
     public static func current(in chapters: [Chapter], at time: Double) -> Chapter? {
         chapters.last { $0.start <= time + 0.5 }
+    }
+}
+
+/// How often each part of a video is replayed.
+public struct Heatmap: Equatable, Sendable {
+    public struct Point: Equatable, Sendable {
+        public var seconds: Double
+        /// 0 to 1.
+        public var intensity: Double
+
+        public init(seconds: Double, intensity: Double) {
+            self.seconds = seconds
+            self.intensity = intensity
+        }
+    }
+
+    public var points: [Point]
+    /// The stretch YouTube labels "Most replayed".
+    public var peak: ClosedRange<Double>?
+    public var peakLabel: String
+
+    public init(points: [Point], peak: ClosedRange<Double>?, peakLabel: String) {
+        self.points = points
+        self.peak = peak
+        self.peakLabel = peakLabel
     }
 }

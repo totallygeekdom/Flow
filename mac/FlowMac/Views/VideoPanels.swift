@@ -18,7 +18,7 @@ enum VideoPanel: Equatable {
 }
 
 enum PlayerSettingsPage: Equatable {
-    case main, quality, speed, captions
+    case main, quality, speed, captions, audio, sleepTimer, note
 }
 
 /// The heading every side panel shares: its title, and the button that closes it.
@@ -124,6 +124,14 @@ struct PlayerSettingsPanel: View {
     var onClose: () -> Void
     @Environment(PlayerController.self) private var controller
     @AppStorage("speedSliderEnabled") private var speedSlider = false
+    @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
+    @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
+    @AppStorage("fullscreenZoomToFill") private var zoomToFill = false
+    @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = false
+    @AppStorage("notesEnabled") private var personalNotes = true
+    @AppStorage("videoNotesEnabled") private var videoNotes = true
+    @Environment(LibraryModel.self) private var library
+    @State private var noteDraft = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -142,6 +150,9 @@ struct PlayerSettingsPanel: View {
         case .quality: "Quality"
         case .speed: "Playback Speed"
         case .captions: "Captions"
+        case .audio: "Audio Track"
+        case .sleepTimer: "Sleep Timer"
+        case .note: "Note"
         }
     }
 
@@ -149,16 +160,7 @@ struct PlayerSettingsPanel: View {
     private var rows: some View {
         switch page {
         case .main:
-            PanelRow(title: "Quality", value: "\(controller.maxHeight)p", opensPage: true) { open(.quality) }
-            PanelRow(title: "Playback Speed", value: rateLabel(controller.rate), opensPage: true) { open(.speed) }
-            if !controller.captionTracks.isEmpty {
-                PanelRow(title: "Captions", value: controller.selectedCaption?.name ?? "Off", opensPage: true) {
-                    open(.captions)
-                }
-            }
-            PanelRow(title: controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture") {
-                controller.togglePictureInPicture()
-            }
+            mainRows
         case .quality:
             ForEach(PlayerController.qualityOptions, id: \.self) { height in
                 PanelRow(title: "\(height)p", isChosen: controller.maxHeight == height) { controller.maxHeight = height }
@@ -184,7 +186,114 @@ struct PlayerSettingsPanel: View {
             Divider()
             SettingsLink { Text("Subtitle Style…") }
                 .padding(12)
+        case .audio:
+            ForEach(audioTracks) { track in
+                PanelRow(title: track.name, isChosen: isChosen(track)) {
+                    Task { await controller.selectAudioTrack(track) }
+                }
+            }
+        case .sleepTimer:
+            SleepTimerPanel(inSidePanel: true)
+        case .note:
+            noteEditor
         }
+    }
+
+    private var audioTracks: [AudioTrackChoice] { controller.info?.audioTracks ?? [] }
+
+    private func isChosen(_ track: AudioTrackChoice) -> Bool {
+        controller.audioTrackID.map { $0 == track.id } ?? track.isDefault
+    }
+
+    /// Android's player settings, in its order.
+    @ViewBuilder
+    private var mainRows: some View {
+        @Bindable var controller = controller
+
+        section("Video")
+        PanelRow(title: "Quality", value: "\(controller.maxHeight)p", opensPage: true) { open(.quality) }
+
+        section("Playback")
+        PanelRow(title: "Playback Speed", value: rateLabel(controller.rate), opensPage: true) { open(.speed) }
+        switchRow("Loop Video", isOn: $controller.isLooping)
+        switchRow("Autoplay Next", isOn: $controller.autoplay)
+            .disabled(controller.isLooping)
+        if sponsorBlockEnabled, !controller.sponsorSegments.isEmpty {
+            switchRow("SponsorBlock for This Video", isOn: Binding(
+                get: { !controller.isSponsorBlockOffForVideo },
+                set: { if $0 == controller.isSponsorBlockOffForVideo { controller.toggleSponsorBlockForVideo() } }
+            ))
+        }
+
+        if personalNotes, videoNotes, let info = controller.info, !info.isLive {
+            section("Note")
+            let stamp = Video.format(seconds: controller.currentTime) ?? "0:00"
+            PanelRow(title: "Note at \(stamp)", opensPage: true) {
+                let existing = library.data.videoNotes[info.video.id] ?? ""
+                noteDraft = existing.isEmpty ? "\(stamp) " : "\(existing)\n\(stamp) "
+                open(.note)
+            }
+        }
+
+        if !audioTracks.isEmpty {
+            section("Audio")
+            PanelRow(title: "Audio Track", value: audioTracks.first(where: isChosen)?.name, opensPage: true) {
+                open(.audio)
+            }
+        }
+
+        if !controller.captionTracks.isEmpty {
+            section("Captions")
+            PanelRow(title: "Subtitles", value: controller.selectedCaption?.name ?? "Off", opensPage: true) {
+                open(.captions)
+            }
+        }
+
+        section("Controls")
+        PanelRow(title: controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture") {
+            controller.togglePictureInPicture()
+        }
+        PanelRow(title: "Sleep Timer", opensPage: true) { open(.sleepTimer) }
+
+        section("Display")
+        switchRow("Ambient Mode", isOn: $ambientMode)
+        switchRow("Ambient Glow", isOn: $ambientGlow)
+        switchRow("Zoom to Fill Screen", isOn: $zoomToFill)
+        switchRow("Stats for Nerds", isOn: $controller.showsStats)
+    }
+
+    private var noteEditor: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            TextEditor(text: $noteDraft)
+                .font(.body)
+                .frame(minHeight: 160)
+            Button("Save") {
+                if let video = controller.info?.video { library.setNote(noteDraft, on: video) }
+                open(.main)
+            }
+            .keyboardShortcut(.defaultAction)
+        }
+        .padding(12)
+    }
+
+    private func section(_ name: String) -> some View {
+        Text(name)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 2)
+    }
+
+    private func switchRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(isOn: isOn) {
+            Text(title).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toggleStyle(.switch)
+        .controlSize(.mini)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
     }
 
     private func rateLabel(_ rate: Float) -> String {

@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import FlowCore
 
@@ -33,6 +34,8 @@ struct VideoDetailView: View {
     /// The one-column page folds comments to their latest one until you open them.
     @State private var commentsOpen = false
     @State private var isFullScreen = false
+    /// Android's fit, fill and zoom for a video that fills the window.
+    @State private var resizeMode = 0
     /// Whether the page is wide enough for a side column, where the download choices go.
     @State private var hasRoomBeside = false
     @State private var comments = CommentsStore()
@@ -305,8 +308,13 @@ struct VideoDetailView: View {
             if ambientMode {
                 AmbientPicture().clipped()
             }
-            PlayerSurface(playerController: playerController, clearBackground: ambientMode)
-            PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments)
+            PlayerSurface(playerController: playerController, clearBackground: ambientMode,
+                          gravity: [.resizeAspect, .resize, .resizeAspectFill][resizeMode])
+            PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments,
+                          fills: appState.isTheaterMode || isFullScreen, resizeMode: $resizeMode)
+            if playerController.showsStats {
+                PlayerStatsView()
+            }
             if playerController.isLoading {
                 ProgressView().controlSize(.large)
             } else if let message = playerController.errorMessage {

@@ -122,7 +122,7 @@ final class PlayerController {
     /// Set by the Background button, for the mini player to start tucked away.
     @ObservationIgnored var tucksMiniPlayer = false
     /// Android's sound-only playback: the picture isn't loaded until a player shows again.
-    @ObservationIgnored private var isSoundOnly = false
+    private(set) var isSoundOnly = false
     private(set) var commentsToken: String?
     private(set) var commentsTurnedOff = false
     /// Filled when the video is a collaboration: two or more channels.
@@ -163,6 +163,14 @@ final class PlayerController {
     /// The video's chapters, in order.
     private(set) var chapters: [Chapter] = []
     var currentChapter: Chapter? { Chapter.current(in: chapters, at: currentTime) }
+    /// The "most replayed" curve for the seek bar.
+    private(set) var heatmap: Heatmap?
+    /// How far the video has loaded, in seconds.
+    private(set) var bufferedTime: Double = 0
+    /// Playback is waiting for more of the video.
+    private(set) var isBuffering = false
+    /// Android's "Stats for nerds" box over the video.
+    var showsStats = false
     /// Set when a video ends and autoplay picked the next one. `ContentView`
     /// opens it (or the mini player just plays it) and clears this.
     var autoplayRequest: Video?
@@ -258,6 +266,7 @@ final class PlayerController {
 
     private var timeObserver: Any?
     private var rateObserver: NSKeyValueObservation?
+    private var bufferingObserver: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
     private var troubleObservers: [NSObjectProtocol] = []
     /// The stream being played, and how often this video has had to be asked for again.
@@ -284,6 +293,9 @@ final class PlayerController {
                 if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
                     self.duration = itemDuration
                 }
+                let loaded = self.player.currentItem?.loadedTimeRanges.map(\.timeRangeValue)
+                    .first { $0.containsTime(time) }.map { $0.end.seconds } ?? 0
+                if loaded != self.bufferedTime { self.bufferedTime = loaded }
                 // Now Playing only needs whole seconds.
                 if Int(self.currentTime * 4) % 4 == 0 { self.updateNowPlayingTime() }
             }
@@ -314,6 +326,10 @@ final class PlayerController {
                     Task { await self.recoverIfRefused() }
                 }
             }
+        }
+        bufferingObserver = player.observe(\.timeControlStatus) { [weak self] player, _ in
+            let waiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+            Task { @MainActor in self?.isBuffering = waiting }
         }
         rateObserver = player.observe(\.rate) { [weak self] player, _ in
             let playing = player.rate != 0
@@ -374,6 +390,8 @@ final class PlayerController {
         liveChatToken = nil
         chatReplayToken = nil
         chapters = []
+        heatmap = nil
+        bufferedTime = 0
         captionTracks = []
         selectedCaption = nil
         captionCues = []
@@ -542,6 +560,7 @@ final class PlayerController {
         commentsToken = next.commentsToken
         commentsTurnedOff = next.commentsTurnedOff
         chapters = next.chapters
+        heatmap = next.heatmap
         likeCount = next.likeCount
         subscriberText = next.subscriberText
         liveChatToken = next.liveChatToken
@@ -612,6 +631,19 @@ final class PlayerController {
         applyPicture()
     }
 
+    /// Back to the newest part of a live stream.
+    func seekToLive() {
+        guard let range = player.currentItem?.seekableTimeRanges.last?.timeRangeValue else { return }
+        player.seek(to: range.end)
+        player.rate = 1
+    }
+
+    /// The headphones button: sound only while the video page stays open.
+    func setSoundOnly(_ on: Bool) {
+        isSoundOnly = on
+        applyPicture()
+    }
+
     func restorePicture() {
         guard isSoundOnly else { return }
         isSoundOnly = false
@@ -652,6 +684,8 @@ final class PlayerController {
         liveChatToken = nil
         chatReplayToken = nil
         chapters = []
+        heatmap = nil
+        bufferedTime = 0
         captionTracks = []
         selectedCaption = nil
         captionCues = []

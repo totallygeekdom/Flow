@@ -6,6 +6,7 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.innertube.models.response.ChatReplaySeed
 import io.github.aedev.flow.innertube.models.response.VideoChaptersParser
+import io.github.aedev.flow.innertube.models.response.VideoHeatmapParser
 import io.github.aedev.flow.innertube.models.response.WatchMetadataResponse
 import io.github.aedev.flow.innertube.pages.VideoCommentsSection
 import io.github.aedev.flow.innertube.pages.WatchRelatedEntry
@@ -98,6 +99,7 @@ object FlowYouTube {
             subscriberText = watchPageSubscribers(json),
             liveChatToken = ChatReplaySeed.liveToken(json),
             chatReplayToken = ChatReplaySeed.token(json),
+            heatmap = sharedHeatmap(json),
         )
     }
 
@@ -381,7 +383,31 @@ class SharedWatchNext(
     val liveChatToken: String? = null,
     /** Where a finished stream's chat replay starts, or null. */
     val chatReplayToken: String? = null,
+    /** The "most replayed" curve, or null when the video has none. */
+    val heatmap: SharedHeatmap? = null,
 )
+
+class SharedHeatPoint(val seconds: Double, val intensity: Double)
+
+/** [peakStart] and [peakEnd] are both -1 when YouTube marks no stretch. */
+class SharedHeatmap(
+    val points: List<SharedHeatPoint>,
+    val peakStart: Double,
+    val peakEnd: Double,
+    val peakLabel: String,
+)
+
+private fun sharedHeatmap(json: JsonElement): SharedHeatmap? {
+    val heatmap = VideoHeatmapParser.parse(json) ?: return null
+    // Android fills the longest labelled stretch harder than the rest.
+    val peak = heatmap.highlights.maxByOrNull { it.endMs - it.startMs }
+    return SharedHeatmap(
+        points = heatmap.markers.map { SharedHeatPoint(it.startMs / 1000.0, it.intensity.toDouble()) },
+        peakStart = peak?.let { it.startMs / 1000.0 } ?: -1.0,
+        peakEnd = peak?.let { it.endMs / 1000.0 } ?: -1.0,
+        peakLabel = peak?.label.orEmpty(),
+    )
+}
 
 /** One Short in full. A count is -1 when YouTube doesn't give it; an empty string means there's none. */
 class SharedShort(
