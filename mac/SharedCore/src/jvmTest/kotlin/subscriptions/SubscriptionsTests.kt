@@ -1,10 +1,12 @@
 package subscriptions
 
+import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.subscriptions.ChannelRssClient
 import io.github.aedev.flow.data.subscriptions.ChannelRssParser
 import io.github.aedev.flow.shared.FlowSubscriptions
 import io.github.aedev.flow.shared.SharedSubscription
 import io.github.aedev.flow.shared.SharedSubscriptionsState
+import io.github.aedev.flow.shared.SharedWatch
 import java.nio.file.Files
 import java.time.Instant
 import kotlin.test.Test
@@ -109,6 +111,47 @@ class SubscriptionsTests {
             assertEquals("NAME_ASC", reopened.sortMode)
             assertEquals(listOf("Zed", "Amy"), reopened.quickAccess.map { it.name })
             assertEquals(listOf("Music"), reopened.chips.map { it.name })
+        }
+
+    /** The Shorts player's queue, the Posts scope and the setting for videos YouTube won't play. */
+    @Test
+    fun queuesShortsScopesPostsAndHidesUnplayableVideos() =
+        runBlocking {
+            val directory = Files.createTempDirectory("flow-subs").toString()
+            FlowSubscriptions.restart(directory)
+            FlowSubscriptions.fakeFeeds { url ->
+                val id = if ("UCzed" in url) "zed" else "amy"
+                200 to
+                    feed(
+                        entry("video${id}0001", "watch?v=video${id}0001", yesterday),
+                        entry("short${id}0001", "shorts/short${id}0001", yesterday),
+                    )
+            }
+            FlowSubscriptions.setHistory(
+                listOf(SharedWatch("shortamy0001", "UCamy", 60_000, 60_000, System.currentTimeMillis(), isShort = true)),
+            )
+            FlowSubscriptions.setSubscriptions(
+                listOf(SharedSubscription("UCzed", "Zed", ""), SharedSubscription("UCamy", "Amy", "")),
+            )
+            state { it.videos.any { row -> row.video.id == "videoamy0001" } && it.videos.any { row -> row.video.id == "videozed0001" } }
+
+            // Rows show while a refresh is still running; wait until they are stored.
+            state { !it.isLoading && it.lastRefreshText != null }
+            assertEquals(listOf("shortzed0001"), FlowSubscriptions.shortsQueue("shortzed0001").map { it.video.id })
+            assertTrue(FlowSubscriptions.shortsQueue("shortamy0001").any { it.video.id == "shortamy0001" })
+
+            FlowSubscriptions.createGroup("Music", listOf("UCamy"), inAll = true)
+            state { it.chips.any { chip -> chip.name == "Music" } }
+            FlowSubscriptions.selectGroup("Music")
+            assertEquals(listOf("UCamy"), state { it.selectedChip == "Music" }.postsScope)
+            FlowSubscriptions.selectGroup(null)
+
+            PlayerPreferences.set("hideUnplayableSubscriptions", true)
+            FlowSubscriptions.addUnplayable(listOf("videozed0001"))
+            state { it.selectedChip == null && it.videos.none { row -> row.video.id == "videozed0001" } }
+            FlowSubscriptions.removeUnplayable(listOf("videozed0001"))
+            state { it.videos.any { row -> row.video.id == "videozed0001" } }
+            PlayerPreferences.set("hideUnplayableSubscriptions", false)
         }
 
     private suspend fun state(ready: (SharedSubscriptionsState) -> Boolean): SharedSubscriptionsState {
