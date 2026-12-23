@@ -5,6 +5,8 @@ import FlowCore
 struct VideoGrid: View {
     let videos: [Video]
     var showsNotInterested = false
+    /// Off where the page around the grid is already padded.
+    var isInset = true
 
     @Environment(DownloadManager.self) private var downloads
     @Environment(LibraryModel.self) private var library
@@ -61,7 +63,7 @@ struct VideoGrid: View {
         }
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .padding()
+        .padding(.all, isInset ? nil : 0)
     }
 }
 

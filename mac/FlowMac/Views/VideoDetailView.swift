@@ -12,9 +12,14 @@ struct VideoDetailView: View {
     /// Android's "Return YouTube Dislike" setting (on by default).
     @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
     @State private var votes: ReturnYouTubeDislike.Votes?
-    /// The chapter list is open: in the side column when the window is wide, else over the page.
-    @State private var showsSideChapters = false
-    @State private var showsRowChapters = false
+    /// Android's "Comments" and "Comments preview" settings (both on by default).
+    @AppStorage("commentsEnabled") private var commentsEnabled = true
+    @AppStorage("commentsPreviewEnabled") private var commentsPreview = true
+    /// The panel you opened: in the side column when the window is wide, else over the lower page.
+    @State private var panel: VideoPanel?
+    /// Closing the comments the side column shows by itself leaves the description there.
+    @State private var closedComments = false
+    @State private var comments = CommentsStore()
     /// How deep this page sits in the navigation stack, to tell when it's been popped.
     @State private var pageDepth = Int.max
     @State private var pageID = UUID()
@@ -36,40 +41,38 @@ struct VideoDetailView: View {
             if appState.isTheaterMode {
                 player(openChapters: nil)
             } else {
-                // Wide windows put "Up next" beside the video, like YouTube on desktop;
-                // narrow ones put it underneath, like Flow on Android.
                 GeometryReader { geometry in
-                    let wide = geometry.size.width > 1100
-                    let openChapters: (() -> Void)? = wide ? { showsSideChapters = true } : nil
-                    ScrollView {
-                        HStack(alignment: .top, spacing: 20) {
+                    // Android's tablet layout: from 840 wide in a landscape window, the video and
+                    // its details sit beside one side column. Narrower, everything is one column.
+                    let wide = geometry.size.width >= 840 && geometry.size.width > geometry.size.height
+                    HStack(spacing: 0) {
+                        ScrollView {
                             VStack(alignment: .leading, spacing: 12) {
-                                player(openChapters: openChapters)
+                                player(openChapters: { panel = .chapters })
                                     .aspectRatio(16 / 9, contentMode: .fit)
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
-                                details(openChapters: openChapters)
+                                details
                                 if !wide {
                                     QueueCard()
-                                    upNext
-                                }
-                                CommentsSection(videoId: video.id, token: commentsToken)
-                            }
-                            if wide {
-                                // An opened panel takes over the column, as on Android tablets.
-                                if showsSideChapters && hasChapters {
-                                    ChaptersPanel { showsSideChapters = false }
-                                        .frame(width: 380, height: max(geometry.size.height - 32, 300))
-                                        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 10))
-                                } else {
-                                    VStack(spacing: 12) {
-                                        QueueCard()
-                                        upNext
-                                    }
-                                    .frame(width: 380)
+                                    upNext(asGrid: geometry.size.width >= 600)
                                 }
                             }
+                            .padding()
                         }
-                        .padding()
+                        if wide {
+                            sideColumn
+                                .frame(width: 380)
+                        }
+                    }
+                    // Narrow windows have no side column, so a panel rises over the lower page
+                    // like Android's bottom sheet, leaving the video in view.
+                    .overlay(alignment: .bottom) {
+                        if !wide, let panel, isAvailable(panel) {
+                            panelView(panel) { self.panel = nil }
+                                .frame(height: geometry.size.height * 0.6)
+                                .background(.regularMaterial)
+                                .overlay(alignment: .top) { Divider() }
+                        }
                     }
                 }
             }
@@ -78,8 +81,11 @@ struct VideoDetailView: View {
         .navigationTitle(shown.title)
         // `.task(id:)` runs when the view appears and again if the id changes.
         .onChange(of: video.id) {
-            showsSideChapters = false
-            showsRowChapters = false
+            panel = nil
+            closedComments = false
+        }
+        .task(id: commentsEnabled ? commentsToken : nil) {
+            await comments.start(commentsEnabled ? commentsToken : nil)
         }
         .task(id: video.id) {
             await playerController.play(video)
@@ -123,8 +129,86 @@ struct VideoDetailView: View {
         .background(.black)
     }
 
+    /// The column beside the video. What you opened takes it over; otherwise it shows related
+    /// videos, or with those turned off, the comments or the description, as on Android.
     @ViewBuilder
-    private func details(openChapters: (() -> Void)?) -> some View {
+    private var sideColumn: some View {
+        if let panel, isAvailable(panel) {
+            panelView(panel) { self.panel = nil }
+        } else if showRelated {
+            ScrollView {
+                VStack(spacing: 12) {
+                    QueueCard()
+                    upNext(asGrid: false)
+                }
+                .padding(.vertical)
+                .padding(.trailing)
+            }
+        } else {
+            let showsComments = commentsEnabled && !closedComments && playerController.info?.isLive != true
+            VStack(spacing: 0) {
+                QueueCard().padding(.trailing)
+                if showsComments {
+                    panelView(.comments) { closedComments = true }
+                } else {
+                    panelView(.description, onClose: nil)
+                }
+            }
+        }
+    }
+
+    private func isAvailable(_ panel: VideoPanel) -> Bool {
+        switch panel {
+        case .comments: commentsEnabled
+        case .description: true
+        case .chapters: hasChapters
+        }
+    }
+
+    @ViewBuilder
+    private func panelView(_ panel: VideoPanel, onClose: (() -> Void)?) -> some View {
+        switch panel {
+        case .comments:
+            VideoPanelFrame(title: comments.countText ?? "Comments", onClose: onClose) {
+                if commentsToken == nil {
+                    Text("No comments to show.").foregroundStyle(.secondary)
+                } else {
+                    CommentsList(store: comments)
+                }
+            }
+        case .description:
+            VideoPanelFrame(title: "Description", onClose: onClose) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(shown.title).font(.headline).selectableText()
+                    if let facts {
+                        Text(facts).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if hasChapters {
+                        ChaptersRow(count: playerController.chapters.count) { self.panel = .chapters }
+                    }
+                    LinkedText(text: descriptionText ?? "No description.")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        case .chapters:
+            ChaptersPanel { onClose?() }
+        }
+    }
+
+    private var descriptionText: String? {
+        guard playerController.info?.video.id == video.id,
+              let text = playerController.info?.description, !text.isEmpty else { return nil }
+        return text
+    }
+
+    /// "1,234 views · 2 days ago", with whichever parts are known.
+    private var facts: String? {
+        let parts = [shown.viewCount.map { "\($0.formatted()) views" }, shown.publishedText].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder
+    private var details: some View {
         Text(shown.title)
             .font(.title2.bold())
             .selectableText()
@@ -149,22 +233,17 @@ struct VideoDetailView: View {
             actions
         }
 
-        if hasChapters {
-            ChaptersRow(count: playerController.chapters.count) {
-                if let openChapters { openChapters() } else { showsRowChapters = true }
-            }
-            .popover(isPresented: $showsRowChapters) {
-                ChaptersPanel { showsRowChapters = false }
-                    .frame(width: 360, height: 420)
-            }
+        // Short previews, as on Android; each opens in full.
+        PreviewCard(title: "Description", subtitle: facts, text: descriptionText, lines: 3) {
+            panel = .description
         }
-
-        if playerController.info?.video.id == video.id,
-           let description = playerController.info?.description, !description.isEmpty {
-            LinkedText(text: description)
-                .padding()
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        if commentsEnabled, commentsToken != nil {
+            let latest = commentsPreview ? comments.comments.first : nil
+            PreviewCard(title: "Comments", subtitle: comments.countText,
+                        text: latest.map { "\($0.author): \($0.text)" }, lines: 2) {
+                closedComments = false
+                panel = .comments
+            }
         }
     }
 
@@ -214,7 +293,7 @@ struct VideoDetailView: View {
     }
 
     @ViewBuilder
-    private var upNext: some View {
+    private func upNext(asGrid: Bool) -> some View {
         if !related.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -228,13 +307,17 @@ struct VideoDetailView: View {
                     .controlSize(.mini)
                     .disabled(playerController.isLooping)
                 }
-                ForEach(related) { video in
-                    NavigationLink(value: video) { VideoRow(video: video) }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            QueueMenuItems(video: video)
-                            AddToPlaylistMenu(video: video)
-                        }
+                if asGrid {
+                    VideoGrid(videos: related, isInset: false)
+                } else {
+                    ForEach(related) { video in
+                        NavigationLink(value: video) { VideoRow(video: video) }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                QueueMenuItems(video: video)
+                                AddToPlaylistMenu(video: video)
+                            }
+                    }
                 }
             }
         }
