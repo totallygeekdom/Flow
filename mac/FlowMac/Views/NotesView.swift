@@ -190,7 +190,7 @@ struct NotesView: View {
             Color.secondary.opacity(0.2)
         }
         .frame(width: width, height: 45)
-        .clipShape(RoundedRectangle(cornerRadius: note.kind == .channel ? 22.5 : 6))
+        .thumbnailShape(note.kind == .channel ? 22.5 : Design.rowThumbnailRadius)
     }
 
     private func title(_ note: Note) -> String {
@@ -220,7 +220,7 @@ struct NotesView: View {
                         }
                         .aspectRatio(16 / 9, contentMode: .fit)
                         .frame(maxWidth: 420)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .thumbnailShape()
                     }
                     .buttonStyle(.plain)
                     .help("Play")
