@@ -206,6 +206,8 @@ public enum BackupSettings {
         .toggle("overlayAudioOnlyEnabled", "overlay_audio_only_enabled"),
         .toggle("rememberVideoQuality", "remember_video_quality"),
         .toggle("lowerQualityWhenSmall", "lower_quality_when_small"),
+        .toggle("videoVolumeNormalization", "video_volume_normalization"),
+        .toggle("videoStableVolume", "video_stable_volume"),
         .text("preferredAudioLanguage", "preferred_audio_language"),
         .int("videoTitleMaxLines", "video_title_max_lines"),
         .toggle("hashtagsAboveTitle", "video_hashtags_above_title"),

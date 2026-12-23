@@ -16,6 +16,10 @@ public struct StreamFormat: Sendable, Hashable {
     /// Set on dubbed videos, which carry one audio stream per language.
     public var audioTrackID: String?
     public var audioTrackName: String?
+    /// The range-compressed ("Stable volume") copy of an audio track.
+    public var isStableVolume = false
+    /// How far YouTube's loudness data says to turn this audio down, in dB (0 or less).
+    public var loudnessGainDb = 0.0
 
     public init(itag: Int, url: URL, mimeType: String, bitrate: Int, width: Int?, height: Int?,
                 qualityLabel: String?, isDefaultAudioTrack: Bool) {
@@ -73,6 +77,8 @@ public struct PlayerInfo: Sendable {
     public var userAgent = ""
     /// YouTube's description of the preview pictures shown while seeking.
     public var storyboardSpec: String?
+    /// The video's own loudness gain in dB, for streams that carry their sound inside (HLS).
+    public var loudnessGainDb = 0.0
 
     public init(video: Video, description: String, isLive: Bool, hlsManifestURL: URL?,
                 muxedFormats: [StreamFormat], adaptiveFormats: [StreamFormat],
@@ -88,7 +94,7 @@ public struct PlayerInfo: Sendable {
 
     /// Chooses what to play, preferring HLS, then the best separate streams
     /// at or below `maxHeight`, then a muxed file.
-    public func bestSource(maxHeight: Int = 1080, audioTrack: String? = nil) -> PlaybackSource? {
+    public func bestSource(maxHeight: Int = 1080, audioTrack: String? = nil, stableVolume: Bool = false) -> PlaybackSource? {
         if let hlsManifestURL { return .hls(hlsManifestURL) }
 
         let videos = adaptiveFormats.filter { $0.isVideo && $0.isAVFoundationCompatible }
@@ -99,7 +105,10 @@ public struct PlayerInfo: Sendable {
         }
         let chosen = audios.filter { audioTrack != nil && $0.audioTrackID == audioTrack }
         let preferred = chosen.isEmpty ? audios.filter(\.isDefaultAudioTrack) : chosen
-        let bestAudio = (preferred.isEmpty ? audios : preferred).max { $0.bitrate < $1.bitrate }
+        let tracks = preferred.isEmpty ? audios : preferred
+        // "Stable volume" takes the compressed copy when the track has one.
+        let wanted = tracks.filter { $0.isStableVolume == stableVolume }
+        let bestAudio = (wanted.isEmpty ? tracks : wanted).max { $0.bitrate < $1.bitrate }
         if let bestVideo, let bestAudio { return .separate(video: bestVideo, audio: bestAudio) }
 
         return bestMuxed.map(PlaybackSource.muxed)

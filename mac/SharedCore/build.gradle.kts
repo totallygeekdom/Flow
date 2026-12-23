@@ -117,6 +117,7 @@ val downloadFiles = listOf(
     "io/github/aedev/flow/data/video/downloader/work/DownloadWaits.kt",
     "io/github/aedev/flow/data/video/downloader/work/DownloadQueue.kt",
     "io/github/aedev/flow/player/stream/AudioVariantPolicy.kt",
+    "io/github/aedev/flow/player/audio/LoudnessGain.kt",
     "io/github/aedev/flow/player/stream/VideoCodecUtils.kt",
     "io/github/aedev/flow/ui/components/shared/DownloadSheetChoices.kt",
 )

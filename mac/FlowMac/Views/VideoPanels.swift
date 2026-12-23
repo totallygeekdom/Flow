@@ -94,6 +94,8 @@ struct PlayerSettingsPanel: View {
     var onClose: () -> Void
     @Environment(PlayerController.self) private var controller
     @AppStorage("speedSliderEnabled") private var speedSlider = false
+    @AppStorage("videoVolumeNormalization") private var normalizeVolume = true
+    @AppStorage("videoStableVolume") private var stableVolume = false
     @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
     @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
     @AppStorage("fullscreenZoomToFill") private var zoomToFill = false
@@ -221,6 +223,21 @@ struct PlayerSettingsPanel: View {
             PanelRow(title: "Audio Track", value: audioTracks.first(where: isChosen)?.name, opensPage: true) {
                 open(.audio)
             }
+        }
+
+        section("Audio Effects")
+        switchRow("Normalize Volume", isOn: $normalizeVolume)
+            .tooltip("Turn loud videos down to the same level, like youtube.com")
+            .onChange(of: normalizeVolume) { controller.applyVolume() }
+        switchRow("Stable Volume", isOn: $stableVolume)
+            .tooltip("Even out loud and quiet parts")
+            .disabled(!controller.hasStableVolume)
+            .onChange(of: stableVolume) { Task { await controller.stableVolumeChanged() } }
+        if !controller.hasStableVolume {
+            Text("Stable volume isn't available for this video")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
         }
 
         if !controller.captionTracks.isEmpty {
