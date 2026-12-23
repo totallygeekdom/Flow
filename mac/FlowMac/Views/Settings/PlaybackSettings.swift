@@ -12,7 +12,7 @@ extension SettingsPage {
             PlaybackSettings.customSpeeds, PlaybackSettings.speedSlider, PlaybackSettings.holdSpeed,
             PlaybackSettings.autoPip, PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage,
             PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
-            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
+            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.commentGifs, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
             PlaybackSettings.shortsPictureInPicture,
             PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.airPlayButton, PlaybackSettings.soundOnlyButton,
             PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
@@ -52,6 +52,7 @@ struct PlaybackSettings: View {
     static let actionButtons = SettingInfo("Action buttons", "Choose and order the buttons under a video", keywords: ["share", "like", "download", "save", "copy link", "note", "icon-only"])
     static let comments = SettingInfo("Comments", "Show comments under videos")
     static let commentsPreview = SettingInfo("Comments preview", "In a narrow window, fold comments to the latest one until you open them")
+    static let commentGifs = SettingInfo("Comment GIFs", "Show the GIFs and pictures in comments")
     static let liveChat = SettingInfo("Live chat", "Show the chat of live streams and its replay")
     static let shortsMode = SettingInfo("Shorts Playback Mode")
     static let shortsBackground = SettingInfo("Shorts Background Play",
@@ -109,6 +110,7 @@ struct PlaybackSettings: View {
     @AppStorage("overlayPipEnabled") private var pipButton = false
     @AppStorage("preferredAudioLanguage") private var preferredAudioLanguage = "original"
     @AppStorage("videoTitleMaxLines") private var titleLines = 1
+    @AppStorage("commentGifsEnabled") private var commentGifs = true
     @AppStorage("hashtagsAboveTitle") private var hashtagsAboveTitle = true
     @AppStorage("showRelatedCollections") private var showRelatedCollections = true
     @AppStorage("overlayAudioOnlyEnabled") private var soundOnlyButton = true
@@ -251,6 +253,8 @@ struct PlaybackSettings: View {
             .id(Self.actionButtons.title)
             SettingToggle(Self.comments, isOn: $commentsEnabled)
             SettingToggle(Self.commentsPreview, isOn: $commentsPreviewEnabled)
+                .disabled(!commentsEnabled)
+            SettingToggle(Self.commentGifs, isOn: $commentGifs)
                 .disabled(!commentsEnabled)
             SettingToggle(Self.liveChat, isOn: $liveChatEnabled)
         }

@@ -146,6 +146,10 @@ struct CommentRow: View {
                 LinkedText(text: comment.text)
                     .fixedSize(horizontal: false, vertical: true)
 
+                if let image = comment.imageURL, comment.imageWidth > 0, comment.imageHeight > 0 {
+                    CommentImageView(url: image, ratio: Double(comment.imageWidth) / Double(comment.imageHeight))
+                }
+
                 HStack(spacing: 12) {
                     if let likes = comment.likeText {
                         Label(likes, systemImage: "hand.thumbsup")
