@@ -584,6 +584,19 @@ struct PlayerOverlay: View {
                 buffered: controller.bufferedTime / max(controller.duration, 1),
                 onEditingChanged: { isScrubbing = $0; controller.isScrubbing = $0; showControls() }
             )
+            .overlay {
+                GeometryReader { geometry in
+                    if controller.duration > 0 {
+                        ForEach(controller.commentMarks.filter { Double($0) <= controller.duration }, id: \.self) { second in
+                            Circle()
+                                .fill(.white)
+                                .frame(width: 4, height: 4)
+                                .position(x: geometry.size.width * Double(second) / controller.duration, y: 0)
+                        }
+                    }
+                }
+                .allowsHitTesting(false)
+            }
             .background(alignment: .top) {
                 if let heatmap = controller.heatmap, controller.duration > 0 {
                     HeatmapCurve(heatmap: heatmap, duration: controller.duration)

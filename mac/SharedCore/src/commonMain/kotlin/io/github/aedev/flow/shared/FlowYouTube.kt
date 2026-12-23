@@ -33,6 +33,7 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /** data/comments/CommentsPager.kt. */
 private const val OLDEST_PAGE_LIMIT = 25
+private const val TIMED_PAGE_LIMIT = 8
 
 /**
  * What the Mac app calls. Swift sees each function as `async throws` and gets plain
@@ -146,6 +147,47 @@ object FlowYouTube {
             page.totalText,
             page.sortOptions.map { SharedCommentSort(it.title, it.token) },
         )
+    }
+
+    /** A watch page's comments oldest first: Newest read to its end, or as far as Android goes. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun videoCommentsOldest(newestToken: String): SharedOldestComments {
+        val read = readComments(newestToken, OLDEST_PAGE_LIMIT)
+        val (pinned, rest) = read.first.partition { it.isPinned }
+        return SharedOldestComments((pinned + rest.asReversed()).map(::sharedComment), capped = read.second)
+    }
+
+    /**
+     * The comments that point at a time in the video, latest first: YouTube's own Timed list, or
+     * when it gives none, the timed ones among the first pages of Newest and Top.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun videoCommentsTimed(newestToken: String, topToken: String): List<SharedComment> {
+        var found = YouTube.timedComments(newestToken, null).getOrNull().orEmpty()
+        if (found.isEmpty()) {
+            found = readComments(newestToken, TIMED_PAGE_LIMIT).first + readComments(topToken, TIMED_PAGE_LIMIT).first
+        }
+        return found.distinctBy { it.id }
+            .filter { it.timedSeconds() != null }
+            .sortedWith(compareByDescending<Comment> { it.timedSeconds() }.thenByDescending { it.likeCount })
+            .map(::sharedComment)
+    }
+
+    /** Up to [limit] pages, and whether more were left unread. */
+    private suspend fun readComments(token: String, limit: Int): Pair<List<Comment>, Boolean> {
+        var comments = emptyList<Comment>()
+        var continuation: String? = token
+        var pages = 0
+        while (continuation != null && pages < limit) {
+            val result = YouTube.comments(continuation, ownVideoId = null)
+            // A failure after the first page still shows what was read.
+            val page = result.getOrNull() ?: if (pages == 0) result.getOrThrow() else break
+            comments = (comments + page.comments).distinctBy { it.id }
+            continuation = page.continuation
+            pages++
+            if (page.comments.isEmpty()) continuation = null
+        }
+        return comments to (continuation != null)
     }
 
     /**
@@ -463,6 +505,8 @@ class SharedComment(
     val imageUrl: String = "",
     val imageWidth: Int = 0,
     val imageHeight: Int = 0,
+    /** Where Timed places the comment, in seconds; -1 when it points nowhere in the video. */
+    val timedSeconds: Long = -1,
 )
 
 class SharedPlaylistPage(
@@ -580,7 +624,16 @@ internal fun sharedComment(comment: Comment) = SharedComment(
     imageUrl = comment.image?.url.orEmpty(),
     imageWidth = comment.image?.width ?: 0,
     imageHeight = comment.image?.height ?: 0,
+    timedSeconds = comment.timedSeconds() ?: -1,
 )
+
+/** YouTube's own time for the comment, or else the first time its text points at. */
+private fun Comment.timedSeconds(): Long? =
+    timedAtMs?.let { it / 1_000 }
+        ?: richText?.spans
+            ?.filter { it.target is RichTextTarget.Timestamp }
+            ?.minByOrNull { it.start }
+            ?.let { (it.target as RichTextTarget.Timestamp).seconds }
 
 /** A playlist card ([playlist] set) or a Shorts shelf, placed after [after] related videos. */
 class SharedRelatedShelf(

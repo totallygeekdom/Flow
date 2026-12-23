@@ -133,6 +133,10 @@ final class PlayerController {
     private(set) var relatedShelves: [RelatedShelf] = []
     /// The "#tags" above the current video's title.
     private(set) var hashtags: [String] = []
+    /// Where the Timed comments point, in seconds, for dots on the seek bar.
+    var commentMarks: [Int] = []
+    /// What "Save Frame" has to say, shown once.
+    var frameMessage: String?
     @ObservationIgnored private var isLoadingRelated = false
     /// Set by the Background button, for the mini player to start tucked away.
     @ObservationIgnored var tucksMiniPlayer = false
@@ -401,6 +405,7 @@ final class PlayerController {
         relatedContinuation = nil
         relatedShelves = []
         hashtags = []
+        commentMarks = []
         relatedLoadFailed = false
         commentsToken = nil
         commentsTurnedOff = false
@@ -708,6 +713,7 @@ final class PlayerController {
         relatedContinuation = nil
         relatedShelves = []
         hashtags = []
+        commentMarks = []
         relatedLoadFailed = false
         commentsToken = nil
         commentsTurnedOff = false

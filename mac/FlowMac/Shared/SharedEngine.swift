@@ -155,6 +155,17 @@ enum SharedEngine {
         return commentsPage(from: try await FlowYouTube.shared.comments(token: token))
     }
 
+    static func oldestComments(newestToken: String) async throws -> (comments: [CoreComment], capped: Bool) {
+        let result = try await FlowYouTube.shared.videoCommentsOldest(newestToken: newestToken)
+        let page = SharedCommentPage(comments: result.comments, continuation: nil, totalText: nil, sorts: [])
+        return (commentsPage(from: page).comments, result.capped)
+    }
+
+    static func timedComments(newestToken: String, topToken: String) async throws -> [CoreComment] {
+        let found = try await FlowYouTube.shared.videoCommentsTimed(newestToken: newestToken, topToken: topToken)
+        return commentsPage(from: SharedCommentPage(comments: found, continuation: nil, totalText: nil, sorts: [])).comments
+    }
+
     /// A channel's community posts, or the next page. Always the shared engine.
     static func channelPosts(_ channel: CoreChannel, continuation: String? = nil) async throws -> (posts: [ChannelPost], continuation: String?) {
         let page = try await FlowYouTube.shared.channelPosts(
@@ -257,6 +268,7 @@ enum SharedEngine {
                     comment.imageWidth = Int(shared.imageWidth)
                     comment.imageHeight = Int(shared.imageHeight)
                 }
+                if shared.timedSeconds >= 0 { comment.timedSeconds = Int(shared.timedSeconds) }
                 if shared.isPinned {
                     comment.pinnedText = shared.pinnedByText.isEmpty ? "Pinned by creator" : shared.pinnedByText
                 }

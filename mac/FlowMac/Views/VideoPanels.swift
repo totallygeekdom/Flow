@@ -212,6 +212,17 @@ struct PlayerSettingsPanel: View {
 
         section("Video")
         PanelRow(title: "Quality", value: "\(controller.maxHeight)p", opensPage: true) { open(.quality) }
+        PanelRow(title: "Save Frame") { Task { await controller.saveFrame() } }
+        if let message = controller.frameMessage {
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .task(id: message) {
+                    try? await Task.sleep(for: .seconds(3))
+                    if !Task.isCancelled { controller.frameMessage = nil }
+                }
+        }
 
         section("Playback")
         PanelRow(title: "Playback Speed", value: rateLabel(controller.rate), opensPage: true) { open(.speed) }

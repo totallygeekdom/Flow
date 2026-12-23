@@ -19,6 +19,8 @@ public struct Comment: Identifiable, Hashable, Sendable {
     public var imageURL: URL?
     public var imageWidth = 0
     public var imageHeight = 0
+    /// Where the Timed order places the comment, in seconds.
+    public var timedSeconds: Int?
 
     public init(id: String, author: String, authorChannelId: String? = nil, avatarURL: URL? = nil,
                 text: String, publishedText: String? = nil, likeText: String? = nil, replyCount: Int = 0,

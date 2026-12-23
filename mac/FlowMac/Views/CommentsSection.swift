@@ -17,6 +17,14 @@ final class CommentsStore {
     /// Which of `sorts` is showing; YouTube starts on Top, its first.
     private(set) var sortIndex = 0
     private var loadedToken: String?
+    /// Set when Oldest stopped before reaching the oldest comment.
+    private(set) var cappedNote: String?
+    var isTimed: Bool { sorts.count > 1 && sortIndex == sorts.count + 1 }
+    /// Android's four orders: YouTube's Top and Newest, then Oldest and Timed, built from them.
+    var sortTitles: [String] {
+        let own = sorts.map(\.title)
+        return sorts.count > 1 && !isShort ? own + ["Oldest", "Timed"] : own
+    }
 
     /// Loads the first page, or keeps what's here when the token hasn't changed.
     func start(_ token: String?) async {
@@ -28,6 +36,7 @@ final class CommentsStore {
         loadedToken = nil
         sorts = []
         sortIndex = 0
+        cappedNote = nil
         guard let token else { return }
         await load(token, first: true)
         if !Task.isCancelled && !failed { loadedToken = token }
@@ -35,12 +44,32 @@ final class CommentsStore {
 
     /// Reads the comments again in another of the section's orders.
     func choose(_ index: Int) async {
-        guard sorts.indices.contains(index), index != sortIndex else { return }
+        guard sortTitles.indices.contains(index), index != sortIndex else { return }
         sortIndex = index
         comments = []
         nextToken = nil
         failed = false
-        await load(sorts[index].token, first: true)
+        cappedNote = nil
+        if sorts.indices.contains(index) {
+            await load(sorts[index].token, first: true)
+            return
+        }
+        do {
+            let top = sorts[0].token, newest = sorts[1].token
+            if index == sorts.count {
+                let read = try await SharedEngine.oldestComments(newestToken: newest)
+                guard sortIndex == index else { return }
+                comments = read.comments
+                if read.capped { cappedNote = "Showing the oldest of the latest \(read.comments.count) comments" }
+            } else {
+                let found = try await SharedEngine.timedComments(newestToken: newest, topToken: top)
+                guard sortIndex == index else { return }
+                comments = found
+            }
+        } catch is CancellationError {
+        } catch {
+            if sortIndex == index { failed = true }
+        }
     }
 
     func load(_ token: String, first: Bool) async {
@@ -68,6 +97,9 @@ struct CommentsList: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 14) {
+            if let note = store.cappedNote {
+                Text(note).font(.caption).foregroundStyle(.secondary)
+            }
             ForEach(store.comments) { CommentRow(comment: $0, isShort: store.isShort) }
             if let nextToken = store.nextToken {
                 LoadMoreRow { await store.load(nextToken, first: false) }

@@ -560,8 +560,8 @@ struct VideoDetailView: View {
                 Text(comments.countText ?? "Comments").font(.title3.bold())
                 if comments.sorts.count > 1 {
                     Menu {
-                        ForEach(Array(comments.sorts.enumerated()), id: \.offset) { index, sort in
-                            Toggle(sort.title, isOn: Binding(
+                        ForEach(Array(comments.sortTitles.enumerated()), id: \.offset) { index, title in
+                            Toggle(title, isOn: Binding(
                                 get: { comments.sortIndex == index },
                                 set: { _ in Task { await comments.choose(index) } }
                             ))
@@ -575,6 +575,10 @@ struct VideoDetailView: View {
                 }
             }
             CommentsList(store: comments)
+        }
+        // Android dots the seek bar with the comments while Timed is the chosen order.
+        .onChange(of: comments.isTimed ? comments.comments.compactMap(\.timedSeconds) : [], initial: true) { _, marks in
+            playerController.commentMarks = playerController.info?.isLive == true ? [] : marks
         }
         .padding(.top, 8)
     }
