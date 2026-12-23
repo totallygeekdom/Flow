@@ -44,6 +44,15 @@ public enum BackupSettings {
         .toggle("hideUnplayableSubscriptions", "hide_unplayable_subscriptions"),
         .toggle("refreshSubscriptionsOnLaunch", "subs_refresh_on_startup"),
         .toggle("miniPlayerShowSkipControls", "mini_player_show_skip_controls"),
+        .toggle("loopVideos", "video_loop_enabled"),
+        .toggle("queueAutoplayEnabled", "queue_autoplay_enabled"),
+        .toggle("overlayNextPrevEnabled", "overlay_next_prev_enabled"),
+        .toggle("videoCardActionsEnabled", "video_card_actions_enabled"),
+        .toggle("videoCardMarkWatchedEnabled", "video_card_mark_watched_enabled"),
+        .toggle("videoNotesEnabled", "video_notes_enabled"),
+        .toggle("combineShareActions", "combine_share_actions"),
+        .toggle("watchActionsIconOnly", "watch_actions_icon_only"),
+        Rule(mac: "watchActionOrder") { $0.strings?["watch_action_order"].map(Value.string) },
         // Small, Normal or Large in both apps.
         Rule(mac: "miniPlayerScale") { settings in
             settings.floats?["mini_player_scale"].flatMap { closest(to: $0, in: [0.35, 0.45, 0.55]) }.map(Value.double)
