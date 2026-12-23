@@ -11,6 +11,8 @@ struct SubscriptionsManageView: View {
     @State private var query = ""
     @State private var unsubscribed: Channel?
     @State private var newGroupChannel: String?
+    @State private var notedChannel: Channel?
+    @AppStorage("channelNotesEnabled") private var channelNotesEnabled = true
     @State private var choosingFile = false
     /// What the NewPipe import is doing, or how it ended.
     @State private var importStatus: String?
@@ -101,6 +103,7 @@ struct SubscriptionsManageView: View {
         .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.json]) { result in
             if case .success(let url) = result { Task { await importNewPipe(url) } }
         }
+        .sheet(item: $notedChannel) { ChannelNoteSheet(channel: $0) }
         .newGroupPrompt(for: $newGroupChannel, model: library.subscriptions)
         .task(id: unsubscribed) {
             guard unsubscribed != nil else { return }
@@ -165,6 +168,9 @@ struct SubscriptionsManageView: View {
             get: { item.hidesShorts },
             set: { library.setShortsHidden($0, for: item.channel) }
         ))
+        if channelNotesEnabled {
+            Button(library.data.channelNotes[item.id] == nil ? "Add note" : "Edit note") { notedChannel = item.channel }
+        }
         ChannelGroupMenu(channelId: item.id) { newGroupChannel = item.id }
         Divider()
         Button("Unsubscribe", role: .destructive) {

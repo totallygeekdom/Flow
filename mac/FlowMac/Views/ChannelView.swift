@@ -42,6 +42,8 @@ struct ChannelView: View {
             }
             .padding([.horizontal, .top])
 
+            ChannelNoteCard(channel: resolved)
+
             HStack {
                 Picker("Tab", selection: $tab) {
                     ForEach(ChannelTab.allCases) { Text($0.title).tag($0) }

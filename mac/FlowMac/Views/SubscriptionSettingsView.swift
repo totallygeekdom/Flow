@@ -21,6 +21,7 @@ struct SubscriptionSettingsView: View {
     @AppStorage("subsSearchOpensGlobal") private var searchAll = false
     @AppStorage("watchedThreshold") private var watchedThreshold = "ALMOST_FINISHED"
     @AppStorage("countImportedAsWatched") private var countImported = false
+    @AppStorage("channelNotesEnabled") private var channelNotes = true
     @Environment(LibraryModel.self) private var library
 
     /// Turning "All" off needs a group to open the feed on instead.
@@ -56,6 +57,9 @@ struct SubscriptionSettingsView: View {
                 }
                 toggle("Count imported history as watched", "Videos from a YouTube history import show as watched", $countImported)
                 toggle("Hide Unplayable Videos from Subscriptions", "Hide private, removed and restricted videos that fail to play", $hideUnplayable)
+            }
+            Section("Notes") {
+                toggle("Channel notes", "Show a note on the channel page", $channelNotes)
             }
             Section("Refresh and search") {
                 toggle("Refresh subscriptions at startup", "Check your subscription feed when the app opens", $refreshOnLaunch)

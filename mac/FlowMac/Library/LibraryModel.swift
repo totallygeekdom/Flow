@@ -63,6 +63,11 @@ final class LibraryModel {
         save()
     }
 
+    func setChannelNote(_ text: String, channelId: String) {
+        data.setChannelNote(text, channelId: channelId)
+        save()
+    }
+
     /// Subscribes to the channels of an import that you don't follow yet, and says how many.
     func addSubscriptions(_ channels: [Channel]) -> Int {
         let new = channels.filter { !data.isSubscribed($0.id) }

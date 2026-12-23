@@ -17,6 +17,8 @@ struct SubscriptionsView: View {
     @State private var showsGroups = false
     /// The channel a new group is being named for.
     @State private var newGroupChannel: String?
+    @State private var notedChannel: Channel?
+    @AppStorage("channelNotesEnabled") private var channelNotesEnabled = true
 
     private var model: SubscriptionsModel { library.subscriptions }
     private var state: SubscriptionsModel.State { library.subscriptions.state }
@@ -39,6 +41,7 @@ struct SubscriptionsView: View {
         }
         .navigationTitle("Subscriptions")
         .sheet(isPresented: $showsGroups) { SubscriptionGroupsSheet() }
+        .sheet(item: $notedChannel) { ChannelNoteSheet(channel: $0) }
         .newGroupPrompt(for: $newGroupChannel, model: library.subscriptions)
         .toolbar {
             IconButton("Toggle View Mode", systemImage: state.isGrid ? "list.bullet" : "square.grid.2x2") {
@@ -174,6 +177,9 @@ struct SubscriptionsView: View {
         .contextMenu {
             Button(item.isPinned ? "Unpin" : "Pin to start") { model.togglePin(item.id) }
             NavigationLink("Open channel", value: item.channel)
+            if channelNotesEnabled {
+                Button(library.data.channelNotes[item.id] == nil ? "Add note" : "Edit note") { notedChannel = item.channel }
+            }
             ChannelGroupMenu(channelId: item.id) { newGroupChannel = item.id }
         }
     }
