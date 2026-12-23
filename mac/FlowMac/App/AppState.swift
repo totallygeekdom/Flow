@@ -9,6 +9,8 @@ import FlowCore
 final class AppState {
     var selectedSection: SidebarItem? = .home
     var searchText = ""
+    /// A search asked for from another page (a hashtag), for the Search page to run.
+    var pendingSearch: String?
     /// Counts clicks on Home while already on its first page, so Home can scroll up or refresh.
     var homeReselects = 0
     let search = SearchModel()

@@ -53,8 +53,19 @@ final class PlayerController {
     /// Maximum video height, e.g. 1080. Changing it applies to the current video right away.
     var maxHeight: Int = PlayerController.preferredMaxHeight {
         didSet {
-            UserDefaults.standard.set("\(maxHeight)p", forKey: "preferredQuality")
+            // Android's "Remember quality", off by default: a pick in the player is for this video.
+            if UserDefaults.standard.bool(forKey: "rememberVideoQuality") {
+                UserDefaults.standard.set("\(maxHeight)p", forKey: "preferredQuality")
+            }
             applyQualityCap(to: player.currentItem)
+        }
+    }
+
+    /// The Settings window's quality, which every video starts at.
+    var defaultMaxHeight: Int = PlayerController.preferredMaxHeight {
+        didSet {
+            UserDefaults.standard.set("\(defaultMaxHeight)p", forKey: "preferredQuality")
+            maxHeight = defaultMaxHeight
         }
     }
 
@@ -118,11 +129,19 @@ final class PlayerController {
     /// Where the next page of related videos loads from; nil at the end.
     private(set) var relatedContinuation: String?
     private(set) var relatedLoadFailed = false
+    /// Playlists, Mixes and Shorts shelves listed among the related videos.
+    private(set) var relatedShelves: [RelatedShelf] = []
+    /// The "#tags" above the current video's title.
+    private(set) var hashtags: [String] = []
+    /// Where the Timed comments point, in seconds, for dots on the seek bar.
+    var commentMarks: [Int] = []
+    /// What "Save Frame" has to say, shown once.
+    var frameMessage: String?
     @ObservationIgnored private var isLoadingRelated = false
     /// Set by the Background button, for the mini player to start tucked away.
     @ObservationIgnored var tucksMiniPlayer = false
     /// Android's sound-only playback: the picture isn't loaded until a player shows again.
-    @ObservationIgnored private var isSoundOnly = false
+    private(set) var isSoundOnly = false
     private(set) var commentsToken: String?
     private(set) var commentsTurnedOff = false
     /// Filled when the video is a collaboration: two or more channels.
@@ -163,6 +182,14 @@ final class PlayerController {
     /// The video's chapters, in order.
     private(set) var chapters: [Chapter] = []
     var currentChapter: Chapter? { Chapter.current(in: chapters, at: currentTime) }
+    /// The "most replayed" curve for the seek bar.
+    private(set) var heatmap: Heatmap?
+    /// How far the video has loaded, in seconds.
+    private(set) var bufferedTime: Double = 0
+    /// Playback is waiting for more of the video.
+    private(set) var isBuffering = false
+    /// Android's "Stats for nerds" box over the video.
+    var showsStats = false
     /// Set when a video ends and autoplay picked the next one. `ContentView`
     /// opens it (or the mini player just plays it) and clears this.
     var autoplayRequest: Video?
@@ -188,7 +215,11 @@ final class PlayerController {
         didSet {
             pipObserver = pictureInPicture?.observe(\.isPictureInPictureActive, options: [.initial, .new]) { [weak self] pip, _ in
                 let active = pip.isPictureInPictureActive
-                Task { @MainActor in self?.isPictureInPictureActive = active }
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.isPictureInPictureActive = active
+                    self.applyQualityCap(to: self.player.currentItem)
+                }
             }
         }
     }
@@ -258,6 +289,7 @@ final class PlayerController {
 
     private var timeObserver: Any?
     private var rateObserver: NSKeyValueObservation?
+    private var bufferingObserver: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
     private var troubleObservers: [NSObjectProtocol] = []
     /// The stream being played, and how often this video has had to be asked for again.
@@ -284,6 +316,9 @@ final class PlayerController {
                 if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
                     self.duration = itemDuration
                 }
+                let loaded = self.player.currentItem?.loadedTimeRanges.map(\.timeRangeValue)
+                    .first { $0.containsTime(time) }.map { $0.end.seconds } ?? 0
+                if loaded != self.bufferedTime { self.bufferedTime = loaded }
                 // Now Playing only needs whole seconds.
                 if Int(self.currentTime * 4) % 4 == 0 { self.updateNowPlayingTime() }
             }
@@ -314,6 +349,10 @@ final class PlayerController {
                     Task { await self.recoverIfRefused() }
                 }
             }
+        }
+        bufferingObserver = player.observe(\.timeControlStatus) { [weak self] player, _ in
+            let waiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+            Task { @MainActor in self?.isBuffering = waiting }
         }
         rateObserver = player.observe(\.rate) { [weak self] player, _ in
             let playing = player.rate != 0
@@ -364,16 +403,23 @@ final class PlayerController {
         refreshSponsorState()
         related = []
         relatedContinuation = nil
+        relatedShelves = []
+        hashtags = []
+        commentMarks = []
         relatedLoadFailed = false
         commentsToken = nil
         commentsTurnedOff = false
         collaborators = []
         audioTrackID = nil
+        // Without "Remember quality", the next video starts at the Settings quality again.
+        if maxHeight != Self.preferredMaxHeight { maxHeight = Self.preferredMaxHeight }
         likeCount = nil
         subscriberText = nil
         liveChatToken = nil
         chatReplayToken = nil
         chapters = []
+        heatmap = nil
+        bufferedTime = 0
         captionTracks = []
         selectedCaption = nil
         captionCues = []
@@ -402,11 +448,14 @@ final class PlayerController {
                     ? LocalMediaStore.shared.playerInfo(for: video)
                     : playerInfo(for: video.id)
                 guard ticket == request else { return }
-                guard let best = info.bestSource(maxHeight: heightCap) else {
+                let language = UserDefaults.standard.string(forKey: "preferredAudioLanguage") ?? "original"
+                audioTrackID = info.preferredAudioTrack(language: language)
+                guard let best = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID) else {
                     throw InnerTubeError.noPlayableStream
                 }
                 source = best
                 item = try await Self.makeItem(for: best, fallback: info)
+                if case .hls = best { await Self.preferAudio(language, on: item) }
                 guard ticket == request else { return }
                 applyQualityCap(to: item)
             }
@@ -525,9 +574,12 @@ final class PlayerController {
               info?.video.id == videoId else { return }
         related = withoutWatched(suggestable(next.related, to: videoId))
         relatedContinuation = next.relatedContinuation
+        relatedShelves = next.shelves
+        hashtags = next.hashtags
         commentsToken = next.commentsToken
         commentsTurnedOff = next.commentsTurnedOff
         chapters = next.chapters
+        heatmap = next.heatmap
         likeCount = next.likeCount
         subscriberText = next.subscriberText
         liveChatToken = next.liveChatToken
@@ -551,6 +603,9 @@ final class PlayerController {
             // The video may have changed while YouTube answered.
             guard relatedContinuation == token, info?.video.id == videoId else { return }
             var shown = Set(related.map(\.id))
+            let known = Set(relatedShelves.map(\.id))
+            relatedShelves += page.shelves.filter { !known.contains($0.id) }
+                .map { RelatedShelf(after: related.count + $0.after, content: $0.content) }
             // A later page drops watched videos outright: the list already has others.
             related += suggestable(page.videos, to: videoId)
                 .filter { !isHiddenAsWatched($0) && shown.insert($0.id).inserted }
@@ -589,12 +644,26 @@ final class PlayerController {
     func setPage(_ page: UUID, visible: Bool) {
         if visible { visiblePages.insert(page) } else { visiblePages.remove(page) }
         if visible { restorePicture() }
+        applyQualityCap(to: player.currentItem)
     }
 
     /// The Background button: carry on as sound only, with the mini player tucked away.
     func playSoundOnly() {
         isSoundOnly = true
         tucksMiniPlayer = true
+        applyPicture()
+    }
+
+    /// Back to the newest part of a live stream.
+    func seekToLive() {
+        guard let range = player.currentItem?.seekableTimeRanges.last?.timeRangeValue else { return }
+        player.seek(to: range.end)
+        player.rate = 1
+    }
+
+    /// The headphones button: sound only while the video page stays open.
+    func setSoundOnly(_ on: Bool) {
+        isSoundOnly = on
         applyPicture()
     }
 
@@ -628,6 +697,9 @@ final class PlayerController {
         hasEnded = false
         related = []
         relatedContinuation = nil
+        relatedShelves = []
+        hashtags = []
+        commentMarks = []
         relatedLoadFailed = false
         commentsToken = nil
         commentsTurnedOff = false
@@ -638,6 +710,8 @@ final class PlayerController {
         liveChatToken = nil
         chatReplayToken = nil
         chapters = []
+        heatmap = nil
+        bufferedTime = 0
         captionTracks = []
         selectedCaption = nil
         captionCues = []
@@ -723,7 +797,11 @@ final class PlayerController {
 
     /// HLS picks its own quality as bandwidth allows; this caps it.
     private func applyQualityCap(to item: AVPlayerItem?) {
-        let height = Double(heightCap)
+        // Android's "Lower quality when small", on by default: the mini player and Picture in
+        // Picture don't need the full picture.
+        let lower = UserDefaults.standard.object(forKey: "lowerQualityWhenSmall") as? Bool ?? true
+        let small = !loopsCurrentVideo && (!isOnVideoPage || pictureInPicture?.isPictureInPictureActive == true)
+        let height = Double(lower && small ? min(heightCap, 360) : heightCap)
         item?.preferredMaximumResolution = CGSize(width: height * 16 / 9, height: height)
     }
 
@@ -796,6 +874,15 @@ final class PlayerController {
         AVURLAsset(url: url, options: [
             "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": userAgent],
         ])
+    }
+
+    /// An HLS stream carries its dubs inside: pick the preferred one there.
+    private static func preferAudio(_ language: String, on item: AVPlayerItem) async {
+        guard language != "original",
+              let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else { return }
+        let matches = AVMediaSelectionGroup.mediaSelectionOptions(
+            from: group.options, filteredAndSortedAccordingToPreferredLanguages: [language])
+        if let option = matches.first { item.select(option, in: group) }
     }
 
     private static func makeItem(for source: PlaybackSource, fallback info: PlayerInfo) async throws -> AVPlayerItem {
