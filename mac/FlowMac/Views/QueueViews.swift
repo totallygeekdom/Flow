@@ -12,9 +12,9 @@ struct QueueMenuItems: View {
     }
 }
 
-/// The queue at the top of the video page's side column, as YouTube shows a playlist. Folded,
-/// it says what plays next.
+/// The queue in the video page's side column. Folded, it says what plays next.
 struct QueueColumn: View {
+    var height: CGFloat
     @Environment(PlayerController.self) private var controller
     @AppStorage("videoQueueOpen") private var isOpen = true
 
@@ -22,7 +22,7 @@ struct QueueColumn: View {
         if controller.queue.isVisible {
             Group {
                 if isOpen {
-                    QueuePanel(onCollapse: { isOpen = false })
+                    QueuePanel(onCollapse: { isOpen = false }, columnHeight: height)
                 } else {
                     folded
                 }
@@ -65,6 +65,7 @@ struct QueuePanel: View {
     @Environment(PlayerController.self) private var controller
     /// Set when the panel sits in the video page's side column; closing folds it up.
     var onCollapse: (() -> Void)?
+    var columnHeight: CGFloat = 400
 
     private struct Row: Identifiable {
         /// Survives removals and moves: a queue can hold the same video twice.
@@ -143,7 +144,7 @@ struct QueuePanel: View {
                 .onChange(of: queue.currentIndex) { withAnimation { scroll(proxy, rows: self.rows) } }
             }
         }
-        .frame(width: onCollapse == nil ? 420 : nil, height: onCollapse == nil ? 460 : 400)
+        .frame(width: onCollapse == nil ? 420 : nil, height: onCollapse == nil ? 460 : columnHeight)
     }
 
     private func scroll(_ proxy: ScrollViewProxy, rows: [Row]) {
