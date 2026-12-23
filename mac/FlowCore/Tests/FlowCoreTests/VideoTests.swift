@@ -72,6 +72,23 @@ final class VideoTests: XCTestCase {
         XCTAssertEqual(data.userPlaylists.count, 1)
     }
 
+    func testBackSwipeTracker() {
+        var swipe = BackSwipeTracker()
+        // A sideways swipe fires once.
+        XCTAssertFalse(swipe.add(dx: 30, dy: 2))
+        XCTAssertTrue(swipe.add(dx: 40, dy: 3))
+        XCTAssertFalse(swipe.add(dx: 40, dy: 3))
+        // Ordinary vertical scrolling never does.
+        swipe.begin()
+        for _ in 0..<20 { XCTAssertFalse(swipe.add(dx: 4, dy: 30)) }
+        // Swiping left (the other way) never does.
+        swipe.begin()
+        XCTAssertFalse(swipe.add(dx: -200, dy: 0))
+        // A new gesture can fire again.
+        swipe.begin()
+        XCTAssertTrue(swipe.add(dx: 100, dy: 10))
+    }
+
     func testBlockedChannels() throws {
         var data = LibraryData()
         data.blockChannel(Channel(id: "UC1", name: "One"))

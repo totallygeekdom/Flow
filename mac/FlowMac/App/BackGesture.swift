@@ -1,4 +1,5 @@
 import AppKit
+import FlowCore
 import SwiftUI
 
 /// Goes back a page with the gestures Mac users expect: a two-finger swipe
@@ -10,12 +11,7 @@ import SwiftUI
 struct BackGesture: ViewModifier {
     let appState: AppState
     @State private var monitor: Any?
-    @State private var horizontal: CGFloat = 0
-    @State private var vertical: CGFloat = 0
-    @State private var didTrigger = false
-
-    /// How far (in points) the fingers must travel sideways to count.
-    private let threshold: CGFloat = 90
+    @State private var tracker = BackSwipeTracker()
 
     func body(content: Content) -> some View {
         content
@@ -57,20 +53,16 @@ struct BackGesture: ViewModifier {
     /// staying mostly sideways, so ordinary vertical scrolling never triggers it.
     private func trackScroll(_ event: NSEvent) {
         guard event.hasPreciseScrollingDeltas else { return }
-        if event.phase.contains(.began) {
-            horizontal = 0
-            vertical = 0
-            didTrigger = false
-        }
-        guard event.phase.contains(.changed) || event.phase.contains(.began) else { return }
+        if event.phase.contains(.mayBegin) || event.phase.contains(.began) { tracker.begin() }
+        // A quick flick is mostly "momentum" events after the fingers lift, so those count too.
+        let moving: NSEvent.Phase = [.began, .changed]
+        guard event.phase.intersection(moving).isEmpty == false
+            || event.momentumPhase.intersection(moving).isEmpty == false else { return }
 
         // With natural scrolling the delta follows the fingers; otherwise it's flipped.
         let dx = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
-        horizontal += dx
-        vertical += abs(event.scrollingDeltaY)
-
-        if !didTrigger, horizontal > threshold, horizontal > vertical * 2 {
-            didTrigger = back()
+        if tracker.add(dx: Double(dx), dy: Double(event.scrollingDeltaY)) {
+            _ = back()
         }
     }
 

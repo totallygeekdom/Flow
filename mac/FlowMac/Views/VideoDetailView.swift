@@ -9,6 +9,8 @@ struct VideoDetailView: View {
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
     @AppStorage("showRelatedVideos") private var showRelated = true
+    /// How deep this page sits in the navigation stack, to tell when it's been popped.
+    @State private var pageDepth = Int.max
     /// Up next loads with the video, so it only shows once this page's video is playing.
     private var related: [Video] {
         showRelated && playerController.info?.video.id == video.id ? library.visible(playerController.related) : []
@@ -55,7 +57,15 @@ struct VideoDetailView: View {
         .task(id: video.id) {
             await playerController.play(video)
         }
-        .onAppear { playerController.isOnVideoPage = true }
+        .onAppear {
+            playerController.isOnVideoPage = true
+            pageDepth = appState.path.count
+        }
+        // `onDisappear` only fires once the pop animation has finished, which left the mini
+        // player missing for a moment after leaving. Notice the pop as soon as it starts.
+        .onChange(of: appState.path.count) { _, count in
+            if count < pageDepth { playerController.isOnVideoPage = false }
+        }
         .onDisappear {
             appState.isTheaterMode = false
             // Keeps playing in the mini player.
