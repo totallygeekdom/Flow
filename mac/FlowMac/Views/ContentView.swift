@@ -199,51 +199,6 @@ struct ContentView: View {
     }
 }
 
-/// Slides a pushed page with a back swipe, with the page before it showing underneath.
-///
-/// This has to sit on each page itself: on macOS the navigation stack's pages are hosted
-/// by AppKit, and an `.offset` around the whole stack changes nothing you can see.
-private struct SwipeBackPage: ViewModifier {
-    @Environment(AppState.self) private var appState
-
-    func body(content: Content) -> some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Opaque only while sliding, so the page looks as usual otherwise.
-            .background(appState.swipeOffset > 0 ? Color(nsColor: .windowBackgroundColor) : .clear)
-            .shadow(color: .black.opacity(appState.swipeOffset > 0 ? 0.25 : 0), radius: 12)
-            .offset(x: appState.swipeOffset)
-            .background { PageUnderneath() }
-            .clipped()
-    }
-}
-
-/// What shows while a back swipe slides the current page away: the section's own page
-/// when you're one level in, which is the usual Home → video case. Deeper (or in
-/// Search, whose results would start blank) it's just the window background.
-private struct PageUnderneath: View {
-    @Environment(AppState.self) private var appState
-
-    var body: some View {
-        if appState.swipeOffset > 0 {
-            ZStack {
-                Color(nsColor: .windowBackgroundColor)
-                if appState.path.count == 1 {
-                    switch appState.selectedSection {
-                    case .home: HomeView()
-                    case .explore: ExploreView()
-                    case .subscriptions: SubscriptionsView()
-                    case .library: LibraryView()
-                    default: EmptyView()
-                    }
-                }
-            }
-            .allowsHitTesting(false)
-            .environment(\.isSwipeUnderlay, true)
-        }
-    }
-}
-
 #Preview {
     ContentView()
         .environment(AppState())
