@@ -14,6 +14,11 @@ struct HomeView: View {
     @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
     @AppStorage("homeNewVideosButtonEnabled") private var newVideosButton = true
     @AppStorage("homeChipsEnabled") private var chipsEnabled = true
+    @AppStorage("homeFeedEnabled") private var feedEnabled = true
+    @AppStorage("homeViewMode") private var viewMode = "GRID"
+    @State private var showsRefreshFailed = false
+
+    private var isList: Bool { viewMode == "LIST" }
 
     /// Android's "Cards per row", set under Settings > Playback.
     @AppStorage("homeFeedColumns") private var feedColumns = FeedColumns.auto.rawValue
@@ -25,11 +30,18 @@ struct HomeView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if state.chips.count > 1 {
+            if feedEnabled && state.chips.count > 1 {
                 HomeChipRow(chips: state.chips, selected: state.selectedChip) { home.selectChip($0) }
             }
             Group {
-                if onAll { content } else { chipContent }
+                if !feedEnabled {
+                    ContentUnavailableView("Home Feed Disabled", systemImage: "house.slash",
+                                           description: Text("Personalized recommendations are turned off. You can turn them on again in Settings > Home."))
+                } else if onAll {
+                    content
+                } else {
+                    chipContent
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -40,10 +52,10 @@ struct HomeView: View {
             }
             .keyboardShortcut("r", modifiers: .command)
             .help("Refresh (⌘R)")
-            .disabled(onAll ? state.isLoading || state.isRefreshing : state.isRefreshingChip)
+            .disabled(!feedEnabled || (onAll ? state.isLoading || state.isRefreshing : state.isRefreshingChip))
         }
         .onAppear {
-            guard !isSwipeUnderlay else { return }
+            guard !isSwipeUnderlay, feedEnabled else { return }
             library.showHome()
         }
         .onDisappear {
@@ -55,6 +67,31 @@ struct HomeView: View {
             library.updateHome()
         }
         .onChange(of: watchedThreshold) { library.updateHome() }
+        .onChange(of: feedEnabled) {
+            if feedEnabled { library.showHome() } else { home.hide() }
+        }
+        .onChange(of: state.refreshFailures) { old, new in
+            if new > old { showsRefreshFailed = true }
+        }
+        .task(id: showsRefreshFailed) {
+            guard showsRefreshFailed else { return }
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            showsRefreshFailed = false
+        }
+        .overlay(alignment: .bottom) {
+            if showsRefreshFailed {
+                HStack(spacing: 12) {
+                    Text("Couldn't refresh your feed")
+                    Button("Retry") {
+                        showsRefreshFailed = false
+                        home.refresh()
+                    }
+                }
+                .padding(12)
+                .background(.regularMaterial, in: Capsule())
+                .padding()
+            }
+        }
     }
 
     /// Refresh on a chip reloads that chip alone.
@@ -64,6 +101,7 @@ struct HomeView: View {
 
     /// The grid's columns for `width`, following "Cards per row".
     private func grid(for width: CGFloat) -> [GridItem] {
+        if isList { return [GridItem(.flexible(), spacing: 16, alignment: .top)] }
         let preference = FeedColumns(rawValue: feedColumns) ?? .auto
         // A single card stays the size an automatic column would be.
         let widest: CGFloat = preference == .one ? width / CGFloat(FeedColumns.auto.count(width: width)) : .infinity
@@ -93,7 +131,7 @@ struct HomeView: View {
                             ForEach(state.mixes) { MixCard(mix: $0) }
                         } else {
                             ForEach(state.chipVideos) { video in
-                                VideoGridCell(video: video, showsNotInterested: true)
+                                VideoGridCell(video: video, showsNotInterested: true, asRow: isList)
                                     .onAppear { home.chipCardShown(video.id) }
                             }
                         }
@@ -166,7 +204,7 @@ struct HomeView: View {
 
     private func card(_ card: HomeSnapshot.Card) -> some View {
         VideoGridCell(video: card.video, showsNotInterested: true,
-                      reason: card.fromChannelMemory ? "From a channel you watch" : nil)
+                      reason: card.fromChannelMemory ? "From a channel you watch" : nil, asRow: isList)
             .help(card.why)
             .onAppear { home.cardAppeared(card.id) }
             .modifier(SeenAfterASecond { home.cardSeen(card.id) })

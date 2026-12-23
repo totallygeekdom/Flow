@@ -188,6 +188,8 @@ private struct HomeSettings: View {
     @AppStorage("homeSubscriptionsEnabled") private var subscriptionsOnHome = true
     @AppStorage("homeShortsShelfEnabled") private var shortsShelf = true
     @AppStorage("homeChipsEnabled") private var chipsEnabled = true
+    @AppStorage("homeFeedEnabled") private var feedEnabled = true
+    @AppStorage("homeViewMode") private var viewMode = "GRID"
     @AppStorage("continueWatchingEnabled") private var continueWatching = true
     @AppStorage("homeNewVideosButtonEnabled") private var newVideosButton = true
     @AppStorage("hideWatchedVideosFromHome") private var hideWatched = false
@@ -195,6 +197,14 @@ private struct HomeSettings: View {
 
     var body: some View {
         Form {
+            Toggle(isOn: $feedEnabled) {
+                Text("Enable Home feed")
+                Text("Show recommendations on Home")
+            }
+            Picker("Layout", selection: $viewMode) {
+                Text("Grid").tag("GRID")
+                Text("List").tag("LIST")
+            }
             Toggle(isOn: $subscriptionsOnHome) {
                 Text("Subscriptions on Home")
                 Text("Mix videos from channels you follow into Home")

@@ -48,6 +48,8 @@ struct HomeSnapshot: Sendable {
     var loadMoreFailed = false
     var error: String?
     var hasNewVideos = false
+    /// Counts refreshes that failed while the old feed stayed up.
+    var refreshFailures = 0
 }
 
 /// Home's settings, with Android's starting values.
@@ -150,7 +152,8 @@ enum SharedHome {
             hasMorePages: state.hasMorePages,
             loadMoreFailed: state.loadMoreFailed,
             error: state.error,
-            hasNewVideos: state.hasNewVideos
+            hasNewVideos: state.hasNewVideos,
+            refreshFailures: Int(state.refreshFailures)
         )
     }
 

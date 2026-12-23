@@ -36,6 +36,8 @@ struct VideoGridCell: View {
     var showsNotInterested = false
     /// A line under the title saying why the video is here.
     var reason: String?
+    /// Home's list layout: a row instead of a card.
+    var asRow = false
 
     @Environment(DownloadManager.self) private var downloads
     @Environment(LibraryModel.self) private var library
@@ -43,7 +45,11 @@ struct VideoGridCell: View {
     var body: some View {
         VStack(spacing: 6) {
             NavigationLink(value: video) {
-                VideoCard(video: video, reason: reason)
+                if asRow {
+                    VideoRow(video: video).frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    VideoCard(video: video, reason: reason)
+                }
             }
             .buttonStyle(.plain)
             CardFeedback(video: video)
