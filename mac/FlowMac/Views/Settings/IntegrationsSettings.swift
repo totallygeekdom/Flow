@@ -8,6 +8,7 @@ extension SettingsPage {
             IntegrationsSettings.skipButtonStyle, IntegrationsSettings.segments, IntegrationsSettings.deArrow,
             IntegrationsSettings.deArrowRandomFrame,
             IntegrationsSettings.deArrowThumbnailsOnly, IntegrationsSettings.deArrowBadge, IntegrationsSettings.dislikes,
+            IntegrationsSettings.aiReport, IntegrationsSettings.aiReportName,
         ]
     ) { IntegrationsSettings() }
 }
@@ -24,6 +25,10 @@ struct IntegrationsSettings: View {
     static let deArrowRandomFrame = SettingInfo("Use a video frame", "When nothing is submitted, show a frame from the video", keywords: ["DeArrow"])
     static let deArrowBadge = SettingInfo("Show DeArrow Badge", "Display a badge on thumbnails corrected by DeArrow", keywords: ["DeArrow"])
     static let dislikes = SettingInfo("Return YouTube Dislike", "Show dislike counts from Return YouTube Dislike")
+    static let aiReport = SettingInfo("Report from the video menu", "Adds Report AI channel to video menus and the video page",
+                                      keywords: ["AiSList", "Report AI channels"])
+    static let aiReportName = SettingInfo("Submitter name", "AiSList shows this name next to your reports on its public leaderboard",
+                                          keywords: ["AiSList", "Report AI channels"])
 
     @Environment(PlayerController.self) private var player
     @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = false
@@ -35,6 +40,9 @@ struct IntegrationsSettings: View {
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
     @AppStorage("dearrowBadge") private var dearrowBadge = false
     @AppStorage("returnYouTubeDislike") private var returnYouTubeDislike = true
+
+    @AppStorage("aiListReportEnabled") private var aiReport = false
+    @AppStorage("aiListReportName") private var aiReportName = ""
 
     var body: some View {
         Form {
@@ -65,6 +73,15 @@ struct IntegrationsSettings: View {
             }
             Section {
                 SettingToggle(Self.dislikes, isOn: $returnYouTubeDislike)
+            }
+            Section {
+                SettingToggle(Self.aiReport, isOn: $aiReport)
+                TextField(text: $aiReportName, prompt: Text("Not set")) { SettingLabel(Self.aiReportName) }
+                    .disabled(!aiReport)
+            } header: {
+                Text("Report AI channels")
+            } footer: {
+                Text("A report sends the channel, the video and your submitter name to AiSList. Their reviewers check it before the channel is added.")
             }
         }
         .onChange(of: sponsorBlockEnabled) { player.applySponsorBlockSettings() }

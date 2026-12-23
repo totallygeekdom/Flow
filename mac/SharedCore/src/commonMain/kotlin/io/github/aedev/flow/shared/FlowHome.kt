@@ -1,5 +1,7 @@
 package io.github.aedev.flow.shared
 
+import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.data.engagement.HiddenPositions
 import io.github.aedev.flow.data.feed.FeedPrefetchQueue
 import io.github.aedev.flow.data.local.HomeFeedCacheRepository
 import io.github.aedev.flow.data.local.LikedVideoInfo
@@ -135,6 +137,10 @@ object FlowHome {
 
     @Throws(Throwable::class, CancellationException::class)
     suspend fun markedWatched(videoId: String): Unit = onHome { it.markedWatched(videoId) }
+
+    /** Undo of "Not interested" or a watched mark: the card goes back where it was. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun restored(videoId: String): Unit = onHome { it.restored(videoId) }
 
     /** The country codes of Android's "Content region" picker. */
     fun regionCodes(): List<String> = RegionCatalog.codes
@@ -274,6 +280,9 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
 
     private val restedSearches = HomeRestedSearches(session.searchPages::forget, FlowNeuroEngine::setQueryStale)
     private val shownNeighbourCards = HashSet<String>()
+    private val hiddenVideos = HiddenPositions()
+    private val hiddenShorts = HiddenPositions()
+    private val hidden = HashMap<String, Video>()
     private var shown = false
     private var settings: SharedHomeSettings? = null
     private var blocked = emptySet<String>()
@@ -476,8 +485,18 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
     private suspend fun hideVideo(videoId: String) {
         HomeFeedCache.filterOut(videoId = videoId)
         cache.deleteVideo(videoId)
-        uiState.update { state ->
-            state.copy(videos = state.videos.filter { it.id != videoId }, shorts = state.shorts.filter { it.id != videoId })
+        val state = uiState.value
+        (state.videos + state.shorts).firstOrNull { it.id == videoId }?.let { hidden[videoId] = it }
+        uiState.update { current ->
+            current.copy(videos = hiddenVideos.hide(current.videos, videoId), shorts = hiddenShorts.hide(current.shorts, videoId))
+        }
+    }
+
+    suspend fun restored(videoId: String) {
+        restedSearches.onRestored(videoId)
+        val video = hidden.remove(videoId) ?: return
+        uiState.update { current ->
+            current.copy(videos = hiddenVideos.restore(current.videos, video), shorts = hiddenShorts.restore(current.shorts, video))
         }
     }
 

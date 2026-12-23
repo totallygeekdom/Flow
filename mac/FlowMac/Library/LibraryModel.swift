@@ -1,6 +1,20 @@
 import Foundation
 import FlowCore
 
+/// The short message after a menu action, with Undo where Android offers it.
+struct ActionToast: Identifiable {
+    let id = UUID()
+    var message: String
+    var undo: (@MainActor () -> Void)?
+}
+
+/// A collaboration's channels, to open one or (with `hides`) to pick which to hide.
+struct CollaboratorRequest: Identifiable {
+    let id = UUID()
+    var video: Video
+    var hides: Bool
+}
+
 /// Your subscriptions, watch history and FlowNeuro brain, plus the feeds
 /// built from them. Everything is saved to disk after each change.
 /// A request to name a playlist: a new one (optionally starting with `adding`), or `renaming` an existing one.
@@ -20,6 +34,10 @@ final class LibraryModel {
     var nameRequest: PlaylistNameRequest?
     /// The video whose Details the window shows.
     var detailsVideo: Video?
+    var collaboratorRequest: CollaboratorRequest?
+    /// The video whose channel you're about to report to AiSList.
+    var aiReportVideo: Video?
+    var toast: ActionToast?
 
     private(set) var subscriptionFeed: [Video] = []
     private(set) var isLoadingSubscriptions = false
@@ -220,12 +238,6 @@ final class LibraryModel {
         if watched { home.markedWatched(video.id) }
     }
 
-    /// "I want more like this" on a video card: a like for FlowNeuro, not added to Liked.
-    func markInterested(_ video: Video) {
-        learn(.liked, video: video)
-        save()
-    }
-
     func setNote(_ text: String, on video: Video) {
         data.setNote(text, on: video)
         save()
@@ -337,18 +349,12 @@ final class LibraryModel {
         save()
     }
 
+    /// For Shorts, which have their own button; cards and menus use `menuNotInterested`.
     func notInterested(_ video: Video) {
         learn(.notInterested, video: video)
         Recap.action("NOT_INTERESTED")
         home.notInterested(video)
         save()
-    }
-
-    /// Android's "Mark as repetitive": FlowNeuro rests the video's subject for a while, and the
-    /// card leaves Home.
-    func markRepetitive(_ video: Video) {
-        sharedNeuro("repetitive") { try await SharedRecommendations.repetitive(video) }
-        home.markedWatched(video.id)   // only hides it from the feed
     }
 
     /// Hides a channel everywhere: Home, Subscriptions and related lists.
@@ -434,6 +440,126 @@ final class LibraryModel {
         updateHome()
         home.refresh()
         Task { await refreshSubscriptions() }
+    }
+
+    // MARK: The video menu, as Android's quick actions: each says what it did, with Undo
+
+    func announce(_ message: String, undo: (@MainActor () -> Void)? = nil) {
+        toast = ActionToast(message: message, undo: undo)
+    }
+
+    /// Teaches FlowNeuro something that may be taken back.
+    private func teach(_ work: @escaping @Sendable () async throws -> SharedRecommendations.Lesson)
+        -> Task<SharedRecommendations.Lesson?, Never> {
+        Task {
+            do {
+                let lesson = try await work()
+                refreshSharedStats()
+                return lesson
+            } catch {
+                print("Shared FlowNeuro: learning failed: \(error)")
+                return nil
+            }
+        }
+    }
+
+    private func unteach(_ lesson: Task<SharedRecommendations.Lesson?, Never>?) {
+        guard let lesson else { return }
+        sharedNeuro("undo") {
+            if let taught = await lesson.value { try await SharedRecommendations.revert(taught) }
+        }
+    }
+
+    func menuToggleWatchLater(_ video: Video) {
+        let before = data.watchLater
+        toggleWatchLater(video)
+        announce(isInWatchLater(video) ? "Added to Watch Later" : "Removed from Watch Later") { [weak self] in
+            self?.data.watchLater = before
+            self?.save()
+        }
+    }
+
+    func menuToggleSubscription(_ channel: Channel) {
+        toggleSubscription(channel)
+        let subscribed = isSubscribed(channel.id)
+        announce(subscribed ? "Subscribed to \(channel.name)" : "Unsubscribed from \(channel.name)") { [weak self] in
+            if self?.isSubscribed(channel.id) == subscribed { self?.toggleSubscription(channel) }
+        }
+    }
+
+    func menuBlockChannel(_ channel: Channel) {
+        guard !data.isBlocked(channel.id) else { return }
+        blockChannel(channel)
+        announce("\(channel.name) won’t appear in your feed") { [weak self] in
+            self?.unblockChannel(channel.id)
+            Recap.actionUndone("BLOCK_CHANNEL")
+        }
+    }
+
+    func menuNotInterested(_ video: Video) {
+        let lesson = teach { try await SharedRecommendations.turnDown(video) }
+        Recap.action("NOT_INTERESTED")
+        home.notInterested(video)
+        announce("Got it! You’ll see less content like this.") { [weak self] in
+            self?.unteach(lesson)
+            Recap.actionUndone("NOT_INTERESTED")
+            self?.home.restored(video.id)
+        }
+    }
+
+    /// Android's "Mark as repetitive": FlowNeuro rests the video's subject for a week.
+    func menuRepetitive(_ video: Video) {
+        let lesson = teach { try await SharedRecommendations.rest(video) }
+        home.markedWatched(video.id)   // only hides it from the feed
+        Task {
+            let subject = await lesson.value?.subject
+            announce(subject.map { "Less of “\($0)” for a week" } ?? "Got it. Less of this for a week.") { [weak self] in
+                self?.unteach(lesson)
+                self?.home.restored(video.id)
+            }
+        }
+    }
+
+    /// "I want more like this": a like for FlowNeuro, not added to Liked.
+    func menuInterested(_ video: Video) {
+        let lesson = teach { try await SharedRecommendations.like(video) }
+        announce("Got it! You’ll see more content like this.") { [weak self] in self?.unteach(lesson) }
+    }
+
+    func menuSetWatched(_ watched: Bool, video: Video) {
+        let played = watchedFraction(video.id)
+        let index = data.history.firstIndex { $0.id == video.id }
+        let entry = index.map { data.history[$0] }
+        // As on Android, FlowNeuro learns only the part you actually played.
+        let lesson = watched && played >= 0.2 && !LocalMedia.isLocal(video.id)
+            ? teach { try await SharedRecommendations.watched(video, played: played) } : nil
+        data.setWatched(watched, video: video)
+        save()
+        if watched { home.markedWatched(video.id) }
+        announce(watched ? "Marked as watched" : "Marked as unwatched") { [weak self] in
+            guard let self else { return }
+            data.history.removeAll { $0.id == video.id }
+            if let entry, let index { data.history.insert(entry, at: min(index, data.history.count)) }
+            save()
+            unteach(lesson)
+            if watched { home.restored(video.id) }
+        }
+    }
+
+    /// Takes videos out of one of your playlists; Undo puts them back where they were.
+    func removeWithUndo(_ videoIds: Set<String>, from id: String) {
+        guard let before = data.userPlaylists.first(where: { $0.id == id })?.videos else { return }
+        removeFromPlaylist(videoIds, from: id)
+        announce("Removed from playlist") { [weak self] in
+            self?.addToPlaylist(before.filter { videoIds.contains($0.id) }, to: id)
+            self?.reorderPlaylist(id, videoIds: before.map(\.id))
+        }
+    }
+
+    func unsaveShort(_ video: Video) {
+        guard let playlist = data.savedShortsPlaylist, playlist.contains(video.id) else { return }
+        removeWithUndo([video.id], from: playlist.id)
+        toast?.message = "Short unsaved"
     }
 
     private func save() {

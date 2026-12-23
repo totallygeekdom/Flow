@@ -204,6 +204,12 @@ object FlowRecap {
         recorder?.onAction(kind)
     }
 
+    /** Takes back an [action] the viewer undid. */
+    fun actionUndone(action: String) {
+        val kind = LedgerAction.entries.firstOrNull { it.name == action } ?: return
+        recorder?.onActionUndone(kind)
+    }
+
     fun disliked(videoId: String, title: String, channelName: String, atMillis: Long) {
         recorder?.onDislike(DislikedVideo(videoId, title, channelName, atMillis))
     }

@@ -1,6 +1,7 @@
 package io.github.aedev.flow.shared
 
 import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.data.recommendation.BrainRevision
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.data.recommendation.InteractionType
 import io.github.aedev.flow.data.recommendation.NeuroDisplayForms
@@ -49,12 +50,29 @@ object SharedNeuro {
         lock.withLock { FlowNeuroEngine.onVideoInteraction(androidVideo(video, description), interaction.type, percentWatched) }
 
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun notInterested(video: SharedVideo): Unit = lock.withLock { FlowNeuroEngine.markNotInterested(androidVideo(video)) }
+    suspend fun notInterested(video: SharedVideo): SharedRevision =
+        lock.withLock { SharedRevision(FlowNeuroEngine.markNotInterested(androidVideo(video))) }
 
     /** Android's "Mark as repetitive": rests the card's subject. */
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun repetitive(video: SharedVideo) {
-        lock.withLock { FlowNeuroEngine.markRepetitive(requireContext(), androidVideo(video)) }
+    suspend fun repetitive(video: SharedVideo): SharedRevision =
+        lock.withLock {
+            val marked = FlowNeuroEngine.markRepetitive(requireContext(), androidVideo(video))
+            SharedRevision(marked.revision, marked.subject)
+        }
+
+    /** [record] for an action the viewer can take back. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun recordRevertible(video: SharedVideo, interaction: SharedInteraction, percentWatched: Float): SharedRevision =
+        lock.withLock {
+            SharedRevision(FlowNeuroEngine.onVideoInteraction(androidVideo(video), interaction.type, percentWatched))
+        }
+
+    /** Undo: takes back what one action taught, keeping whatever was learned since. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun revert(revision: SharedRevision) {
+        val change = revision.revision ?: return
+        lock.withLock { FlowNeuroEngine.revert(requireContext(), change) }
     }
 
     @Throws(Throwable::class, CancellationException::class)
@@ -140,6 +158,12 @@ object SharedNeuro {
 
     private fun requireContext(): Context = context ?: error("SharedNeuro.start wasn't called")
 }
+
+/** One change to the brain, kept so Undo can take it back. [subject] is what "repetitive" rested. */
+class SharedRevision internal constructor(
+    internal val revision: BrainRevision?,
+    val subject: String? = null,
+)
 
 enum class SharedInteraction(internal val type: InteractionType) {
     CLICK(InteractionType.CLICK),
