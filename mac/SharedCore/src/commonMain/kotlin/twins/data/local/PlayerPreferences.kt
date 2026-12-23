@@ -115,6 +115,12 @@ class PlayerPreferences(@Suppress("UNUSED_PARAMETER") context: Context) {
             }
         }
 
+    suspend fun clearVideoUnplayable(videoId: String) =
+        synchronized(lock) {
+            val current = unplayable()
+            if (videoId in current) set("unplayableVideoIds", (current - videoId).joinToString("\n"))
+        }
+
     private fun unplayable(): List<String> = KeyValueStore.string("unplayableVideoIds").split('\n').filter(String::isNotBlank)
 
     private fun <T : Any> stored(key: String, value: (String) -> T?): T? = if (KeyValueStore.has(key)) value(key) else null

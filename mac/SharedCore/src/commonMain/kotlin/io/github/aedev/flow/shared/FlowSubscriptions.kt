@@ -18,6 +18,7 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.recommendation.FeedExclusions
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.data.shorts.ChannelReelIndex
+import io.github.aedev.flow.data.shorts.spreadChannels
 import io.github.aedev.flow.data.subscriptions.ChannelCollabIndex
 import io.github.aedev.flow.data.subscriptions.ChannelRssClient
 import io.github.aedev.flow.data.subscriptions.ChannelUploadsClient
@@ -156,6 +157,7 @@ object FlowSubscriptions {
             )
         val posts = SubscriptionPostsRepository(repository, feed)
         val blocked = MutableStateFlow(emptySet<String>())
+        val watched = SubscriptionWatchedVideos(WatchProgressStore(history), preferences, database)
 
         suspend fun exclusions(): FeedExclusions {
             val engine =
@@ -176,7 +178,7 @@ object FlowSubscriptions {
                 feed,
                 preferences,
                 groupDao,
-                SubscriptionWatchedVideos(WatchProgressStore(history), preferences, database),
+                watched,
                 ::exclusions,
                 history,
             )
@@ -233,6 +235,34 @@ object FlowSubscriptions {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun addUnplayable(videoIds: List<String>) {
         videoIds.forEach { engine.preferences.markVideoUnplayable(it) }
+    }
+
+    /** Videos the app has since played, so they aren't hidden any more. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun removeUnplayable(videoIds: List<String>) {
+        videoIds.forEach { engine.preferences.clearVideoUnplayable(it) }
+    }
+
+    /**
+     * What the Shorts player plays after a tap on the shelf, as Android's SubscriptionShortsLoader
+     * builds it: every stored reel not watched or hidden, newest first, with no channel twice in a
+     * row for long. [startVideoId] is always among them.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun shortsQueue(startVideoId: String): List<SharedFeedVideo> {
+        val engine = engine
+        val excluded = engine.preferences.subscriptionShortsExcludedChannels.first()
+        val watched = engine.watched.shortIds.first()
+        val hidden = engine.exclusions()
+        val reels =
+            engine.feed
+                .observeFeed()
+                .first()
+                .filter {
+                    it.id == startVideoId ||
+                        (it.isShort && it.channelId !in excluded && !hidden.hides(it) && it.id !in watched)
+                }.sortedByDescending { it.timestamp }
+        return spreadChannels(reels, Video::channelId).map(::feedVideo)
     }
 
     /** Call after the app changed one of the settings in UserDefaults. */

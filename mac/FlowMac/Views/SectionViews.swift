@@ -62,49 +62,6 @@ struct HomeView: View {
     }
 }
 
-struct SubscriptionsView: View {
-    @Environment(\.isSwipeUnderlay) private var isSwipeUnderlay
-    @Environment(LibraryModel.self) private var library
-    /// Like Android's "Hide watched" in the subscriptions feed.
-    @AppStorage("hideWatchedSubscriptions") private var hideWatched = false
-    @AppStorage("hideUnplayableSubscriptions") private var hideUnplayable = false
-
-    var body: some View {
-        Group {
-            if library.data.subscriptions.isEmpty {
-                ContentUnavailableView(
-                    "No Subscriptions Yet",
-                    systemImage: "play.square.stack",
-                    description: Text("Open a video and click Subscribe next to the channel name.")
-                )
-            } else if library.subscriptionFeed.isEmpty && library.isLoadingSubscriptions {
-                ProgressView("Loading your subscriptions…")
-            } else {
-                ScrollView {
-                    // The two toggles are read here too so the grid refreshes when they change.
-                    VideoGrid(videos: library.filteredSubscriptionFeed)
-                        .id("\(hideWatched)\(hideUnplayable)")
-                }
-            }
-        }
-        .navigationTitle("Subscriptions")
-        .toolbar {
-            Toggle(isOn: $hideWatched) { Label("Hide Watched", systemImage: "eye.slash") }
-                .help("Hide videos you've already watched")
-            Button { Task { await library.refreshSubscriptions() } } label: {
-                Label("Refresh", systemImage: "arrow.clockwise")
-            }
-            .keyboardShortcut("r", modifiers: .command)
-            .help("Refresh (⌘R)")
-            .disabled(library.isLoadingSubscriptions)
-        }
-        .task {
-            guard !isSwipeUnderlay else { return }
-            if library.subscriptionFeed.isEmpty { await library.refreshSubscriptions() }
-        }
-    }
-}
-
 struct SearchView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(AppState.self) private var appState

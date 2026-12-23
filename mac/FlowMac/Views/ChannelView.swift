@@ -5,6 +5,7 @@ import FlowCore
 /// Videos, Shorts and Playlists tabs, like Flow on Android.
 struct ChannelView: View {
     let channel: Channel
+    @Environment(LibraryModel.self) private var library
 
     @State private var tab: ChannelTab = .videos
     @State private var header: Channel?
@@ -63,6 +64,8 @@ struct ChannelView: View {
         }
         .navigationTitle(resolved.name)
         .task(id: tab) { await load(tab) }
+        // Clears the channel's new-upload mark in Subscriptions.
+        .task { library.subscriptions.channelOpened(channel.id) }
     }
 
     @ViewBuilder

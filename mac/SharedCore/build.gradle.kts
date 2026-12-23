@@ -65,6 +65,7 @@ val subscriptionFiles = listOf(
     "io/github/aedev/flow/data/innertube/RssSubscriptionService.kt",
     "io/github/aedev/flow/data/innertube/SubscriptionSweepFeed.kt",
     "io/github/aedev/flow/data/shorts/ChannelReelIndex.kt",
+    "io/github/aedev/flow/data/shorts/ShortsFeedOrdering.kt",
     "io/github/aedev/flow/data/community/PostAge.kt",
     "io/github/aedev/flow/data/engagement/FeedInvalidationBus.kt",
     "io/github/aedev/flow/data/local/WatchedThreshold.kt",
