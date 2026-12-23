@@ -258,6 +258,8 @@ public enum BackupSettings {
         .toggle("hideMembersOnly", "hide_members_only"),
         .toggle("shareWithoutText", "share_without_text"),
         .text("exploreStartCategory", "explore_start_category"),
+        .choice("appThemeMode", "theme_mode", ["SYSTEM", "LIGHT", "DARK"]),
+        .toggle("showWatchProgress", "show_watch_progress"),
         .toggle("notificationsEnabled", "notifications_enabled"),
         .toggle("notifNewVideosEnabled", "notif_new_videos_enabled"),
         .toggle("notifShortsEnabled", "notif_shorts_enabled"),

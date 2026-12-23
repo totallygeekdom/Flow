@@ -44,6 +44,7 @@ struct FlowMacApp: App {
                 .environment(downloads)
                 .environment(notifications)
                 .task { await notifications.keepChecking() }
+                .task { AppTheme.apply() }
                 .followsDeepFlow { playerController.pause() }
                 .frame(minWidth: 800, minHeight: 500)
                 .task { BreakReminder.shared.start() }
