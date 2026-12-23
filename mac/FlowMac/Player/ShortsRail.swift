@@ -7,6 +7,8 @@ struct ShortsRail: View {
     let info: ShortInfo?
     let showComments: () -> Void
     let showDescription: () -> Void
+    /// Only in the Shorts feed, which can change course.
+    var wantMore: (() -> Void)?
     let notInterested: () -> Void
     let block: () -> Void
 
@@ -41,6 +43,7 @@ struct ShortsRail: View {
             .tooltip("Share")
             .clickable()
         Menu {
+            if let wantMore { Button("Want More Like This", action: wantMore) }
             Button("Not Interested", action: notInterested)
             Button("Don't Show This Channel", action: block).disabled(short.channelId == nil)
             Divider()
