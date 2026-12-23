@@ -63,6 +63,12 @@ public struct ImportSnapshot: Sendable {
             .sorted { $0.folder.lastPathComponent > $1.folder.lastPathComponent }
     }
 
+    /// Whether an import that hasn't been undone replaced what FlowNeuro knew. Only the last
+    /// few imports are remembered.
+    public static func replacedRecommendations(in directory: URL) -> Bool {
+        all(in: directory).contains { $0.info.parts.contains(.recommendations) }
+    }
+
     public var library: LibraryData? { JSONFileStore<LibraryData>(filename: "library.json", directory: folder).load() }
 
     public var brainJSON: String? {

@@ -53,9 +53,6 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         self.shortFlag = isShort ? true : nil
     }
 
-    /// The key FlowNeuro and the library use for this video's channel.
-    public var channelKey: String { channelId ?? channelName }
-
     /// Formats the duration like YouTube does: "4:05" or "1:02:03".
     public var formattedDuration: String? {
         guard let duration else { return nil }

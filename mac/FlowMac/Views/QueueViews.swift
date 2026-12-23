@@ -12,8 +12,7 @@ struct QueueMenuItems: View {
     }
 }
 
-/// The queue at the top of the video page's side column, as YouTube shows a playlist. Folded,
-/// it says what plays next.
+/// The queue in the video page's side column. Folded, it says what plays next.
 struct QueueColumn: View {
     var height: CGFloat
     @Environment(PlayerController.self) private var controller

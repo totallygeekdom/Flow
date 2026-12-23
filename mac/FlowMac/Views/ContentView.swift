@@ -37,6 +37,12 @@ struct ContentView: View {
             List(SidebarItem.allCases, selection: $appState.selectedSection) { item in
                 Label(item.title, systemImage: item.systemImage)
                     .tag(item)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    // The list reports only a change of selection, so a second click is caught here.
+                    .simultaneousGesture(TapGesture().onEnded {
+                        if appState.selectedSection == item { appState.reselect(item) }
+                    })
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {

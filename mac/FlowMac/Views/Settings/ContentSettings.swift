@@ -4,6 +4,7 @@ extension SettingsPage {
     static let feeds = SettingsPage(
         id: "content", title: "Feeds & content", symbol: "rectangle.grid.1x2",
         settings: [
+            ContentSettings.region, ContentSettings.refreshOnReselect, ContentSettings.feedAutoplay,
             ContentSettings.homeFeed, ContentSettings.homeChips, ContentSettings.newVideosButton,
             ContentSettings.continueWatching, ContentSettings.shortsShelf, ContentSettings.subscriptionsOnHome,
             ContentSettings.hideWatchedHome, ContentSettings.watchedThreshold,
@@ -14,6 +15,10 @@ extension SettingsPage {
 }
 
 struct ContentSettings: View {
+    static let region = SettingInfo("Content region", keywords: ["country", "trending"])
+    static let refreshOnReselect = SettingInfo("Refresh Home when you choose it again")
+    static let feedAutoplay = SettingInfo("Autoplay on Home", "Plays the video you stop on, muted, right in the feed",
+                                          keywords: ["preview"])
     static let homeFeed = SettingInfo("Enable Home Feed", "Show recommendations on Home")
     static let homeChips = SettingInfo("Home chips", "Show the row of chips above the feed")
     static let newVideosButton = SettingInfo("New videos button", "Show a button when a fresher feed is ready")
@@ -45,9 +50,30 @@ struct ContentSettings: View {
     @AppStorage("videoNotesEnabled") private var videoNotesEnabled = true
     @AppStorage("notesEnabled") private var notesEnabled = true
 
+    @AppStorage("trendingRegion") private var region = "US"
+    @AppStorage("refreshHomeOnReselect") private var refreshOnReselect = true
+    @AppStorage("feedAutoplay") private var feedAutoplay = "OFF"
+    @Environment(LibraryModel.self) private var library
+
+    private var regions: [(code: String, name: String)] {
+        SharedHome.regionCodes
+            .map { (code: $0, name: Locale.current.localizedString(forRegionCode: $0) ?? $0) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
     var body: some View {
         Form {
             Section("Home") {
+                SettingPicker(Self.region, selection: $region) {
+                    ForEach(regions, id: \.code) { Text($0.name).tag($0.code) }
+                }
+                .onChange(of: region) { library.updateHome() }
+                SettingToggle(Self.refreshOnReselect, isOn: $refreshOnReselect)
+                SettingPicker(Self.feedAutoplay, selection: $feedAutoplay) {
+                    Text("Off").tag("OFF")
+                    Text("Wi-Fi only").tag("WIFI_ONLY")
+                    Text("Always").tag("ALWAYS")
+                }
                 SettingToggle(Self.homeFeed, isOn: $homeFeedEnabled)
                 SettingToggle(Self.homeChips, isOn: $homeChipsEnabled)
                 SettingToggle(Self.newVideosButton, isOn: $newVideosButtonEnabled)

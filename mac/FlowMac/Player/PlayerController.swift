@@ -106,6 +106,8 @@ final class PlayerController {
     @ObservationIgnored var countdownTask: Task<Void, Never>?
     @ObservationIgnored var pausedAt: Date?
     @ObservationIgnored var pausedForMute = false
+    /// Where a preview on Home had got to when you opened its video, so it carries on from there.
+    @ObservationIgnored var previewHandoff: (id: String, seconds: Double)?
     /// Goes up when a video should open full screen.
     private(set) var fullscreenRequests = 0
 
@@ -374,11 +376,13 @@ final class PlayerController {
             }
             // Pick up where you left off, like Flow on Android. Shorts always start over,
             // and so does a video the queue moved to.
-            // A time picked in a note wins over where you left off.
+            // A time picked in a note wins over where you left off, then where Home's preview got to.
             let asked = startAt?.videoId == info.video.id ? startAt?.seconds : nil
             startAt = nil
+            let handoff = previewHandoff?.id == info.video.id ? previewHandoff?.seconds : nil
+            previewHandoff = nil
             if !loopsCurrentVideo, !queue.isReachedByAdvance(info.video.id) || asked != nil,
-               let resume = asked ?? library.resumePosition(for: info.video) {
+               let resume = asked ?? handoff ?? library.resumePosition(for: info.video) {
                 await player.seek(to: CMTime(seconds: resume, preferredTimescale: 600))
                 guard ticket == request else { return }
                 currentTime = resume
