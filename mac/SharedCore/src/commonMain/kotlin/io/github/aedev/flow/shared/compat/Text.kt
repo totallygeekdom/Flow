@@ -148,7 +148,7 @@ object Log {
     const val ERROR = 6
 
     private fun write(level: String, tag: String?, message: String?, error: Throwable?): Int {
-        println("$level/$tag: ${message.orEmpty()}${error?.let { " ($it)" }.orEmpty()}")
+        println("$level/$tag: ${message.orEmpty()}${error?.let { "\n${it.stackTraceToString()}" }.orEmpty()}")
         return 0
     }
 }
