@@ -224,7 +224,7 @@ struct SubscriptionsView: View {
                     Button("Copy logs") { model.copyFailureReport() }
                     Button("Dismiss") { model.dismissFailedChannels() }
                     Button("Retry") { model.retryFailedChannels() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                 }
                 .padding(.top, 4)
             }

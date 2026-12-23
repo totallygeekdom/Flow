@@ -320,6 +320,10 @@ struct PlaylistsView: View {
     @Environment(LibraryModel.self) private var library
     /// Android's "playlists_compact_layout": a list instead of the grid.
     @AppStorage("playlistsCompactLayout") private var compact = false
+    /// Android's "Playlist cards": the list layout as cards with a play button.
+    @AppStorage("playlistCompactCards") private var compactCards = false
+    @Environment(AppState.self) private var appState
+    @Environment(PlayerController.self) private var playerController
     @State private var ownership = Ownership.all
     @State private var deleting: UserPlaylist?
 
@@ -335,6 +339,7 @@ struct PlaylistsView: View {
                     ForEach(Ownership.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                .controlSize(.large)
                 .labelsHidden()
                 .fixedSize()
                 Picker("Sort", selection: $library.listOrder) {
@@ -348,6 +353,19 @@ struct PlaylistsView: View {
             if owned.isEmpty && saved.isEmpty {
                 ContentUnavailableView("No playlists found", systemImage: "list.and.film")
                     .frame(maxHeight: .infinity)
+            } else if compact && compactCards {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 10)], spacing: 10) {
+                        ForEach(owned) { playlist in
+                            cardRow(PlaylistLink(playlist: playlist), videos: playlist.videos, title: playlist.name)
+                                .contextMenu { menu(playlist) }
+                        }
+                        ForEach(saved) { playlist in
+                            cardRow(savedRow(playlist))
+                        }
+                    }
+                    .padding([.horizontal, .bottom])
+                }
             } else if compact {
                 List {
                     ForEach(owned) { playlist in
@@ -358,17 +376,7 @@ struct PlaylistsView: View {
                         ids.move(fromOffsets: from, toOffset: to)
                         library.orderPlaylists(ids)
                     } : nil)
-                    ForEach(saved) { playlist in
-                        NavigationLink(value: playlist) {
-                            Label {
-                                Text(playlist.title)
-                                Text("Saved").foregroundStyle(.secondary)
-                            } icon: {
-                                PlaylistThumbnail(url: playlist.thumbnailURL, symbol: "list.bullet.rectangle")
-                            }
-                            .clickable()
-                        }
-                    }
+                    ForEach(saved) { savedRow($0) }
                     .onMove(perform: order == .custom && ownership == .saved ? { from, to in
                         var ids = saved.map(\.id)
                         ids.move(fromOffsets: from, toOffset: to)
@@ -408,6 +416,36 @@ struct PlaylistsView: View {
                             presenting: deleting) { playlist in
             Button("Delete", role: .destructive) { library.deletePlaylist(playlist.id) }
         }
+    }
+
+    private func savedRow(_ playlist: Playlist) -> some View {
+        NavigationLink(value: playlist) {
+            Label {
+                Text(playlist.title)
+                Text("Saved").foregroundStyle(.secondary)
+            } icon: {
+                PlaylistThumbnail(url: playlist.thumbnailURL, symbol: "list.bullet.rectangle")
+            }
+            .clickable()
+        }
+    }
+
+    /// One playlist as a card; yours can be played from it.
+    private func cardRow(_ row: some View, videos: [Video] = [], title: String = "") -> some View {
+        HStack {
+            row.buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading)
+            if !videos.isEmpty {
+                IconButton("Play \(title)", systemImage: "play.circle") {
+                    let start = playerController.queue.set(videos, startIndex: 0, title: title, shuffle: false)
+                    if let start { appState.path.append(start) }
+                }
+                .buttonStyle(.borderless)
+                .font(.title2)
+                .clickable()
+            }
+        }
+        .padding(10)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
     }
 
     @ViewBuilder

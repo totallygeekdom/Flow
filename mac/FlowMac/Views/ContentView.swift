@@ -170,6 +170,11 @@ struct ContentView: View {
         .sheet(item: Binding(get: { library.aiReportVideo }, set: { library.aiReportVideo = $0 })) { video in
             AiReportSheet(video: video)
         }
+        .sheet(item: Binding(get: { library.noteChannel }, set: { library.noteChannel = $0 })) { channel in
+            ChannelNoteSheet(channel: channel)
+        }
+        .newGroupPrompt(for: Binding(get: { library.newGroupChannel }, set: { library.newGroupChannel = $0 }),
+                        model: library.subscriptions)
         .overlay(alignment: .bottom) { ActionToastView() }
         // Asks for a playlist's name when something sets `library.nameRequest`.
         .alert(

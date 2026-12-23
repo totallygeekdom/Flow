@@ -56,7 +56,7 @@ struct DownloadSheet: View {
                 Button(buttonTitle) { download() }
                     // Beside the video, Return is left to the rest of the page.
                     .keyboardShortcut(inPanel ? nil : .defaultAction)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(choices == nil)
             }
             .padding()

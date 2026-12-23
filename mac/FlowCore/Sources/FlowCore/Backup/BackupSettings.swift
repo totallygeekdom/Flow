@@ -82,6 +82,10 @@ public enum BackupSettings {
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
         "settingsPage",      // the Settings page you were last on
+        // Device-only on Android, never in its backups.
+        "stream_client", "app_lock_enabled", "app_lock_delay_minutes",
+        "translation_use_server", "translation_server_type", "translation_server_url",
+        "translation_api_key", "translation_target",
         "lastSubscriptionCheck", // when new uploads were last looked for
         "searchHistory",     // past searches, which the import doesn't bring over yet
         "playlistSort.\\(playlistId)", // one per playlist: `values(from:)` sets these
@@ -130,6 +134,7 @@ public enum BackupSettings {
             $0.stringSets?["hidden_library_sections"].map { .string($0.sorted().joined(separator: ",")) }
         },
         .toggle("playlistsCompactLayout", "playlists_compact_layout"),
+        .toggle("playlistCompactCards", "playlists_compact_cards"),
         .toggle("removeWatchedFromWatchLater", "remove_watched_from_watch_later"),
         .toggle("combineShareActions", "combine_share_actions"),
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),

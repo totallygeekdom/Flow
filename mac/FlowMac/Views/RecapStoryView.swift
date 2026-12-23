@@ -33,7 +33,7 @@ struct RecapEntryRow: View {
                             story = RecapStory(period: ready)
                             handled(ready)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .clickable()
                     }
                 }
@@ -202,7 +202,7 @@ struct RecapStoryView: View {
             Button { paused.toggle() } label: {
                 Image(systemName: paused ? "play.fill" : "pause.fill")
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
             .keyboardShortcut(.space, modifiers: [])
             .help(paused ? "Play" : "Pause")
             .clickable()
@@ -215,7 +215,7 @@ struct RecapStoryView: View {
                 ) {
                     Label("Share", systemImage: "square.and.arrow.up")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .tint(tint)
                 .clickable()
             }

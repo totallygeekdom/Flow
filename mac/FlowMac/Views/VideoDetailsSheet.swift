@@ -74,9 +74,12 @@ struct VideoDetailsSheet: View {
                 ?? video.publishedText),
             ("Video ID", video.id),
             ("Channel ID", loaded?.channelId ?? video.channelId),
+            ("Quality", sound?.qualityLabel),
             ("iTag", sound.map { String($0.itag) }),
             ("Mime Type", sound?.mimeType),
             ("Bitrate", sound.map { "\(($0.bitrate / 1000).formatted()) kbps" }),
+            ("Sample rate", sound?.sampleRate.map { "\($0.formatted()) Hz" }),
+            ("File size", sound?.contentLength.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }),
         ]
         return all.compactMap { label, value in
             guard let value, !value.isEmpty else { return nil }
