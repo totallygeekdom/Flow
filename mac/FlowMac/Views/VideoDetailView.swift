@@ -103,6 +103,7 @@ struct VideoDetailView: View {
 
         HStack {
             if let channelId = shown.channelId {
+                VideoChannelAvatar(video: shown, size: 36)
                 NavigationLink(value: Channel(id: channelId, name: shown.channelName)) {
                     Text(shown.channelName).font(.headline)
                 }

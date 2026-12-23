@@ -82,14 +82,19 @@ struct VideoCard: View {
                     }
                 }
 
-            Text((dearrowEnabled && !dearrowThumbnailsOnly ? branding?.title : nil) ?? video.title)
-                .font(.headline)
-                .lineLimit(2)
-                .multilineTextAlignment(.leading)
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            HStack(alignment: .top, spacing: 10) {
+                VideoChannelAvatar(video: video, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text((dearrowEnabled && !dearrowThumbnailsOnly ? branding?.title : nil) ?? video.title)
+                        .font(.headline)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
         }
         .contentShape(Rectangle())
         .task(id: video.id) {

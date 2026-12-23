@@ -161,6 +161,7 @@ final class PlayerController {
             // The list's copy may have details the player response lacks.
             info.video.thumbnailURL = info.video.thumbnailURL ?? video.thumbnailURL
             info.video.channelId = info.video.channelId ?? video.channelId
+            info.video.channelThumbnailURL = info.video.channelThumbnailURL ?? video.channelThumbnailURL
             self.info = info
             captionTracks = CaptionParser.ordered(info.captionTracks, preferredLanguage: Locale.current.language.languageCode?.identifier ?? "en")
             // Keep the language you last chose (or "off") from video to video.

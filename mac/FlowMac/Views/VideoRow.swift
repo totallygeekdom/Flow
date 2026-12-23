@@ -30,8 +30,11 @@ struct VideoRow: View {
                 Text(video.title)
                     .font(.headline)
                     .lineLimit(2)
-                Text(video.channelName)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    VideoChannelAvatar(video: video, size: 20)
+                    Text(video.channelName)
+                        .foregroundStyle(.secondary)
+                }
                 if let views = video.viewCount {
                     Text("\(views.formatted(.number.notation(.compactName))) views")
                         .font(.caption)

@@ -12,6 +12,8 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     public var duration: TimeInterval?
     public var viewCount: Int?
     public var thumbnailURL: URL?
+    /// The channel's round picture, when the list that gave us this video included it.
+    public var channelThumbnailURL: URL?
     /// When the video was uploaded. Known for subscription feed items.
     public var publishedAt: Date?
     /// e.g. "3 days ago", when YouTube gives text instead of a date.
@@ -33,6 +35,7 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         duration: TimeInterval? = nil,
         viewCount: Int? = nil,
         thumbnailURL: URL? = nil,
+        channelThumbnailURL: URL? = nil,
         publishedAt: Date? = nil,
         publishedText: String? = nil,
         isShort: Bool = false
@@ -44,6 +47,7 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         self.duration = duration
         self.viewCount = viewCount
         self.thumbnailURL = thumbnailURL
+        self.channelThumbnailURL = channelThumbnailURL
         self.publishedAt = publishedAt
         self.publishedText = publishedText
         self.shortFlag = isShort ? true : nil
