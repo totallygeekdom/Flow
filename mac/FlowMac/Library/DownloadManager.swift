@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import FlowCore
 import Foundation
@@ -62,6 +63,16 @@ final class DownloadManager {
                 self?.tasks[video.id] = nil
             }
         }
+    }
+
+    func retry(_ video: Video) {
+        clear(video.id)
+        start(video)
+    }
+
+    func reveal(_ videoId: String) {
+        guard let item = items.first(where: { $0.id == videoId }) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
     }
 
     func cancel(_ videoId: String) {

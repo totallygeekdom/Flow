@@ -260,6 +260,26 @@ final class LibraryModel {
         save()
     }
 
+    /// Android's Mark watched: the whole video counts as watched, and FlowNeuro learns only
+    /// the part you actually played (from 20%).
+    func setWatched(_ watched: Bool, video: Video) {
+        let played = watchedFraction(video.id)
+        if watched, played >= 0.2 { learn(.watched(progress: played), video: video) }
+        data.setWatched(watched, video: video)
+        save()
+    }
+
+    /// "I want more like this" on a video card: a like for FlowNeuro, not added to Liked.
+    func markInterested(_ video: Video) {
+        learn(.liked, video: video)
+        save()
+    }
+
+    func setNote(_ text: String, videoId: String) {
+        data.setNote(text, videoId: videoId)
+        save()
+    }
+
     func toggleWatchLater(_ video: Video) {
         data.toggleWatchLater(video)
         save()

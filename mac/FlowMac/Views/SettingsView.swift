@@ -63,6 +63,9 @@ struct SettingsView: View {
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }
 
+            ActionButtonsSettings()
+                .tabItem { Label("Buttons", systemImage: "hand.thumbsup") }
+
             Form {
                 LabeledContent("Videos learned from", value: library.totalInteractions.formatted())
                 LabeledContent("Top interests", value: library.topInterests(limit: 5).joined(separator: ", "))
