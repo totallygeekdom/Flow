@@ -51,7 +51,7 @@ struct RecapView: View {
                     }
                 }
             }
-            .padding()
+            .padding(16)
         }
         .navigationTitle("Flow Recap")
         .sheet(item: $story) { RecapStoryView(period: $0.period) }
@@ -89,6 +89,7 @@ struct RecapView: View {
                         }
                     }
                 }
+                .pageRow()
             }
         }
     }

@@ -88,6 +88,7 @@ struct ChannelView: View {
                 .controlSize(.large)
                 .padding(.vertical, 2)
             }
+            .pageRow()
             if let tab = model.tab, tab.kind != "About" {
                 let state = model.state(of: tab)
                 if !state.filters.isEmpty || tab.hasWatchFilter {
@@ -108,7 +109,7 @@ struct ChannelView: View {
                 }
             }
         }
-        .padding(.horizontal)
+        .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(.background)
     }
