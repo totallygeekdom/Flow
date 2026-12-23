@@ -127,7 +127,9 @@ object FlowYouTube {
                     title = "",
                     channelName = "",
                     channelId = "",
-                    thumbnailUrl = it.posterUrl ?: "https://i.ytimg.com/vi/${it.videoId}/oar2.jpg",
+                    // The sequence's own poster (and oar2.jpg) can be a gray or white frame; the plain
+                    // thumbnail is always the video's own picture.
+                    thumbnailUrl = "https://i.ytimg.com/vi/${it.videoId}/hqdefault.jpg",
                     durationSeconds = 0,
                     viewCount = 0,
                     uploadDate = "",
@@ -147,7 +149,7 @@ object FlowYouTube {
             title = overlay.title.orEmpty(),
             channelName = overlay.channelName.orEmpty(),
             channelId = overlay.channelId.orEmpty(),
-            thumbnailUrl = "https://i.ytimg.com/vi/$videoId/oar2.jpg",
+            thumbnailUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
             durationSeconds = 0,
             viewCount = 0,
             uploadDate = overlay.relativeTimestamp.orEmpty(),

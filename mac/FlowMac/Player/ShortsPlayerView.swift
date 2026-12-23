@@ -154,9 +154,9 @@ private struct ShortPage: View {
         ZStack(alignment: .bottomLeading) {
             if isActive {
                 PlayerSurface(playerController: controller, ownsPictureInPicture: false)
-                // The poster stays over the player until frames are really playing, which hides the
-                // flicker of the previous Short's last frame and of the black before the first one.
-                if !controller.hasShownFrames { poster.transition(.opacity) }
+                // Black (the player's own background) stays over the player until frames are really
+                // playing, so there's no flash of the previous Short or of a differently framed picture.
+                if !controller.hasShownFrames { Color.black.transition(.opacity) }
             } else {
                 poster
             }
