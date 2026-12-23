@@ -151,7 +151,8 @@ object Log {
 
     private fun write(level: String, tag: String?, message: String?, error: Throwable?): Int {
         val line = "$level/$tag: ${message.orEmpty()}${error?.let { " ($it)" }.orEmpty()}"
-        println(line)
+        // The system log gets the whole trace; "Copy logs" keeps one line each.
+        println("$level/$tag: ${message.orEmpty()}${error?.let { "\n${it.stackTraceToString()}" }.orEmpty()}")
         synchronized(recent) {
             recent.addLast(line)
             while (recent.size > KEPT_LINES) recent.removeFirst()
