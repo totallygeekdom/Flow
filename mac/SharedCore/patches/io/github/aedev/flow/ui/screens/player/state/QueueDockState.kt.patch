@@ -1,0 +1,7 @@
+Where the dock goes depends on Android's window layouts; the Mac places its own.
+
+<<<<<<< CUT FROM
+/** Where the player shows what plays next: floating
+======= UP TO
+/** A named queue shows from its first video
+>>>>>>>
