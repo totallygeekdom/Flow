@@ -44,11 +44,18 @@ struct VideoDetailView: View {
                                     .aspectRatio(16 / 9, contentMode: .fit)
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
                                 details
-                                if !wide { upNext }
+                                if !wide {
+                                    QueueCard()
+                                    upNext
+                                }
                                 CommentsSection(videoId: video.id, token: commentsToken)
                             }
                             if wide {
-                                upNext.frame(width: 380)
+                                VStack(spacing: 12) {
+                                    QueueCard()
+                                    upNext
+                                }
+                                .frame(width: 380)
                             }
                         }
                         .padding()
@@ -193,10 +200,15 @@ struct VideoDetailView: View {
                     ))
                     .toggleStyle(.switch)
                     .controlSize(.mini)
+                    .disabled(playerController.isLooping)
                 }
                 ForEach(related) { video in
                     NavigationLink(value: video) { VideoRow(video: video) }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            QueueMenuItems(video: video)
+                            AddToPlaylistMenu(video: video)
+                        }
                 }
             }
         }

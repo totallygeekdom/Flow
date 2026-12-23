@@ -52,6 +52,7 @@ review and merge. `project.yml` is a short text file that describes the same thi
 | `GoCommands.swift` | `Commands`, `keyboardShortcut` | The Go menu and ⌘1–⌘4 |
 | `SectionViews.swift` | `.searchable` | Native toolbar search field |
 | `SettingsView.swift` | `@AppStorage` | Settings saved to UserDefaults automatically |
+| `BackupSettingsView.swift` | `.fileImporter`, `.sheet(item:)` | Settings > Backup: import from Android, undo the last import |
 | `Video.swift` | `struct`, `Codable`, `Sendable` | Value types that can be saved and passed between threads safely |
 | `InnerTube.swift` | `actor`, `async`/`await`, `URLSession` | A network client whose state is safe to use from many tasks |
 | `JSON.swift` | `enum` with associated values | Reads YouTube's huge responses without a struct for every field |
@@ -62,6 +63,7 @@ review and merge. `project.yml` is a short text file that describes the same thi
 | `VideoDetailView.swift` | `.task(id:)` | Starts async work when a view appears, cancels it when it goes |
 | `LibraryModel.swift` | `withTaskGroup` | Fetches many feeds at once and waits for them all |
 | `JSONFileStore.swift` | Generics, `Codable` | Saves any `Codable` value to a file in one line |
+| `Backup/` | `Codable`, bytes, `enum` | Reads an Android master backup, translates it and merges it in. Android settings map to Mac ones in `BackupSettings.swift`: add a line there when you add a setting both apps have |
 | `FlowNeuro.swift` | `mutating` methods on a `struct` | A value type that changes itself; the app saves it after |
 | `VideoGrid.swift` | `LazyVGrid`, `.contextMenu` | Responsive grid; right-click menu on each video |
 

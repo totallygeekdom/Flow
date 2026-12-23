@@ -5,9 +5,14 @@ import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.data.recommendation.InteractionType
 import io.github.aedev.flow.shared.compat.Context
 import io.github.aedev.flow.shared.compat.File
+import io.github.aedev.flow.shared.compat.InputStream
+import io.github.aedev.flow.shared.compat.OutputStream
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /**
  * Android's FlowNeuro recommendation engine, for the Mac app. Swift sees each function as
@@ -62,6 +67,34 @@ object SharedNeuro {
 
     @Throws(Throwable::class, CancellationException::class)
     suspend fun reset(): Unit = lock.withLock { FlowNeuroEngine.resetBrain() }
+
+    /**
+     * Replaces the brain with one exported by Android (engine_brain.json in a master backup).
+     * Returns false, leaving the brain as it was, when [json] isn't a readable brain.
+     *
+     * The brain's own blocked channels are left out: the Mac keeps that list in its library, and
+     * unblocking a channel there couldn't take it out of the brain.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun importBrain(json: String): Boolean =
+        lock.withLock {
+            val brain =
+                try {
+                    Json.parseToJsonElement(json) as? JsonObject
+                } catch (_: SerializationException) {
+                    null
+                } ?: return@withLock false
+            FlowNeuroEngine.importBrainFromStream(InputStream(JsonObject(brain - "blockedChannels").toString()))
+        }
+
+    /** The brain in Android's export format. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun exportBrain(): String =
+        lock.withLock {
+            val out = OutputStream()
+            check(FlowNeuroEngine.exportBrainToStream(out)) { "export failed" }
+            out.text()
+        }
 
     private fun requireContext(): Context = context ?: error("SharedNeuro.start wasn't called")
 }

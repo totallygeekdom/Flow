@@ -400,6 +400,14 @@ final class LibraryModel {
         save()
     }
 
+    /// Swaps in a whole library: importing a backup, or undoing that. Throws, changing nothing, if it can't be saved.
+    func replaceLibrary(with newData: LibraryData) throws {
+        try dataStore.save(newData)
+        data = newData
+        homeIsStale = true
+        Task { await refreshSubscriptions() }
+    }
+
     private func save() {
         do {
             try dataStore.save(data)

@@ -13,6 +13,11 @@ struct PlaybackCommands: Commands {
                 .keyboardShortcut(.rightArrow, modifiers: .command)
             Button("Skip Back") { playerController.skipBack() }
                 .keyboardShortcut(.leftArrow, modifiers: .command)
+            Divider()
+            Button("Next Video") { playerController.playNextVideo() }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
+            Button("Previous Video") { playerController.playPreviousVideo() }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .shift])
         }
     }
 }

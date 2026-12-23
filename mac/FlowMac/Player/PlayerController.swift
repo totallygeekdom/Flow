@@ -96,6 +96,14 @@ final class PlayerController {
     /// opens it (or the mini player just plays it) and clears this.
     var autoplayRequest: Video?
 
+    /// What plays next (see `PlayerController+Queue`).
+    let queue = PlaybackQueue()
+    /// The video that was last asked for, loaded or not, until playback is closed.
+    @ObservationIgnored private(set) var nowPlaying: Video?
+    /// Set by the queue and autoplay, so loading that video doesn't count as leaving the queue.
+    @ObservationIgnored var advancingTo: String?
+    var notice: PlayerNotice?
+
     /// The video autoplay would pick: the first Up next you haven't mostly watched.
     var upNext: Video? {
         let shown = library.visible(related)
@@ -156,8 +164,8 @@ final class PlayerController {
                     self.player.seek(to: .zero)
                     self.player.rate = self.playRate
                     if self.loopsCurrentVideo { self.shortLoopCount += 1 }
-                } else if self.autoplay, let next = self.upNext {
-                    self.autoplayRequest = next
+                } else {
+                    self.advanceAfterEnd()
                 }
             }
         }
@@ -175,6 +183,8 @@ final class PlayerController {
 
     /// Fetches stream URLs for `video` and starts playing it.
     func play(_ video: Video) async {
+        let advancing = advancingTo
+        advancingTo = nil
         if info?.video.id == video.id, player.currentItem != nil {
             // Back on the video that's loaded: drop any request for another one still in flight.
             if requestedID != video.id {
@@ -184,6 +194,10 @@ final class PlayerController {
             }
             return
         }
+        // Opening some other video leaves the queue, as on Android.
+        if queue.currentId != video.id, advancing != video.id { queue.clear() }
+        nowPlaying = video
+        queue.recordOpened(video)
 
         request += 1
         let ticket = request
@@ -237,8 +251,9 @@ final class PlayerController {
             furthestTime = 0
             duration = info.video.duration ?? 0
             player.replaceCurrentItem(with: item)
-            // Pick up where you left off, like Flow on Android. Shorts always start over.
-            if !loopsCurrentVideo, let resume = library.resumePosition(for: info.video) {
+            // Pick up where you left off, like Flow on Android. Shorts always start over,
+            // and so does a video the queue moved to.
+            if !loopsCurrentVideo, !queue.isReachedByAdvance(info.video.id), let resume = library.resumePosition(for: info.video) {
                 await player.seek(to: CMTime(seconds: resume, preferredTimescale: 600))
                 guard ticket == request else { return }
                 currentTime = resume
@@ -257,6 +272,8 @@ final class PlayerController {
             if case InnerTubeError.unplayable(let reason) = error,
                !reason.localizedCaseInsensitiveContains("sign in"), !reason.localizedCaseInsensitiveContains("bot") {
                 library.markUnplayable(video.id)
+                // A removed video mustn't stop a playlist.
+                if queue.hasNext, queue.currentIndex < queue.videos.count - 1 { Task { await playNextInQueue() } }
             }
         }
     }
@@ -321,11 +338,15 @@ final class PlayerController {
         hasEnded = false
         related = []
         commentsToken = nil
+        likeCount = nil
         chapters = []
         captionTracks = []
         selectedCaption = nil
         captionCues = []
         pictureInPicture?.stopPictureInPicture()
+        queue.clear()
+        queue.clearHistory()
+        nowPlaying = nil
         finishCurrentVideo()
         currentTime = 0
         duration = 0
@@ -458,6 +479,14 @@ final class PlayerController {
     /// Hooks up the keyboard's media keys, AirPods controls and Control Center.
     private func setUpRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.playNextVideo() }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.playPreviousVideo() }
+            return .success
+        }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
             Task { @MainActor in self?.togglePlayPause() }
             return .success

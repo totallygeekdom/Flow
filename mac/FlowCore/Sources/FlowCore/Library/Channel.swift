@@ -253,8 +253,8 @@ public struct LibraryData: Codable, Sendable, Equatable {
 
     /// Android's default "watched" rule: at least 90% and within the last minute.
     public func isWatched(_ videoId: String) -> Bool {
-        guard let entry = history.first(where: { $0.id == videoId }), entry.progress >= 0.9 else { return false }
-        return (1 - entry.progress) * (entry.video.duration ?? 0) <= 60
+        guard let entry = history.first(where: { $0.id == videoId }) else { return false }
+        return WatchRules.isWatched(fraction: entry.progress, duration: entry.video.duration)
     }
 
     /// Marks `video` watched to the end, or clears its progress.
