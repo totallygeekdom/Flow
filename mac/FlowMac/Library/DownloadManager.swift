@@ -132,12 +132,12 @@ final class DownloadManager {
             let videoFile = scratch.appendingPathComponent("video.mp4")
             let audioFile = scratch.appendingPathComponent("audio.m4a")
             // Video is most of the bytes, so it gets most of the progress bar.
-            try await fetch(bestVideo, of: video.id, to: videoFile) { progress($0 * 0.9) }
-            try await fetch(bestAudio, of: video.id, to: audioFile) { progress(0.9 + $0 * 0.1) }
+            try await fetch(bestVideo, of: video.id, userAgent: info.userAgent, to: videoFile) { progress($0 * 0.9) }
+            try await fetch(bestAudio, of: video.id, userAgent: info.userAgent, to: audioFile) { progress(0.9 + $0 * 0.1) }
             finishing()
             try await join(video: videoFile, audio: audioFile, into: target, length: info.video.duration)
         } else if let muxed = info.bestMuxed {
-            try await fetch(muxed, of: video.id, to: target, progress: progress)
+            try await fetch(muxed, of: video.id, userAgent: info.userAgent, to: target, progress: progress)
         } else {
             throw InnerTubeError.noPlayableStream
         }
@@ -162,7 +162,7 @@ final class DownloadManager {
     /// Downloads `format` to `file`, one 8 MB range at a time. YouTube sometimes refuses a
     /// URL partway through (403), so a failed range gets fresh URLs and carries on from there.
     private nonisolated static func fetch(
-        _ format: StreamFormat, of videoId: String, to file: URL, progress: @Sendable (Double) -> Void
+        _ format: StreamFormat, of videoId: String, userAgent: String, to file: URL, progress: @Sendable (Double) -> Void
     ) async throws {
         let chunk = 8 * 1024 * 1024
         FileManager.default.createFile(atPath: file.path, contents: nil)
@@ -170,13 +170,14 @@ final class DownloadManager {
         defer { try? handle.close() }
 
         var url = format.url
+        var agent = userAgent
         var offset = 0
         var total: Int?
         var failures = 0
         while total == nil || offset < total! {
             try Task.checkCancellation()
             var request = URLRequest(url: url, timeoutInterval: 30)
-            request.setValue(SharedEngine.streamUserAgent, forHTTPHeaderField: "User-Agent")
+            request.setValue(agent, forHTTPHeaderField: "User-Agent")
             request.setValue("bytes=\(offset)-\(offset + chunk - 1)", forHTTPHeaderField: "Range")
             let data: Data
             let http: HTTPURLResponse
@@ -197,6 +198,7 @@ final class DownloadManager {
                    let fresh = (info.adaptiveFormats + [info.bestMuxed].compactMap { $0 })
                        .first(where: { $0.itag == format.itag && $0.isDefaultAudioTrack == format.isDefaultAudioTrack }) {
                     url = fresh.url
+                    agent = info.userAgent
                 }
                 continue
             }

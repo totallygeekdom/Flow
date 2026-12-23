@@ -454,25 +454,25 @@ final class PlayerController {
     }
 
     /// YouTube's stream servers expect the same user agent that asked for the URLs.
-    private static func asset(for url: URL) -> AVURLAsset {
+    private static func asset(for url: URL, userAgent: String) -> AVURLAsset {
         AVURLAsset(url: url, options: [
-            "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": SharedEngine.streamUserAgent],
+            "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": userAgent],
         ])
     }
 
     private static func makeItem(for source: PlaybackSource, fallback info: PlayerInfo) async throws -> AVPlayerItem {
         switch source {
         case .hls(let url):
-            return AVPlayerItem(asset: asset(for: url))
+            return AVPlayerItem(asset: asset(for: url, userAgent: info.userAgent))
         case .muxed(let format):
-            return AVPlayerItem(asset: asset(for: format.url))
+            return AVPlayerItem(asset: asset(for: format.url, userAgent: info.userAgent))
         case .separate(let videoFormat, let audioFormat):
             do {
-                return AVPlayerItem(asset: try await combine(video: videoFormat.url, audio: audioFormat.url))
+                return AVPlayerItem(asset: try await combine(video: videoFormat.url, audio: audioFormat.url, userAgent: info.userAgent))
             } catch {
                 // If AVFoundation can't stitch the two streams, fall back to the single 360p file.
                 guard let muxed = info.bestMuxed else { throw error }
-                return AVPlayerItem(asset: asset(for: muxed.url))
+                return AVPlayerItem(asset: asset(for: muxed.url, userAgent: info.userAgent))
             }
         }
     }
@@ -480,9 +480,9 @@ final class PlayerController {
     /// YouTube sends HD video and audio as two separate files. An
     /// `AVMutableComposition` lays both tracks on one timeline so AVPlayer
     /// plays them as a single item.
-    private static func combine(video videoURL: URL, audio audioURL: URL) async throws -> AVComposition {
-        let videoAsset = asset(for: videoURL)
-        let audioAsset = asset(for: audioURL)
+    private static func combine(video videoURL: URL, audio audioURL: URL, userAgent: String) async throws -> AVComposition {
+        let videoAsset = asset(for: videoURL, userAgent: userAgent)
+        let audioAsset = asset(for: audioURL, userAgent: userAgent)
         async let videoTracks = videoAsset.loadTracks(withMediaType: .video)
         async let audioTracks = audioAsset.loadTracks(withMediaType: .audio)
         async let videoDuration = videoAsset.load(.duration)

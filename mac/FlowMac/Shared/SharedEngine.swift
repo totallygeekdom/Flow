@@ -64,8 +64,10 @@ enum SharedEngine {
         )
     }
 
-    /// Stream URLs have to be fetched with the user agent of the client that was given them.
-    static var streamUserAgent: String { FlowPlayer.shared.streamUserAgent }
+    /// YouTube refused to serve this stream, so the next player request asks a different client.
+    static func reportRefused(_ streamURL: URL) {
+        FlowPlayer.shared.reportRefused(streamUrl: streamURL.absoluteString)
+    }
 
     /// Forgets the anonymous visitor id, so the next player request starts a fresh one.
     static func resetVisitor() {
@@ -102,6 +104,7 @@ enum SharedEngine {
             captionTranslationLanguages: answer.captionTranslationLanguages
         )
         info.storyboardSpec = answer.storyboardSpec
+        info.userAgent = answer.userAgent
         return info
     }
 
