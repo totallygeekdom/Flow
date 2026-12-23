@@ -22,20 +22,8 @@ struct PlayerOverlay: View {
         @Bindable var controller = controller
 
         ZStack {
-            // Subtitles sit above the bottom controls, and stay while the controls are hidden.
-            if let line = controller.currentCaption {
-                Text(line)
-                    .font(.system(size: 22, weight: .semibold))
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 6))
-                    .padding(.horizontal, 40)
-                    .padding(.bottom, isVisible ? 90 : 30)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .allowsHitTesting(false)
-            }
+            // Captions stay while the controls are hidden.
+            CaptionLayer(controlsVisible: isVisible)
             // A click on the video plays or pauses it and shows the controls.
             // Double click goes full screen.
             Color.clear
@@ -222,10 +210,12 @@ struct PlayerOverlay: View {
                         Button {
                             Task { await controller.selectCaption(track) }
                         } label: {
-                            let name = track.isAutomatic ? "\(track.name) (auto)" : track.name
+                            let name = track.isAutomatic && !track.isTranslated ? "\(track.name) (auto)" : track.name
                             if controller.selectedCaption == track { Label(name, systemImage: "checkmark") } else { Text(name) }
                         }
                     }
+                    Divider()
+                    SettingsLink { Text("Subtitle Style…") }
                 } label: {
                     Image(systemName: controller.selectedCaption == nil ? "captions.bubble" : "captions.bubble.fill")
                 }

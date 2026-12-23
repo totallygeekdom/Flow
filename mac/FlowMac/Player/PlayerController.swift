@@ -60,8 +60,8 @@ final class PlayerController {
     private(set) var captionTracks: [CaptionTrack] = []
     private(set) var selectedCaption: CaptionTrack?
     private var captionCues: [CaptionCue] = []
-    /// The line to show right now, if subtitles are on.
-    var currentCaption: String? { selectedCaption == nil ? nil : CaptionParser.cue(in: captionCues, at: currentTime)?.text }
+    /// The lines to show right now, if subtitles are on.
+    var currentCaption: String? { selectedCaption == nil ? nil : CaptionParser.text(in: captionCues, at: currentTime) }
     private(set) var chapters: [Chapter] = []
     var currentChapter: Chapter? { Chapter.current(in: chapters, at: currentTime) }
     /// Set when a video ends and autoplay picked the next one. `ContentView`
@@ -190,11 +190,21 @@ final class PlayerController {
             info.video.channelId = info.video.channelId ?? video.channelId
             info.video.channelThumbnailURL = info.video.channelThumbnailURL ?? video.channelThumbnailURL
             self.info = info
-            captionTracks = CaptionParser.ordered(info.captionTracks, preferredLanguage: Locale.current.language.languageCode?.identifier ?? "en")
-            // Keep the language you last chose (or "off") from video to video.
-            let preferred = UserDefaults.standard.string(forKey: "captionLanguage") ?? ""
-            if !preferred.isEmpty, let track = Self.bestCaption(for: preferred, in: info.captionTracks) {
-                Task { await self.selectCaption(track, remember: false) }
+            // Settings > Subtitles, as on Android. A track you pick yourself lasts for this video.
+            let preferred = UserDefaults.standard.string(forKey: "preferredSubtitleLanguage") ?? "none"
+            var tracks = CaptionParser.ordered(
+                info.captionTracks,
+                preferredLanguage: preferred != "none" ? preferred : Locale.current.language.languageCode?.identifier ?? "en"
+            )
+            if let translated = CaptionParser.translation(
+                of: info.captionTracks, offered: info.captionTranslationLanguages, into: preferred
+            ) {
+                tracks.append(translated)
+            }
+            captionTracks = tracks
+            if UserDefaults.standard.bool(forKey: "autoEnableSubtitles"),
+               let track = CaptionParser.automaticChoice(tracks, language: preferred) {
+                Task { await self.selectCaption(track) }
             }
             library.didStartWatching(info.video)
             currentTime = 0
@@ -226,15 +236,8 @@ final class PlayerController {
         }
     }
 
-    /// Prefers a human-made track in `language` over an automatic one.
-    private static func bestCaption(for language: String, in tracks: [CaptionTrack]) -> CaptionTrack? {
-        let matching = tracks.filter { $0.languageCode == language || $0.languageCode.hasPrefix(language + "-") }
-        return matching.first { !$0.isAutomatic } ?? matching.first
-    }
-
     /// Turns subtitles on with `track`, or off with nil.
-    func selectCaption(_ track: CaptionTrack?, remember: Bool = true) async {
-        if remember { UserDefaults.standard.set(track?.languageCode ?? "", forKey: "captionLanguage") }
+    func selectCaption(_ track: CaptionTrack?) async {
         guard let track else {
             selectedCaption = nil
             captionCues = []
@@ -244,7 +247,7 @@ final class PlayerController {
         do {
             let (data, _) = try await URLSession.shared.data(from: track.jsonURL)
             guard info?.video.id == videoId else { return }
-            captionCues = CaptionParser.cues(from: data)
+            captionCues = CaptionParser.cues(from: data, automatic: track.isAutomatic)
             selectedCaption = track
         } catch {
             print("Captions: couldn't load \(track.name): \(error)")
