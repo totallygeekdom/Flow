@@ -7,7 +7,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -15,7 +15,7 @@ class EngineScopeTests {
     // Run on the Mac too (macosArm64Test): without the handler, Native ends the process here.
     @Test
     fun aFailingBackgroundJobDoesNotEndTheProcessOrTheScope() =
-        runTest {
+        runBlocking {
             val failures = mutableListOf<String?>()
             val scope = engineScope("test", Dispatchers.IO.limitedParallelism(1)) { failures.add(it.message) }
 
