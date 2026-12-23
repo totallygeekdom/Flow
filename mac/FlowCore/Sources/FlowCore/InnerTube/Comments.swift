@@ -58,6 +58,21 @@ public struct CommentsPage: Sendable {
     }
 }
 
+/// One channel of a collaboration video.
+public struct Collaborator: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var avatarURL: URL?
+    public var subscriberText: String?
+
+    public init(id: String, name: String, avatarURL: URL?, subscriberText: String?) {
+        self.id = id
+        self.name = name
+        self.avatarURL = avatarURL
+        self.subscriberText = subscriberText
+    }
+}
+
 /// What the `next` endpoint gives a video page: Up next, plus the token that
 /// loads its comments (YouTube doesn't send comments with the page itself).
 public struct WatchNext: Sendable {
