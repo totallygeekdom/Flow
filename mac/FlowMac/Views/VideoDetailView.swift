@@ -14,7 +14,9 @@ struct VideoDetailView: View {
     @AppStorage("showRelatedVideos") private var showRelated = true
     /// Android's "Return YouTube Dislike" setting (on by default).
     @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
-    @State private var votes: ReturnYouTubeDislike.Votes?
+    @State private var votes: VoteCounts?
+    @AppStorage("dearrowEnabled") private var dearrowEnabled = false
+    @State private var deArrowTitle: (id: String, title: String?)?
     /// Android's "Comments" and "Comments preview" settings (both on by default).
     @AppStorage("commentsEnabled") private var commentsEnabled = true
     @AppStorage("commentsPreviewEnabled") private var commentsPreview = true
@@ -77,7 +79,7 @@ struct VideoDetailView: View {
             }
         }
         .pageSelection()
-        .navigationTitle(shown.title)
+        .navigationTitle(displayTitle)
         // `.task(id:)` runs when the view appears and again if the id changes.
         .onChange(of: video.id) { old, _ in
             if downloads.sheetVideo?.id == old { downloads.sheetVideo = nil }
@@ -106,7 +108,11 @@ struct VideoDetailView: View {
         }
         .task(id: "\(video.id)\(showVoteCounts)") {
             votes = nil
-            if showVoteCounts, !LocalMedia.isLocal(video.id) { votes = await ReturnYouTubeDislike.votes(for: video.id) }
+            if showVoteCounts, !LocalMedia.isLocal(video.id) { votes = await SharedExtras.votes(videoId: video.id) }
+        }
+        .task(id: "\(video.id) \(dearrowEnabled)") {
+            guard dearrowEnabled, !LocalMedia.isLocal(video.id) else { return }
+            deArrowTitle = (video.id, await SharedExtras.deArrowTitle(videoId: video.id))
         }
         .onAppear {
             playerController.setPage(pageID, visible: true)
@@ -301,6 +307,11 @@ struct VideoDetailView: View {
         return text
     }
 
+    /// DeArrow's title when it has one, as on Android; what's saved keeps the video's own.
+    private var displayTitle: String {
+        (dearrowEnabled && deArrowTitle?.id == video.id ? deArrowTitle?.title : nil) ?? shown.title
+    }
+
     /// "1,234 views · 2 days ago", with whichever parts are known.
     private var facts: String? {
         let parts = [shown.viewCount.map { "\($0.formatted()) views" }, shown.publishedText].compactMap { $0 }
@@ -310,7 +321,7 @@ struct VideoDetailView: View {
     /// The title, then the channel on the left and the buttons on the right.
     @ViewBuilder
     private func titleAndActions(width: CGFloat, openSave: (() -> Void)?) -> some View {
-        Text(shown.title)
+        Text(displayTitle)
             .font(.title2.bold())
             .selectableText()
         if width >= 640 {

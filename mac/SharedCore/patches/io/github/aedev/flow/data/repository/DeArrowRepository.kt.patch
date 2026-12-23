@@ -1,0 +1,75 @@
+The Mac asks with ktor instead of OkHttp; caching, sharing and limits stay Android's.
+
+<<<<<<< FIND
+import io.github.aedev.flow.di.NetworkIoDispatcher
+
+=======
+
+>>>>>>>
+
+<<<<<<< FIND
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+=======
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import io.ktor.client.statement.bodyAsText
+import kotlin.coroutines.cancellation.CancellationException
+>>>>>>>
+
+<<<<<<< FIND
+@Singleton
+class DeArrowRepository internal constructor(
+    private val client: OkHttpClient,
+    private val dispatcher: CoroutineDispatcher,
+    private val clockMs: () -> Long,
+) {
+    @Inject
+    constructor(
+        client: OkHttpClient,
+        @NetworkIoDispatcher dispatcher: CoroutineDispatcher,
+    ) : this(client, dispatcher, { System.nanoTime() / 1_000_000 })
+=======
+class DeArrowRepository internal constructor(
+    private val client: HttpClient,
+    private val dispatcher: CoroutineDispatcher,
+    private val clockMs: () -> Long,
+) {
+>>>>>>>
+
+<<<<<<< FIND
+            val url =
+                BRANDING_URL
+                    .toHttpUrl()
+                    .newBuilder()
+                    .addQueryParameter("videoID", videoId)
+                    .build()
+            try {
+                client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                    if (!response.isSuccessful && response.code != 404) return@use null
+                    Entry(parse(response.body.string()), clockMs()).also { store(videoId, it) }
+                }
+            } catch (e: IOException) {
+                null
+            }
+        }
+=======
+            try {
+                val response = client.get(BRANDING_URL) { parameter("videoID", videoId) }
+                if (response.status.value !in 200..299 && response.status.value != 404) {
+                    null
+                } else {
+                    Entry(parse(response.bodyAsText()), clockMs()).also { store(videoId, it) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+>>>>>>>
