@@ -127,6 +127,8 @@ public struct UserPlaylist: Identifiable, Hashable, Sendable, Codable {
 /// Everything the library saves: subscriptions and watch history.
 public struct LibraryData: Codable, Sendable, Equatable {
     public var subscriptions: [Channel] = []
+    /// Your own notes on videos, by video id.
+    public var videoNotes: [String: String] = [:]
     /// Newest first.
     public var history: [HistoryEntry] = []
     /// Videos you liked, newest first. Kept on this Mac; Flow uses no Google account.
@@ -149,6 +151,11 @@ public struct LibraryData: Codable, Sendable, Equatable {
 
     public mutating func markUnplayable(_ videoId: String) {
         if !unplayableVideoIds.contains(videoId) { unplayableVideoIds.append(videoId) }
+    }
+
+    /// A video that played after all (a premiere that has started, a region change).
+    public mutating func markPlayable(_ videoId: String) {
+        unplayableVideoIds.removeAll { $0 == videoId }
     }
 
     public func hidesShorts(from channelId: String?) -> Bool {
@@ -188,6 +195,7 @@ public struct LibraryData: Codable, Sendable, Equatable {
         unplayableVideoIds = try container.decodeIfPresent([String].self, forKey: .unplayableVideoIds) ?? []
         shortsHiddenChannels = try container.decodeIfPresent([Channel].self, forKey: .shortsHiddenChannels) ?? []
         dislikedVideoIds = try container.decodeIfPresent([String].self, forKey: .dislikedVideoIds) ?? []
+        videoNotes = try container.decodeIfPresent([String: String].self, forKey: .videoNotes) ?? [:]
     }
 
     /// Makes an empty playlist and returns its id.
@@ -237,6 +245,33 @@ public struct LibraryData: Codable, Sendable, Equatable {
     public func isLiked(_ videoId: String) -> Bool { liked.contains { $0.id == videoId } }
     public func isInWatchLater(_ videoId: String) -> Bool { watchLater.contains { $0.id == videoId } }
     public func isSaved(_ playlistId: String) -> Bool { savedPlaylists.contains { $0.id == playlistId } }
+
+    /// In Watch Later or any playlist of yours: what the Save button shows as "Saved".
+    public func isVideoSaved(_ videoId: String) -> Bool {
+        isInWatchLater(videoId) || userPlaylists.contains { $0.contains(videoId) }
+    }
+
+    /// Android's default "watched" rule: at least 90% and within the last minute.
+    public func isWatched(_ videoId: String) -> Bool {
+        guard let entry = history.first(where: { $0.id == videoId }) else { return false }
+        return WatchRules.isWatched(fraction: entry.progress, duration: entry.video.duration)
+    }
+
+    /// Marks `video` watched to the end, or clears its progress.
+    public mutating func setWatched(_ watched: Bool, video: Video) {
+        if watched {
+            recordWatch(video)
+            updateProgress(videoId: video.id, progress: 1, position: video.duration)
+        } else if let index = history.firstIndex(where: { $0.id == video.id }) {
+            history[index].progress = 0
+            history[index].position = nil
+        }
+    }
+
+    public mutating func setNote(_ text: String, videoId: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        videoNotes[videoId] = trimmed.isEmpty ? nil : trimmed
+    }
 
     /// Adds or removes `video` from Liked. Returns true if it's now liked.
     @discardableResult
@@ -291,10 +326,9 @@ public struct LibraryData: Codable, Sendable, Equatable {
         if let position { history[index].position = position }
     }
 
-    /// Where to resume `videoId`: nil if never watched, barely started, or nearly finished.
+    /// Where to resume `videoId`: nil if never watched, barely started, or finished.
     public func resumePosition(videoId: String, duration: Double) -> Double? {
-        guard let position = history.first(where: { $0.id == videoId })?.position,
-              position >= 10, duration <= 0 || position < duration - 15 else { return nil }
-        return position
+        guard let position = history.first(where: { $0.id == videoId })?.position else { return nil }
+        return WatchRules.resumePosition(saved: position, duration: duration)
     }
 }

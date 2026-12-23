@@ -151,7 +151,8 @@ struct MiniPlayer: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Show the mini player")
+        .tooltip("Show the mini player")
+        .clickable()
     }
 
     // MARK: The card
@@ -182,6 +183,7 @@ struct MiniPlayer: View {
         // SwiftUI's onHover doesn't fire over the video layer; track the mouse in AppKit.
         .background(MouseMoveTracker(onMove: { isHovering = true }, onExit: { isHovering = false }))
         .help("\(video.title) · click to return, drag to move")
+        .clickable()
     }
 
     private var controls: some View {
@@ -216,6 +218,7 @@ struct MiniPlayer: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help(help)
+        .tooltip(help)
+        .clickable()
     }
 }

@@ -1,0 +1,49 @@
+# The Compose labels and Android's saved-feed cache stay behind; the origins themselves are plain data.
+<<<<<<< FIND
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import io.github.aedev.flow.R
+import io.github.aedev.flow.data.local.CachedHomeVideo
+import io.github.aedev.flow.data.local.HomeFeedCacheRepository
+=======
+
+>>>>>>>
+<<<<<<< CUT FROM
+@Composable
+internal fun HomeCardOrigin.label(): String =
+======= UP TO
+internal fun explanationLines(
+>>>>>>>
+<<<<<<< CUT FROM
+/** Saves [videos] as the last feed with the lane of each card and what found it. */
+======= UP TO
+/** The lane of a load-more card, by the list that put it on its page. */
+>>>>>>>
+<<<<<<< FIND
+/** What each neighbour's card says it is like: one or two of the viewer's channels pointing to it. */
+internal fun neighbourPointerTexts(
+    neighbours: List<NeighbourChannel>,
+    pair: (String, String) -> String,
+): Map<String, String> =
+    neighbours
+        .mapNotNull { neighbour ->
+            val names = neighbour.pointerNames
+            when {
+                names.isEmpty() -> null
+                names.size == 1 -> neighbour.channelId to names[0]
+                else -> neighbour.channelId to pair(names[0], names[1])
+            }
+        }.toMap()
+=======
+
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.data.recommendation.NeighbourChannel
+=======
+
+>>>>>>>
+<<<<<<< FIND
+putIfAbsent(it.id, query)
+=======
+getOrPut(it.id) { query }
+>>>>>>>

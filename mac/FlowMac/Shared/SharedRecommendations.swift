@@ -50,7 +50,7 @@ enum SharedRecommendations {
         let shared = sharedVideo(video)
         switch interaction {
         case .watched(let progress):
-            try await neuro.record(video: shared, interaction: .watched, percentWatched: Float(progress * 100), description: description ?? "")
+            try await neuro.record(video: shared, interaction: .watched, percentWatched: Float(progress), description: description ?? "")
         case .skipped:
             try await neuro.record(video: shared, interaction: .skipped, percentWatched: 0, description: description ?? "")
         case .liked:

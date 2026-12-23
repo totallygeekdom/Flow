@@ -8,13 +8,13 @@ struct VideoDetailView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
-    @Environment(DownloadManager.self) private var downloads
     @AppStorage("showRelatedVideos") private var showRelated = true
     /// Android's "Return YouTube Dislike" setting (on by default).
     @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
     @State private var votes: ReturnYouTubeDislike.Votes?
     /// How deep this page sits in the navigation stack, to tell when it's been popped.
     @State private var pageDepth = Int.max
+    @State private var pageID = UUID()
     /// Up next loads with the video, so it only shows once this page's video is playing.
     private var related: [Video] {
         showRelated && playerController.info?.video.id == video.id ? library.visible(playerController.related) : []
@@ -44,11 +44,18 @@ struct VideoDetailView: View {
                                     .aspectRatio(16 / 9, contentMode: .fit)
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
                                 details
-                                if !wide { upNext }
+                                if !wide {
+                                    QueueCard()
+                                    upNext
+                                }
                                 CommentsSection(videoId: video.id, token: commentsToken)
                             }
                             if wide {
-                                upNext.frame(width: 380)
+                                VStack(spacing: 12) {
+                                    QueueCard()
+                                    upNext
+                                }
+                                .frame(width: 380)
                             }
                         }
                         .padding()
@@ -56,6 +63,7 @@ struct VideoDetailView: View {
                 }
             }
         }
+        .pageSelection()
         .navigationTitle(shown.title)
         // `.task(id:)` runs when the view appears and again if the id changes.
         .task(id: video.id) {
@@ -66,18 +74,18 @@ struct VideoDetailView: View {
             if showVoteCounts { votes = await ReturnYouTubeDislike.votes(for: video.id) }
         }
         .onAppear {
-            playerController.isOnVideoPage = true
+            playerController.setPage(pageID, visible: true)
             pageDepth = appState.path.count
         }
         // `onDisappear` only fires once the pop animation has finished, which left the mini
         // player missing for a moment after leaving. Notice the pop as soon as it starts.
         .onChange(of: appState.path.count) { _, count in
-            if count < pageDepth { playerController.isOnVideoPage = false }
+            if count < pageDepth { playerController.setPage(pageID, visible: false) }
         }
         .onDisappear {
             appState.isTheaterMode = false
             // Keeps playing in the mini player.
-            playerController.isOnVideoPage = false
+            playerController.setPage(pageID, visible: false)
         }
     }
 
@@ -99,7 +107,7 @@ struct VideoDetailView: View {
     private var details: some View {
         Text(shown.title)
             .font(.title2.bold())
-            .textSelection(.enabled)
+            .selectableText()
 
         HStack {
             if let channelId = shown.channelId {
@@ -108,6 +116,7 @@ struct VideoDetailView: View {
                     Text(shown.channelName).font(.headline)
                 }
                 .buttonStyle(.plain)
+                .clickable()
                 SubscribeButton(channel: Channel(id: channelId, name: shown.channelName))
                     .controlSize(.small)
             } else {
@@ -130,20 +139,6 @@ struct VideoDetailView: View {
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-        }
-    }
-
-    @ViewBuilder
-    private var downloadButton: some View {
-        if downloads.isDownloaded(shown.id) {
-            Label("Downloaded", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
-        } else if case .downloading(let fraction)? = downloads.states[shown.id] {
-            Label("\(Int(fraction * 100))%", systemImage: "arrow.down.circle")
-        } else if downloads.states[shown.id] != nil {
-            ProgressView().controlSize(.small)
-        } else {
-            Button { downloads.start(shown) } label: { Label("Download", systemImage: "arrow.down.circle") }
-                .help("Save this video to your Downloads folder")
         }
     }
 
@@ -183,30 +178,12 @@ struct VideoDetailView: View {
 
     private func compact(_ count: Int) -> String { count.formatted(.number.notation(.compactName)) }
 
-    /// Like, Dislike, Watch Later and Share. Likes stay on this Mac and teach FlowNeuro.
     private var actions: some View {
-        HStack(spacing: 8) {
-            likeDislike
-
-            Button {
-                library.toggleWatchLater(shown)
-            } label: {
-                Label("Watch Later", systemImage: library.isInWatchLater(shown) ? "clock.fill" : "clock")
-            }
-            .help(library.isInWatchLater(shown) ? "Remove from Watch Later" : "Save to Watch Later")
-
-            downloadButton
-
-            AddToPlaylistMenu(video: shown, label: Label("Add to Playlist", systemImage: "text.badge.plus"))
-                .menuIndicator(.hidden)
-                .fixedSize()
-
-            ShareLink(item: URL(string: "https://youtu.be/\(video.id)")!) {
-                Label("Share", systemImage: "square.and.arrow.up")
-            }
-        }
-        .labelStyle(.iconOnly)
-        .controlSize(.large)
+        WatchActionRow(
+            video: shown,
+            isLive: playerController.info?.video.id == shown.id && playerController.info?.isLive == true,
+            likeDislike: likeDislike
+        )
     }
 
     @ViewBuilder
@@ -222,10 +199,15 @@ struct VideoDetailView: View {
                     ))
                     .toggleStyle(.switch)
                     .controlSize(.mini)
+                    .disabled(playerController.isLooping)
                 }
                 ForEach(related) { video in
                     NavigationLink(value: video) { VideoRow(video: video) }
                         .buttonStyle(.plain)
+                        .contextMenu {
+                            QueueMenuItems(video: video)
+                            AddToPlaylistMenu(video: video)
+                        }
                 }
             }
         }
@@ -250,6 +232,7 @@ private struct ChaptersStrip: View {
                                 ChapterCard(chapter: chapter, isCurrent: chapter == current)
                             }
                             .buttonStyle(.plain)
+                            .clickable()
                             .id(chapter.id)
                         }
                     }
