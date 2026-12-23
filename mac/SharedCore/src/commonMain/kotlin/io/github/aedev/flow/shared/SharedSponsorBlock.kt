@@ -6,9 +6,7 @@ import io.github.aedev.flow.data.model.SponsorBlockSegment
 import io.github.aedev.flow.player.sponsorblock.SponsorBlockActionPolicy
 import io.github.aedev.flow.player.sponsorblock.SponsorBlockHandler
 import io.github.aedev.flow.ui.components.videoplayer.overlay.findActiveManualSponsorSegment
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class SharedSponsorSegment(
@@ -38,7 +36,7 @@ class SharedSponsorTick(
  */
 class SharedSponsorBlock {
     // Unconfined, so what the handler emits is collected before the call that caused it returns.
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val scope = engineScope("SponsorBlock", Dispatchers.Unconfined)
     private val handler = SponsorBlockHandler(scope)
     private var skipped: String? = null
     private var notice: String? = null

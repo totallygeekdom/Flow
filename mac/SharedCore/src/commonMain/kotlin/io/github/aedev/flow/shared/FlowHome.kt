@@ -161,7 +161,7 @@ private const val LIVE_BACKFILL_ROWS = 800
 
 /** The body of HomeViewModel (ui/screens/home/HomeViewModel.kt); mirror upstream changes to it here. */
 private class MacHome(context: Context, private val published: MutableStateFlow<SharedHomeState>) {
-    private val scope = CoroutineScope(SupervisorJob() + PerformanceDispatcher.networkIO)
+    private val scope = engineScope("Home", PerformanceDispatcher.networkIO)
     private val repository = YouTubeRepository()
     private val subscriptionRepository = SubscriptionRepository()
     private val subscriptionFeedRepository = SubscriptionFeedRepository(context)
