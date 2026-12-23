@@ -1,5 +1,6 @@
 package io.github.aedev.flow.shared
 
+import io.github.aedev.flow.innertube.pages.renderer.CommunityCommentsPage
 import io.github.aedev.flow.data.model.Comment
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.innertube.YouTube
@@ -25,6 +26,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import io.github.aedev.flow.utils.ThumbnailUrlResolver
 import kotlin.coroutines.cancellation.CancellationException
+
+/** data/comments/CommentsPager.kt. */
+private const val OLDEST_PAGE_LIMIT = 25
 
 /**
  * What the Mac app calls. Swift sees each function as `async throws` and gets plain
@@ -219,14 +223,42 @@ object FlowYouTube {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun postComments(postId: String, params: String): SharedCommentPage {
         val page = YouTube.communityPostComments(postId, params.ifEmpty { null }).getOrThrow()
-        return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, null)
+        return postCommentPage(page)
     }
+
+    /**
+     * Android's Oldest order: the comments from [newestToken] read to their end, or as far as
+     * [OLDEST_PAGE_LIMIT] pages, then turned around with pinned ones left on top.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun postCommentsOldest(newestToken: String): SharedOldestComments {
+        var comments = emptyList<Comment>()
+        var continuation: String? = newestToken
+        var pages = 0
+        while (continuation != null && pages < OLDEST_PAGE_LIMIT) {
+            val result = YouTube.communityPostCommentsContinuation(continuation)
+            // A failure after the first page still shows what was read.
+            val page = result.getOrNull() ?: if (pages == 0) result.getOrThrow() else break
+            comments = (comments + page.comments).distinctBy { it.id }
+            continuation = page.continuation
+            pages++
+        }
+        val (pinned, rest) = comments.partition { it.isPinned }
+        return SharedOldestComments((pinned + rest.asReversed()).map(::sharedComment), capped = continuation != null)
+    }
+
+    private fun postCommentPage(page: CommunityCommentsPage) =
+        SharedCommentPage(
+            page.comments.map(::sharedComment),
+            page.continuation,
+            null,
+            page.sortOptions.map { SharedCommentSort(it.title, it.token) },
+        )
 
     /** The next page of a post's comments, or the replies under one of them. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun postCommentsContinuation(token: String): SharedCommentPage {
-        val page = YouTube.communityPostCommentsContinuation(token).getOrThrow()
-        return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, null)
+        return postCommentPage(YouTube.communityPostCommentsContinuation(token).getOrThrow())
     }
 
     /** Replies under a comment, from [SharedComment.repliesToken], or their next page. */
@@ -337,7 +369,18 @@ class SharedShort(
 
 class SharedChapter(val title: String, val startSeconds: Int, val thumbnailUrl: String?)
 
-class SharedCommentPage(val comments: List<SharedComment>, val continuation: String?, val totalText: String?)
+class SharedCommentPage(
+    val comments: List<SharedComment>,
+    val continuation: String?,
+    val totalText: String?,
+    /** A post's own sort menu (Top, then Newest), on its first page. */
+    val sorts: List<SharedCommentSort> = emptyList(),
+)
+
+class SharedCommentSort(val title: String, val token: String)
+
+/** A post's comments oldest first; [capped] when reading stopped before the oldest. */
+class SharedOldestComments(val comments: List<SharedComment>, val capped: Boolean)
 
 class SharedComment(
     val id: String,

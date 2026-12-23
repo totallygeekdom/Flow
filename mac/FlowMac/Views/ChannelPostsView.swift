@@ -170,15 +170,29 @@ struct PostCard: View {
     }
 }
 
-/// The comments under a community post, a page at a time.
+/// One entry of a post's own comment sort menu.
+struct PostCommentSort {
+    let title: String
+    let token: String
+}
+
+/// The comments under a community post, a page at a time, in Android's Top, Newest or Oldest order.
 private struct PostCommentsSheet: View {
     let post: ChannelPost
+
+    private enum Order: Int, CaseIterable {
+        case top, newest, oldest
+    }
 
     @Environment(\.dismiss) private var dismiss
     @State private var comments: [Comment] = []
     @State private var nextToken: String?
     @State private var isLoading = true
     @State private var failed = false
+    @State private var sorts: [PostCommentSort] = []
+    @State private var order = Order.top
+    /// Set when Oldest stopped before the oldest comment.
+    @State private var isCapped = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -189,6 +203,20 @@ private struct PostCommentsSheet: View {
                     .keyboardShortcut(.cancelAction)
             }
             .padding()
+            if sorts.count > 1 {
+                Picker("Sort", selection: $order) {
+                    ForEach(Order.allCases, id: \.self) { Text(title($0)).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal)
+                if isCapped && order == .oldest {
+                    Text("Oldest of the latest \(comments.count) \(comments.count == 1 ? "comment" : "comments")")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 4)
+                }
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     ForEach(comments) { CommentRow(comment: $0, isShort: false, isPost: true) }
@@ -206,27 +234,60 @@ private struct PostCommentsSheet: View {
             }
         }
         .frame(width: 560, height: 560)
-        .task {
-            do {
-                let page = try await SharedEngine.postComments(post)
-                comments = page.comments
-                nextToken = page.continuation
-            } catch {
-                if Task.isCancelled { return }
-                failed = true
-            }
-            isLoading = false
+        // Loads again, from the start, for each order.
+        .task(id: order) { await load(order) }
+    }
+
+    /// YouTube names Top and Newest; Oldest is Android's own.
+    private func title(_ order: Order) -> String {
+        switch order {
+        case .top: sorts.first?.title.isEmpty == false ? sorts[0].title : "Top"
+        case .newest: sorts.count > 1 && !sorts[1].title.isEmpty ? sorts[1].title : "Newest"
+        case .oldest: "Oldest"
         }
     }
 
+    private func load(_ order: Order) async {
+        comments = []
+        nextToken = nil
+        failed = false
+        isCapped = false
+        isLoading = true
+        do {
+            if sorts.isEmpty {
+                let first = try await SharedEngine.postComments(post)
+                sorts = first.sorts
+                comments = first.page.comments
+                nextToken = first.page.continuation
+            } else if order == .oldest, sorts.count > 1 {
+                let result = try await SharedEngine.oldestPostComments(newestToken: sorts[1].token)
+                if Task.isCancelled { return }
+                comments = result.comments
+                isCapped = result.capped
+            } else if sorts.indices.contains(order.rawValue) {
+                let page = try await SharedEngine.postCommentsContinuation(sorts[order.rawValue].token)
+                if Task.isCancelled { return }
+                comments = page.comments
+                nextToken = page.continuation
+            }
+        } catch {
+            if Task.isCancelled { return }
+            failed = true
+        }
+        isLoading = false
+    }
+
     private func more(_ token: String) async {
+        let asked = order
         do {
             let page = try await SharedEngine.postCommentsContinuation(token)
+            guard asked == order else { return }
             var seen = Set(comments.map(\.id))
             comments += page.comments.filter { seen.insert($0.id).inserted }
             nextToken = page.comments.isEmpty ? nil : page.continuation
         } catch is CancellationError {
         } catch {
+            guard asked == order else { return }
             nextToken = nil
             failed = true
         }

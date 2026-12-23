@@ -158,8 +158,17 @@ enum SharedEngine {
         )
     }
 
-    static func postComments(_ post: ChannelPost) async throws -> CoreCommentsPage {
-        commentsPage(from: try await FlowYouTube.shared.postComments(postId: post.id, params: post.commentsParams))
+    /// A post's first comments, with its sort menu (Top, then Newest).
+    static func postComments(_ post: ChannelPost) async throws -> (page: CoreCommentsPage, sorts: [PostCommentSort]) {
+        let page = try await FlowYouTube.shared.postComments(postId: post.id, params: post.commentsParams)
+        return (commentsPage(from: page), page.sorts.map { PostCommentSort(title: $0.title, token: $0.token) })
+    }
+
+    /// The post's comments oldest first; `capped` when there are older ones still.
+    static func oldestPostComments(newestToken: String) async throws -> (comments: [CoreComment], capped: Bool) {
+        let result = try await FlowYouTube.shared.postCommentsOldest(newestToken: newestToken)
+        let page = SharedCommentPage(comments: result.comments, continuation: nil, totalText: nil, sorts: [])
+        return (commentsPage(from: page).comments, result.capped)
     }
 
     static func postCommentsContinuation(_ token: String) async throws -> CoreCommentsPage {
