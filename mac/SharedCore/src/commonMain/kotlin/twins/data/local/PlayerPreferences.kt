@@ -1,16 +1,150 @@
 package io.github.aedev.flow.data.local
 
+import io.github.aedev.flow.shared.KeyValueStore
 import io.github.aedev.flow.shared.SharedSettings
 import io.github.aedev.flow.shared.compat.Context
+import io.github.aedev.flow.shared.compat.synchronized
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /**
- * Twin of the two PlayerPreferences settings FlowNeuro reads. Android keeps hundreds in a
- * DataStore; on the Mac these come from SharedSettings, which the Swift app sets.
+ * Twin of the settings the shared code reads from Android's PlayerPreferences, with the same
+ * starting values. They live in UserDefaults under the keys named here, which the Mac's Settings
+ * also use; after changing one there, call [settingsChanged] so the shared code rereads them.
  */
 class PlayerPreferences(@Suppress("UNUSED_PARAMETER") context: Context) {
     val homeTitlePhrases: Flow<Boolean> get() = flowOf(SharedSettings.neuroTitleSearches)
 
     suspend fun isDeepFlowCurrentlyActive(): Boolean = false
+
+    // Subscriptions: what the feed shows.
+    val subscriptionShowVideos = boolean("subsShowVideos", true)
+    val subscriptionShowLive = boolean("subsShowLive", true)
+    val subscriptionShowUpcoming = boolean("subsShowUpcoming", true)
+    private val subscriptionShowShorts = boolean("subsShowShorts", true)
+    private val shortsContentEnabled = boolean("shortsEnabled", true)
+    private val shortsShelfEnabled = boolean("subsShortsShelf", true)
+    val effectiveSubscriptionShowShorts = combine(shortsContentEnabled, subscriptionShowShorts) { all, own -> all && own }
+    val effectiveShortsShelfEnabled = combine(shortsContentEnabled, shortsShelfEnabled) { all, own -> all && own }
+    val subscriptionCollaborationsEnabled = boolean("subsCollaborations", true)
+    val hideWatchedVideosFromSubscriptions = boolean("hideWatchedSubscriptions", false)
+    val hideUnplayableVideosFromSubscriptions = boolean("hideUnplayableSubscriptions", false)
+    val hideWatchedShorts = boolean("hideWatchedShorts", true)
+    val countImportedAsWatched = boolean("countImportedAsWatched", false)
+    val watchedThreshold: Flow<WatchedThreshold> =
+        read { stored("watchedThreshold") { name -> WatchedThreshold.entries.firstOrNull { it.name == KeyValueStore.string(name) } } ?: WatchedThreshold.ALMOST_FINISHED }
+
+    // Subscriptions: the screen.
+    val subsFullWidthView = boolean("subsFullWidthView", true)
+    val subsSearchOpensGlobal = boolean("subsSearchOpensGlobal", false)
+    val subscriptionRefreshWhenOpened = boolean("subsRefreshWhenOpened", true)
+    val subscriptionShowCheckedVideoCount = boolean("subsShowCheckedVideoCount", true)
+    val subscriptionPostsChip = boolean("subsPostsChip", true)
+    val subscriptionAllChip = boolean("subsAllChip", true)
+    val subsSortMode = string("subsSortMode")
+    suspend fun setSubsFullWidthView(enabled: Boolean) = write("subsFullWidthView", enabled)
+    suspend fun setSubsSortMode(mode: String) = write("subsSortMode", mode)
+
+    // Subscriptions: groups and pins.
+    val selectedSubscriptionGroup: Flow<String?> = string("subsSelectedGroup").map { it.takeIf(String::isNotBlank) }
+    suspend fun setSelectedSubscriptionGroup(groupName: String?) = write("subsSelectedGroup", groupName?.takeIf(String::isNotBlank))
+    val subscriptionUngroupedEnabled = boolean("subsUngrouped", false)
+    val subscriptionUngroupedPosition: Flow<Int> = read { if (KeyValueStore.has("subsUngroupedPosition")) KeyValueStore.long("subsUngroupedPosition").toInt() else -1 }
+    suspend fun setSubscriptionUngroupedPosition(position: Int) = write("subsUngroupedPosition", position)
+    val subscriptionHiddenGroups = stringSet("subsHiddenGroups")
+    val subscriptionGroupsOutOfAll = stringSet("subsGroupsOutOfAll")
+
+    suspend fun setSubscriptionGroupHidden(name: String, hidden: Boolean) =
+        editSet("subsHiddenGroups") { if (hidden) it + name else it - name }
+
+    suspend fun setSubscriptionGroupInAll(name: String, inAll: Boolean) =
+        editSet("subsGroupsOutOfAll") { if (inAll) it - name else it + name }
+
+    suspend fun moveSubscriptionGroupFlags(oldName: String, newName: String?) {
+        for (key in listOf("subsHiddenGroups", "subsGroupsOutOfAll")) {
+            editSet(key) { if (oldName in it) it - oldName + listOfNotNull(newName) else it }
+        }
+    }
+
+    val subscriptionPinnedChannels = string("subsPinnedChannels")
+    suspend fun setSubscriptionPinnedChannels(stored: String) = write("subsPinnedChannels", stored)
+
+    val subscriptionShortsExcludedChannels = stringSet("subsShortsHiddenChannels")
+    suspend fun setSubscriptionShortsChannelExcluded(channelId: String, excluded: Boolean) =
+        editSet("subsShortsHiddenChannels") { if (excluded) it + channelId else it - channelId }
+
+    // Automatic channel downloads: the Mac has none yet, so these stay off.
+    val channelAutoDownloadEnabled: Flow<Boolean> = flowOf(false)
+    val autoDownloadChannels: Flow<Set<String>> = flowOf(emptySet())
+
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun setChannelAutoDownload(channelId: String, enabled: Boolean) = Unit
+
+    // Refresh bookkeeping.
+    val subscriptionLastRefreshTime: Flow<Long> = read { KeyValueStore.long("subsLastRefreshTime") }
+    val subscriptionLastRefreshedCount: Flow<Int> = read { KeyValueStore.long("subsLastRefreshedCount").toInt() }
+
+    suspend fun setSubscriptionLastRefresh(timeMillis: Long, count: Int) {
+        KeyValueStore.set("subsLastRefreshTime", timeMillis)
+        write("subsLastRefreshedCount", count)
+    }
+
+    val subscriptionChannelSeenAt = string("subsChannelSeenAt")
+
+    suspend fun updateSubscriptionChannelSeenAt(transform: (String) -> String) =
+        synchronized(lock) { set("subsChannelSeenAt", transform(KeyValueStore.string("subsChannelSeenAt"))) }
+
+    val subscriptionNewVideosSince: Flow<Long> = read { KeyValueStore.long("subsNewVideosSince") }
+
+    suspend fun startSubscriptionNewVideosSince(now: Long) {
+        if (!KeyValueStore.has("subsNewVideosSince")) write("subsNewVideosSince", now)
+    }
+
+    // Videos YouTube refused to play, newest first.
+    val unplayableVideoIds: Flow<Set<String>> = read { unplayable().toSet() }
+
+    suspend fun markVideoUnplayable(videoId: String) =
+        synchronized(lock) {
+            val current = unplayable()
+            if (videoId.isNotBlank() && current.firstOrNull() != videoId) {
+                set("unplayableVideoIds", (listOf(videoId) + (current - videoId)).take(MAX_UNPLAYABLE).joinToString("\n"))
+            }
+        }
+
+    private fun unplayable(): List<String> = KeyValueStore.string("unplayableVideoIds").split('\n').filter(String::isNotBlank)
+
+    private fun <T : Any> stored(key: String, value: (String) -> T?): T? = if (KeyValueStore.has(key)) value(key) else null
+
+    private fun <T> read(value: () -> T): Flow<T> = version.map { value() }.distinctUntilChanged()
+
+    private fun boolean(key: String, default: Boolean): Flow<Boolean> = read { stored(key, KeyValueStore::boolean) ?: default }
+
+    private fun string(key: String): Flow<String> = read { KeyValueStore.string(key) }
+
+    private fun stringSet(key: String): Flow<Set<String>> = read { KeyValueStore.stringSet(key) }
+
+    private fun write(key: String, value: Any?) = set(key, value)
+
+    private fun editSet(key: String, change: (Set<String>) -> Set<String>) =
+        synchronized(lock) { set(key, change(KeyValueStore.stringSet(key))) }
+
+    companion object {
+        private const val MAX_UNPLAYABLE = 500
+        private val lock = Any()
+        private val version = MutableStateFlow(0L)
+
+        internal fun set(key: String, value: Any?) {
+            KeyValueStore.set(key, value)
+            settingsChanged()
+        }
+
+        /** Call after something outside this class changed a setting. */
+        fun settingsChanged() {
+            synchronized(lock) { version.value += 1 }
+        }
+    }
 }
