@@ -144,6 +144,11 @@ val storyboardFiles = listOf(
     "io/github/aedev/flow/ui/components/videoplayer/controls/SeekStripFrame.kt",
 )
 
+/** The frame-step buttons' arithmetic. SharedFrameStep is the facade. */
+val frameStepFiles = listOf(
+    "io/github/aedev/flow/player/FrameStepPolicy.kt",
+)
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -162,6 +167,10 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/utils/relativedate/**",
     "io/github/aedev/flow/utils/protobuf/**",
     "io/github/aedev/flow/player/sabr/proto/ProtobufReader.kt",
+    // What FlowPlayer's fallbacks between clients decide with.
+    "io/github/aedev/flow/player/stream/PlayabilityVerdict.kt",
+    "io/github/aedev/flow/player/stream/LiveDetectionRules.kt",
+    "io/github/aedev/flow/player/error/StreamDenialClassifier.kt",
     "io/github/aedev/flow/data/profile/StoreScope.kt",
     // Android's Home mixing: pure Kotlin, so the Mac builds the same page.
     "io/github/aedev/flow/ui/screens/home/HomeFeedMixer.kt",
@@ -210,7 +219,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + syncFiles + queueFiles + sponsorBlockFiles + storyboardFiles
+) + flowNeuroFiles + syncFiles + queueFiles + sponsorBlockFiles + storyboardFiles + frameStepFiles
 
 
 /**

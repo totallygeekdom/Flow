@@ -4,30 +4,50 @@ import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.innertube.models.YouTubeClient
 import io.github.aedev.flow.innertube.models.YouTubeLocale
 import io.github.aedev.flow.innertube.models.response.PlayerResponse
+import io.github.aedev.flow.player.error.StreamDenialClassifier
+import io.github.aedev.flow.player.error.StreamDenialKind
+import io.github.aedev.flow.player.stream.LiveDetectionRules
+import io.github.aedev.flow.player.stream.PlayabilityVerdict
+import io.github.aedev.flow.shared.compat.ConcurrentHashMap
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * The player request, made with Android's InnerTube client: a video's details, streams and caption
- * list. Android asks VISIONOS first (see InnerTubeVideoStreamExtractor); its fallbacks for refused
- * videos are not here yet.
+ * list. When YouTube refuses, the other clients are asked in Android's order
+ * (InnerTubeVideoStreamExtractor.walkLadder). Android's web client with SABR and its TV_TIZEN client
+ * are not here: they need a streaming format AVPlayer can't read, or decoded links.
  */
 object FlowPlayer {
-    private val client = YouTubeClient.VISIONOS
+    private const val PER_CLIENT_TIMEOUT_MS = 6000L
 
-    /** Stream URLs have to be fetched with the user agent of the client that was given them. */
-    val streamUserAgent: String get() = client.userAgent
+    private val gates = ClientGates()
 
     @Throws(Throwable::class, CancellationException::class)
     suspend fun player(videoId: String): SharedPlayer {
         if (YouTube.visitorData.isNullOrBlank()) mintVisitor()
-        var response = request(videoId)
-        // "Sign in to confirm you're not a bot": the visitor id was refused. A fresh one is accepted.
-        if (response.playabilityStatus.status == "LOGIN_REQUIRED") {
+        var outcome = walk(videoId)
+        // A bot wall refuses the visitor, not the video, so ask once more as someone new.
+        if (outcome.player == null && PlayabilityVerdict.wallExplains(outcome.reasons)) {
             resetVisitor()
             mintVisitor()
-            response = request(videoId)
+            outcome = walk(videoId)
         }
-        return sharedPlayer(response)
+        return outcome.player ?: outcome.refusal ?: throw (outcome.error ?: IllegalStateException("YouTube didn't answer."))
+    }
+
+    /**
+     * YouTube refused to serve [streamUrl] during playback. The client that handed it out is left out
+     * for half an hour, as Android does, so the next [player] call asks a different one.
+     */
+    fun reportRefused(streamUrl: String) {
+        if (!gates.reportDenied(streamUrl)) return
+        // These two are walled per visitor, so their next try needs a new one.
+        if (StreamDenialClassifier.clientOf(streamUrl) in VISITOR_WALLED) resetVisitor()
     }
 
     /** Forgets the anonymous visitor id, for when YouTube starts refusing the URLs it handed out. */
@@ -39,17 +59,143 @@ object FlowPlayer {
         YouTube.visitorData().getOrNull()?.takeIf { it.isNotBlank() }?.let { YouTube.visitorData = it }
     }
 
-    private suspend fun request(videoId: String): PlayerResponse =
-        YouTube
-            .player(
-                videoId,
-                client = client,
-                localeOverride = YouTubeLocale.EXTRACTION,
-                apiUrl = YouTubeClient.API_URL_YOUTUBE,
-            ).getOrThrow()
+    private suspend fun walk(videoId: String): LadderOutcome =
+        walkLadder(gates) { client ->
+            withTimeoutOrNull(PER_CLIENT_TIMEOUT_MS) {
+                YouTube.player(
+                    videoId,
+                    client = client,
+                    localeOverride = YouTubeLocale.EXTRACTION,
+                    apiUrl = YouTubeClient.API_URL_YOUTUBE,
+                )
+            }?.getOrThrow()
+        }
 }
 
-internal fun sharedPlayer(response: PlayerResponse): SharedPlayer {
+private val VISITOR_WALLED = setOf("VISIONOS", "ANDROID_VR")
+
+/** Which clients playback was recently refused for. Android's ClientGateRegistry, without its web tokens. */
+internal class ClientGates(private val time: TimeSource = TimeSource.Monotonic) {
+    private val until = ConcurrentHashMap<String, TimeMark>()
+
+    /** True when the refusal counts against the client: an expired link doesn't. */
+    fun reportDenied(url: String): Boolean {
+        val client = StreamDenialClassifier.clientOf(url) ?: return false
+        val kind = StreamDenialClassifier.classify(url, nowSeconds = nowSeconds())
+        if (kind == StreamDenialKind.URL_EXPIRED) return false
+        until[client] = time.markNow() + 30.minutes
+        return true
+    }
+
+    fun isGated(client: YouTubeClient): Boolean = until[client.clientName.uppercase()]?.hasNotPassedNow() == true
+
+    private fun nowSeconds(): Long = Clock.System.now().epochSeconds
+}
+
+private val FAST_CLIENTS = listOf(YouTubeClient.VISIONOS)
+
+// The same lists as Android's ClientLadder and InnerTubeVideoStreamExtractor.
+private val ANDROID_VR =
+    listOf(
+        YouTubeClient.ANDROID_VR_1_65_10,
+        YouTubeClient.ANDROID_VR_1_61_48,
+        YouTubeClient.ANDROID_VR_NO_AUTH,
+        YouTubeClient.ANDROID_VR_1_43_32,
+    )
+// Android goes on to its SABR and TV paths, which aren't here. These two still answer for some
+// videos YouTube walls off from every client above.
+private val LAST_RESORT = listOf(YouTubeClient.MOBILE, YouTubeClient.VISIONOS_1_06, YouTubeClient.IPADOS)
+private val LIVE_CLIENTS = listOf(YouTubeClient.VISIONOS, YouTubeClient.ANDROID_VR_1_65_10)
+
+internal class LadderOutcome(
+    val player: SharedPlayer?,
+    val reasons: List<String>,
+    val error: Throwable?,
+    /** YouTube's refusal, when every client gave one. */
+    val refusal: SharedPlayer? = null,
+)
+
+/** Asks each client in turn until one gives streams AVPlayer can play. [request] is null on a timeout. */
+internal suspend fun walkLadder(
+    gates: ClientGates,
+    request: suspend (YouTubeClient) -> PlayerResponse?,
+): LadderOutcome {
+    val reasons = mutableListOf<String>()
+    var error: Throwable? = null
+    var refused: SharedPlayer? = null
+    // Plays, but only as one low-quality file: kept in case nothing better answers.
+    var lowQuality: SharedPlayer? = null
+    var live = false
+
+    suspend fun ask(
+        clients: List<YouTubeClient>,
+        retryTimeout: Boolean = false,
+    ): SharedPlayer? {
+        for (client in clients) {
+            val response =
+                try {
+                    request(client) ?: if (retryTimeout) request(client) else null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    error = e
+                    reasons += "${client.clientName}: exception=${e.message}"
+                    continue
+                }
+            if (response == null) {
+                reasons += "${client.clientName}: timeout or null response"
+                continue
+            }
+            val status = response.playabilityStatus
+            if (status.status != "OK") {
+                reasons += "${client.clientName}: ${PlayabilityVerdict.refusal(status, response.videoDetails != null)}"
+                // The first client's answer is the one worth showing if they all refuse.
+                if (refused == null) refused = sharedPlayer(response, client)
+                continue
+            }
+            val player = sharedPlayer(response, client)
+            val isLive =
+                LiveDetectionRules.isLiveNow(
+                    isLive = response.videoDetails?.isLive,
+                    isPostLiveDvr = response.videoDetails?.isPostLiveDvr,
+                    hasLiveStreamability = status.liveStreamability != null,
+                    hasHlsManifest = !player.hlsManifestUrl.isNullOrBlank(),
+                    hasAdaptiveFormats = player.adaptiveFormats.isNotEmpty(),
+                )
+            if (isLive) {
+                if (!player.hlsManifestUrl.isNullOrBlank()) return player
+                if (response.videoDetails?.isLive == true) {
+                    live = true
+                    reasons += "${client.clientName}: live but no hls manifest"
+                    continue
+                }
+            }
+            val playsSeparately =
+                player.adaptiveFormats.any { it.mimeType.startsWith("video/mp4") && "avc1" in it.mimeType } &&
+                    player.adaptiveFormats.any { it.mimeType.startsWith("audio/mp4") }
+            if (playsSeparately) return player
+            if (player.muxedFormats.isNotEmpty() && lowQuality == null) lowQuality = player
+            reasons += "${client.clientName}: no streams AVPlayer can play"
+        }
+        return null
+    }
+
+    fun outcome(player: SharedPlayer?) = LadderOutcome(player, reasons, error)
+
+    ask(FAST_CLIENTS.filterNot(gates::isGated), retryTimeout = true)?.let { return outcome(it) }
+    if (live) ask(LIVE_CLIENTS)?.let { return outcome(it) }
+    ask(ANDROID_VR.filterNot(gates::isGated))?.let { return outcome(it) }
+    ask(LAST_RESORT.filterNot(gates::isGated))?.let { return outcome(it) }
+    // A client that plays for a minute beats one that plays nothing.
+    ask((FAST_CLIENTS + ANDROID_VR + LAST_RESORT).filter(gates::isGated))?.let { return outcome(it) }
+    // A wall is no answer about the video: leave it to the caller to retry before reporting it.
+    return LadderOutcome(lowQuality, reasons, error, refused)
+}
+
+internal fun sharedPlayer(
+    response: PlayerResponse,
+    client: YouTubeClient = YouTubeClient.VISIONOS,
+): SharedPlayer {
     val status = response.playabilityStatus
     val details = response.videoDetails
     val streaming = response.streamingData
@@ -58,6 +204,7 @@ internal fun sharedPlayer(response: PlayerResponse): SharedPlayer {
     // YouTube ships a loudness-flattened (DRC) copy of some audio tracks; take the untouched one.
     val untouched = adaptive.filter { it.isAudio && !it.isDynamicRangeCompressed }.map { it.itag to it.audioTrack?.id }.toSet()
     return SharedPlayer(
+        userAgent = client.userAgent,
         refusal =
             if (status.status == "OK") {
                 null
@@ -102,11 +249,14 @@ private fun sharedStream(format: PlayerResponse.StreamingData.Format): SharedStr
         height = format.height ?: 0,
         qualityLabel = format.qualityLabel,
         isDefaultAudioTrack = format.audioTrack?.audioIsDefault ?: true,
+        fps = format.fps ?: 0,
     )
 }
 
 /** [refusal] is YouTube's reason when it won't play the video; the rest is then mostly empty. */
 class SharedPlayer(
+    /** Stream URLs have to be fetched with the user agent of the client that was given them. */
+    val userAgent: String,
     val refusal: String?,
     val videoId: String,
     val title: String,
@@ -136,6 +286,8 @@ class SharedStream(
     val height: Int,
     val qualityLabel: String?,
     val isDefaultAudioTrack: Boolean,
+    /** 0 for audio, or when YouTube didn't say. */
+    val fps: Int = 0,
 )
 
 class SharedCaptionTrack(
