@@ -34,4 +34,14 @@ final class VideoTests: XCTestCase {
         data.deletePlaylist(id)
         XCTAssertTrue(data.userPlaylists.isEmpty)
     }
+
+    func testCaptionCues() throws {
+        let json = #"{"events":[{"tStartMs":0,"dDurationMs":1000},{"tStartMs":1000,"dDurationMs":2000,"segs":[{"utf8":"Hello "},{"utf8":"world"}]},{"tStartMs":4000,"dDurationMs":1000,"segs":[{"utf8":"Bye"}]}]}"#
+        let cues = CaptionParser.cues(from: Data(json.utf8))
+        XCTAssertEqual(cues.map(\.text), ["Hello world", "Bye"])
+        XCTAssertEqual(CaptionParser.cue(in: cues, at: 1.5)?.text, "Hello world")
+        XCTAssertNil(CaptionParser.cue(in: cues, at: 3.5))
+        XCTAssertEqual(CaptionParser.cue(in: cues, at: 4.2)?.text, "Bye")
+        XCTAssertNil(CaptionParser.cue(in: cues, at: 0.5))
+    }
 }

@@ -42,6 +42,8 @@ public struct PlayerInfo: Sendable {
     public var hlsManifestURL: URL?
     public var muxedFormats: [StreamFormat]
     public var adaptiveFormats: [StreamFormat]
+    /// Subtitle tracks, when the video has any and the response lists them.
+    public var captionTracks: [CaptionTrack] = []
 
     /// Chooses what to play, preferring HLS, then the best separate streams
     /// at or below `maxHeight`, then a muxed file.
@@ -95,7 +97,8 @@ enum PlayerParser {
             isLive: details["isLive"]?.bool ?? false,
             hlsManifestURL: streaming["hlsManifestUrl"]?.string.flatMap(URL.init(string:)),
             muxedFormats: streaming["formats"]?.array.compactMap(format(from:)) ?? [],
-            adaptiveFormats: streaming["adaptiveFormats"]?.array.compactMap(format(from:)) ?? []
+            adaptiveFormats: streaming["adaptiveFormats"]?.array.compactMap(format(from:)) ?? [],
+            captionTracks: CaptionParser.tracks(from: json)
         )
     }
 

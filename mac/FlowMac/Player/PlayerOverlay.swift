@@ -18,6 +18,20 @@ struct PlayerOverlay: View {
         @Bindable var controller = controller
 
         ZStack {
+            // Subtitles sit above the bottom controls, and stay while the controls are hidden.
+            if let line = controller.currentCaption {
+                Text(line)
+                    .font(.system(size: 22, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 6))
+                    .padding(.horizontal, 40)
+                    .padding(.bottom, isVisible ? 90 : 30)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .allowsHitTesting(false)
+            }
             // A click on the video plays or pauses it and shows the controls.
             // Double click goes full screen.
             Color.clear
@@ -161,6 +175,31 @@ struct PlayerOverlay: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Quality")
+
+            if !controller.captionTracks.isEmpty {
+                Menu {
+                    Button {
+                        Task { await controller.selectCaption(nil) }
+                    } label: {
+                        if controller.selectedCaption == nil { Label("Off", systemImage: "checkmark") } else { Text("Off") }
+                    }
+                    Divider()
+                    ForEach(controller.captionTracks) { track in
+                        Button {
+                            Task { await controller.selectCaption(track) }
+                        } label: {
+                            let name = track.isAutomatic ? "\(track.name) (auto)" : track.name
+                            if controller.selectedCaption == track { Label(name, systemImage: "checkmark") } else { Text(name) }
+                        }
+                    }
+                } label: {
+                    Image(systemName: controller.selectedCaption == nil ? "captions.bubble" : "captions.bubble.fill")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Subtitles")
+            }
 
             Menu {
                 Picker("Speed", selection: Binding(get: { controller.rate }, set: { controller.rate = $0 })) {

@@ -47,6 +47,12 @@ final class PlayerController {
     private(set) var related: [Video] = []
     private(set) var commentsToken: String?
     /// The video's chapters (shared engine only), in order.
+    /// Subtitles: the tracks on offer, the one showing (nil = off), and its lines.
+    private(set) var captionTracks: [CaptionTrack] = []
+    private(set) var selectedCaption: CaptionTrack?
+    private var captionCues: [CaptionCue] = []
+    /// The line to show right now, if subtitles are on.
+    var currentCaption: String? { selectedCaption == nil ? nil : CaptionParser.cue(in: captionCues, at: currentTime)?.text }
     private(set) var chapters: [Chapter] = []
     var currentChapter: Chapter? { Chapter.current(in: chapters, at: currentTime) }
     /// Set when a video ends and autoplay picked the next one. `ContentView`
@@ -134,6 +140,9 @@ final class PlayerController {
         related = []
         commentsToken = nil
         chapters = []
+        captionTracks = []
+        selectedCaption = nil
+        captionCues = []
         isLoading = true
         errorMessage = nil
         hasShownFrames = false
@@ -153,6 +162,12 @@ final class PlayerController {
             info.video.thumbnailURL = info.video.thumbnailURL ?? video.thumbnailURL
             info.video.channelId = info.video.channelId ?? video.channelId
             self.info = info
+            captionTracks = info.captionTracks
+            // Keep the language you last chose (or "off") from video to video.
+            let preferred = UserDefaults.standard.string(forKey: "captionLanguage") ?? ""
+            if !preferred.isEmpty, let track = Self.bestCaption(for: preferred, in: info.captionTracks) {
+                Task { await self.selectCaption(track, remember: false) }
+            }
             library.didStartWatching(info.video)
             currentTime = 0
             furthestTime = 0
@@ -171,6 +186,31 @@ final class PlayerController {
             // The user navigated away before loading finished. Nothing to report.
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Prefers a human-made track in `language` over an automatic one.
+    private static func bestCaption(for language: String, in tracks: [CaptionTrack]) -> CaptionTrack? {
+        let matching = tracks.filter { $0.languageCode == language || $0.languageCode.hasPrefix(language + "-") }
+        return matching.first { !$0.isAutomatic } ?? matching.first
+    }
+
+    /// Turns subtitles on with `track`, or off with nil.
+    func selectCaption(_ track: CaptionTrack?, remember: Bool = true) async {
+        if remember { UserDefaults.standard.set(track?.languageCode ?? "", forKey: "captionLanguage") }
+        guard let track else {
+            selectedCaption = nil
+            captionCues = []
+            return
+        }
+        let videoId = info?.video.id
+        do {
+            let (data, _) = try await URLSession.shared.data(from: track.jsonURL)
+            guard info?.video.id == videoId else { return }
+            captionCues = CaptionParser.cues(from: data)
+            selectedCaption = track
+        } catch {
+            print("Captions: couldn't load \(track.name): \(error)")
         }
     }
 
