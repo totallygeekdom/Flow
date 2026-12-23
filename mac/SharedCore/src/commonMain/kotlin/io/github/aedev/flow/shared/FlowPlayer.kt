@@ -203,6 +203,7 @@ internal fun sharedPlayer(
     val untouched = adaptive.filter { it.isAudio && !it.isDynamicRangeCompressed }.map { it.itag to it.audioTrack?.id }.toSet()
     return SharedPlayer(
         userAgent = client.userAgent,
+        downloads = SharedDownloadOptions(adaptive),
         refusal =
             if (status.status == "OK") {
                 null
@@ -254,6 +255,8 @@ private fun sharedStream(format: PlayerResponse.StreamingData.Format): SharedStr
 class SharedPlayer(
     /** Stream URLs have to be fetched with the user agent of the client that was given them. */
     val userAgent: String,
+    /** What the download sheet offers. */
+    val downloads: SharedDownloadOptions = SharedDownloadOptions(emptyList()),
     val refusal: String?,
     val videoId: String,
     val title: String,

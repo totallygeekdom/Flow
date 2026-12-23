@@ -30,3 +30,6 @@ class PlayerPreferences(@Suppress("UNUSED_PARAMETER") context: Context) {
 
     private val rotationFile get() = MacHomeData.requireContext().filesDir.resolve("home_subs_cursor")
 }
+
+/** Android's music quality, which its audio picking takes. Downloads always ask for HIGH. */
+enum class MusicAudioQuality { AUTO, HIGH, MEDIUM, LOW }

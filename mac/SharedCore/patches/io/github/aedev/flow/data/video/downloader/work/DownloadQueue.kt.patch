@@ -1,0 +1,11 @@
+Only the queue's plan is shared; the queue itself is Room and WorkManager's, and the Mac's is DownloadManager.swift.
+<<<<<<< CUT FROM
+import android.util.Log
+======= UP TO
+import io.github.aedev.flow.data.local.dao.QueuedDownload
+>>>>>>>
+<<<<<<< CUT FROM
+import kotlinx.coroutines.CancellationException
+======= UP TO
+internal data class DownloadQueuePlan(
+>>>>>>>

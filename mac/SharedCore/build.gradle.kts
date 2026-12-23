@@ -68,6 +68,17 @@ val storyboardFiles = listOf(
     "io/github/aedev/flow/ui/components/videoplayer/controls/SeekStripFrame.kt",
 )
 
+/** Downloads: which streams a download offers and picks, file names and retry waits. SharedDownloads is the facade. */
+val downloadFiles = listOf(
+    "io/github/aedev/flow/data/video/DownloadStreamPolicy.kt",
+    "io/github/aedev/flow/data/video/storage/DownloadNaming.kt",
+    "io/github/aedev/flow/data/video/downloader/work/DownloadWaits.kt",
+    "io/github/aedev/flow/data/video/downloader/work/DownloadQueue.kt",
+    "io/github/aedev/flow/player/stream/AudioVariantPolicy.kt",
+    "io/github/aedev/flow/player/stream/VideoCodecUtils.kt",
+    "io/github/aedev/flow/ui/components/shared/DownloadSheetChoices.kt",
+)
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -138,7 +149,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + downloadFiles
 
 
 /**
