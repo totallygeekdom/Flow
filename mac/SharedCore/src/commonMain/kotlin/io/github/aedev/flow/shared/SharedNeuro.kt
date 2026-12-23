@@ -16,8 +16,8 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * Android's FlowNeuro recommendation engine, for the Mac app. Swift sees each function as
- * `async throws`. Calls are serialised through one mutex, because the engine's @Synchronized
- * methods don't lock on the Mac (see compat/Android.kt).
+ * `async throws`. Calls are serialised through one mutex, so that a brain swap never
+ * lands in the middle of another call.
  */
 object SharedNeuro {
     private val lock = Mutex()

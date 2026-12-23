@@ -50,5 +50,7 @@ struct FlowMacApp: App {
                 .environment(playerController)
                 .environment(notifications)
         }
+        // The window can be dragged larger than its smallest layout.
+        .windowResizability(.contentMinSize)
     }
 }

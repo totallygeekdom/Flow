@@ -71,7 +71,7 @@ enum SharedEngine {
 
     private static func format(from stream: SharedStream) -> CoreStreamFormat? {
         guard let url = URL(string: stream.url) else { return nil }
-        return CoreStreamFormat(
+        var format = CoreStreamFormat(
             itag: Int(stream.itag),
             url: url,
             mimeType: stream.mimeType,
@@ -81,6 +81,8 @@ enum SharedEngine {
             qualityLabel: stream.qualityLabel,
             isDefaultAudioTrack: stream.isDefaultAudioTrack
         )
+        format.fps = stream.fps > 0 ? Int(stream.fps) : nil
+        return format
     }
 
     /// A page of comments.
