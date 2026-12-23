@@ -14,6 +14,8 @@ struct SettingsView: View {
     @AppStorage("miniPlayerScale") private var miniPlayerScale = 0.45
     @AppStorage("miniPlayerShowSkipControls") private var miniPlayerShowSkipControls = false
     @AppStorage("frameStepButtons") private var frameStepButtons = false
+    @AppStorage("queueAutoplayEnabled") private var queueAutoplayEnabled = true
+    @AppStorage("overlayNextPrevEnabled") private var overlayNextPrevEnabled = true
     @AppStorage("showRelatedVideos") private var showRelatedVideos = true
     @AppStorage("hideWatchedSubscriptions") private var hideWatchedSubscriptions = false
     @AppStorage("hideUnplayableSubscriptions") private var hideUnplayableSubscriptions = false
@@ -32,10 +34,31 @@ struct SettingsView: View {
                 )) {
                     ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
                 }
-                Toggle("Autoplay next video", isOn: Binding(
+                Toggle(isOn: Binding(
                     get: { playerController.autoplay },
                     set: { playerController.autoplay = $0 }
-                ))
+                )) {
+                    Text("Autoplay related videos")
+                    Text("Play a suggested video when nothing is queued")
+                }
+                .disabled(playerController.isLooping)
+                Toggle(isOn: $queueAutoplayEnabled) {
+                    Text("Autoplay queued videos")
+                    Text("Play the next video in a playlist or Watch Later")
+                }
+                .disabled(playerController.isLooping)
+                // As on Android, looping switches related autoplay off.
+                Toggle(isOn: Binding(
+                    get: { playerController.isLooping },
+                    set: { playerController.isLooping = $0; if $0 { playerController.autoplay = false } }
+                )) {
+                    Text("Loop videos")
+                    Text("Loop all videos by default")
+                }
+                Toggle(isOn: $overlayNextPrevEnabled) {
+                    Text("Previous and Next Buttons")
+                    Text("Show previous and next video buttons on the video player overlay")
+                }
                 Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
                 Picker("Skip length", selection: $skipSeconds) {
                     ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
@@ -117,6 +140,6 @@ struct SettingsView: View {
             .tabItem { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 260)
+        .frame(width: 520, height: 480)
     }
 }
