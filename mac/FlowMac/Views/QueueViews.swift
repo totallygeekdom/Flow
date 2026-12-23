@@ -136,7 +136,7 @@ struct QueuePanel: View {
                                     Button("Remove from Queue", role: .destructive) { controller.removeFromQueue(at: row.index) }
                                 }
                                 Divider()
-                                AddToPlaylistMenu(video: row.video)
+                                Menu("Save to Playlist") { SaveMenuItems(video: row.video) }
                             }
                     }
                     .onMove { source, destination in

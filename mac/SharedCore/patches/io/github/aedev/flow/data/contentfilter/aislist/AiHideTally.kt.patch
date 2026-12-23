@@ -1,0 +1,11 @@
+<<<<<<< FIND
+import io.github.aedev.flow.di.ApplicationScope
+
+=======
+
+>>>>>>>
+<<<<<<< FIND
+        @ApplicationScope scope: CoroutineScope,
+=======
+        scope: CoroutineScope,
+>>>>>>>

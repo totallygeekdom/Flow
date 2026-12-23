@@ -40,6 +40,11 @@ val flowNeuroFiles = listOf(
     "io/github/aedev/flow/data/contentfilter/aislist/AiListFormats.kt",
     "io/github/aedev/flow/data/contentfilter/aislist/AiHandle.kt",
     "io/github/aedev/flow/data/contentfilter/aislist/ChannelHandleIndex.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListSource.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListEnvelope.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListUpdater.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListStore.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiHideTally.kt",
     "io/github/aedev/flow/data/images/ImageSizeSteps.kt",
     "io/github/aedev/flow/data/music/model/**",
     "io/github/aedev/flow/data/images/MusicArtwork.kt",
@@ -302,6 +307,9 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
+) + listOf(
+    "io/github/aedev/flow/data/wellbeing/DailyLimitPolicy.kt",
+    "io/github/aedev/flow/innertube/models/YouTubeContentLanguages.kt",
 ) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + captionFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles
 
 

@@ -74,6 +74,8 @@ public enum BackupSettings {
 
     /// Keys the Mac app saves that have nothing to import.
     static let macOnly: Set<String> = [
+        // The AI list server is a per-device setting on Android, so backups don't carry it.
+        "aiListSourceUrl", "aiListSourceKey",
         "deepFlowActive", "deepFlowActivatedAt", // whether it is on right now belongs to this device
         "lastBatchDownloadQuality",      // device-only on Android, never in its backups
         "lastDownloadSubtitleLanguage",  // device-only on Android, never in its backups
@@ -104,6 +106,9 @@ public enum BackupSettings {
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
         .toggle("dearrowBadge", "dearrow_badge_enabled"),
         .toggle("returnYouTubeDislike", "rytd_enabled"),
+        .toggle("aiListBlockEnabled", "ai_list_block_enabled"),
+        .toggle("aiListWarnEnabled", "ai_list_warn_enabled"),
+        .text("aiListAllowed", "ai_list_allowed"),
         .toggle("aiListReportEnabled", "ai_list_report_enabled"),
         .text("aiListReportName", "ai_list_report_name"),
         .toggle("autoplay", "autoplay_enabled"),
@@ -263,8 +268,39 @@ public enum BackupSettings {
         .toggle("hideMembersOnly", "hide_members_only"),
         .toggle("shareWithoutText", "share_without_text"),
         .text("exploreStartCategory", "explore_start_category"),
-        .choice("appThemeMode", "theme_mode", ["SYSTEM", "LIGHT", "DARK"]),
+        // Android's theme is a palette plus a light or dark variant; the Mac keeps them apart.
+        Rule(mac: "appThemeMode") { settings in
+            settings.strings?["theme_mode"].map { mode in
+                if mode == "SYSTEM" || mode == "MATERIAL_YOU" { return .string("SYSTEM") }
+                let light = mode == "LIGHT" || mode == "CREAM_LIGHT" || settings.strings?["theme_variant"] == "LIGHT"
+                return .string(light ? "LIGHT" : "DARK")
+            }
+        },
+        Rule(mac: "appPalette") { settings in
+            settings.strings?["theme_mode"].map { mode in
+                switch mode {
+                case "SYSTEM", "MATERIAL_YOU": .string("SYSTEM")
+                case "LIGHT", "OLED", "CUSTOM": .string("DARK")
+                default: .string(mode)
+                }
+            }
+        },
         .toggle("showWatchProgress", "show_watch_progress"),
+        .choice("dateDisplayMode", "date_display_mode", ["RELATIVE", "EXACT", "BOTH"]),
+        .choice("dateFormatStyle", "date_format_style",
+                ["SYSTEM", "MMM_D_YYYY", "D_MMM_YYYY", "ISO", "DMY_SLASH", "MDY_SLASH"]),
+        .choice("dateModeLists", "date_mode_lists", ["DEFAULT", "RELATIVE", "EXACT", "BOTH"]),
+        .choice("dateModeWatch", "date_mode_watch", ["DEFAULT", "RELATIVE", "EXACT", "BOTH"]),
+        .choice("dateModeDescription", "date_mode_description", ["DEFAULT", "RELATIVE", "EXACT", "BOTH"]),
+        .text("contentLanguage", "content_language"),
+        .toggle("originalTitles", "original_titles"),
+        .toggle("bedtimeReminder", "bedtime_reminder"),
+        .int("bedtimeStartHour", "bedtime_start_hour"),
+        .int("bedtimeStartMinute", "bedtime_start_minute"),
+        .int("bedtimeEndHour", "bedtime_end_hour"),
+        .int("bedtimeEndMinute", "bedtime_end_minute"),
+        .toggle("dailyLimit", "daily_limit"),
+        .int("dailyLimitMinutes", "daily_limit_minutes"),
         .toggle("notificationsEnabled", "notifications_enabled"),
         .toggle("notifNewVideosEnabled", "notif_new_videos_enabled"),
         .toggle("notifShortsEnabled", "notif_shorts_enabled"),

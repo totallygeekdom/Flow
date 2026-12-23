@@ -3,6 +3,7 @@ import FlowCore
 
 /// One video in a list: thumbnail with duration, title, channel and views.
 struct VideoRow: View {
+    @Environment(LibraryModel.self) private var library
     let video: Video
     var badge: String?
     var showsDate = false
@@ -25,13 +26,16 @@ struct VideoRow: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(video.title)
+                VideoTitle(videoId: video.id, fallback: video.title)
                     .font(.headline)
                     .lineLimit(2)
                 HStack(spacing: 6) {
                     VideoChannelAvatar(video: video, size: 20)
                     Text(video.channelName)
                         .foregroundStyle(.secondary)
+                }
+                if library.aiList.warns(video.channelId) {
+                    Text("Suspected AI").font(.caption).foregroundStyle(.tertiary)
                 }
                 if !details.isEmpty {
                     Text(details)
@@ -49,7 +53,7 @@ struct VideoRow: View {
     private var details: String {
         var parts: [String] = []
         if let views = video.viewCount { parts.append("\(views.formatted(.number.notation(.compactName))) views") }
-        if showsDate, let published = video.publishedText(relative: true) { parts.append(published) }
+        if showsDate, let published = video.dateText(.lists) { parts.append(published) }
         return parts.joined(separator: " · ")
     }
 }

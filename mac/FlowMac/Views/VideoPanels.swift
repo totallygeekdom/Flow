@@ -10,7 +10,6 @@ enum VideoPanel: Equatable {
     case chapters
     case transcript
     case liveChat
-    case save
     case collaborators
     case download
     case sleepTimer
@@ -73,35 +72,6 @@ private struct PanelRow: View {
         }
         .buttonStyle(.plain)
         .clickable()
-    }
-}
-
-/// Android's "Save to" sheet: Watch Later, your playlists, and a new one.
-struct SavePanel: View {
-    let video: Video
-    var onClose: () -> Void
-    @Environment(LibraryModel.self) private var library
-
-    var body: some View {
-        VStack(spacing: 0) {
-            PanelHeader(title: "Save to", onClose: onClose)
-            Divider()
-            ScrollView {
-                VStack(spacing: 0) {
-                    PanelRow(title: "Watch Later", isChosen: library.isInWatchLater(video)) {
-                        library.toggleWatchLater(video)
-                    }
-                    ForEach(library.data.userPlaylists) { playlist in
-                        PanelRow(title: playlist.name, isChosen: playlist.contains(video.id)) {
-                            library.togglePlaylistMembership(video, in: playlist.id)
-                        }
-                    }
-                    Divider()
-                    PanelRow(title: "New Playlist…") { library.nameRequest = PlaylistNameRequest(adding: video) }
-                }
-                .padding(.vertical, 4)
-            }
-        }
     }
 }
 
