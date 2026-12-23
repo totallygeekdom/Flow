@@ -83,9 +83,8 @@ struct ContentView: View {
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)
             .onChange(of: appState.selectedSection) { appState.path = NavigationPath() }
-            .overlay(alignment: .bottomTrailing) {
+            .overlay {
                 MiniPlayer()
-                    .padding(16)
             }
         }
         // Autoplay: swap the finished video's page for the next one, so Back
