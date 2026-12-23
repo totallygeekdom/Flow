@@ -168,6 +168,7 @@ struct SegmentedTrack: Shape {
 struct ScrubReadout: View {
     let time: Double
     let chapter: String?
+    var segment: SponsorSegment?
     let fraction: Double
 
     var body: some View {
@@ -177,6 +178,9 @@ struct ScrubReadout: View {
                 HStack(spacing: 6) {
                     chip(Video.format(seconds: time) ?? "0:00").fixedSize()
                     if let chapter { chip(chapter) }
+                    if let segment {
+                        chip(SponsorCategory.title(segment.category), dot: SponsorCategory.color(segment.category))
+                    }
                 }
                 .alignmentGuide(.leading) { size in
                     -min(max(width * fraction - size.width / 2, 0), max(width - size.width, 0))
@@ -188,9 +192,11 @@ struct ScrubReadout: View {
         .allowsHitTesting(false)
     }
 
-    private func chip(_ text: String) -> some View {
-        Text(text)
-            .lineLimit(1)
+    private func chip(_ text: String, dot: Color? = nil) -> some View {
+        HStack(spacing: 6) {
+            if let dot { Circle().fill(dot).frame(width: 6, height: 6) }
+            Text(text).lineLimit(1)
+        }
             .padding(.horizontal, 10)
             .frame(height: 24)
             .background(.black.opacity(0.7), in: Capsule())

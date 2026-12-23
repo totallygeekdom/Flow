@@ -5,53 +5,101 @@ extension SettingsPage {
     static let playback = SettingsPage(
         id: "playback", title: "Player & playback", symbol: "play.circle",
         settings: [
-            PlaybackSettings.autoplay, PlaybackSettings.queueAutoplay, PlaybackSettings.loop,
-            PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage, PlaybackSettings.subtitleStyle,
-            PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
-            PlaybackSettings.comments, PlaybackSettings.commentsPreview,
-            PlaybackSettings.shortsMode, PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed,
-            PlaybackSettings.nextPrevious, PlaybackSettings.seekDuration,
+            PlaybackSettings.startPaused, PlaybackSettings.openFullscreen, PlaybackSettings.autoplay,
+            PlaybackSettings.queueAutoplay, PlaybackSettings.countdown, PlaybackSettings.loop,
+            PlaybackSettings.pauseWhenMuted, PlaybackSettings.rewind, PlaybackSettings.rewindPause,
+            PlaybackSettings.sleepCloses, PlaybackSettings.rememberSpeed, PlaybackSettings.speedPerChannel,
+            PlaybackSettings.customSpeeds, PlaybackSettings.speedSlider, PlaybackSettings.holdSpeed,
+            PlaybackSettings.autoPip, PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage,
+            PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
+            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.shortsMode,
+            PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.airPlayButton,
+            PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
+            PlaybackSettings.sleepTimerButton, PlaybackSettings.speedIndicator,
+            PlaybackSettings.commentsButton, PlaybackSettings.sponsorBlockButton,
+            PlaybackSettings.nextPrevious, PlaybackSettings.doubleTapSeek, PlaybackSettings.seekZone,
+            PlaybackSettings.seekIndicator, PlaybackSettings.seekDuration,
         ]
     ) { PlaybackSettings() }
 }
 
 struct PlaybackSettings: View {
+    static let startPaused = SettingInfo("Start videos paused", "Open a video without playing it until you press play")
+    static let openFullscreen = SettingInfo("Open videos in fullscreen", "A video you open starts in fullscreen")
     static let autoplay = SettingInfo("Autoplay related videos", "Play a suggested video when nothing is queued")
-    static let queueAutoplay = SettingInfo("Autoplay queued videos", "Play the next video in a playlist or Watch Later",
-                                           keywords: ["autoplay"])
+    static let queueAutoplay = SettingInfo("Autoplay queued videos", "Play the next video in a playlist or Watch Later", keywords: ["autoplay"])
+    static let countdown = SettingInfo("Autoplay delay", "Count down before the next video starts", keywords: ["autoplay", "countdown"])
     static let loop = SettingInfo("Global Video Loop", "Loop all videos by default", keywords: ["repeat"])
-    static let autoCaptions = SettingInfo("Turn Captions On Automatically", "Turn on captions in your preferred language",
-                                          keywords: ["subtitles"])
-    static let subtitleLanguage = SettingInfo("Preferred Subtitle Language",
-                                              "Captions open in this language when available. Otherwise Flow translates an existing track.",
-                                              keywords: ["captions"])
-    static let subtitleStyle = SettingInfo("Subtitle Customization", "How captions look",
-                                           keywords: ["font size", "color", "captions", "bold"])
+    static let pauseWhenMuted = SettingInfo("Pause video when muted", "Resume when the volume comes back")
+    static let rewind = SettingInfo("Rewind on resume", "Jump back when a paused video plays again")
+    static let rewindPause = SettingInfo("Minimum pause", "Rewind only after a pause this long", keywords: ["rewind"])
+    static let sleepCloses = SettingInfo("Close app when timer ends", keywords: ["sleep timer"])
+    static let rememberSpeed = SettingInfo("Remember Playback Speed", "Apply the last used playback speed to videos")
+    static let speedPerChannel = SettingInfo("Remember speed per channel", "Each channel starts at the speed you last chose")
+    static let customSpeeds = SettingInfo("Custom Playback Speeds", "Set your own speed presets for the player", keywords: ["speed presets"])
+    static let speedSlider = SettingInfo("Speed Slider Mode", "Use a continuous slider to set any playback speed")
+    static let holdSpeed = SettingInfo("Long-press Playback Speed", "The speed while you hold the mouse button on the video")
+    static let autoPip = SettingInfo("Auto Picture-in-Picture", "Switch to picture-in-picture when you leave the app", keywords: ["pip"])
+    static let autoCaptions = SettingInfo("Turn Captions On Automatically", "Turn on captions in your preferred language", keywords: ["subtitles"])
+    static let subtitleLanguage = SettingInfo("Preferred Subtitle Language", "Captions open in this language when available. Otherwise Flow translates an existing track.", keywords: ["captions"])
+    static let subtitleStyle = SettingInfo("Subtitle Customization", "How captions look", keywords: ["font size", "color", "captions", "bold"])
+    static let relatedVideos = SettingInfo("Show related videos", "Display related videos below the video player", keywords: ["up next"])
+    static let actionButtons = SettingInfo("Action buttons", "Choose and order the buttons under a video", keywords: ["share", "like", "download", "save", "copy link", "note", "icon-only"])
     static let comments = SettingInfo("Comments", "Show comments under videos")
     static let commentsPreview = SettingInfo("Comments preview", "Show the latest comment inside the comments card")
-    static let relatedVideos = SettingInfo("Show related videos", "Display related videos below the video player",
-                                           keywords: ["up next"])
-    static let actionButtons = SettingInfo("Action buttons", "Choose and order the buttons under a video",
-                                           keywords: ["share", "like", "download", "save", "copy link", "note", "icon-only"])
     static let shortsMode = SettingInfo("Shorts Playback Mode")
     static let shortsInterval = SettingInfo("Next Short after", keywords: ["shorts", "auto scroll"])
     static let shortsSpeed = SettingInfo("Shorts speed")
-    static let nextPrevious = SettingInfo("Previous and Next Buttons",
-                                          "Show previous and next video buttons on the video player overlay")
-    static let seekDuration = SettingInfo("Seek Duration", "How far the skip buttons and arrow keys jump",
-                                          keywords: ["double tap", "skip length"])
+    static let airPlayButton = SettingInfo("AirPlay Button", "Show the AirPlay button on the video player overlay", keywords: ["cast"])
+    static let captionsButton = SettingInfo("Closed Captions Button", "Show CC button on the video player overlay")
+    static let pipButton = SettingInfo("Picture-in-Picture Button", "Show PiP button on the video player overlay")
+    static let autoplayButton = SettingInfo("Autoplay Toggle", "Show autoplay toggle on the video player overlay")
+    static let sleepTimerButton = SettingInfo("Sleep Timer Button", "Show sleep timer button on the video player overlay")
+    static let speedIndicator = SettingInfo("Playback Speed Indicator", "Show the current speed on the video player overlay")
+    static let commentsButton = SettingInfo("Comments Button", "Open comments in a side panel in fullscreen")
+    static let sponsorBlockButton = SettingInfo("SponsorBlock Button", "Shown when SponsorBlock is on and the video has segments")
+    static let nextPrevious = SettingInfo("Previous and Next Buttons", "Show previous and next video buttons on the video player overlay")
+    static let doubleTapSeek = SettingInfo("Double-Tap Seek Duration", "How far a double click on either side of the video jumps", keywords: ["double click"])
+    static let seekZone = SettingInfo("Seek Zone Width", "How much of each side a double click seeks on")
+    static let seekIndicator = SettingInfo("Seek indicator", "How double-click seeking shows on the video")
+    static let seekDuration = SettingInfo("Seek Duration", "How far the skip buttons and arrow keys jump", keywords: ["skip length"])
 
     @Environment(PlayerController.self) private var player
+    @AppStorage("startVideosPaused") private var startPaused = false
+    @AppStorage("openVideosFullscreen") private var openFullscreen = false
     @AppStorage("queueAutoplayEnabled") private var queueAutoplayEnabled = true
-    @AppStorage("overlayNextPrevEnabled") private var overlayNextPrevEnabled = true
-    @AppStorage("showRelatedVideos") private var showRelatedVideos = true
-    @AppStorage("shortsPlaybackMode") private var shortsPlaybackMode = "loop"
-    @AppStorage("shortsAutoScrollSeconds") private var shortsAutoScrollSeconds = 10
-    @AppStorage("skipSeconds") private var skipSeconds = 10
+    @AppStorage("autoplayCountdownSeconds") private var countdown = 0
+    @AppStorage("pauseVideoWhenMuted") private var pauseWhenMuted = false
+    @AppStorage("resumeRewindSeconds") private var rewind = 0
+    @AppStorage("resumeRewindMinPauseSeconds") private var rewindPause = 30
+    @AppStorage("sleepTimerCloseAppOnExpiry") private var sleepCloses = false
+    @AppStorage("rememberPlaybackSpeed") private var rememberSpeed = false
+    @AppStorage("speedPerChannel") private var speedPerChannel = false
+    @AppStorage("customSpeedsEnabled") private var customSpeeds = false
+    @AppStorage("customSpeedPresets") private var customPresets = ""
+    @AppStorage("speedSliderEnabled") private var speedSlider = false
+    @AppStorage("longPressPlaybackSpeed") private var holdSpeed = 2.0
+    @AppStorage("autoPipEnabled") private var autoPip = true
     @AppStorage("autoEnableSubtitles") private var autoEnableSubtitles = false
     @AppStorage("preferredSubtitleLanguage") private var preferredSubtitleLanguage = "none"
+    @AppStorage("showRelatedVideos") private var showRelatedVideos = true
     @AppStorage("commentsEnabled") private var commentsEnabled = true
     @AppStorage("commentsPreviewEnabled") private var commentsPreviewEnabled = true
+    @AppStorage("shortsPlaybackMode") private var shortsPlaybackMode = "loop"
+    @AppStorage("shortsAutoScrollSeconds") private var shortsAutoScrollSeconds = 10
+    @AppStorage("overlayCastEnabled") private var airPlayButton = true
+    @AppStorage("overlayCcEnabled") private var captionsButton = false
+    @AppStorage("overlayPipEnabled") private var pipButton = false
+    @AppStorage("overlayAutoplayEnabled") private var autoplayButton = false
+    @AppStorage("overlaySleepTimerEnabled") private var sleepTimerButton = true
+    @AppStorage("overlaySpeedIndicatorEnabled") private var speedIndicator = false
+    @AppStorage("overlayCommentsEnabled") private var commentsButton = true
+    @AppStorage("overlaySponsorBlockEnabled") private var sponsorBlockButton = true
+    @AppStorage("overlayNextPrevEnabled") private var overlayNextPrevEnabled = true
+    @AppStorage("doubleTapSeekSeconds") private var doubleTapSeek = 10
+    @AppStorage("doubleTapSeekZone") private var seekZone = "NORMAL"
+    @AppStorage("seekIndicatorStyle") private var seekIndicator = "DOME"
+    @AppStorage("skipSeconds") private var skipSeconds = 10
     @State private var editingButtons = false
     @State private var editingSubtitles = false
 
@@ -67,68 +115,165 @@ struct PlaybackSettings: View {
         }
         .sorted { $0.name < $1.name }
 
+    // One property per section keeps each piece small enough for the compiler to type-check.
     var body: some View {
-        // Lets `$player.…` bind to the player, so a change applies to the video that's playing.
-        @Bindable var player = player
         Form {
-            Section("Playback") {
-                SettingToggle(Self.autoplay, isOn: $player.autoplay)
-                    .disabled(player.isLooping)
-                SettingToggle(Self.queueAutoplay, isOn: $queueAutoplayEnabled)
-                    .disabled(player.isLooping)
-                // As on Android, looping switches related autoplay off.
-                SettingToggle(Self.loop, isOn: Binding(
-                    get: { player.isLooping },
-                    set: { player.isLooping = $0; if $0 { player.autoplay = false } }
-                ))
-            }
-            Section("Language and captions") {
-                SettingToggle(Self.autoCaptions, isOn: $autoEnableSubtitles)
-                SettingPicker(Self.subtitleLanguage, selection: $preferredSubtitleLanguage) {
-                    Text("No preference").tag("none")
-                    ForEach(Self.languages, id: \.code) { Text($0.name).tag($0.code) }
-                }
-                LabeledContent {
-                    Button("Customize…") { editingSubtitles = true }
-                } label: {
-                    SettingLabel(Self.subtitleStyle)
-                }
-                .id(Self.subtitleStyle.title)
-            }
-            Section("Watch page") {
-                SettingToggle(Self.relatedVideos, isOn: $showRelatedVideos)
-                LabeledContent {
-                    Button("Choose…") { editingButtons = true }
-                } label: {
-                    SettingLabel(Self.actionButtons)
-                }
-                .id(Self.actionButtons.title)
-                SettingToggle(Self.comments, isOn: $commentsEnabled)
-                SettingToggle(Self.commentsPreview, isOn: $commentsPreviewEnabled)
-                    .disabled(!commentsEnabled)
-            }
-            Section("Shorts player") {
-                SettingPicker(Self.shortsMode, selection: $shortsPlaybackMode) {
-                    ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
-                }
-                if shortsPlaybackMode == ShortsPlaybackMode.interval.rawValue {
-                    Stepper("Next Short after \(shortsAutoScrollSeconds) seconds", value: $shortsAutoScrollSeconds, in: 5...20)
-                        .id(Self.shortsInterval.title)
-                }
-                SettingPicker(Self.shortsSpeed, selection: $player.shortsRate) {
-                    ForEach(PlayerController.rateOptions, id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
-                }
-            }
-            Section("Player buttons") {
-                SettingToggle(Self.nextPrevious, isOn: $overlayNextPrevEnabled)
-            }
-            Section("Gestures") {
-                SettingPicker(Self.seekDuration, selection: $skipSeconds) {
-                    ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
-                }
-            }
+            playbackSection
+            speedSection
+            pipSection
+            captionsSection
+            watchPageSection
+            shortsSection
+            buttonsSection
+            gesturesSection
         }
         .sheet(isPresented: $editingButtons) { ActionButtonsSheet() }
         .sheet(isPresented: $editingSubtitles) { SubtitleStyleSheet() }
+    }
+
+    private var playbackSection: some View {
+        // Lets `$player.…` bind to the player, so a change applies to the video that's playing.
+        @Bindable var player = player
+        return Section("Playback") {
+            SettingToggle(Self.startPaused, isOn: $startPaused)
+            SettingToggle(Self.openFullscreen, isOn: $openFullscreen)
+            SettingToggle(Self.autoplay, isOn: $player.autoplay)
+                .disabled(player.isLooping)
+            SettingToggle(Self.queueAutoplay, isOn: $queueAutoplayEnabled)
+                .disabled(player.isLooping)
+            SettingPicker(Self.countdown, selection: $countdown) {
+                Text("None (switch immediately)").tag(0)
+                ForEach([3, 5, 10, 15, 20, 30], id: \.self) { Text("\($0) seconds").tag($0) }
+            }
+            // As on Android, looping switches related autoplay off.
+            SettingToggle(Self.loop, isOn: Binding(
+                get: { player.isLooping },
+                set: { player.isLooping = $0; if $0 { player.autoplay = false } }
+            ))
+            SettingToggle(Self.pauseWhenMuted, isOn: $pauseWhenMuted)
+            SettingPicker(Self.rewind, selection: $rewind) {
+                Text("Off").tag(0)
+                ForEach(Array(stride(from: 5, through: 30, by: 5)), id: \.self) { Text("\($0) seconds").tag($0) }
+            }
+            SettingPicker(Self.rewindPause, selection: $rewindPause) {
+                Text("Any pause").tag(0)
+                ForEach(Array(stride(from: 15, through: 300, by: 15)), id: \.self) { Text(Self.duration($0)).tag($0) }
+            }
+            .disabled(rewind == 0)
+            SettingToggle(Self.sleepCloses, isOn: $sleepCloses)
+        }
+    }
+
+    private var speedSection: some View {
+        Section("Speed") {
+            SettingToggle(Self.rememberSpeed, isOn: $rememberSpeed)
+            SettingToggle(Self.speedPerChannel, isOn: $speedPerChannel)
+            SettingToggle(Self.customSpeeds, isOn: $customSpeeds)
+            if customSpeeds {
+                TextField("Speed Presets", text: $customPresets, prompt: Text("0.8, 1, 1.3, 2"))
+                    .tooltip("Speeds from 0.1 to 10, separated by commas")
+            }
+            SettingToggle(Self.speedSlider, isOn: $speedSlider)
+            SettingPicker(Self.holdSpeed, selection: $holdSpeed) {
+                Text("Off").tag(0.0)
+                ForEach([0.3, 0.5, 0.75, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0], id: \.self) {
+                    Text("\($0.formatted())×").tag($0)
+                }
+            }
+        }
+    }
+
+    private var pipSection: some View {
+        Section("Picture-in-picture and mini player") {
+            SettingToggle(Self.autoPip, isOn: $autoPip)
+        }
+    }
+
+    private var captionsSection: some View {
+        Section("Language and captions") {
+            SettingToggle(Self.autoCaptions, isOn: $autoEnableSubtitles)
+            SettingPicker(Self.subtitleLanguage, selection: $preferredSubtitleLanguage) {
+                Text("No preference").tag("none")
+                ForEach(Self.languages, id: \.code) { Text($0.name).tag($0.code) }
+            }
+            LabeledContent {
+                Button("Customize…") { editingSubtitles = true }
+            } label: {
+                SettingLabel(Self.subtitleStyle)
+            }
+            .id(Self.subtitleStyle.title)
+        }
+    }
+
+    private var watchPageSection: some View {
+        Section("Watch page") {
+            SettingToggle(Self.relatedVideos, isOn: $showRelatedVideos)
+            LabeledContent {
+                Button("Choose…") { editingButtons = true }
+            } label: {
+                SettingLabel(Self.actionButtons)
+            }
+            .id(Self.actionButtons.title)
+            SettingToggle(Self.comments, isOn: $commentsEnabled)
+            SettingToggle(Self.commentsPreview, isOn: $commentsPreviewEnabled)
+                .disabled(!commentsEnabled)
+        }
+    }
+
+    private var shortsSection: some View {
+        // Lets `$player.…` bind to the player, so a change applies to the video that's playing.
+        @Bindable var player = player
+        return Section("Shorts player") {
+            SettingPicker(Self.shortsMode, selection: $shortsPlaybackMode) {
+                ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            if shortsPlaybackMode == ShortsPlaybackMode.interval.rawValue {
+                Stepper("Next Short after \(shortsAutoScrollSeconds) seconds", value: $shortsAutoScrollSeconds, in: 5...20)
+                    .id(Self.shortsInterval.title)
+            }
+            SettingPicker(Self.shortsSpeed, selection: $player.shortsRate) {
+                ForEach(PlayerController.rateOptions, id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
+            }
+        }
+    }
+
+    private var buttonsSection: some View {
+        Section("Player buttons") {
+            SettingToggle(Self.airPlayButton, isOn: $airPlayButton)
+            SettingToggle(Self.captionsButton, isOn: $captionsButton)
+            SettingToggle(Self.pipButton, isOn: $pipButton)
+            SettingToggle(Self.autoplayButton, isOn: $autoplayButton)
+            SettingToggle(Self.sleepTimerButton, isOn: $sleepTimerButton)
+            SettingToggle(Self.speedIndicator, isOn: $speedIndicator)
+            SettingToggle(Self.commentsButton, isOn: $commentsButton)
+            SettingToggle(Self.sponsorBlockButton, isOn: $sponsorBlockButton)
+            SettingToggle(Self.nextPrevious, isOn: $overlayNextPrevEnabled)
+        }
+    }
+
+    private var gesturesSection: some View {
+        Section("Gestures") {
+            SettingPicker(Self.doubleTapSeek, selection: $doubleTapSeek) {
+                ForEach([5, 10, 15, 20, 30], id: \.self) { Text("\($0) seconds").tag($0) }
+                Text("Off").tag(0)
+            }
+            SettingPicker(Self.seekZone, selection: $seekZone) {
+                Text("Normal (thirds)").tag("NORMAL")
+                Text("Narrow (quarters)").tag("NARROW")
+            }
+            SettingPicker(Self.seekIndicator, selection: $seekIndicator) {
+                Text("Classic").tag("DOME")
+                Text("Pill").tag("PILL")
+            }
+            SettingPicker(Self.seekDuration, selection: $skipSeconds) {
+                ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
+            }
+        }
+    }
+
+    private static func duration(_ seconds: Int) -> String {
+        if seconds < 60 { return "\(seconds) seconds" }
+        if seconds % 60 == 0 { return seconds == 60 ? "1 minute" : "\(seconds / 60) minutes" }
+        return "\(seconds / 60) min \(seconds % 60) s"
     }
 }

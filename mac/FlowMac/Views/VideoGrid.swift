@@ -8,8 +8,6 @@ struct VideoGrid: View {
     /// Off where the page around the grid is already padded.
     var isInset = true
 
-    @Environment(DownloadManager.self) private var downloads
-    @Environment(LibraryModel.self) private var library
     @AppStorage("homeFeedColumns") private var feedColumns = FeedColumns.auto.rawValue
     @State private var width: CGFloat = 0
 
@@ -25,45 +23,66 @@ struct VideoGrid: View {
     var body: some View {
         LazyVGrid(columns: columns, spacing: 20) {
             ForEach(videos) { video in
-                VStack(spacing: 6) {
-                    NavigationLink(value: video) {
-                        VideoCard(video: video)
-                    }
-                    .buttonStyle(.plain)
-                    CardFeedback(video: video)
-                }
-                .contextMenu {
-                    QueueMenuItems(video: video)
-                    if let channelId = video.channelId {
-                        NavigationLink("Go to Channel", value: Channel(id: channelId, name: video.channelName))
-                    }
-                    AddToPlaylistMenu(video: video)
-                    if !downloads.isDownloaded(video.id) {
-                        Button("Download") { downloads.start(video) }
-                    }
-                    if let channelId = video.channelId {
-                        Button("Block Channel") { library.blockChannel(Channel(id: channelId, name: video.channelName)) }
-                    }
-                    if let channelId = video.channelId, library.isSubscribed(channelId) {
-                        let channel = Channel(id: channelId, name: video.channelName)
-                        let hidden = library.data.hidesShorts(from: channelId)
-                        Button(hidden ? "Show Shorts from This Channel" : "Hide Shorts from This Channel") {
-                            library.setShortsHidden(!hidden, for: channel)
-                        }
-                    }
-                    if showsNotInterested {
-                        Button("Not Interested") { library.notInterested(video) }
-                    }
-                    Button("Copy Link") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString("https://youtu.be/\(video.id)", forType: .string)
-                    }
-                }
+                VideoGridCell(video: video, showsNotInterested: showsNotInterested)
             }
         }
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.all, isInset ? nil : 0)
+    }
+}
+
+/// One video of a grid, with its buttons and right-click menu.
+struct VideoGridCell: View {
+    let video: Video
+    var showsNotInterested = false
+    /// A line under the title saying why the video is here.
+    var reason: String?
+    /// Home's list layout: a row instead of a card.
+    var asRow = false
+
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(LibraryModel.self) private var library
+
+    var body: some View {
+        VStack(spacing: 6) {
+            NavigationLink(value: video) {
+                if asRow {
+                    VideoRow(video: video).frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    VideoCard(video: video, reason: reason)
+                }
+            }
+            .buttonStyle(.plain)
+            CardFeedback(video: video)
+        }
+        .contextMenu {
+            QueueMenuItems(video: video)
+            if let channelId = video.channelId {
+                NavigationLink("Go to Channel", value: Channel(id: channelId, name: video.channelName))
+            }
+            AddToPlaylistMenu(video: video)
+            if !downloads.isDownloaded(video.id) {
+                Button("Download") { downloads.start(video) }
+            }
+            if let channelId = video.channelId {
+                Button("Block Channel") { library.blockChannel(Channel(id: channelId, name: video.channelName)) }
+            }
+            if let channelId = video.channelId, library.isSubscribed(channelId) {
+                let channel = Channel(id: channelId, name: video.channelName)
+                let hidden = library.data.hidesShorts(from: channelId)
+                Button(hidden ? "Show Shorts from This Channel" : "Hide Shorts from This Channel") {
+                    library.setShortsHidden(!hidden, for: channel)
+                }
+            }
+            if showsNotInterested {
+                Button("Not Interested") { library.notInterested(video) }
+            }
+            Button("Copy Link") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("https://youtu.be/\(video.id)", forType: .string)
+            }
+        }
     }
 }
 
@@ -105,6 +124,7 @@ private struct CardFeedback: View {
 /// One video in a grid: big thumbnail with duration, then title and channel.
 struct VideoCard: View {
     let video: Video
+    var reason: String?
     /// Settings > Integrations. Same options and defaults as Android: off, and "thumbnails only" never shows the uploader's picture.
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
@@ -148,6 +168,9 @@ struct VideoCard: View {
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                    if let reason {
+                        Text(reason).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                    }
                 }
             }
         }

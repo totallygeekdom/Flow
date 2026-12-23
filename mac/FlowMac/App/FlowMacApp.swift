@@ -29,6 +29,7 @@ struct FlowMacApp: App {
                 .environment(library)
                 .environment(downloads)
                 .frame(minWidth: 800, minHeight: 500)
+                .task { BreakReminder.shared.start() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     playerController.finishCurrentVideo()
                 }

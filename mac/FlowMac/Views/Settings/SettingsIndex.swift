@@ -16,10 +16,11 @@ extension SettingsPage {
         ("Look & feel", [.appearance]),
         ("Watching", [.playback, .quality, .feeds, .integrations]),
         ("Your data", [.backup]),
+        ("System", [.wellbeing]),
     ]
 
     /// Pages opened from a row on another page, as on Android, rather than from the sidebar.
-    static let subpages: [SettingsPage] = [.hiddenContent, .playerAppearance]
+    static let subpages: [SettingsPage] = [.hiddenContent, .playerAppearance, .sponsorBlockSegments]
 
     static let all = groups.flatMap(\.pages) + subpages
 

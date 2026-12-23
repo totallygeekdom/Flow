@@ -47,28 +47,6 @@ public struct CaptionCue: Hashable, Sendable {
 }
 
 public enum CaptionParser {
-    /// The tracks listed in a player response's `captions` block.
-    static func tracks(from json: JSON) -> [CaptionTrack] {
-        let list = json["captions"]?["playerCaptionsTracklistRenderer"]?["captionTracks"]?.array ?? []
-        return list.compactMap { track in
-            guard let code = track["languageCode"]?.string,
-                  let urlString = track["baseUrl"]?.string,
-                  let url = URL(string: urlString) else { return nil }
-            let name = track["name"]?["simpleText"]?.string
-                ?? track["name"]?["runs"]?[0]?["text"]?.string
-                ?? code
-            var result = CaptionTrack(languageCode: code, name: name, baseURL: url, isAutomatic: track["kind"]?.string == "asr")
-            result.isTranslatable = track["isTranslatable"]?.bool ?? false
-            return result
-        }
-    }
-
-    /// The languages YouTube offers to translate this video's captions into.
-    static func translationLanguages(from json: JSON) -> [String] {
-        let list = json["captions"]?["playerCaptionsTracklistRenderer"]?["translationLanguages"]?.array ?? []
-        return list.compactMap { $0["languageCode"]?.string }
-    }
-
     /// A machine translation into `language`, for a video with no track in it, as Android Flow adds
     /// one. Nil when there's no preference, the video already has the language, or YouTube can't.
     public static func translation(of tracks: [CaptionTrack], offered: [String], into language: String) -> CaptionTrack? {

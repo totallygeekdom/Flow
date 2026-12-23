@@ -62,3 +62,7 @@ enum class ByteOrder { BIG_ENDIAN, LITTLE_ENDIAN }
 /** `androidx.annotation.StringRes`. */
 @Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.PROPERTY, AnnotationTarget.FIELD, AnnotationTarget.FUNCTION)
 annotation class StringRes
+
+/** `context.getString(R.string.x, args…)`: the English text with Android's %1$s places filled. */
+fun Context.getString(id: Int, vararg args: Any): String =
+    args.foldIndexed(R.text(id)) { index, text, arg -> text.replace("%${index + 1}\$s", arg.toString()) }

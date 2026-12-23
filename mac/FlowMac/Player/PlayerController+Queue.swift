@@ -31,6 +31,19 @@ extension PlayerController {
 
     /// A video played to its end. A queue comes first; related autoplay only once it has run out.
     func advanceAfterEnd() {
+        // With "Autoplay delay" set, count down first.
+        var next: Video?
+        if queue.hasNext {
+            let index = queue.nextShownIndex ?? -1
+            if Self.queueAutoplay, queue.videos.indices.contains(index) { next = queue.videos[index] }
+        } else if autoplay {
+            next = upNext
+        }
+        if let next, startCountdown(to: next) { return }
+        performAutoAdvance()
+    }
+
+    func performAutoAdvance() {
         if queue.hasNext {
             // Manual Next still works with queue autoplay off.
             if Self.queueAutoplay { Task { await playNextInQueue() } }

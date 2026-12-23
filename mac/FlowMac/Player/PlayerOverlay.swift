@@ -9,6 +9,20 @@ struct PlayerOverlay: View {
     @AppStorage("skipSeconds") private var skipSeconds = 10
     @AppStorage("frameStepButtons") private var frameStepButtons = false
     @AppStorage("overlayNextPrevEnabled") private var nextPreviousButtons = true
+    @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = false
+    @AppStorage("overlaySponsorBlockEnabled") private var sponsorBlockButton = true
+    @AppStorage("sbSkipButtonStyle") private var skipButtonStyle = "FULL"
+    @AppStorage("speedSliderEnabled") private var speedSlider = false
+    @AppStorage("overlayCastEnabled") private var airPlayButton = true
+    @AppStorage("overlayCcEnabled") private var captionsButton = false
+    @AppStorage("overlayPipEnabled") private var pipButton = false
+    @AppStorage("overlayAutoplayEnabled") private var autoplayButton = false
+    @AppStorage("overlaySpeedIndicatorEnabled") private var speedIndicator = false
+    @AppStorage("overlayCommentsEnabled") private var commentsButton = true
+    @AppStorage("overlaySleepTimerEnabled") private var sleepTimerButton = true
+    @AppStorage("scrubPreviewStyle") private var previewStyle = "STRIP"
+    @State private var showsSpeed = false
+    @State private var showsSleepTimer = false
     @State private var showsQueue = false
     @State private var showsChapters = false
     @Environment(PlayerController.self) private var controller
@@ -16,6 +30,8 @@ struct PlayerOverlay: View {
     let title: String
     /// Opens the chapter list beside the video. Nil when there's no room, so it opens over the player.
     var openChapters: (() -> Void)?
+    /// Opens the comments beside (or under) the video. Nil when the video has none to open.
+    var openComments: (() -> Void)?
 
     @State private var isVisible = true
     @State private var hideTask: Task<Void, Never>?
@@ -27,15 +43,8 @@ struct PlayerOverlay: View {
         ZStack {
             // Captions stay while the controls are hidden.
             CaptionLayer(controlsVisible: isVisible)
-            // A click on the video plays or pauses it and shows the controls.
-            // Double click goes full screen.
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { toggleFullScreen() }
-                .onTapGesture {
-                    controller.togglePlayPause()
-                    showControls()
-                }
+            // Play/pause, double-click seek and double-click full screen.
+            VideoClickLayer(onPlayPause: showControls)
 
             if isVisible {
                 scrim
@@ -43,6 +52,15 @@ struct PlayerOverlay: View {
                     .transition(.opacity)
                 controls(volume: $controller.volume)
                     .transition(.opacity)
+            }
+
+            if let countdown = controller.countdown {
+                AutoplayCountdownView(countdown: countdown)
+            }
+
+            // The skip button stays while the other controls are hidden, as on Android.
+            if let segment = controller.skipButtonSegment {
+                skipButton(segment)
             }
         }
         .environment(\.colorScheme, .dark)
@@ -105,13 +123,18 @@ struct PlayerOverlay: View {
 
     private var topLeftPill: some View {
         HStack(spacing: 14) {
-            IconButton(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture",
-                       systemImage: controller.isPictureInPictureActive ? "pip.exit" : "pip.enter") {
-                controller.togglePictureInPicture()
+            // While the video floats, the button to bring it back is always there.
+            if pipButton || controller.isPictureInPictureActive {
+                IconButton(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture",
+                           systemImage: controller.isPictureInPictureActive ? "pip.exit" : "pip.enter") {
+                    controller.togglePictureInPicture()
+                }
             }
-            AirPlayButton(player: controller.player)
-                .frame(width: 18, height: 18)
-                .tooltip("AirPlay")
+            if airPlayButton {
+                AirPlayButton(player: controller.player)
+                    .frame(width: 18, height: 18)
+                    .tooltip("AirPlay")
+            }
             IconButton(appState.isTheaterMode ? "Exit Theater Mode" : "Theater Mode",
                        systemImage: appState.isTheaterMode ? "rectangle.inset.filled.and.person.filled" : "rectangle.inset.filled") {
                 appState.isTheaterMode.toggle()
@@ -204,6 +227,65 @@ struct PlayerOverlay: View {
         }
     }
 
+    private var previewHeight: CGFloat { previewStyle == "FRAME" ? 90 : 64 }
+
+    private var storyboard: Storyboard? {
+        guard let info = controller.info, !info.isLive, let spec = info.storyboardSpec else { return nil }
+        return Storyboard(spec: spec, duration: controller.duration)
+    }
+
+    private var seekBarMarks: [SlimSlider.Mark] {
+        guard controller.duration > 0, !controller.isSponsorBlockOffForVideo else { return [] }
+        return controller.sponsorSegments.compactMap { segment in
+            // A whole-video label sits at [0, 0] and has nothing to paint.
+            guard segment.isPoint || segment.end > segment.start else { return nil }
+            return SlimSlider.Mark(
+                start: segment.start / controller.duration,
+                end: segment.isPoint ? segment.start / controller.duration : segment.end / controller.duration,
+                color: SponsorCategory.color(segment.category)
+            )
+        }
+    }
+
+    /// The segment under a scrub: the shortest one there, as on Android.
+    private func segmentAt(_ time: Double) -> SponsorSegment? {
+        controller.sponsorSegments
+            .filter { $0.end > $0.start && time >= $0.start && time <= $0.end }
+            .min { $0.end - $0.start < $1.end - $1.start }
+    }
+
+    private func skipButton(_ segment: SponsorSegment) -> some View {
+        VStack {
+            Spacer()
+            HStack {
+                Spacer()
+                Button { controller.useSkipButton() } label: {
+                    HStack(spacing: 6) {
+                        if skipButtonStyle != "ICON_ONLY" {
+                            Text(skipButtonLabel(segment))
+                        }
+                        Image(systemName: "forward.end.fill")
+                    }
+                    .font(.callout.weight(.semibold))
+                    .pill()
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help(skipButtonLabel(segment))
+                .accessibilityLabel(skipButtonLabel(segment))
+                .clickable()
+            }
+        }
+        .padding(.trailing, 16)
+        .padding(.bottom, 96)
+        .foregroundStyle(.white)
+    }
+
+    private func skipButtonLabel(_ segment: SponsorSegment) -> String {
+        if skipButtonStyle == "COMPACT" { return segment.isPoint ? "Jump" : "Skip" }
+        return segment.isPoint ? "Jump to highlight" : "Skip \(SponsorCategory.title(segment.category))"
+    }
+
     private var optionsPill: some View {
         HStack(spacing: 14) {
             // The way to the queue in full screen and theater mode, where the page's card is hidden.
@@ -211,37 +293,11 @@ struct PlayerOverlay: View {
                 IconButton("Playlist queue", systemImage: "list.triangle") { showsQueue = true }
                     .popover(isPresented: $showsQueue) { QueuePanel().environment(\.colorScheme, .dark) }
             }
-            Menu {
-                Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
-                    ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
-                }
-                .pickerStyle(.inline)
-            } label: {
-                Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .tooltip("Quality")
+            playerMenu
 
-            if !controller.captionTracks.isEmpty {
+            if captionsButton, !controller.captionTracks.isEmpty {
                 Menu {
-                    Button {
-                        Task { await controller.selectCaption(nil) }
-                    } label: {
-                        if controller.selectedCaption == nil { Label("Off", systemImage: "checkmark") } else { Text("Off") }
-                    }
-                    Divider()
-                    ForEach(controller.captionTracks) { track in
-                        Button {
-                            Task { await controller.selectCaption(track) }
-                        } label: {
-                            let name = track.isAutomatic && !track.isTranslated ? "\(track.name) (auto)" : track.name
-                            if controller.selectedCaption == track { Label(name, systemImage: "checkmark") } else { Text(name) }
-                        }
-                    }
-                    Divider()
-                    SettingsLink { Text("Subtitle Style…") }
+                    captionChoices
                 } label: {
                     Image(systemName: controller.selectedCaption == nil ? "captions.bubble" : "captions.bubble.fill")
                 }
@@ -251,22 +307,33 @@ struct PlayerOverlay: View {
                 .tooltip("Captions")
             }
 
-            Menu {
-                Picker("Speed", selection: Binding(get: { controller.rate }, set: { controller.rate = $0 })) {
-                    ForEach(PlayerController.rateOptions, id: \.self) { Text(rateLabel($0)).tag($0) }
+            if speedIndicator { speedControl }
+
+            if autoplayButton {
+                Button { controller.autoplay.toggle() } label: {
+                    Image(systemName: controller.autoplay ? "play.circle.fill" : "play.circle")
                 }
-                .pickerStyle(.inline)
-            } label: {
-                if controller.rate == 1 {
-                    Image(systemName: "gauge.with.dots.needle.50percent")
-                } else {
-                    Text("\(controller.rate.formatted())×").font(.caption.weight(.semibold))
+                .tooltip(controller.autoplay ? "Turn Autoplay Off" : "Turn Autoplay On")
+            }
+
+            if commentsButton, let openComments {
+                IconButton("Comments", systemImage: "text.bubble", action: openComments)
+            }
+
+            if sleepTimerButton {
+                Button { showsSleepTimer = true } label: {
+                    Image(systemName: controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
+                }
+                .tooltip("Sleep Timer")
+                .popover(isPresented: $showsSleepTimer) { SleepTimerPanel() }
+            }
+
+            if sponsorBlockEnabled, sponsorBlockButton, !controller.sponsorSegments.isEmpty {
+                IconButton(controller.isSponsorBlockOffForVideo ? "Turn SponsorBlock on for this video" : "Turn SponsorBlock off for this video",
+                           systemImage: controller.isSponsorBlockOffForVideo ? "shield.slash" : "shield.fill") {
+                    controller.toggleSponsorBlockForVideo()
                 }
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .tooltip("Playback Speed")
 
             Button { controller.isLooping.toggle() } label: {
                 Image(systemName: "repeat")
@@ -279,6 +346,87 @@ struct PlayerOverlay: View {
         .clickable()
     }
 
+    /// Android's player settings: quality, captions, speed and picture in picture in one menu.
+    private var playerMenu: some View {
+        Menu {
+            Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
+                ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
+            }
+            if !controller.captionTracks.isEmpty {
+                Menu("Captions") { captionChoices }
+            }
+            if speedSlider {
+                Button("Playback Speed…") { showsSpeed = true }
+            } else {
+                Picker("Playback Speed", selection: Binding(get: { controller.rate }, set: { controller.chooseSpeed($0) })) {
+                    ForEach(PlayerController.rateOptions, id: \.self) { Text(rateLabel($0)).tag($0) }
+                }
+            }
+            Button(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture") {
+                controller.togglePictureInPicture()
+            }
+        } label: {
+            Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .tooltip("Player Settings")
+        // With the speed button hidden, the slider opens from here.
+        .popover(isPresented: Binding(get: { showsSpeed && !speedIndicator }, set: { showsSpeed = $0 })) {
+            SpeedSliderPanel()
+        }
+    }
+
+    @ViewBuilder
+    private var captionChoices: some View {
+        Button {
+            Task { await controller.selectCaption(nil) }
+        } label: {
+            if controller.selectedCaption == nil { Label("Off", systemImage: "checkmark") } else { Text("Off") }
+        }
+        Divider()
+        ForEach(controller.captionTracks) { track in
+            Button {
+                Task { await controller.selectCaption(track) }
+            } label: {
+                let name = track.isAutomatic && !track.isTranslated ? "\(track.name) (auto)" : track.name
+                if controller.selectedCaption == track { Label(name, systemImage: "checkmark") } else { Text(name) }
+            }
+        }
+        Divider()
+        SettingsLink { Text("Subtitle Style…") }
+    }
+
+    @ViewBuilder
+    private var speedControl: some View {
+        let label = Group {
+            if controller.rate == 1 {
+                Image(systemName: "gauge.with.dots.needle.50percent")
+            } else {
+                Text("\(controller.rate.formatted())×").font(.caption.weight(.semibold))
+            }
+        }
+        if speedSlider {
+            Button { showsSpeed = true } label: { label }
+                .tooltip("Playback Speed")
+                .popover(isPresented: $showsSpeed) { SpeedSliderPanel() }
+        } else {
+            Menu {
+                Picker("Speed", selection: Binding(get: { controller.rate }, set: { controller.chooseSpeed($0) })) {
+                    ForEach(PlayerController.rateOptions, id: \.self) { Text(rateLabel($0)).tag($0) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                label
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .tooltip("Playback Speed")
+        }
+    }
+
     private var scrubber: some View {
         HStack(spacing: 10) {
             Text(Video.format(seconds: controller.currentTime) ?? "0:00")
@@ -287,16 +435,25 @@ struct PlayerOverlay: View {
                 value: Binding(get: { controller.currentTime }, set: { controller.seek(to: $0) }),
                 range: 0...max(controller.duration, 1),
                 gaps: controller.duration > 0 ? controller.chapters.map { $0.start / controller.duration } : [],
-                onEditingChanged: { isScrubbing = $0; showControls() }
+                marks: seekBarMarks,
+                onEditingChanged: { isScrubbing = $0; controller.isScrubbing = $0; showControls() }
             )
             .overlay(alignment: .top) {
                 if isScrubbing {
+                    let fraction = controller.currentTime / max(controller.duration, 1)
+                    // Android's order from the bar up: the preview pictures, then the time and chapter.
                     ScrubReadout(
                         time: controller.currentTime,
                         chapter: controller.currentChapter?.title,
-                        fraction: controller.currentTime / max(controller.duration, 1)
+                        segment: segmentAt(controller.currentTime),
+                        fraction: fraction
                     )
-                    .offset(y: -36)
+                    .offset(y: storyboard == nil ? -36 : -(previewHeight + 44))
+                    if let storyboard {
+                        ScrubPreview(storyboard: storyboard, time: controller.currentTime,
+                                     fraction: fraction, style: previewStyle)
+                            .offset(y: -(previewHeight + 12))
+                    }
                 }
             }
             Text("-" + (Video.format(seconds: max(controller.duration - controller.currentTime, 0)) ?? "0:00"))
@@ -330,7 +487,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters, !showsSpeed, !showsSleepTimer else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }
@@ -386,6 +543,15 @@ struct SlimSlider: View {
     var range: ClosedRange<Double>
     /// Fractions of the track where a small gap marks a new chapter.
     var gaps: [Double] = []
+    /// Colored stretches of the track (SponsorBlock segments), as fractions.
+    var marks: [Mark] = []
+
+    struct Mark {
+        let start: Double
+        let end: Double
+        let color: Color
+    }
+
     var onEditingChanged: (Bool) -> Void = { _ in }
 
     @State private var isHovering = false
@@ -406,6 +572,14 @@ struct SlimSlider: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.25))
                     Capsule().fill(.white).frame(width: geometry.size.width * fraction)
+                    ForEach(marks.indices, id: \.self) { index in
+                        let mark = marks[index]
+                        // A highlight is a single moment, drawn as a small tick.
+                        Rectangle()
+                            .fill(mark.color.opacity(0.78))
+                            .frame(width: max(geometry.size.width * (mark.end - mark.start), 3))
+                            .offset(x: geometry.size.width * mark.start)
+                    }
                 }
                 .frame(height: 4)
                 .mask(SegmentedTrack(fractions: gaps))

@@ -109,7 +109,7 @@ final class DownloadManager {
         progress: @escaping @Sendable (Double) -> Void,
         finishing: @escaping @Sendable () -> Void
     ) async throws -> URL {
-        let info = try await InnerTube.shared.player(videoId: video.id)
+        let info = try await SharedEngine.player(videoId: video.id)
         let setting = UserDefaults.standard.string(forKey: "preferredQuality") ?? "1080p"
         let maxHeight = Int(setting.dropLast()) ?? 1080
 
@@ -176,7 +176,7 @@ final class DownloadManager {
         while total == nil || offset < total! {
             try Task.checkCancellation()
             var request = URLRequest(url: url, timeoutInterval: 30)
-            request.setValue(ClientProfile.visionOS.userAgent, forHTTPHeaderField: "User-Agent")
+            request.setValue(SharedEngine.streamUserAgent, forHTTPHeaderField: "User-Agent")
             request.setValue("bytes=\(offset)-\(offset + chunk - 1)", forHTTPHeaderField: "Range")
             let data: Data
             let http: HTTPURLResponse
@@ -191,9 +191,9 @@ final class DownloadManager {
                 failures += 1
                 guard failures <= 4 else { throw error }
                 try await Task.sleep(for: .seconds(failures))
-                if failures > 1 { await InnerTube.shared.resetVisitor() }
+                if failures > 1 { SharedEngine.resetVisitor() }
                 // The same itag is the same file, so the bytes already saved still fit.
-                if let info = try? await InnerTube.shared.player(videoId: videoId),
+                if let info = try? await SharedEngine.player(videoId: videoId),
                    let fresh = (info.adaptiveFormats + [info.bestMuxed].compactMap { $0 })
                        .first(where: { $0.itag == format.itag && $0.isDefaultAudioTrack == format.isDefaultAudioTrack }) {
                     url = fresh.url

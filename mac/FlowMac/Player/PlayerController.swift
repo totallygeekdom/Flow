@@ -7,7 +7,7 @@ import FlowCore
 ///
 /// `@MainActor` means all of this runs on the main thread, which SwiftUI and
 /// AVKit both expect. Network calls still happen in the background because
-/// `await InnerTube.shared...` hops off the main thread while it waits.
+/// `await SharedEngine...` hops off the main thread while it waits.
 @MainActor
 @Observable
 final class PlayerController {
@@ -37,7 +37,7 @@ final class PlayerController {
     var isLooping = UserDefaults.standard.bool(forKey: "loopVideos") {
         didSet { UserDefaults.standard.set(isLooping, forKey: "loopVideos") }
     }
-    var volume: Float = 1 { didSet { player.volume = volume } }
+    var volume: Float = 1 { didSet { player.volume = volume; volumeChanged() } }
     var rate: Float = 1 { didSet { if isPlaying { player.rate = rate } } }
     /// Maximum video height, e.g. 1080. Changing it applies to the current video right away.
     var maxHeight: Int = PlayerController.preferredMaxHeight {
@@ -68,10 +68,10 @@ final class PlayerController {
     private var playRate: Float { loopsCurrentVideo ? shortsRate : rate }
     private var heightCap: Int { loopsCurrentVideo ? shortsMaxHeight : maxHeight }
 
-    /// Holding on a Short plays it at 2x until you let go.
-    func setSpeedBoost(_ on: Bool) {
+    /// Holding on the video (or a Short) speeds it up until you let go.
+    func setSpeedBoost(_ on: Bool, speed: Float = 2) {
         guard info != nil, player.currentItem != nil, isPlaying else { return }
-        player.rate = on ? 2 : playRate
+        player.rate = on ? speed : playRate
     }
 
     /// Play the first Up next video when one ends, like Flow on Android.
@@ -89,6 +89,26 @@ final class PlayerController {
     private var captionCues: [CaptionCue] = []
     /// The lines to show right now, if subtitles are on.
     var currentCaption: String? { selectedCaption == nil ? nil : CaptionParser.text(in: captionCues, at: currentTime) }
+    /// Speed memory, sleep timer, autoplay delay and friends (see `PlayerController+Playback`).
+    @ObservationIgnored var speedBeforeOverride: Float?
+    var sleepTimer: SleepTimerState?
+    @ObservationIgnored var sleepTask: Task<Void, Never>?
+    var countdown: AutoplayCountdown?
+    @ObservationIgnored var countdownTask: Task<Void, Never>?
+    @ObservationIgnored var pausedAt: Date?
+    @ObservationIgnored var pausedForMute = false
+    /// Goes up when a video should open full screen.
+    private(set) var fullscreenRequests = 0
+
+    /// SponsorBlock (see `PlayerController+SponsorBlock`).
+    @ObservationIgnored let sponsorBlock = SponsorBlockEngine()
+    var sponsorSegments: [SponsorSegment] = []
+    var skipButtonSegment: SponsorSegment?
+    var isSponsorBlockOffForVideo = false
+    /// The seek bar is being dragged, so nothing is skipped until it's let go.
+    var isScrubbing = false {
+        didSet { if oldValue, !isScrubbing { seek(to: currentTime) } }
+    }
     /// The video's chapters, in order.
     private(set) var chapters: [Chapter] = []
     var currentChapter: Chapter? { Chapter.current(in: chapters, at: currentTime) }
@@ -111,7 +131,6 @@ final class PlayerController {
     }
 
     static let qualityOptions = [2160, 1440, 1080, 720, 480, 360]
-    static let rateOptions: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
     /// Set by `PlayerSurface` once the video layer exists.
     @ObservationIgnored var pictureInPicture: AVPictureInPictureController? {
@@ -125,6 +144,25 @@ final class PlayerController {
     /// True while the video is in the floating Picture in Picture window.
     private(set) var isPictureInPictureActive = false
     @ObservationIgnored private var pipObserver: NSKeyValueObservation?
+    /// Picture in Picture was opened by leaving the app, so coming back closes it.
+    @ObservationIgnored private var startedAutoPictureInPicture = false
+
+    /// Android's "Auto Picture-in-Picture" (on by default): a video that's playing moves to the
+    /// floating window when you leave the app, and back when you return. On a Mac "leaving" means
+    /// the video's window can no longer be seen; beside another app it just stays where it is.
+    func playerWindowChanged(visible: Bool) {
+        guard let pictureInPicture else { return }
+        if visible {
+            guard startedAutoPictureInPicture else { return }
+            startedAutoPictureInPicture = false
+            pictureInPicture.stopPictureInPicture()
+        } else if UserDefaults.standard.object(forKey: "autoPipEnabled") as? Bool ?? true,
+                  isPlaying, isOnVideoPage,
+                  !pictureInPicture.isPictureInPictureActive, pictureInPicture.isPictureInPicturePossible {
+            startedAutoPictureInPicture = true
+            pictureInPicture.startPictureInPicture()
+        }
+    }
 
     private let library: LibraryModel
     /// The furthest point reached in the current video, for watch history.
@@ -145,6 +183,7 @@ final class PlayerController {
                 guard let self else { return }
                 self.currentTime = time.seconds.isFinite ? time.seconds : 0
                 self.furthestTime = max(self.furthestTime, self.currentTime)
+                if !self.isScrubbing { self.sponsorBlockTick() }
                 if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 { self.hasShownFrames = true }
                 if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
                     self.duration = itemDuration
@@ -160,7 +199,9 @@ final class PlayerController {
                 guard let self, let item = note.object as? AVPlayerItem,
                       item === self.player.currentItem else { return }
                 self.hasEnded = !(self.isLooping || self.loopsCurrentVideo)
-                if self.isLooping || self.loopsCurrentVideo {
+                if !self.loopsCurrentVideo, !self.isLooping, self.sleepTimer != nil, self.sleepTimer?.fireAt == nil {
+                    self.fireSleepTimer()
+                } else if self.isLooping || self.loopsCurrentVideo {
                     self.player.seek(to: .zero)
                     self.player.rate = self.playRate
                     if self.loopsCurrentVideo { self.shortLoopCount += 1 }
@@ -174,6 +215,7 @@ final class PlayerController {
             Task { @MainActor in
                 self?.isPlaying = playing
                 if playing { self?.hasEnded = false }
+                self?.playbackChanged(playing: playing)
                 self?.updateNowPlayingTime()
             }
         }
@@ -202,7 +244,15 @@ final class PlayerController {
         request += 1
         let ticket = request
         requestedID = video.id
+        cancelCountdown()
+        // Autoplay and the queue moving on don't count as you opening a video.
+        let openedByYou = advancing != video.id && !loopsCurrentVideo
+        if openedByYou, UserDefaults.standard.bool(forKey: "openVideosFullscreen") { fullscreenRequests += 1 }
         finishCurrentVideo()
+        applySponsorBlockSettings()
+        sponsorBlock.load(video.id)
+        player.isMuted = false
+        refreshSponsorState()
         related = []
         commentsToken = nil
         likeCount = nil
@@ -222,7 +272,7 @@ final class PlayerController {
         defer { if ticket == request { isLoading = false } }
 
         do {
-            var info = try await InnerTube.shared.player(videoId: video.id)
+            var info = try await SharedEngine.player(videoId: video.id)
             guard ticket == request else { return }
             guard let source = info.bestSource(maxHeight: heightCap) else {
                 throw InnerTubeError.noPlayableStream
@@ -240,7 +290,7 @@ final class PlayerController {
             info.video.publishedText = info.video.publishedText ?? video.publishedText
             self.info = info
             library.markPlayable(video.id)
-            // Settings > Subtitles, as on Android. A track you pick yourself lasts for this video.
+            // Settings > Player & playback, as on Android. A track you pick yourself lasts for this video.
             let preferred = UserDefaults.standard.string(forKey: "preferredSubtitleLanguage") ?? "none"
             var tracks = CaptionParser.ordered(
                 info.captionTracks,
@@ -269,7 +319,9 @@ final class PlayerController {
                 currentTime = resume
                 furthestTime = resume
             }
-            player.rate = playRate
+            if !loopsCurrentVideo { applyStartSpeed(channelId: info.video.channelId) }
+            pausedAt = nil
+            if !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
             updateNowPlayingInfo()
             await loadWatchNext(for: info.video.id)
         } catch {
@@ -347,6 +399,11 @@ final class PlayerController {
         selectedCaption = nil
         captionCues = []
         pictureInPicture?.stopPictureInPicture()
+        cancelCountdown()
+        sponsorBlock.reset()
+        player.isMuted = false
+        sponsorSegments = []
+        skipButtonSegment = nil
         queue.clear()
         queue.clearHistory()
         nowPlaying = nil
@@ -385,7 +442,7 @@ final class PlayerController {
     /// YouTube's stream servers expect the same user agent that asked for the URLs.
     private static func asset(for url: URL) -> AVURLAsset {
         AVURLAsset(url: url, options: [
-            "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": ClientProfile.visionOS.userAgent],
+            "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": SharedEngine.streamUserAgent],
         ])
     }
 
@@ -443,6 +500,7 @@ final class PlayerController {
 
     func togglePictureInPicture() {
         guard let pictureInPicture else { return }
+        startedAutoPictureInPicture = false
         if pictureInPicture.isPictureInPictureActive {
             pictureInPicture.stopPictureInPicture()
         } else {
@@ -451,7 +509,14 @@ final class PlayerController {
     }
 
     func seek(to seconds: Double) {
+        jump(to: isScrubbing ? seconds : sponsorBlockTarget(for: seconds))
+    }
+
+    /// A seek that SponsorBlock doesn't adjust.
+    func jump(to seconds: Double) {
         hasEnded = false
+        pausedAt = nil
+        cancelCountdown()
         currentTime = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
@@ -473,8 +538,17 @@ final class PlayerController {
 
     func skip(by seconds: Double) {
         hasEnded = false
-        let target = player.currentTime() + CMTime(seconds: seconds, preferredTimescale: 600)
-        player.seek(to: max(target, .zero))
+        pausedAt = nil
+        cancelCountdown()
+        let now = player.currentTime().seconds
+        let wanted = max((now.isFinite ? now : currentTime) + seconds, 0)
+        let landing = sponsorBlockTarget(for: wanted)
+        // A skipped segment's end has to be hit exactly, or the video would land back inside it.
+        if landing == wanted {
+            player.seek(to: CMTime(seconds: wanted, preferredTimescale: 600))
+        } else {
+            jump(to: landing)
+        }
     }
 
     // MARK: Now Playing and media keys
