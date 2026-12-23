@@ -46,6 +46,40 @@ val flowNeuroFiles = listOf(
     "io/github/aedev/flow/utils/SearchFolding.kt",
 )
 
+/**
+ * Sync with the Android app (sync2, and the records and merges it takes from sync). The Mac must read and
+ * write exactly what the phone does, so the protocol, encryption and merge files are Android's own. The
+ * algorithms under them come from compat/Security.kt and compat/Curves.kt.
+ */
+val syncFiles = listOf(
+    "io/github/aedev/flow/sync/canonical/**",
+    "io/github/aedev/flow/sync/crypto/**",
+    "io/github/aedev/flow/sync/identity/Hlc.kt",
+    "io/github/aedev/flow/sync/merge/BrainMerger.kt",
+    "io/github/aedev/flow/sync/merge/BrainVectorBlend.kt",
+    "io/github/aedev/flow/sync/merge/CollectionMergers.kt",
+    "io/github/aedev/flow/sync/merge/CounterOwnership.kt",
+    "io/github/aedev/flow/sync/merge/Crdt.kt",
+    "io/github/aedev/flow/sync/merge/MusicBrainMerger.kt",
+    "io/github/aedev/flow/sync/merge/PlaylistMerger.kt",
+    "io/github/aedev/flow/sync/apply/SyncChangeLedger.kt",
+    "io/github/aedev/flow/sync/protocol/Frames.kt",
+    "io/github/aedev/flow/sync/protocol/SyncSerialization.kt",
+    "io/github/aedev/flow/sync/qr/LocalNetworkAddress.kt",
+    "io/github/aedev/flow/sync/transport/SyncConnection.kt",
+    "io/github/aedev/flow/sync2/crypto/**",
+    "io/github/aedev/flow/sync2/roster/**",
+    "io/github/aedev/flow/sync2/changes/PushSchedule.kt",
+    "io/github/aedev/flow/sync2/engine/LinkedException.kt",
+    "io/github/aedev/flow/sync2/store/Envelope.kt",
+    "io/github/aedev/flow/sync2/store/Mailbox.kt",
+    "io/github/aedev/flow/sync2/store/NetworkFailure.kt",
+    "io/github/aedev/flow/sync2/store/ObjectCheck.kt",
+    "io/github/aedev/flow/sync2/store/ReadBudget.kt",
+    "io/github/aedev/flow/sync2/store/Store.kt",
+    "io/github/aedev/flow/sync2/store/StorePaths.kt",
+)
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -65,7 +99,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/utils/protobuf/**",
     "io/github/aedev/flow/player/sabr/proto/ProtobufReader.kt",
     "io/github/aedev/flow/data/profile/StoreScope.kt",
-) + flowNeuroFiles
+) + flowNeuroFiles + syncFiles
 
 
 /**
@@ -137,15 +171,46 @@ val compatImports = mapOf(
     "javax.inject.Singleton" to "io.github.aedev.flow.shared.compat.Singleton",
     "javax.inject.Inject" to "io.github.aedev.flow.shared.compat.Inject",
     "dagger.hilt.android.qualifiers.ApplicationContext" to "io.github.aedev.flow.shared.compat.ApplicationContext",
+    // Sync's encryption: see compat/Security.kt, Curves.kt, Mnemonics.kt and Zip.kt.
+    "java.security.MessageDigest" to "io.github.aedev.flow.shared.compat.MessageDigest",
+    "java.security.SecureRandom" to "io.github.aedev.flow.shared.compat.SecureRandom",
+    "java.security.GeneralSecurityException" to "io.github.aedev.flow.shared.compat.GeneralSecurityException",
+    "javax.crypto.AEADBadTagException" to "io.github.aedev.flow.shared.compat.AEADBadTagException",
+    "javax.crypto.Cipher" to "io.github.aedev.flow.shared.compat.Cipher",
+    "javax.crypto.Mac" to "io.github.aedev.flow.shared.compat.Mac",
+    "javax.crypto.spec.GCMParameterSpec" to "io.github.aedev.flow.shared.compat.GCMParameterSpec",
+    "javax.crypto.spec.SecretKeySpec" to "io.github.aedev.flow.shared.compat.SecretKeySpec",
+    "org.bouncycastle.math.ec.rfc7748.X25519" to "io.github.aedev.flow.shared.compat.X25519",
+    "org.bouncycastle.math.ec.rfc8032.Ed25519" to "io.github.aedev.flow.shared.compat.Ed25519",
+    "org.bouncycastle.crypto.AsymmetricCipherKeyPair" to "io.github.aedev.flow.shared.compat.AsymmetricCipherKeyPair",
+    "org.bouncycastle.crypto.InvalidCipherTextException" to "io.github.aedev.flow.shared.compat.InvalidCipherTextException",
+    "org.bouncycastle.crypto.hpke.HPKE" to "io.github.aedev.flow.shared.compat.HPKE",
+    "org.bouncycastle.crypto.hpke.HPKEContextWithEncapsulation" to "io.github.aedev.flow.shared.compat.HPKEContextWithEncapsulation",
+    "org.bouncycastle.crypto.params.X25519PrivateKeyParameters" to "io.github.aedev.flow.shared.compat.X25519PrivateKeyParameters",
+    "org.bouncycastle.crypto.params.X25519PublicKeyParameters" to "io.github.aedev.flow.shared.compat.X25519PublicKeyParameters",
+    "cash.z.ecc.android.bip39.Mnemonics" to "io.github.aedev.flow.shared.compat.Mnemonics",
+    "java.util.zip.CRC32" to "io.github.aedev.flow.shared.compat.CRC32",
+    "java.util.zip.DataFormatException" to "io.github.aedev.flow.shared.compat.DataFormatException",
+    "java.util.zip.GZIPOutputStream" to "io.github.aedev.flow.shared.compat.GZIPOutputStream",
+    "java.util.zip.Inflater" to "io.github.aedev.flow.shared.compat.Inflater",
+    "java.util.TreeMap" to "io.github.aedev.flow.shared.compat.TreeMap",
+    "java.util.TreeSet" to "io.github.aedev.flow.shared.compat.TreeSet",
+    "java.net.InetAddress" to "io.github.aedev.flow.shared.compat.InetAddress",
+    "java.net.Inet4Address" to "io.github.aedev.flow.shared.compat.Inet4Address",
+    "java.net.Inet6Address" to "io.github.aedev.flow.shared.compat.Inet6Address",
+    "java.net.ConnectException" to "io.github.aedev.flow.shared.compat.ConnectException",
+    "java.net.NoRouteToHostException" to "io.github.aedev.flow.shared.compat.NoRouteToHostException",
+    "java.net.ProtocolException" to "io.github.aedev.flow.shared.compat.ProtocolException",
+    "javax.net.ssl.SSLException" to "io.github.aedev.flow.shared.compat.SSLException",
 )
 
 /** Names the JVM gives every file without an import, and where the Mac finds them. */
 val implicitImports = listOf(
-    Regex("""\bSystem(\.|::)(currentTimeMillis|nanoTime)\b""") to "io.github.aedev.flow.shared.compat.System",
+    Regex("""\bSystem(\.|::)(currentTimeMillis|nanoTime|arraycopy)\b""") to "io.github.aedev.flow.shared.compat.System",
     Regex("""\bCharsets\.""") to "io.github.aedev.flow.shared.compat.Charsets",
     Regex("""\.toByteArray\((Charsets|\))""") to "io.github.aedev.flow.shared.compat.toByteArray",
     Regex("""\.toString\(Charsets""") to "io.github.aedev.flow.shared.compat.toString",
-    Regex("""\bString\([^)]*Charsets""") to "io.github.aedev.flow.shared.compat.String",
+    Regex("""\bString\(.*Charsets""") to "io.github.aedev.flow.shared.compat.String",
     Regex("""(?<![.\w])synchronized\(""") to "io.github.aedev.flow.shared.compat.synchronized",
     Regex("""\.(lowercase|uppercase)\(Locale""") to "io.github.aedev.flow.shared.compat.lowercase",
     Regex("""\.(lowercase|uppercase)\(Locale""") to "io.github.aedev.flow.shared.compat.uppercase",
@@ -178,6 +243,21 @@ val implicitImports = listOf(
     Regex("""\bInteger\.""") to "io.github.aedev.flow.shared.compat.Integer",
     Regex("""\.bufferedReader\(""") to "io.github.aedev.flow.shared.compat.bufferedReader",
 )
+
+/** Points Java imports at their stand-ins, and imports the names the JVM gives for free. */
+fun makePortable(source: String, imports: Map<String, String>, implicit: List<Pair<Regex, String>>): String {
+    var text = source
+    for ((from, to) in imports) {
+        text = text.replace(Regex("""(?m)^import ${Regex.escape(from)}$"""), "import $to")
+        // Fully qualified uses, e.g. java.net.URLDecoder.decode(...).
+        text = text.replace(Regex("""(?<![\w.])${Regex.escape(from)}(?=\W)"""), to)
+    }
+    val added = implicit.filter { (pattern, name) ->
+        pattern.containsMatchIn(text) && !Regex("""(?m)^import ${Regex.escape(name)}$""").containsMatchIn(text)
+    }.map { it.second }.distinct()
+    if (added.isEmpty()) return text
+    return text.replaceFirst(Regex("""(?m)^(package [\w.]+)$"""), "$1\n\n" + added.joinToString("\n") { "import $it" })
+}
 
 val patchDir = projectDir.resolve("patches")
 val portableOutput = layout.buildDirectory.dir("portable")
@@ -226,22 +306,76 @@ val portableAndroidSources by tasks.registering {
                     text = text.removeRange(start, end)
                 }
             }
-            for ((from, to) in imports) {
-                text = text.replace(Regex("""(?m)^import ${Regex.escape(from)}$"""), "import $to")
-                // Fully qualified uses, e.g. java.net.URLDecoder.decode(...).
-                text = text.replace(Regex("""(?<![\w.])${Regex.escape(from)}(?=\W)"""), to)
-            }
-            val added = implicit.filter { (pattern, name) ->
-                pattern.containsMatchIn(text) && !Regex("""(?m)^import ${Regex.escape(name)}$""").containsMatchIn(text)
-            }.map { it.second }.distinct()
-            if (added.isNotEmpty()) {
-                text = text.replaceFirst(Regex("""(?m)^(package [\w.]+)$"""), "$1\n\n" + added.joinToString("\n") { "import $it" })
-            }
+            text = makePortable(text, imports, implicit)
 
             out.resolve(path).apply { parentFile.mkdirs() }.writeText(text)
             usedStrings += Regex("""\bR\.string\.(\w+)""").findAll(text).map { it.groupValues[1] }
         }
         writeStringResources(out, usedStrings.sorted())
+    }
+}
+
+/**
+ * Android's own sync tests, relative to app/src/test/java. They run on the JVM and, on a Mac, natively against
+ * Apple's encryption, so both prove the Mac does what the phone does. JUnit's asserts come from commonTest/kotlin/junit.
+ */
+val sharedTests = listOf(
+    "sync/BrainGoldenVectorTest.kt",
+    "sync/CollectionHashTest.kt",
+    "sync/HlcTest.kt",
+    "sync/MergeConvergenceTest.kt",
+    "sync/PlaylistReconcileTest.kt",
+    "sync/SyncCryptoTest.kt",
+    "sync/SyncGoldenVectorsTest.kt",
+    "sync/SyncIdempotencyTest.kt",
+    "sync/SyncSerializationTest.kt",
+    "sync/apply/SyncChangeLedgerKeysTest.kt",
+    "sync/apply/SyncChangeLedgerTest.kt",
+    "sync/merge/BrainVectorBlendTest.kt",
+    "sync/merge/CounterOwnershipTest.kt",
+    "sync/merge/NotesMergerTest.kt",
+    "sync2/BoxFuzzTest.kt",
+    "sync2/EnvelopeFuzzTest.kt",
+    "sync2/Fuzz.kt",
+    "sync2/PushScheduleTest.kt",
+    "sync2/RosterForksVectorsTest.kt",
+    "sync2/RosterFuzzTest.kt",
+    "sync2/RosterTest.kt",
+    "sync2/VectorsTest.kt",
+)
+
+val portableAndroidTests by tasks.registering {
+    val testRoot = rootDir.resolve("../../app/src/test/java/io/github/aedev/flow")
+    val patchRoot = projectDir.resolve("test-patches")
+    val output = layout.buildDirectory.dir("portable-tests")
+    val names = sharedTests
+    val imports = compatImports + mapOf("org.junit.Test" to "kotlin.test.Test")
+    val implicit = implicitImports
+    inputs.files(names.map(testRoot::resolve))
+    inputs.dir(patchRoot)
+    inputs.property("rules", listOf(imports.toString(), implicit.toString()))
+    outputs.dir(output)
+    doLast {
+        val out = output.get().asFile
+        out.deleteRecursively()
+        for (name in names) {
+            var text = testRoot.resolve(name).readText()
+            val patch = patchRoot.resolve("$name.patch")
+            if (patch.exists()) {
+                for (block in Regex("""<<<<<<< FIND\n(.*?)\n=======\n(.*?)\n?>>>>>>>""", RegexOption.DOT_MATCHES_ALL).findAll(patch.readText())) {
+                    val (find, replace) = block.destructured
+                    check(find in text) { "test-patches/$name.patch no longer matches upstream: can't find\n$find" }
+                    text = text.replace(find, replace)
+                }
+            }
+            // Resources come from app/src/test/resources by path; only the JVM has a classpath to look in.
+            text = text.replace(Regex("""(javaClass|\w+::class\.java)\s*\.getResourceAsStream\("""), "junit.testResource(")
+            text = text.replace(Regex("""(javaClass|\w+::class\.java)\s*\.getResource\("""), "junit.testResource(")
+            // The real JUnit is on the JVM test classpath, so the shim lives in its own package.
+            text = text.replace("org.junit.Assert", "junit.Assert")
+            text = text.replace(Regex("""assertThrows\((\w+)::class\.java\)"""), "assertThrows($1::class)")
+            out.resolve(name).apply { parentFile.mkdirs() }.writeText(makePortable(text, imports, implicit))
+        }
     }
 }
 
@@ -300,16 +434,24 @@ kotlin {
                 implementation("io.ktor:ktor-client-encoding:3.5.2")
             }
         }
-        commonTest.dependencies {
-            implementation(kotlin("test"))
+        commonTest {
+            kotlin.srcDir(portableAndroidTests)
+            dependencies {
+                implementation(kotlin("test"))
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+            }
         }
         // FlowNeuro's word lists. The Mac app bundles the same folder (see project.yml).
         jvmMain.get().resources.srcDir(rootDir.resolve("../../app/src/main/resources"))
         jvmMain.dependencies {
             implementation("io.ktor:ktor-client-okhttp:3.5.2")
+            // The curves of the JVM tests, from the library Android uses.
+            implementation("org.bouncycastle:bcprov-jdk18on:1.86")
         }
         appleMain.dependencies {
             implementation("io.ktor:ktor-client-darwin:3.5.2")
+            // Apple's CryptoKit, which Kotlin can't call directly.
+            implementation("dev.whyoleg.cryptography:cryptography-provider-cryptokit:0.6.0")
         }
     }
 }
