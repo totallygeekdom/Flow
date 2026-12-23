@@ -143,8 +143,19 @@ object Log {
     const val WARN = 5
     const val ERROR = 6
 
+    private const val KEPT_LINES = 400
+    private val recent = ArrayDeque<String>()
+
+    /** The last warnings and errors, for "Copy logs". */
+    fun recentLines(): List<String> = synchronized(recent) { recent.toList() }
+
     private fun write(level: String, tag: String?, message: String?, error: Throwable?): Int {
-        println("$level/$tag: ${message.orEmpty()}${error?.let { " ($it)" }.orEmpty()}")
+        val line = "$level/$tag: ${message.orEmpty()}${error?.let { " ($it)" }.orEmpty()}"
+        println(line)
+        synchronized(recent) {
+            recent.addLast(line)
+            while (recent.size > KEPT_LINES) recent.removeFirst()
+        }
         return 0
     }
 }

@@ -129,6 +129,8 @@ public struct LibraryData: Codable, Sendable, Equatable {
     public var subscriptions: [Channel] = []
     /// Your own notes on videos, by video id.
     public var videoNotes: [String: String] = [:]
+    /// Your own notes on channels, by channel id.
+    public var channelNotes: [String: String] = [:]
     /// Newest first.
     public var history: [HistoryEntry] = []
     /// Videos you liked, newest first. Kept on this Mac; Flow uses no Google account.
@@ -196,6 +198,7 @@ public struct LibraryData: Codable, Sendable, Equatable {
         shortsHiddenChannels = try container.decodeIfPresent([Channel].self, forKey: .shortsHiddenChannels) ?? []
         dislikedVideoIds = try container.decodeIfPresent([String].self, forKey: .dislikedVideoIds) ?? []
         videoNotes = try container.decodeIfPresent([String: String].self, forKey: .videoNotes) ?? [:]
+        channelNotes = try container.decodeIfPresent([String: String].self, forKey: .channelNotes) ?? [:]
     }
 
     /// Makes an empty playlist and returns its id.
@@ -291,6 +294,11 @@ public struct LibraryData: Codable, Sendable, Equatable {
     public mutating func setNote(_ text: String, videoId: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         videoNotes[videoId] = trimmed.isEmpty ? nil : trimmed
+    }
+
+    public mutating func setChannelNote(_ text: String, channelId: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        channelNotes[channelId] = trimmed.isEmpty ? nil : trimmed
     }
 
     /// Adds or removes `video` from Liked. Returns true if it's now liked.

@@ -1,0 +1,6 @@
+<<<<<<< FIND
+@Entity(tableName = "subscription_feed_cache")
+=======
+@kotlinx.serialization.Serializable
+@Entity(tableName = "subscription_feed_cache")
+>>>>>>>

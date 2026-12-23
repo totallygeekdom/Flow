@@ -9,6 +9,7 @@ struct ContentView: View {
     @Environment(AppState.self) private var appState
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
+    @Environment(NotificationsModel.self) private var notifications
     @State private var playlistName = ""
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
 
@@ -53,6 +54,10 @@ struct ContentView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toolbar { NotificationsButton() }
+                .navigationDestination(for: NotificationsRoute.self) { _ in
+                    NotificationsView().modifier(SwipeBackPage())
+                }
                 .navigationDestination(for: Video.self) { video in
                     VideoDetailView(video: video).modifier(SwipeBackPage())
                 }
@@ -97,6 +102,12 @@ struct ContentView: View {
             } else {
                 Task { await playerController.play(next) }
             }
+        }
+        // A clicked macOS notification opens its video.
+        .onChange(of: notifications.videoToOpen) { _, video in
+            guard let video else { return }
+            notifications.videoToOpen = nil
+            appState.path.append(video)
         }
         // Asks for a playlist's name when something sets `library.nameRequest`.
         .alert(
@@ -175,5 +186,6 @@ private struct PageUnderneath: View {
     ContentView()
         .environment(AppState())
         .environment(LibraryModel())
+        .environment(NotificationsModel(subscriptions: LibraryModel().subscriptions))
         .environment(PlayerController(library: LibraryModel()))
 }

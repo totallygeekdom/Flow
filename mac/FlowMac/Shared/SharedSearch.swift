@@ -131,7 +131,7 @@ extension SharedEngine {
                 kind: kind,
                 title: item.title,
                 videos: item.videos.map(video(from:)),
-                posts: item.posts.map(channelPost(from:)),
+                posts: item.posts.map(post(from:)),
                 collapsedCount: item.collapsedCount >= 0 ? Int(item.collapsedCount) : nil
             ))
         }

@@ -34,6 +34,7 @@ struct ChannelView: View {
             if let screen = model.screen {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     ChannelHeaderView(header: screen.header)
+                    ChannelNoteCard(channel: screen.header.channel)
                     Section {
                         content(screen)
                     } header: {
@@ -61,6 +62,8 @@ struct ChannelView: View {
             }
         }
         .task { await model.load(channel.id) }
+        // Clears the channel's new-upload mark in Subscriptions.
+        .task { library.subscriptions.channelOpened(channel.id) }
         .task(id: "\(model.screen != nil) \(model.selectedTab)") {
             guard let tab = model.tab else { return }
             // Its own task: leaving the tab mustn't cancel a load whose state is already kept.

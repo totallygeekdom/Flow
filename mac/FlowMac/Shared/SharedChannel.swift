@@ -130,7 +130,7 @@ extension SharedEngine {
                         ? "\(Int($0.subscriberCount).formatted(.number.notation(.compactName))) subscribers" : nil
                 ))
             }
-        case "post": return item.post.map { .post(channelPost(from: $0)) }
+        case "post": return item.post.map { .post(post(from: $0)) }
         default: return nil
         }
     }
