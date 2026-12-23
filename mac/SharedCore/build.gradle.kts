@@ -86,6 +86,10 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/utils/relativedate/**",
     "io/github/aedev/flow/utils/protobuf/**",
     "io/github/aedev/flow/player/sabr/proto/ProtobufReader.kt",
+    // What FlowPlayer's fallbacks between clients decide with.
+    "io/github/aedev/flow/player/stream/PlayabilityVerdict.kt",
+    "io/github/aedev/flow/player/stream/LiveDetectionRules.kt",
+    "io/github/aedev/flow/player/error/StreamDenialClassifier.kt",
     "io/github/aedev/flow/data/profile/StoreScope.kt",
     // Android's Home mixing: pure Kotlin, so the Mac builds the same page.
     "io/github/aedev/flow/ui/screens/home/HomeFeedMixer.kt",
@@ -376,6 +380,7 @@ kotlin {
             }
         }
         commonTest.dependencies {
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
             implementation(kotlin("test"))
         }
         // FlowNeuro's word lists. The Mac app bundles the same folder (see project.yml).

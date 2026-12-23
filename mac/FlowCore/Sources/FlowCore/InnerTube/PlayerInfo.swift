@@ -57,6 +57,8 @@ public struct PlayerInfo: Sendable {
     /// Subtitle tracks, when the video has any and the response lists them.
     public var captionTracks: [CaptionTrack] = []
     public var captionTranslationLanguages: [String] = []
+    /// The stream URLs have to be fetched with the user agent of the client that was given them.
+    public var userAgent = ""
     /// YouTube's description of the preview pictures shown while seeking.
     public var storyboardSpec: String?
 
