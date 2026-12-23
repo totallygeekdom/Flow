@@ -17,7 +17,8 @@ struct BackGesture: ViewModifier {
         weak var window: NSWindow?
         var horizontal: CGFloat = 0
         var vertical: CGFloat = 0
-        var lastDx: CGFloat = 0
+        var recentDx: [CGFloat] = []
+        var swallowMomentum = false
         var mode = Mode.undecided
     }
 
@@ -77,12 +78,19 @@ struct BackGesture: ViewModifier {
         guard event.hasPreciseScrollingDeltas else { return false }
         // After the fingers lift, the trackpad keeps sending momentum events: swallow them
         // for a swipe we handled so the page underneath doesn't scroll.
-        if event.phase.isEmpty { return box.mode == .swiping }
+        if event.phase.isEmpty {
+            if event.momentumPhase.contains(.ended) || event.momentumPhase.contains(.cancelled) {
+                defer { box.swallowMomentum = false }
+                return box.swallowMomentum
+            }
+            return box.swallowMomentum || box.mode == .swiping
+        }
 
         if event.phase.contains(.mayBegin) || event.phase.contains(.began) {
             box.horizontal = 0
             box.vertical = 0
-            box.lastDx = 0
+            box.recentDx = []
+            box.swallowMomentum = false
             box.mode = Self.isOverSidewaysScrollView(event) ? .ignored : .undecided
         }
 
@@ -90,7 +98,10 @@ struct BackGesture: ViewModifier {
             let wasSwiping = box.mode == .swiping
             box.mode = .undecided
             guard wasSwiping else { return false }
-            if appState.swipeOffset > appState.pageWidth * 0.3 || box.lastDx > 8 {
+            box.swallowMomentum = true
+            // The last few movements say whether the fingers were still flicking right.
+            let flick = box.recentDx.suffix(3).reduce(0, +) / CGFloat(max(1, min(3, box.recentDx.count)))
+            if appState.swipeOffset > appState.pageWidth * 0.3 || flick > 8 {
                 appState.completeBack()
             } else {
                 appState.cancelBack()
@@ -102,7 +113,7 @@ struct BackGesture: ViewModifier {
         let dx = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
         box.horizontal += dx
         box.vertical += abs(event.scrollingDeltaY)
-        box.lastDx = dx
+        box.recentDx.append(dx)
 
         if box.mode == .undecided, box.horizontal + box.vertical > 12 {
             let sideways = box.horizontal > box.vertical * 1.5
