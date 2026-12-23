@@ -279,6 +279,12 @@ final class LibraryModel {
         save()
     }
 
+    /// Takes one video out of History (and the resume position that went with it).
+    func removeFromHistory(_ videoId: String) {
+        data.history.removeAll { $0.id == videoId }
+        save()
+    }
+
     func clearHistory() {
         data.history.removeAll()
         save()

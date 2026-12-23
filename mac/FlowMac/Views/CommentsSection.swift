@@ -87,8 +87,7 @@ private struct CommentRow: View {
                 }
                 .font(.subheadline)
 
-                Text(comment.text)
-                    .textSelection(.enabled)
+                LinkedText(text: comment.text)
                     .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 12) {

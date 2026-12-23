@@ -232,6 +232,15 @@ struct SearchView: View {
 struct LibraryView: View {
     @Environment(LibraryModel.self) private var library
     @State private var confirmingClear = false
+    /// Filters Watch Later, Liked Videos and History by title or channel.
+    @State private var filter = ""
+
+    private func matches(_ video: Video) -> Bool {
+        let words = filter.split(separator: " ")
+        guard !words.isEmpty else { return true }
+        let haystack = "\(video.title) \(video.channelName)"
+        return words.allSatisfy { haystack.localizedCaseInsensitiveContains($0) }
+    }
 
     var body: some View {
         List {
@@ -278,15 +287,16 @@ struct LibraryView: View {
                     }
                 }
             }
-            videoSection("Watch Later", videos: library.data.watchLater,
-                         empty: "Click the clock on a video to save it for later.")
-            videoSection("Liked Videos", videos: library.data.liked,
-                         empty: "Videos you like will appear here.")
+            videoSection("Watch Later", videos: library.data.watchLater.filter(matches),
+                         empty: filter.isEmpty ? "Click the clock on a video to save it for later." : "No matches.")
+            videoSection("Liked Videos", videos: library.data.liked.filter(matches),
+                         empty: filter.isEmpty ? "Videos you like will appear here." : "No matches.")
             Section("History") {
-                if library.data.history.isEmpty {
-                    Text("Videos you watch will appear here.").foregroundStyle(.secondary)
+                let history = library.data.history.filter { matches($0.video) }
+                if history.isEmpty {
+                    Text(filter.isEmpty ? "Videos you watch will appear here." : "No matches.").foregroundStyle(.secondary)
                 }
-                ForEach(library.data.history.prefix(200)) { entry in
+                ForEach(history.prefix(200)) { entry in
                     NavigationLink(value: entry.video) {
                         VideoRow(video: entry.video)
                             .overlay(alignment: .bottomLeading) {
@@ -298,10 +308,14 @@ struct LibraryView: View {
                                 }
                             }
                     }
+                    .contextMenu {
+                        Button("Remove from History", systemImage: "trash") { library.removeFromHistory(entry.id) }
+                    }
                 }
             }
         }
         .navigationTitle("Library")
+        .searchable(text: $filter, prompt: "Search Watch Later, Liked and History")
         .toolbar {
             Button("Clear History", systemImage: "trash") { confirmingClear = true }
                 .disabled(library.data.history.isEmpty)

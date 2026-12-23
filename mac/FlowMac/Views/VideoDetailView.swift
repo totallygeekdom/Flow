@@ -106,8 +106,7 @@ struct VideoDetailView: View {
 
         if playerController.info?.video.id == video.id,
            let description = playerController.info?.description, !description.isEmpty {
-            Text(description)
-                .textSelection(.enabled)
+            LinkedText(text: description)
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
