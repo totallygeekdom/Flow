@@ -24,17 +24,12 @@ struct DownloadSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if inPanel {
+                PanelHeader(title: "Download", onClose: close)
+                Divider()
+            }
             VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Download").font(inPanel ? .headline : .title2.bold())
-                    if inPanel {
-                        Spacer()
-                        Button(action: close) { Image(systemName: "xmark") }
-                            .buttonStyle(.plain)
-                            .tooltip("Close")
-                            .clickable()
-                    }
-                }
+                if !inPanel { Text("Download").font(.title2.bold()) }
                 Text(video.title).lineLimit(2)
                 Text(video.channelName).foregroundStyle(.secondary)
                 folderLine
