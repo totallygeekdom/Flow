@@ -6,6 +6,8 @@ import FlowCore
 /// and a slim scrubber along the bottom. They fade out while you watch and
 /// come back when the mouse moves.
 struct PlayerOverlay: View {
+    @AppStorage("skipSeconds") private var skipSeconds = 10
+    @AppStorage("frameStepButtons") private var frameStepButtons = false
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     let title: String
@@ -153,11 +155,13 @@ struct PlayerOverlay: View {
 
     private var centerButtons: some View {
         HStack(spacing: 36) {
-            circleButton("gobackward.10", size: 40) { controller.skip(by: -10) }
+            if frameStepButtons { circleButton("backward.frame.fill", size: 32) { controller.stepFrame(forward: false) } }
+            circleButton("gobackward.\(skipSeconds)", size: 40) { controller.skipBack() }
             circleButton(controller.isPlaying ? "pause.fill" : "play.fill", size: 60) {
                 controller.togglePlayPause()
             }
-            circleButton("goforward.10", size: 40) { controller.skip(by: 10) }
+            circleButton("goforward.\(skipSeconds)", size: 40) { controller.skipForward() }
+            if frameStepButtons { circleButton("forward.frame.fill", size: 32) { controller.stepFrame(forward: true) } }
         }
     }
 

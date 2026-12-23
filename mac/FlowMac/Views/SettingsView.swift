@@ -7,8 +7,14 @@ import SwiftUI
 struct SettingsView: View {
     @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = true
     @AppStorage("preferredQuality") private var preferredQuality = "1080p"
-    @AppStorage("dearrowThumbnails") private var dearrowThumbnails = true
-    @AppStorage("dearrowTitles") private var dearrowTitles = false
+    // Every default below matches Android Flow's.
+    @AppStorage("dearrowEnabled") private var dearrowEnabled = false
+    @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
+    @AppStorage("skipSeconds") private var skipSeconds = 10
+    @AppStorage("frameStepButtons") private var frameStepButtons = false
+    @AppStorage("showRelatedVideos") private var showRelatedVideos = true
+    @AppStorage("hideWatchedSubscriptions") private var hideWatchedSubscriptions = false
+    @AppStorage("refreshSubscriptionsOnLaunch") private var refreshSubscriptionsOnLaunch = false
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
     @State private var confirmingReset = false
@@ -24,10 +30,18 @@ struct SettingsView: View {
                     set: { playerController.autoplay = $0 }
                 ))
                 Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
-                Toggle("DeArrow thumbnails", isOn: $dearrowThumbnails)
-                    .help("Replace clickbait thumbnails with community-made ones (dearrow.ajay.app)")
-                Toggle("DeArrow titles", isOn: $dearrowTitles)
-                    .help("Replace clickbait titles with community-made ones")
+                Picker("Skip length", selection: $skipSeconds) {
+                    ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
+                }
+                Toggle("Show frame-step buttons", isOn: $frameStepButtons)
+                    .help("Adds previous and next frame buttons to the player")
+                Toggle("Show related videos", isOn: $showRelatedVideos)
+                    .help("The Up next list under a video")
+                Toggle("DeArrow", isOn: $dearrowEnabled)
+                    .help("Replace clickbait thumbnails and titles with community-made ones (dearrow.ajay.app)")
+                Toggle("DeArrow: thumbnails only", isOn: $dearrowThumbnailsOnly)
+                    .disabled(!dearrowEnabled)
+                    .help("Keep the original titles")
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }
 
@@ -37,6 +51,13 @@ struct SettingsView: View {
                 Button("Reset Recommendations…", role: .destructive) { confirmingReset = true }
             }
             .tabItem { Label("Recommendations", systemImage: "sparkles") }
+
+            Form {
+                Toggle("Hide watched videos", isOn: $hideWatchedSubscriptions)
+                Toggle("Refresh on launch", isOn: $refreshSubscriptionsOnLaunch)
+                    .help("Otherwise subscriptions load the first time you open them")
+            }
+            .tabItem { Label("Subscriptions", systemImage: "play.square.stack") }
 
             Form {
                 if library.data.blockedChannels.isEmpty {

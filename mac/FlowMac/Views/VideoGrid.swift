@@ -41,9 +41,9 @@ struct VideoGrid: View {
 /// One video in a grid: big thumbnail with duration, then title and channel.
 struct VideoCard: View {
     let video: Video
-    /// Settings > Playback. Thumbnails only by default, like Ryan's Android setup; titles are opt-in.
-    @AppStorage("dearrowThumbnails") private var dearrowThumbnails = true
-    @AppStorage("dearrowTitles") private var dearrowTitles = false
+    /// Settings > Playback. Same options and defaults as Android: off, and when on it can leave titles alone.
+    @AppStorage("dearrowEnabled") private var dearrowEnabled = false
+    @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
     @State private var branding: DeArrowBranding?
 
     var body: some View {
@@ -51,7 +51,7 @@ struct VideoCard: View {
             Color.clear
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay {
-                    AsyncImage(url: (dearrowThumbnails ? branding?.thumbnailURL : nil) ?? video.thumbnailURL) { image in
+                    AsyncImage(url: (dearrowEnabled ? branding?.thumbnailURL : nil) ?? video.thumbnailURL) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
                     } placeholder: {
                         Rectangle().fill(.quaternary)
@@ -71,7 +71,7 @@ struct VideoCard: View {
                     }
                 }
 
-            Text((dearrowTitles ? branding?.title : nil) ?? video.title)
+            Text((dearrowEnabled && !dearrowThumbnailsOnly ? branding?.title : nil) ?? video.title)
                 .font(.headline)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -82,7 +82,7 @@ struct VideoCard: View {
         }
         .contentShape(Rectangle())
         .task(id: video.id) {
-            guard dearrowThumbnails || dearrowTitles, !video.isShort else { return }
+            guard dearrowEnabled, !video.isShort else { return }
             branding = await DeArrow.branding(for: video.id)
         }
     }

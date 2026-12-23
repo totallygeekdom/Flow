@@ -9,9 +9,9 @@ struct PlaybackCommands: Commands {
             Button("Play/Pause") { playerController.togglePlayPause() }
                 .keyboardShortcut("p", modifiers: .command)
             Divider()
-            Button("Skip Forward 10 Seconds") { playerController.skip(by: 10) }
+            Button("Skip Forward") { playerController.skipForward() }
                 .keyboardShortcut(.rightArrow, modifiers: .command)
-            Button("Skip Back 10 Seconds") { playerController.skip(by: -10) }
+            Button("Skip Back") { playerController.skipBack() }
                 .keyboardShortcut(.leftArrow, modifiers: .command)
         }
     }

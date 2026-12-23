@@ -8,6 +8,7 @@ struct MiniPlayer: View {
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     @State private var isHovering = false
+    @AppStorage("skipSeconds") private var skipSeconds = 10
 
     var body: some View {
         if controller.showsMiniPlayer, let video = controller.info?.video {
@@ -17,10 +18,10 @@ struct MiniPlayer: View {
                     if isHovering {
                         Color.black.opacity(0.35)
                         HStack(spacing: 28) {
-                            iconButton("gobackward.10", help: "Back 10 Seconds") { controller.skip(by: -10) }
+                            iconButton("gobackward.\(skipSeconds)", help: "Back \(skipSeconds) Seconds") { controller.skipBack() }
                             iconButton(controller.isPlaying ? "pause.fill" : "play.fill", size: 22,
                                        help: controller.isPlaying ? "Pause" : "Play") { controller.togglePlayPause() }
-                            iconButton("goforward.10", help: "Forward 10 Seconds") { controller.skip(by: 10) }
+                            iconButton("goforward.\(skipSeconds)", help: "Forward \(skipSeconds) Seconds") { controller.skipForward() }
                         }
                     }
                 }

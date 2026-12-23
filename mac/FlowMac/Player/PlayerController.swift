@@ -334,6 +334,21 @@ final class PlayerController {
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
+    /// Settings > Playback > Skip length (Android's default: 10).
+    static var skipSeconds: Int {
+        let stored = UserDefaults.standard.integer(forKey: "skipSeconds")
+        return stored > 0 ? stored : 10
+    }
+
+    func skipForward() { skip(by: Double(Self.skipSeconds)) }
+    func skipBack() { skip(by: -Double(Self.skipSeconds)) }
+
+    /// Moves one frame, pausing first, for the frame-step buttons.
+    func stepFrame(forward: Bool) {
+        player.pause()
+        player.currentItem?.step(byCount: forward ? 1 : -1)
+    }
+
     func skip(by seconds: Double) {
         let target = player.currentTime() + CMTime(seconds: seconds, preferredTimescale: 600)
         player.seek(to: max(target, .zero))
@@ -356,14 +371,14 @@ final class PlayerController {
             Task { @MainActor in self?.player.pause() }
             return .success
         }
-        center.skipForwardCommand.preferredIntervals = [10]
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: Self.skipSeconds)]
         center.skipForwardCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.skip(by: 10) }
+            Task { @MainActor in self?.skipForward() }
             return .success
         }
-        center.skipBackwardCommand.preferredIntervals = [10]
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: Self.skipSeconds)]
         center.skipBackwardCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.skip(by: -10) }
+            Task { @MainActor in self?.skipBack() }
             return .success
         }
     }

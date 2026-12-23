@@ -62,7 +62,7 @@ struct HomeView: View {
 struct SubscriptionsView: View {
     @Environment(LibraryModel.self) private var library
     /// Like Android's "Hide watched" in the subscriptions feed.
-    @AppStorage("hideWatchedSubscriptions") private var hideWatched = true
+    @AppStorage("hideWatchedSubscriptions") private var hideWatched = false
 
     var body: some View {
         Group {
