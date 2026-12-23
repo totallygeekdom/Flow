@@ -44,6 +44,11 @@ struct FlowMacApp: App {
                 .environment(downloads)
                 .environment(notifications)
                 .task { await notifications.keepChecking() }
+                .task { AppTheme.apply() }
+                .task { Language.apply() }
+                .wellbeing(playerController)
+                .themed()
+                .followsDeepFlow { playerController.pause() }
                 .frame(minWidth: 800, minHeight: 500)
                 .task { BreakReminder.shared.start() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
@@ -59,6 +64,7 @@ struct FlowMacApp: App {
             SidebarCommands()
             GoCommands(appState: appState)
             PlaybackCommands(playerController: playerController)
+            DeepFlowCommands()
         }
 
         Settings {
@@ -67,6 +73,7 @@ struct FlowMacApp: App {
                 .environment(playerController)
                 .environment(downloads)
                 .environment(notifications)
+                .themed()
         }
         // The window can be dragged larger than its smallest layout.
         .windowResizability(.contentMinSize)

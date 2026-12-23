@@ -261,7 +261,7 @@ struct VideoDetailView: View {
                let message = playerController.errorMessage {
                 PlayerErrorPanel(videoId: video.id, title: message)
             }
-            titleAndActions(width: mainWidth, openSave: wide ? { panel = .save } : nil)
+            titleAndActions(width: mainWidth, openCollaborators: wide ? { panel = .collaborators } : nil)
             descriptionBox
             if let chatSource, openedPanel != .liveChat {
                 chatCard(isReplay: chatSource.isReplay)
@@ -358,7 +358,6 @@ struct VideoDetailView: View {
         case .chapters: ChaptersPanel { panel = nil }
         case .transcript: TranscriptPanel(video: shown) { panel = nil }
         case .liveChat: LiveChatPanel(chat: chat, isReplay: chatSource?.isReplay == true) { panel = nil }
-        case .save: SavePanel(video: shown) { panel = nil }
         case .collaborators:
             VStack(spacing: 0) {
                 PanelHeader(title: "Collaborators") { panel = nil }
@@ -391,7 +390,7 @@ struct VideoDetailView: View {
 
     /// The title, then the channel on the left and the buttons on the right.
     @ViewBuilder
-    private func titleAndActions(width: CGFloat, openSave: (() -> Void)?) -> some View {
+    private func titleAndActions(width: CGFloat, openCollaborators: (() -> Void)?) -> some View {
         if hashtagsAboveTitle, playerController.info?.video.id == video.id, !playerController.hashtags.isEmpty {
             HStack(spacing: 6) {
                 ForEach(playerController.hashtags, id: \.self) { tag in
@@ -405,19 +404,20 @@ struct VideoDetailView: View {
             .font(.callout)
             .lineLimit(1)
         }
-        Text(displayTitle)
+        // DeArrow's title wins; otherwise "Original titles" decides.
+        VideoTitle(videoId: video.id, fallback: displayTitle, allowsOriginal: displayTitle == shown.title)
             .font(.title2.bold())
             .lineLimit(titleLines == 0 ? nil : titleLines)
             .selectableText()
             .help(displayTitle)
         if width >= 640 {
             HStack(spacing: 16) {
-                channelRow(openList: openSave == nil ? nil : { panel = .collaborators })
-                actions(openSave: openSave).frame(maxWidth: .infinity, alignment: .trailing)
+                channelRow(openList: openCollaborators)
+                actions().frame(maxWidth: .infinity, alignment: .trailing)
             }
         } else {
-            channelRow(openList: openSave == nil ? nil : { panel = .collaborators })
-            actions(openSave: openSave).frame(maxWidth: .infinity, alignment: .leading)
+            channelRow(openList: openCollaborators)
+            actions().frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -619,12 +619,11 @@ struct VideoDetailView: View {
 
     private func compact(_ count: Int) -> String { count.formatted(.number.notation(.compactName)) }
 
-    private func actions(openSave: (() -> Void)?) -> some View {
+    private func actions() -> some View {
         WatchActionRow(
             video: shown,
             isLive: playerController.info?.video.id == shown.id && playerController.info?.isLive == true,
-            likeDislike: likeDislike,
-            openSave: openSave
+            likeDislike: likeDislike
         )
     }
 

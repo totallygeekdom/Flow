@@ -184,12 +184,7 @@ struct DownloadSheet: View {
             : "\(item.label) can't be saved: YouTube only has it as VP9 in a WebM file, which macOS can't read."
     }
 
-    private func subtitleOptions(_ choices: DownloadChoices) -> [CaptionTrack] {
-        let preferred = UserDefaults.standard.string(forKey: "preferredSubtitleLanguage") ?? "none"
-        let translation = CaptionParser.translation(of: choices.captions,
-                                                    offered: choices.captionTranslationLanguages, into: preferred)
-        return CaptionParser.ordered(choices.captions, preferredLanguage: preferred) + [translation].compactMap { $0 }
-    }
+    private func subtitleOptions(_ choices: DownloadChoices) -> [CaptionTrack] { choices.captions }
 
     private func subtitleLabel(_ track: CaptionTrack) -> String {
         track.isAutomatic && !track.isTranslated && !track.name.contains("(") ? "\(track.name) (auto-generated)" : track.name
@@ -220,7 +215,7 @@ struct DownloadSheet: View {
             let loaded = try await SharedEngine.downloadChoices(videoId: video.id)
             track = loaded.defaultAudio.flatMap { main in loaded.audioTracks.first { $0.trackId == main.trackId } }
             if !lastSubtitle.isEmpty {
-                subtitle = CaptionParser.bestMatch(in: loaded.captions, language: lastSubtitle)
+                subtitle = SharedCaptions.bestMatch(in: loaded.captions, language: lastSubtitle)
             }
             if loaded.videos.isEmpty { audioOnly = loaded.defaultAudio }
             choices = loaded

@@ -6,6 +6,7 @@ struct ChannelHeaderView: View {
     let header: ChannelHeaderInfo
 
     @State private var showsAvatar = false
+    @Environment(LibraryModel.self) private var library
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -48,6 +49,7 @@ struct ChannelHeaderView: View {
                 SubscribeButton(channel: header.channel)
             }
             .padding()
+            aiBanner
         }
         .sheet(isPresented: $showsAvatar) {
             VStack {
@@ -67,6 +69,28 @@ struct ChannelHeaderView: View {
 }
 
 /// Android's About tab: the description, the links and the facts.
+private extension ChannelHeaderView {
+    /// Says the channel is on an AI list, with a way to see its videos anyway.
+    @ViewBuilder
+    var aiBanner: some View {
+        let verdict = library.aiList.verdict(header.channel.id, handle: header.handle)
+        if !verdict.isEmpty {
+            HStack {
+                Label(verdict == "BLOCK" ? "This channel is on the AiSList block list"
+                      : "This channel is on the AiSList warn list", systemImage: "sparkles")
+                Spacer()
+                Button("Show Its Videos") {
+                    library.aiList.allow(id: header.channel.id, name: header.channel.name, handle: header.handle)
+                }
+                .clickable()
+            }
+            .padding(10)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+            .padding([.horizontal, .bottom])
+        }
+    }
+}
+
 struct ChannelAboutView: View {
     let header: ChannelHeaderInfo
 

@@ -40,6 +40,11 @@ val flowNeuroFiles = listOf(
     "io/github/aedev/flow/data/contentfilter/aislist/AiListFormats.kt",
     "io/github/aedev/flow/data/contentfilter/aislist/AiHandle.kt",
     "io/github/aedev/flow/data/contentfilter/aislist/ChannelHandleIndex.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListSource.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListEnvelope.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListUpdater.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListStore.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiHideTally.kt",
     "io/github/aedev/flow/data/images/ImageSizeSteps.kt",
     "io/github/aedev/flow/data/music/model/**",
     "io/github/aedev/flow/data/images/MusicArtwork.kt",
@@ -75,6 +80,7 @@ val subscriptionFiles = listOf(
     "io/github/aedev/flow/data/community/PostAge.kt",
     "io/github/aedev/flow/data/backup/NewPipeSubscriptionCodec.kt",
     "io/github/aedev/flow/data/engagement/FeedInvalidationBus.kt",
+    "io/github/aedev/flow/data/engagement/HiddenPositions.kt",
     "io/github/aedev/flow/data/local/WatchedThreshold.kt",
     "io/github/aedev/flow/data/local/entity/CacheEntities.kt",
     "io/github/aedev/flow/data/local/entity/SubscriptionGroupEntity.kt",
@@ -176,6 +182,17 @@ val searchFiles = listOf(
 val frameStepFiles = listOf(
     "io/github/aedev/flow/player/FrameStepPolicy.kt",
 )
+
+// Captions: which tracks Android offers, which it opens on and what it shows from them. FlowCaptions is the facade.
+val captionFiles =
+    listOf(
+        "player/stream/ResolvedCaption.kt",
+        "player/stream/CaptionUrlFallback.kt",
+        "player/subtitle/SubtitleChoice.kt",
+        "player/subtitle/AudioCaptions.kt",
+        "player/subtitle/RollingCaptionText.kt",
+        "data/video/downloader/subtitle/SrtText.kt",
+    ).map { "io/github/aedev/flow/$it" }
 
 // DeArrow: what Android asks, how it reads the answer and what a card then shows. FlowDeArrow is the facade.
 val deArrowFiles =
@@ -290,7 +307,10 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles
+) + listOf(
+    "io/github/aedev/flow/data/wellbeing/DailyLimitPolicy.kt",
+    "io/github/aedev/flow/innertube/models/YouTubeContentLanguages.kt",
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + captionFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles
 
 
 /**
@@ -322,6 +342,8 @@ val compatImports = mapOf(
     "androidx.lifecycle.SavedStateHandle" to "io.github.aedev.flow.shared.compat.SavedStateHandle",
     "com.google.gson.annotations.SerializedName" to "io.github.aedev.flow.shared.compat.SerializedName",
     "android.util.Log" to "io.github.aedev.flow.shared.compat.Log",
+    "androidx.media3.common.text.Cue" to "io.github.aedev.flow.shared.compat.Cue",
+    "androidx.media3.extractor.text.CuesWithTiming" to "io.github.aedev.flow.shared.compat.CuesWithTiming",
     "java.util.ArrayDeque" to "io.github.aedev.flow.shared.compat.ArrayDeque",
     "java.util.Base64" to "io.github.aedev.flow.shared.compat.Base64",
     "java.util.Locale" to "io.github.aedev.flow.shared.compat.Locale",

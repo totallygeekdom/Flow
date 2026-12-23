@@ -12,15 +12,15 @@ import FlowCore
 extension SettingsPage {
     /// The sidebar, top to bottom.
     static let groups: [(title: String?, pages: [SettingsPage])] = [
-        (nil, [.yourTaste]),
+        (nil, [.yourTaste, .topics]),
         ("Look & feel", [.appearance]),
-        ("Watching", [.playback, .quality, .feeds, .subscriptions, .integrations]),
-        ("Your data", [.downloads, .backup]),
+        ("Watching", [.playback, .quality, .language, .feeds, .subscriptions, .integrations]),
+        ("Your data", [.history, .downloads, .backup]),
         ("System", [.notifications, .wellbeing]),
     ]
 
     /// Pages opened from a row on another page, as on Android, rather than from the sidebar.
-    static let subpages: [SettingsPage] = [.hiddenContent, .playerAppearance, .sponsorBlockSegments]
+    static let subpages: [SettingsPage] = [.hiddenContent, .dateTime, .playerAppearance, .sponsorBlockSegments]
 
     static let all = groups.flatMap(\.pages) + subpages
 

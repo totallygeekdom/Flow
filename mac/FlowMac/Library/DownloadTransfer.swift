@@ -90,7 +90,8 @@ enum DownloadTransfer {
         progress: @escaping @Sendable (Double) -> Void,
         finishing: @escaping @Sendable () -> Void
     ) async throws -> DownloadedFiles {
-        let choices = try await SharedEngine.downloadChoices(videoId: video.id)
+        let choices = try await SharedEngine.downloadChoices(
+            videoId: video.id, translateTo: request.subtitleTranslated ? request.subtitle : nil)
         try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
 
         let picture = request.audioOnly ? nil
@@ -270,38 +271,26 @@ enum DownloadTransfer {
     /// Saves the chosen captions as an SRT file named after the download. A missing track or a
     /// failed fetch leaves the download without one.
     private static func saveSubtitle(_ request: DownloadRequest, choices: DownloadChoices, beside file: URL) async -> URL? {
+        // Android's pickDownloadCaption: the same language and kind, else the closest language.
+        let own = choices.captions.filter { !$0.isTranslated }
+        let translations = choices.captions.filter(\.isTranslated)
         let track: CaptionTrack?
         if let language = request.subtitle {
             guard !language.isEmpty else { return nil }
-            if request.subtitleTranslated {
-                track = CaptionParser.translation(of: choices.captions, offered: choices.captionTranslationLanguages, into: language)
-            } else {
-                track = choices.captions.first { $0.languageCode == language && $0.isAutomatic == request.subtitleAutomatic }
-                    ?? CaptionParser.bestMatch(in: choices.captions, language: language)
-            }
+            let pool = request.subtitleTranslated ? translations : own
+            track = pool.first { $0.languageCode == language && $0.isAutomatic == request.subtitleAutomatic }
+                ?? SharedCaptions.bestMatch(in: pool, language: language)
         } else {
             // Android's "Subtitle file" setting, for downloads made without the sheet.
             guard UserDefaults.standard.bool(forKey: "downloadSubtitleFile") else { return nil }
             let preferred = UserDefaults.standard.string(forKey: "preferredSubtitleLanguage") ?? "none"
             track = preferred == "none" || preferred.isEmpty
-                ? choices.captions.first { !$0.isAutomatic } ?? choices.captions.first
-                : CaptionParser.bestMatch(in: choices.captions, language: preferred)
+                ? own.first { !$0.isAutomatic } ?? own.first
+                : SharedCaptions.bestMatch(in: own, language: preferred)
+                    ?? SharedCaptions.bestMatch(in: translations, language: preferred)
         }
-        guard let track else { return nil }
-        var fetch = URLRequest(url: track.jsonURL)
-        fetch.setValue(choices.userAgent, forHTTPHeaderField: "User-Agent")
-        guard let (data, _) = try? await URLSession.shared.data(for: fetch) else { return nil }
-        let cues = CaptionParser.cues(from: data, automatic: track.isAutomatic)
-        guard !cues.isEmpty else { return nil }
-        let text = cues.enumerated().map { index, cue in
-            "\(index + 1)\n\(srtTime(cue.start)) --> \(srtTime(cue.end))\n\(cue.text)\n"
-        }.joined(separator: "\n")
+        guard let track, let text = await SharedCaptions.srt(of: track, userAgent: choices.userAgent) else { return nil }
         let target = file.deletingPathExtension().appendingPathExtension("\(track.languageCode).srt")
         return (try? text.write(to: target, atomically: false, encoding: .utf8)) == nil ? nil : target
-    }
-
-    private static func srtTime(_ seconds: Double) -> String {
-        let ms = Int((seconds * 1000).rounded())
-        return String(format: "%02d:%02d:%02d,%03d", ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000)
     }
 }

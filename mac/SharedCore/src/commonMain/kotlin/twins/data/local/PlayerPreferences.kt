@@ -1,5 +1,6 @@
 package io.github.aedev.flow.data.local
 
+import io.github.aedev.flow.shared.FlowDeepFlow
 import io.github.aedev.flow.shared.KeyValueStore
 import io.github.aedev.flow.shared.MacHomeData
 import io.github.aedev.flow.shared.SharedSettings
@@ -21,7 +22,7 @@ import kotlinx.coroutines.flow.map
 class PlayerPreferences(@Suppress("UNUSED_PARAMETER") context: Context) {
     val homeTitlePhrases: Flow<Boolean> get() = flowOf(SharedSettings.neuroTitleSearches)
 
-    suspend fun isDeepFlowCurrentlyActive(): Boolean = false
+    suspend fun isDeepFlowCurrentlyActive(): Boolean = FlowDeepFlow.isActive()
 
     val trendingRegion: Flow<String> get() = MacHomeData.settings.map { it.region }
     val homeSubscriptionsEnabled: Flow<Boolean> get() = MacHomeData.settings.map { it.subscriptionsOnHome }
@@ -42,7 +43,7 @@ class PlayerPreferences(@Suppress("UNUSED_PARAMETER") context: Context) {
     val subscriptionShowLive = boolean("subsShowLive", true)
     val subscriptionShowUpcoming = boolean("subsShowUpcoming", true)
     private val subscriptionShowShorts = boolean("subsShowShorts", true)
-    private val shortsContentEnabled = boolean("shortsEnabled", true)
+    private val shortsContentEnabled = boolean("shortsContentEnabled", true)
     private val shortsShelfEnabled = boolean("subsShortsShelf", true)
     val effectiveSubscriptionShowShorts = combine(shortsContentEnabled, subscriptionShowShorts) { all, own -> all && own }
     val effectiveShortsShelfEnabled = combine(shortsContentEnabled, shortsShelfEnabled) { all, own -> all && own }

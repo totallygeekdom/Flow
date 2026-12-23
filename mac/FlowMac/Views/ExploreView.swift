@@ -7,11 +7,19 @@ import FlowCore
 struct ExploreView: View {
     // @AppStorage saves the choice in UserDefaults, so Explore reopens where you left it.
     @AppStorage("exploreCategory") private var category: ExploreCategory = .live
+    @AppStorage("exploreStartCategory") private var startCategory = "LAST"
+    @State private var openedOnStart = false
 
     var body: some View {
         ExploreCategoryPage(category: category)
             // A new id gives each category a fresh page (and a fresh load).
             .id(category)
+            .onAppear {
+                // "Open Explore on": once per visit, not on the way back from a video.
+                guard !openedOnStart else { return }
+                openedOnStart = true
+                if let start = ExploreCategory(rawValue: startCategory.lowercased()) { category = start }
+            }
             .navigationTitle("Explore")
             .toolbar {
                 ToolbarItem(placement: .principal) {

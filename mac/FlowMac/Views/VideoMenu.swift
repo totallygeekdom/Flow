@@ -9,6 +9,8 @@ struct VideoMenuItems<Extra: View>: View {
 
     @Environment(DownloadManager.self) private var downloads
     @Environment(LibraryModel.self) private var library
+    /// Settings > Integrations > Report from the video menu (Android's default: off).
+    @AppStorage("aiListReportEnabled") private var reportsAI = false
 
     init(video: Video, @ViewBuilder extra: () -> Extra) {
         self.video = video
@@ -19,8 +21,8 @@ struct VideoMenuItems<Extra: View>: View {
     private var isLocal: Bool { LocalMedia.isLocal(video.id) }
 
     var body: some View {
-        AddToPlaylistMenu(video: video, label: Label("Save", systemImage: "text.badge.plus"))
-        Toggle(isOn: Binding(get: { library.isInWatchLater(video) }, set: { _ in library.toggleWatchLater(video) })) {
+        Menu("Save to Playlist", systemImage: "text.badge.plus") { SaveMenuItems(video: video) }
+        Toggle(isOn: Binding(get: { library.isInWatchLater(video) }, set: { _ in library.menuToggleWatchLater(video) })) {
             Label("Watch Later", systemImage: "clock")
         }
         if !isLocal {
@@ -38,23 +40,34 @@ struct VideoMenuItems<Extra: View>: View {
         }
         Section("Recommendations") {
             if !isLocal {
-                Button("I Want More Like This", systemImage: "hand.thumbsup") { library.markInterested(video) }
-                Button("Not Interested", systemImage: "hand.thumbsdown") { library.notInterested(video) }
-                Button("Mark as Repetitive", systemImage: "clock.arrow.2.circlepath") { library.markRepetitive(video) }
+                Button("I Want More Like This", systemImage: "hand.thumbsup") { library.menuInterested(video) }
+                Button("Not Interested", systemImage: "hand.thumbsdown") { library.menuNotInterested(video) }
+                Button("Mark as Repetitive", systemImage: "clock.arrow.2.circlepath") { library.menuRepetitive(video) }
             }
             let watched = library.data.isWatched(video.id)
             Button(watched ? "Mark as Unwatched" : "Mark as Watched", systemImage: watched ? "eye.slash" : "eye") {
-                library.setWatched(!watched, video: video)
+                library.menuSetWatched(!watched, video: video)
             }
             if let channelId = video.channelId, !isLocal {
-                Button("Don't Show This Channel", systemImage: "nosign", role: .destructive) {
-                    library.blockChannel(Channel(id: channelId, name: video.channelName))
+                if isCollaboration {
+                    Button("Don't Show This Channel…", systemImage: "nosign", role: .destructive) {
+                        library.collaboratorRequest = CollaboratorRequest(video: video, hides: true)
+                    }
+                } else {
+                    Button("Don't Show This Channel", systemImage: "nosign", role: .destructive) {
+                        library.menuBlockChannel(Channel(id: channelId, name: video.channelName))
+                    }
+                }
+                if reportsAI {
+                    Button("Report AI Channel…", systemImage: "flag") { library.aiReportVideo = video }
                 }
             }
         }
         Section {
             if !isLocal, let link = URL(string: "https://www.youtube.com/watch?v=\(video.id)") {
-                ShareLink(item: link) { Label("Share…", systemImage: "square.and.arrow.up") }
+                ShareLink(item: VideoShare.text(for: video, link: link)) {
+                    Label("Share…", systemImage: "square.and.arrow.up")
+                }
                 Button("Copy Video Link", systemImage: "doc.on.doc") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(link.absoluteString, forType: .string)
@@ -65,20 +78,34 @@ struct VideoMenuItems<Extra: View>: View {
         }
     }
 
+    /// A byline that reads like several channels, Android's cue to ask which.
+    private var isCollaboration: Bool { SharedAiReport.looksLikeCollaboration(video.channelName) }
+
     @ViewBuilder
     private func channelSection(_ channel: Channel) -> some View {
         Section("Channel") {
-            NavigationLink(value: channel) { Label("Go to Channel", systemImage: "person.crop.circle") }
-            let subscribed = library.isSubscribed(channel.id)
-            Button(subscribed ? "Unsubscribe" : "Subscribe",
-                   systemImage: subscribed ? "person.badge.minus" : "person.badge.plus") {
-                library.toggleSubscription(channel)
-            }
-            if subscribed {
-                let hidden = library.data.hidesShorts(from: channel.id)
-                Button(hidden ? "Show Shorts from This Channel" : "Hide Shorts from This Channel") {
-                    library.setShortsHidden(!hidden, for: channel)
+            if isCollaboration {
+                Button("Collaborators…", systemImage: "person.2") {
+                    library.collaboratorRequest = CollaboratorRequest(video: video, hides: false)
                 }
+            } else {
+                singleChannelRows(channel)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func singleChannelRows(_ channel: Channel) -> some View {
+        NavigationLink(value: channel) { Label("Go to Channel", systemImage: "person.crop.circle") }
+        let subscribed = library.isSubscribed(channel.id)
+        Button(subscribed ? "Unsubscribe" : "Subscribe",
+               systemImage: subscribed ? "person.badge.minus" : "person.badge.plus") {
+            library.menuToggleSubscription(channel)
+        }
+        if subscribed {
+            let hidden = library.data.hidesShorts(from: channel.id)
+            Button(hidden ? "Show Shorts from This Channel" : "Hide Shorts from This Channel") {
+                library.setShortsHidden(!hidden, for: channel)
             }
         }
     }
@@ -87,5 +114,13 @@ struct VideoMenuItems<Extra: View>: View {
 extension VideoMenuItems where Extra == EmptyView {
     init(video: Video) {
         self.init(video: video) { EmptyView() }
+    }
+}
+
+/// What Share sends: Android's message with the link, or the link alone with "Share links without text".
+enum VideoShare {
+    static func text(for video: Video, link: URL) -> String {
+        if UserDefaults.standard.bool(forKey: "shareWithoutText") { return link.absoluteString }
+        return "Check out this video: \(video.title)\n\(link.absoluteString)"
     }
 }

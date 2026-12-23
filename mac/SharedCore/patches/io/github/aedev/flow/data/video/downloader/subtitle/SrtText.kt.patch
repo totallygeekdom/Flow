@@ -1,0 +1,57 @@
+The Mac parses the WebVTT itself (FlowCaptions) and keeps Android's SubRip writing.
+
+<<<<<<< FIND
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+
+=======
+
+>>>>>>>
+
+<<<<<<< FIND
+import androidx.media3.extractor.text.SubtitleParser
+import androidx.media3.extractor.text.webvtt.WebvttParser
+
+=======
+
+>>>>>>>
+
+<<<<<<< FIND
+import java.util.Locale
+
+=======
+
+
+>>>>>>>
+
+<<<<<<< FIND
+@OptIn(UnstableApi::class)
+internal fun srtText(
+=======
+internal fun srtText(
+>>>>>>>
+
+<<<<<<< FIND
+    return String.format(
+        Locale.ROOT,
+        "%02d:%02d:%02d,%03d",
+        totalMs / 3_600_000,
+        totalMs / 60_000 % 60,
+        totalMs / 1_000 % 60,
+        totalMs % 1_000,
+    )
+}
+=======
+    fun two(value: Long) = value.toString().padStart(2, '0')
+    return "${two(totalMs / 3_600_000)}:${two(totalMs / 60_000 % 60)}:${two(totalMs / 1_000 % 60)}," +
+        (totalMs % 1_000).toString().padStart(3, '0')
+}
+>>>>>>>
+
+<<<<<<< CUT FROM
+/**
+ * A WebVTT caption track as SubRip text
+======= UP TO
+/**
+ * Timed caption segments as SubRip text.
+>>>>>>>

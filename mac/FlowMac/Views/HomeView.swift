@@ -4,6 +4,7 @@ import FlowCore
 /// Home, laid out like Android's on a tablet: a grid of up to three columns, with the Continue
 /// Watching and Shorts rows after the first full row.
 struct HomeView: View {
+    @AppStorage("deepFlowActive") private var deepFlow = false
     @Environment(\.isSwipeUnderlay) private var isSwipeUnderlay
     @Environment(LibraryModel.self) private var library
     @AppStorage("homeSubscriptionsEnabled") private var subscriptionsOnHome = true
@@ -58,6 +59,12 @@ struct HomeView: View {
         }
         .navigationTitle("Home")
         .toolbar {
+            if deepFlow {
+                Button { DeepFlow.setActive(false) } label: {
+                    Label("Deep Flow", systemImage: "eye.slash.fill")
+                }
+                .help("Deep Flow is on: nothing is learned. Click to turn it off")
+            }
             Button { refresh() } label: {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }

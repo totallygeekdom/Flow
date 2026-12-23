@@ -5,9 +5,11 @@ import SwiftUI
 struct WatchedBar: View {
     let videoId: String
     @Environment(LibraryModel.self) private var library
+    /// Settings > Appearance > "Show watch progress".
+    @AppStorage("showWatchProgress") private var shows = true
 
     var body: some View {
-        let watched = library.watchedFraction(videoId)
+        let watched = shows ? library.watchedFraction(videoId) : 0
         if watched > 0.02 {
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {

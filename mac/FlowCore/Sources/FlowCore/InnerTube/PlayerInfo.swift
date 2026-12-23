@@ -67,7 +67,8 @@ public struct PlayerInfo: Sendable {
     public var adaptiveFormats: [StreamFormat]
     /// Subtitle tracks, when the video has any and the response lists them.
     public var captionTracks: [CaptionTrack] = []
-    public var captionTranslationLanguages: [String] = []
+    /// The track Android turns on by itself for this video.
+    public var automaticCaption: URL?
     /// The stream URLs have to be fetched with the user agent of the client that was given them.
     public var userAgent = ""
     /// YouTube's description of the preview pictures shown while seeking.
@@ -75,7 +76,7 @@ public struct PlayerInfo: Sendable {
 
     public init(video: Video, description: String, isLive: Bool, hlsManifestURL: URL?,
                 muxedFormats: [StreamFormat], adaptiveFormats: [StreamFormat],
-                captionTracks: [CaptionTrack] = [], captionTranslationLanguages: [String] = []) {
+                captionTracks: [CaptionTrack] = []) {
         self.video = video
         self.description = description
         self.isLive = isLive
@@ -83,7 +84,6 @@ public struct PlayerInfo: Sendable {
         self.muxedFormats = muxedFormats
         self.adaptiveFormats = adaptiveFormats
         self.captionTracks = captionTracks
-        self.captionTranslationLanguages = captionTranslationLanguages
     }
 
     /// Chooses what to play, preferring HLS, then the best separate streams

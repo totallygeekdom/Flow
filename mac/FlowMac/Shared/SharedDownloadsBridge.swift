@@ -57,8 +57,8 @@ struct DownloadChoices: Sendable {
     var defaultAudio: DownloadAudioChoice?
     /// One file with picture and sound, for a video with no separate streams to join.
     var muxed: DownloadStream?
+    /// WebVTT tracks, with a translation last when one was asked for.
     var captions: [CoreCaptionTrack]
-    var captionTranslationLanguages: [String]
 
     /// The resolution Android would open on: the best one no taller than `preferred`.
     func video(preferredHeight preferred: Int) -> DownloadVideoChoice? {
@@ -68,7 +68,7 @@ struct DownloadChoices: Sendable {
 }
 
 extension SharedEngine {
-    static func downloadChoices(videoId: String) async throws -> DownloadChoices {
+    static func downloadChoices(videoId: String, translateTo: String? = nil) async throws -> DownloadChoices {
         let answer = try await FlowPlayer.shared.player(videoId: videoId)
         if let refusal = answer.refusal { throw InnerTubeError.unplayable(reason: refusal) }
         let options = answer.downloads
@@ -99,14 +99,7 @@ extension SharedEngine {
             primaryAudios: options.primaryAudios(preferredLanguage: nil).compactMap(audio),
             defaultAudio: options.defaultAudio(preferredLanguage: nil).flatMap(audio),
             muxed: muxed.flatMap { m in URL(string: m.url).map { DownloadStream(itag: Int(m.itag), trackId: nil, url: $0) } },
-            captions: answer.captionTracks.compactMap { track in
-                guard let url = URL(string: track.baseUrl) else { return nil }
-                var caption = CoreCaptionTrack(languageCode: track.languageCode, name: track.name,
-                                               baseURL: url, isAutomatic: track.isAutomatic)
-                caption.isTranslatable = track.isTranslatable
-                return caption
-            },
-            captionTranslationLanguages: answer.captionTranslationLanguages
+            captions: SharedCaptions.tracks(from: answer, translateTo: translateTo, vtt: true).tracks
         )
     }
 }

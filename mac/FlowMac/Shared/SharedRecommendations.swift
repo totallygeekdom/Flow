@@ -63,6 +63,24 @@ enum SharedRecommendations {
         Array(try await started().interests().prefix(limit))
     }
 
+    /// The interest categories Android offers.
+    static var topicCatalog: [(name: String, topics: [String])] {
+        SharedNeuro.shared.topicCatalog.map { (name: $0.name, topics: $0.topics) }
+    }
+
+    static func topicPreferences() async throws -> (interests: [String], blocked: [String]) {
+        let found = try await started().topicPreferences()
+        return (found.interests, found.blocked)
+    }
+
+    static func setInterest(_ topic: String, followed: Bool) async throws {
+        try await started().setInterest(topic: topic, followed: followed)
+    }
+
+    static func setTopicBlocked(_ topic: String, blocked: Bool) async throws {
+        try await started().setTopicBlocked(topic: topic, blocked: blocked)
+    }
+
     static func totalInteractions() async throws -> Int {
         Int(try await started().totalInteractions().int32Value)
     }
@@ -93,8 +111,32 @@ enum SharedRecommendations {
         try await started().record(video: sharedVideo(video), interaction: .click, percentWatched: 0, description: "")
     }
 
-    static func repetitive(_ video: CoreVideo) async throws {
-        try await started().repetitive(video: sharedVideo(video))
+    /// What one of the video menu's actions taught, so Undo can take it back.
+    struct Lesson: @unchecked Sendable {
+        fileprivate let revision: SharedRevision
+        /// What "Mark as repetitive" rested, when it has a name.
+        var subject: String? { revision.subject }
+    }
+
+    static func turnDown(_ video: CoreVideo) async throws -> Lesson {
+        Lesson(revision: try await started().notInterested(video: sharedVideo(video)))
+    }
+
+    static func rest(_ video: CoreVideo) async throws -> Lesson {
+        Lesson(revision: try await started().repetitive(video: sharedVideo(video)))
+    }
+
+    static func like(_ video: CoreVideo) async throws -> Lesson {
+        Lesson(revision: try await started().recordRevertible(video: sharedVideo(video), interaction: .liked, percentWatched: 0))
+    }
+
+    static func watched(_ video: CoreVideo, played: Double) async throws -> Lesson {
+        Lesson(revision: try await started().recordRevertible(video: sharedVideo(video), interaction: .watched,
+                                                             percentWatched: Float(played)))
+    }
+
+    static func revert(_ lesson: Lesson) async throws {
+        try await started().revert(revision: lesson.revision)
     }
 
     static func searched(_ query: String) async throws {

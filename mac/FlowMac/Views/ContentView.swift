@@ -151,6 +151,13 @@ struct ContentView: View {
         .sheet(item: Binding(get: { library.detailsVideo }, set: { library.detailsVideo = $0 })) { video in
             VideoDetailsSheet(video: video)
         }
+        .sheet(item: Binding(get: { library.collaboratorRequest }, set: { library.collaboratorRequest = $0 })) { request in
+            CollaboratorSheet(request: request)
+        }
+        .sheet(item: Binding(get: { library.aiReportVideo }, set: { library.aiReportVideo = $0 })) { video in
+            AiReportSheet(video: video)
+        }
+        .overlay(alignment: .bottom) { ActionToastView() }
         // Asks for a playlist's name when something sets `library.nameRequest`.
         .alert(
             library.nameRequest?.renaming == nil ? "New Playlist" : "Rename Playlist",

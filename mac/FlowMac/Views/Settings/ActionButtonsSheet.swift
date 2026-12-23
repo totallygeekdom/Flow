@@ -88,6 +88,7 @@ struct ActionButtonsSheet: View {
         case .copyAtTime: "Copy at time"
         case .note: "Note"
         case .background: "Background"
+        case .reportAI: "Report AI"
         }
     }
 
@@ -102,6 +103,7 @@ struct ActionButtonsSheet: View {
         case .copyAtTime: "timer"
         case .note: "note.text"
         case .background: "headphones"
+        case .reportAI: "flag"
         }
     }
 }

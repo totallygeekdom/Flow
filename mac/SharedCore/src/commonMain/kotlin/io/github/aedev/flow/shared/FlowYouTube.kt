@@ -93,7 +93,7 @@ object FlowYouTube {
         val related = json.watchRelatedResults(YouTube.locale.hl)
         val section = YouTube.commentsSection(json)
         return SharedWatchNext(
-            related = related.laneVideos().filter { it.id != videoId }.map(::sharedVideo),
+            related = related.laneVideos().filter { it.id != videoId }.map(::sharedVideo).withoutAiChannels(),
             shelves = related.shelves(videoId, offset = 0),
             hashtags = hashtags(json, videoId),
             relatedContinuation = related.continuation,
@@ -134,7 +134,7 @@ object FlowYouTube {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun moreRelated(continuation: String): SharedVideoPage {
         val related = YouTube.relatedContinuationJson(continuation).getOrThrow().relatedContinuationResults(YouTube.locale.hl)
-        return SharedVideoPage(related.laneVideos().map(::sharedVideo), related.continuation, shelves = related.shelves("", offset = 0))
+        return SharedVideoPage(related.laneVideos().map(::sharedVideo).withoutAiChannels(), related.continuation, shelves = related.shelves("", offset = 0))
     }
 
     /** A page of comments, from a watch page's comments token or a page's continuation. */
@@ -668,7 +668,7 @@ private fun WatchRelatedResults.shelves(videoId: String, offset: Int): List<Shar
                 playlist = null,
                 byline = "",
                 shortsTitle = entry.title.orEmpty(),
-                shorts = entry.shorts.filter { it.id != videoId }.map(::sharedVideo),
+                shorts = entry.shorts.filter { it.id != videoId }.map(::sharedVideo).withoutAiChannels(),
             )
         }
     }
@@ -678,6 +678,9 @@ private fun hashtags(json: JsonElement, videoId: String): List<String> =
     json.toWatchPageHeader(videoId).superTitle?.spans
         ?.mapNotNull { (it.target as? RichTextTarget.Hashtag)?.tag?.removePrefix("#") }
         .orEmpty()
+
+/** Android drops AI-list channels from suggestions, as from its feeds. */
+private fun List<SharedVideo>.withoutAiChannels() = filterNot { FlowAiList.blocks(it.channelId, it.channelName) }
 
 /** The related lane's videos, Shorts shelves included, in YouTube's order. */
 private fun WatchRelatedResults.videos(): List<Video> =

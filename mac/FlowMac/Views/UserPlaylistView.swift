@@ -1,44 +1,25 @@
 import SwiftUI
 import FlowCore
 
-/// A "Add to Playlist" menu: your playlists with a checkmark on the ones holding `video`,
-/// then "New Playlist…". Works in context menus and as a toolbar-style button.
-struct AddToPlaylistMenu<Label: View>: View {
+/// Android's "Save to" choices as a standard menu: Watch Later, your playlists with a checkmark
+/// on the ones holding `video`, then "New Playlist…". Picking one adds or removes it.
+struct SaveMenuItems: View {
     let video: Video
-    let label: Label
-
     @Environment(LibraryModel.self) private var library
 
-    init(video: Video, label: Label) {
-        self.video = video
-        self.label = label
-    }
-
     var body: some View {
-        Menu {
-            ForEach(library.data.userPlaylists) { playlist in
-                Button {
-                    library.togglePlaylistMembership(video, in: playlist.id)
-                } label: {
-                    if playlist.contains(video.id) {
-                        SwiftUI.Label(playlist.name, systemImage: "checkmark")
-                    } else {
-                        Text(playlist.name)
-                    }
-                }
-            }
-            if !library.data.userPlaylists.isEmpty { Divider() }
-            Button("New Playlist…") { library.nameRequest = PlaylistNameRequest(adding: video) }
-        } label: {
-            label
+        Toggle("Watch Later", isOn: Binding(
+            get: { library.isInWatchLater(video) },
+            set: { _ in library.toggleWatchLater(video) }
+        ))
+        ForEach(library.data.userPlaylists) { playlist in
+            Toggle(playlist.name, isOn: Binding(
+                get: { playlist.contains(video.id) },
+                set: { _ in library.togglePlaylistMembership(video, in: playlist.id) }
+            ))
         }
-    }
-}
-
-extension AddToPlaylistMenu where Label == Text {
-    /// The plain text version, for context menus.
-    init(video: Video) {
-        self.init(video: video, label: Text("Add to Playlist"))
+        Divider()
+        Button("New Playlist…") { library.nameRequest = PlaylistNameRequest(adding: video) }
     }
 }
 
@@ -187,7 +168,7 @@ struct UserPlaylistView: View {
                     Button("Move to Bottom", systemImage: "arrow.down.to.line") { move(video.id, toStart: false, in: playlist) }
                 }
                 Button("Remove from Playlist", systemImage: "text.badge.minus", role: .destructive) {
-                    library.removeFromPlaylist([video.id], from: playlist.id)
+                    library.removeWithUndo([video.id], from: playlist.id)
                 }
             }
         }
@@ -209,7 +190,7 @@ struct UserPlaylistView: View {
             .disabled(selected.isEmpty)
             .clickable()
             Button("Remove", systemImage: "trash", role: .destructive) {
-                library.removeFromPlaylist(selected, from: playlist.id)
+                library.removeWithUndo(selected, from: playlist.id)
                 selected = []
                 selecting = false
             }

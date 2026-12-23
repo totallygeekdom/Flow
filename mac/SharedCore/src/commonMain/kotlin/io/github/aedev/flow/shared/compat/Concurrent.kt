@@ -92,6 +92,13 @@ class ConcurrentHashMap<K, V> : MutableMap<K, V> {
 
     override fun remove(key: K): V? = synchronized(this) { map.remove(key) }
 
+    /** Swaps [key]'s value only while it is still [old]. */
+    fun replace(key: K, old: V, new: V): Boolean = synchronized(this) {
+        if (map[key] != old) return@synchronized false
+        map[key] = new
+        true
+    }
+
     /** Removes [key] only while it still maps to [value]. */
     fun remove(key: K, value: V): Boolean = synchronized(this) {
         if (map[key] != value) return@synchronized false

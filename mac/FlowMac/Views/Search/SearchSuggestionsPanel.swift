@@ -9,6 +9,8 @@ struct SearchSuggestionsPanel: View {
     let pick: (SearchHistoryEntry) -> Void
     let fill: (String) -> Void
 
+    @AppStorage("deepFlowOnSearch") private var deepFlowOnSearch = false
+    @AppStorage("deepFlowActive") private var deepFlow = false
     @AppStorage("searchHistory") private var stored = ""
     @AppStorage("searchHistoryEnabled") private var historyEnabled = true
     @AppStorage("searchHistoryAutoDelete") private var autoDelete = false
@@ -28,58 +30,72 @@ struct SearchSuggestionsPanel: View {
         let listed = Set(shown.map { normalized($0.query) })
         let remote = suggestions.filter { !listed.contains(normalized($0.text)) }
 
-        if history.isEmpty && remote.isEmpty {
-            ContentUnavailableView(
-                "Search YouTube",
-                systemImage: "magnifyingglass",
-                description: Text("Type in the search field in the toolbar and press Return. You can paste a YouTube link too.")
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    if !history.isEmpty {
-                        HStack {
-                            Text("Recent Searches").font(.headline).foregroundStyle(.secondary)
-                            Spacer()
-                            Button("Clear search history") { confirmingClear = true }
-                                .buttonStyle(.link)
-                                .clickable()
-                        }
-                        .padding(.horizontal, 8)
-                        ForEach(shown) { entry in
-                            row(systemImage: "clock.arrow.circlepath", imageURL: nil, text: entry.query,
-                                detail: entry.filter?.summary ?? "", action: { pick(entry) }) {
-                                IconButton("Remove", systemImage: "xmark") {
-                                    stored = SharedEngine.removingSearch(stored, id: entry.id)
+        VStack(spacing: 0) {
+            // Android's switch above recent searches, when "Show on search" is on.
+            if deepFlowOnSearch {
+                Toggle(isOn: Binding(get: { deepFlow }, set: { DeepFlow.setActive($0) })) {
+                    VStack(alignment: .leading) {
+                        Text("Deep Flow Mode")
+                        Text("Pause learning and search history").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .toggleStyle(.switch)
+                .frame(maxWidth: 720)
+                .padding([.top, .horizontal])
+            }
+            if history.isEmpty && remote.isEmpty {
+                ContentUnavailableView(
+                    "Search YouTube",
+                    systemImage: "magnifyingglass",
+                    description: Text("Type in the search field in the toolbar and press Return. You can paste a YouTube link too.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        if !history.isEmpty {
+                            HStack {
+                                Text("Recent Searches").font(.headline).foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Clear search history") { confirmingClear = true }
+                                    .buttonStyle(.link)
+                                    .clickable()
+                            }
+                            .padding(.horizontal, 8)
+                            ForEach(shown) { entry in
+                                row(systemImage: "clock.arrow.circlepath", imageURL: nil, text: entry.query,
+                                    detail: entry.filter?.summary ?? "", action: { pick(entry) }) {
+                                    IconButton("Remove", systemImage: "xmark") {
+                                        stored = SharedEngine.removingSearch(stored, id: entry.id)
+                                    }
                                 }
                             }
+                            if shown.count < history.count {
+                                Button("Show all") { showingAll = true }
+                                    .buttonStyle(.link)
+                                    .clickable()
+                                    .padding(.horizontal, 8)
+                            }
                         }
-                        if shown.count < history.count {
-                            Button("Show all") { showingAll = true }
-                                .buttonStyle(.link)
-                                .clickable()
-                                .padding(.horizontal, 8)
+                        ForEach(remote, id: \.text) { suggestion in
+                            row(systemImage: "magnifyingglass", imageURL: suggestion.imageURL, text: suggestion.text,
+                                detail: suggestion.detail, action: { submit(suggestion.text) }) {
+                                IconButton("Put in the search field", systemImage: "arrow.up.left") { fill(suggestion.text) }
+                            }
                         }
                     }
-                    ForEach(remote, id: \.text) { suggestion in
-                        row(systemImage: "magnifyingglass", imageURL: suggestion.imageURL, text: suggestion.text,
-                            detail: suggestion.detail, action: { submit(suggestion.text) }) {
-                            IconButton("Put in the search field", systemImage: "arrow.up.left") { fill(suggestion.text) }
-                        }
+                    .padding()
+                    .frame(maxWidth: 720)
+                    .frame(maxWidth: .infinity)
+                }
+                .confirmationDialog("Clear Search History?", isPresented: $confirmingClear) {
+                    Button("Clear", role: .destructive) {
+                        stored = ""
+                        Recap.searchHistoryCleared()
                     }
+                } message: {
+                    Text("Permanently delete all search history.")
                 }
-                .padding()
-                .frame(maxWidth: 720)
-                .frame(maxWidth: .infinity)
-            }
-            .confirmationDialog("Clear Search History?", isPresented: $confirmingClear) {
-                Button("Clear", role: .destructive) {
-                    stored = ""
-                    Recap.searchHistoryCleared()
-                }
-            } message: {
-                Text("Permanently delete all search history.")
             }
         }
     }

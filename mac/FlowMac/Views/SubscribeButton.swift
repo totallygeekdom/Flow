@@ -7,12 +7,22 @@ struct SubscribeButton: View {
     let channel: Channel
     @Environment(LibraryModel.self) private var library
     @Environment(NotificationsModel.self) private var notifications
+    @AppStorage("notesEnabled") private var personalNotes = true
+    @AppStorage("channelNotesEnabled") private var channelNotes = true
+    @State private var editingNote = false
+    @State private var groupChannelId: String?
 
     var body: some View {
         if library.isSubscribed(channel.id) {
             let belled = notifications.belled.contains(channel.id)
             Menu {
                 ChannelAlertItems(channelId: channel.id)
+                Divider()
+                // Android's note and group entries, on every subscribe button.
+                if personalNotes && channelNotes {
+                    Button(library.data.channelNotes[channel.id] == nil ? "Add Note" : "Edit Note") { editingNote = true }
+                }
+                ChannelGroupMenu(channelId: channel.id) { groupChannelId = channel.id }
                 Divider()
                 Button("Unsubscribe", role: .destructive) { library.toggleSubscription(channel) }
             } label: {
@@ -23,6 +33,8 @@ struct SubscribeButton: View {
             }
             .fixedSize()
             .help(belled ? "Turn off notifications for \(channel.name)" : "Turn on notifications for \(channel.name)")
+            .sheet(isPresented: $editingNote) { ChannelNoteSheet(channel: channel) }
+            .newGroupPrompt(for: $groupChannelId, model: library.subscriptions)
         } else {
             Button {
                 library.toggleSubscription(channel)
