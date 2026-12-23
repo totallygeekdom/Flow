@@ -73,6 +73,7 @@ struct RecapView: View {
                 ForEach(Span.allCases, id: \.self) { Text($0.rawValue) }
             }
             .pickerStyle(.segmented)
+            .controlSize(.large)
             .labelsHidden()
             .fixedSize()
             if span != .all {
@@ -82,7 +83,7 @@ struct RecapView: View {
                             Button(span == .month ? monthName(key) : key) {
                                 if span == .month { month = key } else { year = key }
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.glass)
                             .tint(key == period ? Color.accentColor : nil)
                             .clickable()
                         }
@@ -161,7 +162,7 @@ struct RecapView: View {
                 Button { story = RecapStory(period: period) } label: {
                     Label("Play your recap", systemImage: "play.fill")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .clickable()
             }
         }

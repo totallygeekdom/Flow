@@ -76,7 +76,7 @@ struct PlaylistView: View {
             if !videos.isEmpty {
                 HStack {
                     Button("Play All", systemImage: "play.fill") { play(from: 0) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .clickable()
                     Button("Shuffle", systemImage: "shuffle") {
                         play(from: Int.random(in: videos.indices), shuffle: true)

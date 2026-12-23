@@ -116,6 +116,7 @@ struct NotesView: View {
                 ForEach(Filter.allCases, id: \.self) { Text($0.rawValue) }
             }
             .pickerStyle(.segmented)
+            .controlSize(.large)
             .labelsHidden()
             if notes.isEmpty {
                 if library.data.notes.isEmpty {
@@ -171,7 +172,7 @@ struct NotesView: View {
                     HStack {
                         ForEach(times) { time in
                             Button(clock(time.seconds), systemImage: "play.fill") { play(note, at: time.seconds) }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.glass)
                                 .controlSize(.small)
                                 .help("Play from \(clock(time.seconds))")
                                 .clickable()
@@ -254,10 +255,10 @@ struct NotesView: View {
                 HStack {
                     if note.kind == .video {
                         Button("Resume", systemImage: "play.fill") { play(note, at: nil) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.glassProminent)
                     } else {
                         Button("Open Channel", systemImage: "person.crop.circle") { openChannel(note) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.glassProminent)
                     }
                     Button("Edit", systemImage: "square.and.pencil") {
                         draft = note.text
