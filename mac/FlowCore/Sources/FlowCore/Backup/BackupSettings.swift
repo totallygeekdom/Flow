@@ -125,6 +125,12 @@ public enum BackupSettings {
         .toggle("videoCardMarkWatchedEnabled", "video_card_mark_watched_enabled"),
         .toggle("notesEnabled", "notes_enabled"),
         .toggle("videoNotesEnabled", "video_notes_enabled"),
+        .toggle("libraryShelfPreviews", "library_shelf_previews_enabled"),
+        Rule(mac: "hiddenLibrarySections") {
+            $0.stringSets?["hidden_library_sections"].map { .string($0.sorted().joined(separator: ",")) }
+        },
+        .toggle("playlistsCompactLayout", "playlists_compact_layout"),
+        .toggle("removeWatchedFromWatchLater", "remove_watched_from_watch_later"),
         .toggle("combineShareActions", "combine_share_actions"),
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),
         .text("homeFeedColumns", "home_feed_columns"),

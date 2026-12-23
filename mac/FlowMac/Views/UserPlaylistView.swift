@@ -23,10 +23,15 @@ struct SaveMenuItems: View {
     }
 }
 
-/// A playlist you made: Android's playlist page with search, sort, drag to reorder, selecting
-/// several, downloading, sharing and exporting.
+/// The lists Android shows on its playlist page that live on this Mac.
+enum LocalList: Hashable {
+    case playlist(String), watchLater, liked
+}
+
+/// A playlist you made, Watch Later or Liked Videos: Android's playlist page with search, sort,
+/// drag to reorder, selecting several, downloading, sharing and exporting.
 struct UserPlaylistView: View {
-    let playlistId: String
+    let list: LocalList
 
     @Environment(LibraryModel.self) private var library
     @Environment(AppState.self) private var appState
@@ -40,7 +45,36 @@ struct UserPlaylistView: View {
     @State private var selecting = false
     @State private var selected: Set<String> = []
 
-    private var playlist: UserPlaylist? { library.data.userPlaylists.first { $0.id == playlistId } }
+    private var playlist: UserPlaylist? {
+        switch list {
+        case .playlist(let id): library.data.userPlaylists.first { $0.id == id }
+        // Android's ids for these two, which is also what their sort order is stored under.
+        case .watchLater: UserPlaylist(id: "watch_later", name: "Watch Later", videos: library.data.watchLater)
+        case .liked: UserPlaylist(id: "liked", name: "Liked Videos", videos: library.data.liked)
+        }
+    }
+
+    /// Only your own playlists can be renamed, given a cover or deleted.
+    private var isPlaylist: Bool { if case .playlist = list { true } else { false } }
+
+    /// Downloads of these two were already filed under their names.
+    private func downloadId(_ playlist: UserPlaylist) -> String { isPlaylist ? playlist.id : playlist.name }
+
+    private var removeTitle: String {
+        switch list {
+        case .playlist: "Remove from Playlist"
+        case .watchLater: "Remove from Watch Later"
+        case .liked: "Remove Like"
+        }
+    }
+
+    private func remove(_ ids: Set<String>, from playlist: UserPlaylist) {
+        switch list {
+        case .playlist: library.removeWithUndo(ids, from: playlist.id)
+        case .watchLater: library.removeFromWatchLater(ids)
+        case .liked: library.removeLikes(ids)
+        }
+    }
 
     var body: some View {
         if let playlist {
@@ -55,7 +89,14 @@ struct UserPlaylistView: View {
                         PlaylistListControls(query: $query, order: $order, isLocal: true)
                     }
                     if playlist.videos.isEmpty {
-                        Text("Add videos from the Add to Playlist button on a video.").foregroundStyle(.secondary)
+                        switch list {
+                        case .playlist:
+                            Text("Add videos from the Save to Playlist menu on a video.").foregroundStyle(.secondary)
+                        case .watchLater:
+                            Text("Videos you save for later will appear here.").foregroundStyle(.secondary)
+                        case .liked:
+                            Text("Videos you like will appear here.").foregroundStyle(.secondary)
+                        }
                     } else if shown.isEmpty {
                         Text("No results found for \"\(query)\"").foregroundStyle(.secondary)
                     }
@@ -63,10 +104,10 @@ struct UserPlaylistView: View {
                         row(video, playlist: playlist, videos: videos)
                     }
                     // Dragging only means something in your own order, with every video on screen.
-                    .onMove(perform: order == .manual && query.isEmpty && !selecting ? { from, to in
+                    .onMove(perform: list != .liked && order == .manual && query.isEmpty && !selecting ? { from, to in
                         var ids = videos.map(\.id)
                         ids.move(fromOffsets: from, toOffset: to)
-                        library.reorderPlaylist(playlist.id, videoIds: ids)
+                        reorder(playlist, ids)
                     } : nil)
                 }
             }
@@ -83,7 +124,10 @@ struct UserPlaylistView: View {
                     }
                 }
             }
-            .onAppear { order = PlaylistOrder.stored(for: playlist.id) }
+            .onAppear {
+                order = PlaylistOrder.stored(for: playlist.id)
+                if list == .watchLater { library.sweepWatchLater() }
+            }
             .onChange(of: order) { order.store(for: playlist.id) }
             .sheet(isPresented: $editing) { PlaylistEditSheet(playlist: playlist) }
             .sheet(isPresented: $choosingCover) { PlaylistCoverSheet(playlistId: playlist.id) }
@@ -116,7 +160,7 @@ struct UserPlaylistView: View {
             }
             HStack(spacing: 10) {
                 if !videos.isEmpty {
-                    PlaylistDownloadButton(id: playlist.id, title: playlist.name, videos: playlist.videos, iconOnly: true)
+                    PlaylistDownloadButton(id: downloadId(playlist), title: playlist.name, videos: playlist.videos, iconOnly: true)
                     AddAllMenu(videos: videos)
                     let export = PlaylistExport(name: playlist.name, videos: playlist.videos)
                     ShareLink(item: export, preview: SharePreview(export.fileName)) {
@@ -128,9 +172,11 @@ struct UserPlaylistView: View {
                 Menu {
                     Button("Export…") { PlaylistExport(name: playlist.name, videos: playlist.videos).save() }
                         .disabled(playlist.videos.isEmpty)
-                    Button("Edit Playlist…") { editing = true }
-                    Button("Change Cover…") { choosingCover = true }
-                    Button("Delete Playlist", role: .destructive) { confirmingDelete = true }
+                    if isPlaylist {
+                        Button("Edit Playlist…") { editing = true }
+                        Button("Change Cover…") { choosingCover = true }
+                        Button("Delete Playlist", role: .destructive) { confirmingDelete = true }
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -163,12 +209,12 @@ struct UserPlaylistView: View {
         .clickable()
         .contextMenu {
             VideoMenuItems(video: video) {
-                if order == .manual {
+                if order == .manual && list != .liked {
                     Button("Move to Top", systemImage: "arrow.up.to.line") { move(video.id, toStart: true, in: playlist) }
                     Button("Move to Bottom", systemImage: "arrow.down.to.line") { move(video.id, toStart: false, in: playlist) }
                 }
-                Button("Remove from Playlist", systemImage: "text.badge.minus", role: .destructive) {
-                    library.removeWithUndo([video.id], from: playlist.id)
+                Button(removeTitle, systemImage: "text.badge.minus", role: .destructive) {
+                    remove([video.id], from: playlist)
                 }
             }
         }
@@ -190,7 +236,7 @@ struct UserPlaylistView: View {
             .disabled(selected.isEmpty)
             .clickable()
             Button("Remove", systemImage: "trash", role: .destructive) {
-                library.removeWithUndo(selected, from: playlist.id)
+                remove(selected, from: playlist)
                 selected = []
                 selecting = false
             }
@@ -204,7 +250,15 @@ struct UserPlaylistView: View {
     private func move(_ videoId: String, toStart: Bool, in playlist: UserPlaylist) {
         var ids = playlist.videos.map(\.id).filter { $0 != videoId }
         ids.insert(videoId, at: toStart ? 0 : ids.count)
-        library.reorderPlaylist(playlist.id, videoIds: ids)
+        reorder(playlist, ids)
+    }
+
+    private func reorder(_ playlist: UserPlaylist, _ ids: [String]) {
+        if list == .watchLater {
+            library.orderWatchLater(ids)
+        } else {
+            library.reorderPlaylist(playlist.id, videoIds: ids)
+        }
     }
 
     private func play(_ videos: [Video], from index: Int, title: String, shuffle: Bool = false) {

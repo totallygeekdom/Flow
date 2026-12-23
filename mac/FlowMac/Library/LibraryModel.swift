@@ -185,6 +185,9 @@ final class LibraryModel {
         if video.isShort, progress >= WatchRules.shortCompleteFraction { progress = 1 }
         if !DeepFlow.blocksWatchHistory {
             data.updateProgress(videoId: video.id, progress: progress, position: position)
+            if UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater"), data.isWatched(video.id) {
+                data.watchLater.removeAll { $0.id == video.id }
+            }
         }
 
         let signal = video.isShort
@@ -239,6 +242,9 @@ final class LibraryModel {
         let played = watchedFraction(video.id)
         if watched, played >= 0.2 { learn(.watched(progress: played), video: video) }
         data.setWatched(watched, video: video)
+        if watched && UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater") {
+            data.watchLater.removeAll { $0.id == video.id }
+        }
         save()
         if watched { home.markedWatched(video.id) }
     }
@@ -540,15 +546,65 @@ final class LibraryModel {
         let lesson = watched && played >= 0.2 && !LocalMedia.isLocal(video.id)
             ? teach { try await SharedRecommendations.watched(video, played: played) } : nil
         data.setWatched(watched, video: video)
+        let later = data.watchLater
+        let leaves = watched && UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater")
+        if leaves { data.watchLater.removeAll { $0.id == video.id } }
         save()
         if watched { home.markedWatched(video.id) }
         announce(watched ? "Marked as watched" : "Marked as unwatched") { [weak self] in
             guard let self else { return }
+            if leaves { data.watchLater = later }
             data.history.removeAll { $0.id == video.id }
             if let entry, let index { data.history.insert(entry, at: min(index, data.history.count)) }
             save()
             unteach(lesson)
             if watched { home.restored(video.id) }
+        }
+    }
+
+    /// The order of the lists of playlists, Android's "playlist_list_order".
+    var listOrder = UserDefaults.standard.string(forKey: "playlistListOrder")
+        .flatMap(PlaylistListOrder.init) ?? .newest {
+        didSet { UserDefaults.standard.set(listOrder.rawValue, forKey: "playlistListOrder") }
+    }
+
+    func removeFromWatchLater(_ ids: Set<String>) {
+        let before = data.watchLater
+        data.watchLater.removeAll { ids.contains($0.id) }
+        save()
+        announce("Removed from Watch Later") { [weak self] in
+            self?.data.watchLater = before
+            self?.save()
+        }
+    }
+
+    func orderWatchLater(_ ids: [String]) {
+        let byId = Dictionary(data.watchLater.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        data.watchLater = ids.compactMap { byId[$0] }
+        save()
+    }
+
+    func removeLikes(_ ids: Set<String>) {
+        let before = data.liked
+        data.liked.removeAll { ids.contains($0.id) }
+        save()
+        announce("Removed from Liked Videos") { [weak self] in
+            self?.data.liked = before
+            self?.save()
+        }
+    }
+
+    /// Android's "Remove watched videos" for Watch Later, off unless turned on.
+    func sweepWatchLater() {
+        guard UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater") else { return }
+        let watched = Set(data.watchLater.map(\.id).filter(data.isWatched))
+        guard !watched.isEmpty else { return }
+        let before = data.watchLater
+        data.watchLater.removeAll { watched.contains($0.id) }
+        save()
+        announce("Removed \(watched.count) watched video\(watched.count == 1 ? "" : "s")") { [weak self] in
+            self?.data.watchLater = before
+            self?.save()
         }
     }
 

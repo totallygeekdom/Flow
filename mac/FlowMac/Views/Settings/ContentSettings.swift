@@ -12,12 +12,19 @@ extension SettingsPage {
             ContentSettings.hideWatchedShorts, ContentSettings.personalNotes, ContentSettings.videoNotes,
             ContentSettings.hideMembersOnly, ContentSettings.channelVideosTab, ContentSettings.showShorts,
             ContentSettings.channelShortsTab, ContentSettings.searchShorts, ContentSettings.shareWithoutText,
-            ContentSettings.exploreStart,
-        ]
+            ContentSettings.exploreStart, ContentSettings.removeWatched,
+        ] + LibrarySection.allCases.map(ContentSettings.shows)
     ) { ContentSettings() }
 }
 
 struct ContentSettings: View {
+    static let removeWatched = SettingInfo("Remove watched videos from Watch Later",
+                                           "Take videos out of Watch later once you finish them")
+
+    static func shows(_ section: LibrarySection) -> SettingInfo {
+        SettingInfo("Show \(section.title) in Library", keywords: ["library sections", "hide"])
+    }
+
     static let region = SettingInfo("Content region", keywords: ["country", "trending"])
     static let refreshOnReselect = SettingInfo("Refresh Home when you choose it again")
     static let feedAutoplay = SettingInfo("Autoplay on Home", "Plays the video you stop on, muted, right in the feed",
@@ -70,6 +77,8 @@ struct ContentSettings: View {
     @AppStorage("hideWatchedSuggestions") private var hideWatchedSuggestions = false
     @AppStorage("videoNotesEnabled") private var videoNotesEnabled = true
     @AppStorage("notesEnabled") private var notesEnabled = true
+    @AppStorage("removeWatchedFromWatchLater") private var removeWatched = false
+    @AppStorage("hiddenLibrarySections") private var hiddenSections = ""
 
     @AppStorage("trendingRegion") private var region = "US"
     @AppStorage("refreshHomeOnReselect") private var refreshOnReselect = true
@@ -127,7 +136,21 @@ struct ContentSettings: View {
                     .disabled(showsShorts)
                 SettingToggle(Self.hideWatchedShorts, isOn: $hideWatchedShorts)
             }
+            Section("Library") {
+                ForEach(LibrarySection.allCases) { section in
+                    SettingToggle(Self.shows(section), isOn: Binding(
+                        get: { !LibrarySection.hidden(hiddenSections).contains(section) },
+                        set: { shown in
+                            var hidden = LibrarySection.hidden(hiddenSections)
+                            if shown { hidden.remove(section) } else { hidden.insert(section) }
+                            hiddenSections = hidden.map(\.rawValue).sorted().joined(separator: ",")
+                        }))
+                        // Saved Shorts and Notes follow their own switches first.
+                        .disabled(section == .savedShorts && !showsShorts || section == .notes && !notesEnabled)
+                }
+            }
             Section("Watched videos") {
+                SettingToggle(Self.removeWatched, isOn: $removeWatched)
                 SettingToggle(Self.hideWatchedSuggestions, isOn: $hideWatchedSuggestions)
                 SettingPicker(Self.watchedThreshold, selection: $threshold) {
                     Text("90% played").tag("PERCENT_90")
