@@ -10,6 +10,7 @@ struct VideoDetailView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
+    @AppStorage("videoQueueOpen") private var queueOpen = true
     @AppStorage("showRelatedVideos") private var showRelated = true
     /// Android's "Return YouTube Dislike" setting (on by default).
     @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
@@ -127,7 +128,7 @@ struct VideoDetailView: View {
                                    playerHeight: theater ? nil : height)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if hasSide {
-                            VStack(spacing: 12) { sideContent(asGrid: false) }
+                            VStack(spacing: 12) { sideContent(asGrid: false, fill: max(size.height - 40, 400)) }
                                 .frame(width: sideWidth)
                         }
                     }
@@ -155,7 +156,7 @@ struct VideoDetailView: View {
             titleAndActions(width: mainWidth)
             descriptionBox
             if !wide {
-                sideContent(asGrid: width >= 600)
+                sideContent(asGrid: width >= 600, fill: nil)
             }
             if showsComments {
                 Group {
@@ -201,17 +202,24 @@ struct VideoDetailView: View {
         .background(.black)
     }
 
-    /// The queue, then chapters when open, then related videos.
+    /// The queue, chapters and related videos. Beside the player, an open queue or chapter list
+    /// takes the whole column ([fill] high), as a sheet does on Android's tablet layout, and
+    /// closing it brings the related videos back. In one column ([fill] nil) they stack.
     @ViewBuilder
-    private func sideContent(asGrid: Bool) -> some View {
-        QueueColumn()
-        if showsChapters, hasChapters {
+    private func sideContent(asGrid: Bool, fill: CGFloat?) -> some View {
+        let chaptersOpen = showsChapters && hasChapters
+        if fill == nil || !chaptersOpen {
+            QueueColumn(height: fill ?? 400)
+        }
+        if chaptersOpen {
             ChaptersPanel { showsChapters = false }
-                .frame(height: 440)
+                .frame(height: fill ?? 440)
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
                 .id("chapters")
         }
-        upNext(asGrid: asGrid)
+        if fill == nil || !(chaptersOpen || (queueOpen && playerController.queue.isVisible)) {
+            upNext(asGrid: asGrid)
+        }
     }
 
     private var descriptionText: String? {
