@@ -52,7 +52,7 @@ review and merge. `project.yml` is a short text file that describes the same thi
 | `GoCommands.swift` | `Commands`, `keyboardShortcut` | The Go menu and ⌘1–⌘4 |
 | `SectionViews.swift` | `.searchable` | Native toolbar search field |
 | `SettingsView.swift` | `@AppStorage` | Settings saved to UserDefaults automatically |
-| `BackupSettingsView.swift` | `.fileImporter`, `.sheet(item:)` | Settings > Backup: import from Android, undo the last import |
+| `BackupSettingsView.swift` | `NSOpenPanel`, `.sheet(item:)` | Settings > Backup: import from Android, undo the last import |
 | `Video.swift` | `struct`, `Codable`, `Sendable` | Value types that can be saved and passed between threads safely |
 | `InnerTube.swift` | `actor`, `async`/`await`, `URLSession` | A network client whose state is safe to use from many tasks |
 | `JSON.swift` | `enum` with associated values | Reads YouTube's huge responses without a struct for every field |
