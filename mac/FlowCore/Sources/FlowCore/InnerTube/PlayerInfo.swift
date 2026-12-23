@@ -11,6 +11,8 @@ public struct StreamFormat: Sendable, Hashable {
     public let qualityLabel: String?
     /// For dubbed videos: whether this is the original-language audio track.
     public let isDefaultAudioTrack: Bool
+    /// Frames per second, for video.
+    public var fps: Int?
 
     public init(itag: Int, url: URL, mimeType: String, bitrate: Int, width: Int?, height: Int?,
                 qualityLabel: String?, isDefaultAudioTrack: Bool) {
