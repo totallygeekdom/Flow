@@ -120,12 +120,18 @@ public actor InnerTube {
     /// Fetches everything needed to play a video: details and stream URLs.
     public func player(videoId: String) async throws -> PlayerInfo {
         if visitorData == nil { try? await mintVisitorData() }
-        let json = try await post("player", client: .visionOS, body: [
-            "videoId": videoId,
-            "contentCheckOk": true,
-            "racyCheckOk": true,
-        ])
-        return try PlayerParser.info(from: json)
+        let body: [String: Any] = ["videoId": videoId, "contentCheckOk": true, "racyCheckOk": true]
+        let json = try await post("player", client: .visionOS, body: body)
+        do {
+            return try PlayerParser.info(from: json)
+        } catch InnerTubeError.unplayable where json["playabilityStatus"]?["status"]?.string == "LOGIN_REQUIRED" {
+            // "Sign in to confirm you're not a bot": the visitor id we hold (often one a search
+            // response replaced ours with) was refused. A freshly minted one is accepted, so try once more.
+            visitorData = nil
+            try? await mintVisitorData()
+            let retry = try await post("player", client: .visionOS, body: body)
+            return try PlayerParser.info(from: retry)
+        }
     }
 
     /// The channel's newest uploads (up to 15) and its name, from its RSS feed.

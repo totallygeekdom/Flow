@@ -162,7 +162,7 @@ final class PlayerController {
             info.video.thumbnailURL = info.video.thumbnailURL ?? video.thumbnailURL
             info.video.channelId = info.video.channelId ?? video.channelId
             self.info = info
-            captionTracks = info.captionTracks
+            captionTracks = CaptionParser.ordered(info.captionTracks, preferredLanguage: Locale.current.language.languageCode?.identifier ?? "en")
             // Keep the language you last chose (or "off") from video to video.
             let preferred = UserDefaults.standard.string(forKey: "captionLanguage") ?? ""
             if !preferred.isEmpty, let track = Self.bestCaption(for: preferred, in: info.captionTracks) {

@@ -71,7 +71,31 @@ public enum CaptionParser {
             let durationMs = event["dDurationMs"]?.int ?? 2_000
             cues.append(CaptionCue(start: Double(startMs) / 1000, end: Double(startMs + durationMs) / 1000, text: text))
         }
-        return cues.sorted { $0.start < $1.start }
+        cues.sort { $0.start < $1.start }
+        // Automatic captions roll: each line starts before the last one ends. Cut each short so
+        // one line is replaced by the next instead of overlapping it.
+        for index in cues.indices.dropLast() where cues[index].end > cues[index + 1].start {
+            cues[index].end = cues[index + 1].start
+        }
+        return cues
+    }
+
+    /// Tracks in the order a menu should list them: your language, then English, then the rest,
+    /// with human-made before automatic.
+    public static func ordered(_ tracks: [CaptionTrack], preferredLanguage: String) -> [CaptionTrack] {
+        func rank(_ track: CaptionTrack) -> Int {
+            let code = track.languageCode
+            let base = code.split(separator: "-").first.map(String.init) ?? code
+            if base == preferredLanguage { return 0 }
+            if base == "en" { return 1 }
+            return 2
+        }
+        return tracks.enumerated().sorted { lhs, rhs in
+            let (a, b) = (lhs.element, rhs.element)
+            if rank(a) != rank(b) { return rank(a) < rank(b) }
+            if a.isAutomatic != b.isAutomatic { return !a.isAutomatic }
+            return lhs.offset < rhs.offset
+        }.map(\.element)
     }
 
     /// The cue to show at `time`, if any. `cues` must be sorted by start.

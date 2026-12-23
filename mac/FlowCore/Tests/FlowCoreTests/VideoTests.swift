@@ -43,5 +43,20 @@ final class VideoTests: XCTestCase {
         XCTAssertNil(CaptionParser.cue(in: cues, at: 3.5))
         XCTAssertEqual(CaptionParser.cue(in: cues, at: 4.2)?.text, "Bye")
         XCTAssertNil(CaptionParser.cue(in: cues, at: 0.5))
+
+        let rolling = #"{"events":[{"tStartMs":0,"dDurationMs":4000,"segs":[{"utf8":"a"}]},{"tStartMs":2000,"dDurationMs":4000,"segs":[{"utf8":"b"}]}]}"#
+        XCTAssertEqual(CaptionParser.cues(from: Data(rolling.utf8)).map(\.end), [2, 6])
+    }
+
+    func testCaptionTrackOrder() {
+        let url = URL(string: "https://example.com")!
+        let tracks = [
+            CaptionTrack(languageCode: "ar", name: "Arabic", baseURL: url),
+            CaptionTrack(languageCode: "en", name: "English (auto)", baseURL: url, isAutomatic: true),
+            CaptionTrack(languageCode: "en", name: "English", baseURL: url),
+            CaptionTrack(languageCode: "de", name: "German", baseURL: url),
+        ]
+        XCTAssertEqual(CaptionParser.ordered(tracks, preferredLanguage: "de").map(\.name),
+                       ["German", "English", "English (auto)", "Arabic"])
     }
 }
