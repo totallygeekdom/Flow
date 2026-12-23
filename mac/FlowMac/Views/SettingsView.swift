@@ -1,4 +1,5 @@
 import SwiftUI
+import FlowCore
 
 /// The Settings window (Flow > Settings…, or ⌘,).
 ///
