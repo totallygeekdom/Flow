@@ -6,6 +6,7 @@ struct VideoGrid: View {
     let videos: [Video]
     var showsNotInterested = false
 
+    @Environment(DownloadManager.self) private var downloads
     @Environment(LibraryModel.self) private var library
 
     var body: some View {
@@ -21,6 +22,9 @@ struct VideoGrid: View {
                         NavigationLink("Go to Channel", value: Channel(id: channelId, name: video.channelName))
                     }
                     AddToPlaylistMenu(video: video)
+                    if !downloads.isDownloaded(video.id) {
+                        Button("Download") { downloads.start(video) }
+                    }
                     if let channelId = video.channelId {
                         Button("Block Channel") { library.blockChannel(Channel(id: channelId, name: video.channelName)) }
                     }

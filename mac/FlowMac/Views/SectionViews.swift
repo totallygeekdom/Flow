@@ -224,6 +224,7 @@ struct SearchView: View {
 
 struct LibraryView: View {
     @Environment(LibraryModel.self) private var library
+    @Environment(DownloadManager.self) private var downloads
     @State private var confirmingClear = false
     /// Filters Watch Later, Liked Videos and History by title or channel.
     @State private var filter = ""
@@ -276,6 +277,44 @@ struct LibraryView: View {
                     ForEach(library.data.savedPlaylists) { playlist in
                         NavigationLink(value: playlist) {
                             Label(playlist.title, systemImage: "list.bullet.rectangle")
+                        }
+                    }
+                }
+            }
+            if !downloads.items.isEmpty || !downloads.states.isEmpty {
+                Section("Downloads") {
+                    ForEach(downloads.activeIDs, id: \.self) { id in
+                        HStack {
+                            Text(downloads.videos[id]?.title ?? id).lineLimit(1)
+                            Spacer()
+                            switch downloads.states[id] {
+                            case .downloading(let fraction)?:
+                                ProgressView(value: fraction).frame(width: 120)
+                            case .failed(let message)?:
+                                Text(message).foregroundStyle(.red).lineLimit(1)
+                            default:
+                                ProgressView().controlSize(.small)
+                            }
+                            Button { downloads.cancel(id) } label: { Image(systemName: "xmark.circle") }
+                                .buttonStyle(.plain)
+                                .help("Cancel")
+                        }
+                    }
+                    ForEach(downloads.items) { item in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(item.title).lineLimit(1)
+                                Text(item.channelName).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Show in Finder") {
+                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
+                            }
+                            .buttonStyle(.link)
+                        }
+                        .contextMenu {
+                            Button("Open") { NSWorkspace.shared.open(URL(fileURLWithPath: item.path)) }
+                            Button("Delete File", role: .destructive) { downloads.remove(item) }
                         }
                     }
                 }

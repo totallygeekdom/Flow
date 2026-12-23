@@ -12,6 +12,7 @@ struct FlowMacApp: App {
     @State private var appState = AppState()
     @State private var library: LibraryModel
     @State private var playerController: PlayerController
+    @State private var downloads = DownloadManager()
 
     init() {
         // The player tells the library what you watched, so both share one instance.
@@ -26,6 +27,7 @@ struct FlowMacApp: App {
                 .environment(appState)
                 .environment(playerController)
                 .environment(library)
+                .environment(downloads)
                 .frame(minWidth: 800, minHeight: 500)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     playerController.finishCurrentVideo()

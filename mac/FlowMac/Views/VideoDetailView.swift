@@ -8,6 +8,7 @@ struct VideoDetailView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
+    @Environment(DownloadManager.self) private var downloads
     @AppStorage("showRelatedVideos") private var showRelated = true
     /// How deep this page sits in the navigation stack, to tell when it's been popped.
     @State private var pageDepth = Int.max
@@ -124,6 +125,20 @@ struct VideoDetailView: View {
         }
     }
 
+    @ViewBuilder
+    private var downloadButton: some View {
+        if downloads.isDownloaded(shown.id) {
+            Label("Downloaded", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
+        } else if case .downloading(let fraction)? = downloads.states[shown.id] {
+            Label("\(Int(fraction * 100))%", systemImage: "arrow.down.circle")
+        } else if downloads.states[shown.id] != nil {
+            ProgressView().controlSize(.small)
+        } else {
+            Button { downloads.start(shown) } label: { Label("Download", systemImage: "arrow.down.circle") }
+                .help("Save this video to your Downloads folder")
+        }
+    }
+
     /// Like, Watch Later and Share. Likes stay on this Mac and teach FlowNeuro.
     private var actions: some View {
         HStack(spacing: 8) {
@@ -140,6 +155,8 @@ struct VideoDetailView: View {
                 Label("Watch Later", systemImage: library.isInWatchLater(shown) ? "clock.fill" : "clock")
             }
             .help(library.isInWatchLater(shown) ? "Remove from Watch Later" : "Save to Watch Later")
+
+            downloadButton
 
             AddToPlaylistMenu(video: shown, label: Label("Add to Playlist", systemImage: "text.badge.plus"))
                 .menuIndicator(.hidden)
