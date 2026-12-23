@@ -46,6 +46,42 @@ val flowNeuroFiles = listOf(
     "io/github/aedev/flow/utils/SearchFolding.kt",
 )
 
+/**
+ * Android's Subscriptions screen minus the drawing: the feed and its refreshes, the ViewModel,
+ * sorting, filters, pins and groups. FlowSubscriptions is the Swift-facing facade.
+ */
+val subscriptionFiles = listOf(
+    "ChannelCollabIndex", "ChannelRssFeed", "ChannelRssParser", "ChannelUploadsClient", "LookedUpRows",
+    "StreamedUploadDate", "SubscriptionAllScope", "SubscriptionFeedMerger", "SubscriptionFeedRepository",
+    "SubscriptionFeedTimestamps", "SubscriptionFeedWrite", "SubscriptionLengthTopUp", "SubscriptionNewUploads",
+    "SubscriptionPlayerMetadata", "SubscriptionPosts", "SubscriptionPostsRepository", "SubscriptionReelVerdicts",
+    "SubscriptionRefreshPlanner", "SubscriptionWatchedVideos",
+).map { "io/github/aedev/flow/data/subscriptions/$it.kt" } + listOf(
+    "SubscriptionArrivals", "SubscriptionDurationEnricher", "SubscriptionEnrichmentPolicy", "SubscriptionFailureReport",
+    "SubscriptionFeedFilter", "SubscriptionFeedPresenter", "SubscriptionGroupEditor", "SubscriptionGroupEdits",
+    "SubscriptionGroupSelection", "SubscriptionPins", "SubscriptionsSorting", "SubscriptionsUiState",
+    "SubscriptionsViewModel",
+).map { "io/github/aedev/flow/ui/screens/subscriptions/$it.kt" } + listOf(
+    "io/github/aedev/flow/data/innertube/RssSubscriptionService.kt",
+    "io/github/aedev/flow/data/local/NotificationRepository.kt",
+    "io/github/aedev/flow/data/local/entity/NotificationEntity.kt",
+    "io/github/aedev/flow/notification/NewVideoKind.kt",
+    "io/github/aedev/flow/notification/SubscriptionCheckPlan.kt",
+    "io/github/aedev/flow/notification/SubscriptionInbox.kt",
+    "io/github/aedev/flow/notification/SubscriptionNotificationPolicy.kt",
+    "io/github/aedev/flow/data/innertube/SubscriptionSweepFeed.kt",
+    "io/github/aedev/flow/data/shorts/ChannelReelIndex.kt",
+    "io/github/aedev/flow/data/shorts/ShortsFeedOrdering.kt",
+    "io/github/aedev/flow/data/community/PostAge.kt",
+    "io/github/aedev/flow/data/backup/NewPipeSubscriptionCodec.kt",
+    "io/github/aedev/flow/data/engagement/FeedInvalidationBus.kt",
+    "io/github/aedev/flow/data/local/WatchedThreshold.kt",
+    "io/github/aedev/flow/data/local/entity/CacheEntities.kt",
+    "io/github/aedev/flow/data/local/entity/SubscriptionGroupEntity.kt",
+    "io/github/aedev/flow/data/model/SubscriptionGroup.kt",
+    "io/github/aedev/flow/player/stream/PlayabilityVerdict.kt",
+)
+
 /** The video queue: what plays next and what the queue panel shows. SharedQueue is its Swift-facing facade. */
 val queueFiles = listOf(
     "io/github/aedev/flow/player/PlaybackQueueController.kt",
@@ -143,7 +179,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + frameStepFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + frameStepFiles + subscriptionFiles
 
 
 /**
@@ -219,6 +255,21 @@ val compatImports = mapOf(
     "javax.inject.Singleton" to "io.github.aedev.flow.shared.compat.Singleton",
     "javax.inject.Inject" to "io.github.aedev.flow.shared.compat.Inject",
     "dagger.hilt.android.qualifiers.ApplicationContext" to "io.github.aedev.flow.shared.compat.ApplicationContext",
+    "dagger.hilt.android.lifecycle.HiltViewModel" to "io.github.aedev.flow.shared.compat.HiltViewModel",
+    "androidx.lifecycle.ViewModel" to "io.github.aedev.flow.shared.compat.ViewModel",
+    "androidx.lifecycle.viewModelScope" to "io.github.aedev.flow.shared.compat.viewModelScope",
+    "androidx.room.withTransaction" to "io.github.aedev.flow.shared.compat.withTransaction",
+    "androidx.room.Entity" to "io.github.aedev.flow.shared.compat.Entity",
+    "androidx.room.PrimaryKey" to "io.github.aedev.flow.shared.compat.PrimaryKey",
+    "androidx.room.ColumnInfo" to "io.github.aedev.flow.shared.compat.ColumnInfo",
+    "java.time.Duration" to "io.github.aedev.flow.shared.compat.Duration",
+    "java.time.OffsetDateTime" to "io.github.aedev.flow.shared.compat.OffsetDateTime",
+    "java.time.format.DateTimeParseException" to "io.github.aedev.flow.shared.compat.DateTimeParseException",
+    "java.util.Date" to "io.github.aedev.flow.shared.compat.Date",
+    "java.util.concurrent.ConcurrentLinkedQueue" to "io.github.aedev.flow.shared.compat.ConcurrentLinkedQueue",
+    "java.io.StringReader" to "io.github.aedev.flow.shared.compat.StringReader",
+    "org.xmlpull.v1.XmlPullParser" to "io.github.aedev.flow.shared.compat.XmlPullParser",
+    "org.xmlpull.v1.XmlPullParserFactory" to "io.github.aedev.flow.shared.compat.XmlPullParserFactory",
 )
 
 /** Names the JVM gives every file without an import, and where the Mac finds them. */

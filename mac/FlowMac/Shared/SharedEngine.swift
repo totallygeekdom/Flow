@@ -143,21 +143,41 @@ enum SharedEngine {
             avatarUrl: channel.thumbnailURL?.absoluteString ?? "",
             continuation: continuation
         )
-        let posts = page.posts.map { post in
-            ChannelPost(
-                id: post.id,
-                authorName: post.authorName,
-                avatarURL: URL(string: post.authorAvatarUrl),
-                text: post.text,
-                imageURLs: post.imageUrls.compactMap(URL.init(string:)),
-                video: post.video.map(video(from:)),
-                pollChoices: post.pollChoices,
-                likeText: post.likeCountText,
-                commentText: post.commentCountText,
-                publishedText: post.publishedTimeText
-            )
-        }
-        return (posts, page.continuation)
+        return (page.posts.map(post(from:)), page.continuation)
+    }
+
+    static func post(from post: SharedPost) -> ChannelPost {
+        ChannelPost(
+            id: post.id,
+            authorName: post.authorName,
+            authorChannelId: post.authorChannelId,
+            avatarURL: URL(string: post.authorAvatarUrl),
+            text: post.text,
+            imageURLs: post.imageUrls.compactMap(URL.init(string:)),
+            video: post.video.map(video(from:)),
+            pollChoices: post.pollChoices,
+            likeText: post.likeCountText,
+            commentText: post.commentCountText,
+            publishedText: post.publishedTimeText,
+            commentsParams: post.commentsParams
+        )
+    }
+
+    /// A post's first comments, with its sort menu (Top, then Newest).
+    static func postComments(_ post: ChannelPost) async throws -> (page: CoreCommentsPage, sorts: [PostCommentSort]) {
+        let page = try await FlowYouTube.shared.postComments(postId: post.id, params: post.commentsParams)
+        return (commentsPage(from: page), page.sorts.map { PostCommentSort(title: $0.title, token: $0.token) })
+    }
+
+    /// The post's comments oldest first; `capped` when there are older ones still.
+    static func oldestPostComments(newestToken: String) async throws -> (comments: [CoreComment], capped: Bool) {
+        let result = try await FlowYouTube.shared.postCommentsOldest(newestToken: newestToken)
+        let page = SharedCommentPage(comments: result.comments, continuation: nil, totalText: nil, sorts: [])
+        return (commentsPage(from: page).comments, result.capped)
+    }
+
+    static func postCommentsContinuation(_ token: String) async throws -> CoreCommentsPage {
+        commentsPage(from: try await FlowYouTube.shared.postCommentsContinuation(token: token))
     }
 
     /// Everything about one Short that the feed leaves out; nil when YouTube won't say.

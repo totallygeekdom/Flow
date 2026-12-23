@@ -1,6 +1,5 @@
 package io.github.aedev.flow.shared
 
-import io.github.aedev.flow.data.local.ChannelSubscription
 import io.github.aedev.flow.data.local.LikedVideoInfo
 import io.github.aedev.flow.data.local.VideoHistoryEntry
 import io.github.aedev.flow.data.local.WatchedThreshold
@@ -26,10 +25,6 @@ data class MacHomeSettings(
 internal object MacHomeData {
     var context: Context? = null
     val settings = MutableStateFlow(MacHomeSettings())
-    val subscriptions = MutableStateFlow<List<ChannelSubscription>>(emptyList())
-
-    /** The uploads the Subscriptions page has loaded (RSS), which carry no lengths. */
-    val rssFeed = MutableStateFlow<List<Video>>(emptyList())
     val history = MutableStateFlow<List<VideoHistoryEntry>>(emptyList())
     val liked = MutableStateFlow<List<LikedVideoInfo>>(emptyList())
     val disliked = MutableStateFlow<Set<String>>(emptySet())
