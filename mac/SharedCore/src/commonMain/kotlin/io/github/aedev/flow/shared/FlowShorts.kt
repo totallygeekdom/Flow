@@ -7,6 +7,7 @@ import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.PlaylistRepository
 import io.github.aedev.flow.data.local.ViewHistory
 import io.github.aedev.flow.data.model.ShortVideo
+import io.github.aedev.flow.data.model.toShortVideo
 import io.github.aedev.flow.data.model.toVideo
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.data.recommendation.InteractionType
@@ -83,7 +84,7 @@ object FlowShorts {
     /** "Want more like this": the queue with a chain from [videoId] taking every other place after [currentIndex]. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun wantMoreLikeThis(video: SharedVideo, queue: List<SharedVideo>, currentIndex: Int): List<SharedVideo> {
-        val short = served[video.id] ?: return queue
+        val short = served[video.id] ?: androidVideo(video).toShortVideo()
         FlowNeuroEngine.onVideoInteraction(short.toVideo(), InteractionType.LIKED)
         val more = hand(feed.chainFrom(short))
         return mergeDiscoveryCandidates(queue, more, currentIndex) { it.id }

@@ -13,6 +13,9 @@ public struct StreamFormat: Sendable, Hashable {
     public let isDefaultAudioTrack: Bool
     /// Frames per second, for video.
     public var fps: Int?
+    /// Set on dubbed videos, which carry one audio stream per language.
+    public var audioTrackID: String?
+    public var audioTrackName: String?
 
     public init(itag: Int, url: URL, mimeType: String, bitrate: Int, width: Int?, height: Int?,
                 qualityLabel: String?, isDefaultAudioTrack: Bool) {
@@ -48,6 +51,12 @@ public enum PlaybackSource: Sendable, Equatable {
     case muxed(StreamFormat)
 }
 
+public struct AudioTrackChoice: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var isDefault: Bool
+}
+
 /// The parts of a player response the app uses.
 public struct PlayerInfo: Sendable {
     public var video: Video
@@ -58,7 +67,8 @@ public struct PlayerInfo: Sendable {
     public var adaptiveFormats: [StreamFormat]
     /// Subtitle tracks, when the video has any and the response lists them.
     public var captionTracks: [CaptionTrack] = []
-    public var captionTranslationLanguages: [String] = []
+    /// The track Android turns on by itself for this video.
+    public var automaticCaption: URL?
     /// The stream URLs have to be fetched with the user agent of the client that was given them.
     public var userAgent = ""
     /// YouTube's description of the preview pictures shown while seeking.
@@ -66,7 +76,7 @@ public struct PlayerInfo: Sendable {
 
     public init(video: Video, description: String, isLive: Bool, hlsManifestURL: URL?,
                 muxedFormats: [StreamFormat], adaptiveFormats: [StreamFormat],
-                captionTracks: [CaptionTrack] = [], captionTranslationLanguages: [String] = []) {
+                captionTracks: [CaptionTrack] = []) {
         self.video = video
         self.description = description
         self.isLive = isLive
@@ -74,12 +84,11 @@ public struct PlayerInfo: Sendable {
         self.muxedFormats = muxedFormats
         self.adaptiveFormats = adaptiveFormats
         self.captionTracks = captionTracks
-        self.captionTranslationLanguages = captionTranslationLanguages
     }
 
     /// Chooses what to play, preferring HLS, then the best separate streams
     /// at or below `maxHeight`, then a muxed file.
-    public func bestSource(maxHeight: Int = 1080) -> PlaybackSource? {
+    public func bestSource(maxHeight: Int = 1080, audioTrack: String? = nil) -> PlaybackSource? {
         if let hlsManifestURL { return .hls(hlsManifestURL) }
 
         let videos = adaptiveFormats.filter { $0.isVideo && $0.isAVFoundationCompatible }
@@ -88,11 +97,27 @@ public struct PlayerInfo: Sendable {
         let bestVideo = (fitting.isEmpty ? videos : fitting).max {
             (($0.height ?? 0), $0.bitrate) < (($1.height ?? 0), $1.bitrate)
         }
-        let defaultAudios = audios.filter(\.isDefaultAudioTrack)
-        let bestAudio = (defaultAudios.isEmpty ? audios : defaultAudios).max { $0.bitrate < $1.bitrate }
+        let chosen = audios.filter { audioTrack != nil && $0.audioTrackID == audioTrack }
+        let preferred = chosen.isEmpty ? audios.filter(\.isDefaultAudioTrack) : chosen
+        let bestAudio = (preferred.isEmpty ? audios : preferred).max { $0.bitrate < $1.bitrate }
         if let bestVideo, let bestAudio { return .separate(video: bestVideo, audio: bestAudio) }
 
         return bestMuxed.map(PlaybackSource.muxed)
+    }
+
+    /// The languages a dubbed video can be heard in, the original first. Empty when there's only
+    /// one, or when the stream can't be switched (HLS and single files).
+    public var audioTracks: [AudioTrackChoice] {
+        guard hlsManifestURL == nil else { return [] }
+        var seen = Set<String>()
+        let found = adaptiveFormats
+            .filter { $0.isAudio && $0.isAVFoundationCompatible }
+            .sorted { $0.isDefaultAudioTrack && !$1.isDefaultAudioTrack }
+            .compactMap { format -> AudioTrackChoice? in
+                guard let id = format.audioTrackID, seen.insert(id).inserted else { return nil }
+                return AudioTrackChoice(id: id, name: format.audioTrackName ?? id, isDefault: format.isDefaultAudioTrack)
+            }
+        return found.count > 1 ? found : []
     }
 
     /// The highest quality single file with both video and audio.

@@ -7,7 +7,7 @@ struct VideoDetailsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var info: PlayerInfo?
     @State private var next: WatchNext?
-    @State private var votes: ReturnYouTubeDislike.Votes?
+    @State private var votes: VoteCounts?
     @State private var isLoading = true
 
     var body: some View {
@@ -44,7 +44,7 @@ struct VideoDetailsSheet: View {
         .task {
             async let player = try? SharedEngine.player(videoId: video.id)
             async let page = try? SharedEngine.watchNext(videoId: video.id)
-            async let counted = ReturnYouTubeDislike.votes(for: video.id)
+            async let counted = SharedExtras.votes(videoId: video.id)
             info = await player
             next = await page
             // Settings > Return YouTube Dislike, as everywhere else dislikes show.
@@ -67,7 +67,7 @@ struct VideoDetailsSheet: View {
             ("Likes", likes.flatMap { $0 > 0 ? $0.formatted() : nil }),
             ("Dislikes", votes.map { $0.dislikes.formatted() }),
             ("Subscribers", next?.subscriberText),
-            ("Duration", Video.format(seconds: loaded?.duration ?? video.duration)),
+            ("Duration", (loaded?.duration ?? video.duration).flatMap { Video.format(seconds: $0) }),
             ("Uploaded", (loaded?.publishedAt ?? video.publishedAt)?.formatted(date: .abbreviated, time: .omitted)
                 ?? video.publishedText),
             ("Video ID", video.id),

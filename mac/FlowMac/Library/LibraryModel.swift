@@ -169,7 +169,7 @@ final class LibraryModel {
     // MARK: Watching
 
     func didStartWatching(_ video: Video) {
-        data.recordWatch(video)
+        if !DeepFlow.blocksWatchHistory { data.recordWatch(video) }
         if !LocalMedia.isLocal(video.id) {
             home.opened(video.id)
             sharedNeuro("open") { try await SharedRecommendations.opened(video) }
@@ -183,7 +183,9 @@ final class LibraryModel {
         var progress = duration > 0 ? min(furthest / duration, 1) : 0
         // A finished Short is stored as fully watched.
         if video.isShort, progress >= WatchRules.shortCompleteFraction { progress = 1 }
-        data.updateProgress(videoId: video.id, progress: progress, position: position)
+        if !DeepFlow.blocksWatchHistory {
+            data.updateProgress(videoId: video.id, progress: progress, position: position)
+        }
 
         let signal = video.isShort
             ? WatchRules.shortSignal(furthest: furthest, duration: duration)

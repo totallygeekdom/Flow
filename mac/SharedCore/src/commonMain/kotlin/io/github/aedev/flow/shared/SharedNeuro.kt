@@ -3,6 +3,7 @@ package io.github.aedev.flow.shared
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.recommendation.BrainRevision
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
+import io.github.aedev.flow.data.recommendation.NeuroTopicCatalog
 import io.github.aedev.flow.data.recommendation.InteractionType
 import io.github.aedev.flow.data.recommendation.NeuroDisplayForms
 import io.github.aedev.flow.data.recommendation.NeuroScoring
@@ -103,6 +104,38 @@ object SharedNeuro {
                 .map { NeuroDisplayForms.label(brain.displayForms, it.key) }
         }
 
+    /** What Android's "Interests & blocked topics" shows: the interests you picked and the topics you blocked. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun topicPreferences(): SharedTopicPreferences =
+        lock.withLock {
+            SharedTopicPreferences(FlowNeuroEngine.getPreferredTopics().toList(), FlowNeuroEngine.getBlockedTopics().sorted())
+        }
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun setInterest(topic: String, followed: Boolean): Unit =
+        lock.withLock {
+            val name = topic.trim()
+            if (name.isEmpty()) return@withLock
+            if (followed) {
+                FlowNeuroEngine.addPreferredTopic(requireContext(), name)
+            } else {
+                FlowNeuroEngine.removePreferredTopic(requireContext(), name)
+            }
+        }
+
+    /** Blocked topics are matched without case, so they are stored lowercased, as on Android. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun setTopicBlocked(topic: String, blocked: Boolean): Unit =
+        lock.withLock {
+            if (!blocked) return@withLock FlowNeuroEngine.removeBlockedTopic(requireContext(), topic)
+            val name = topic.trim().lowercase()
+            if (name.isNotEmpty()) FlowNeuroEngine.addBlockedTopic(requireContext(), name)
+        }
+
+    /** The categories of topics the Interests page offers. */
+    val topicCatalog: List<SharedTopicCategory> =
+        NeuroTopicCatalog.TOPIC_CATEGORIES.map { SharedTopicCategory(it.name, it.topics) }
+
     @Throws(Throwable::class, CancellationException::class)
     suspend fun totalInteractions(): Int = lock.withLock { FlowNeuroEngine.getBrainSnapshot().totalInteractions }
 
@@ -165,6 +198,10 @@ class SharedRevision internal constructor(
     internal val revision: BrainRevision?,
     val subject: String? = null,
 )
+
+class SharedTopicPreferences(val interests: List<String>, val blocked: List<String>)
+
+class SharedTopicCategory(val name: String, val topics: List<String>)
 
 enum class SharedInteraction(internal val type: InteractionType) {
     CLICK(InteractionType.CLICK),

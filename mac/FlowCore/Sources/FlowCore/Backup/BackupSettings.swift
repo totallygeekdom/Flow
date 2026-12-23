@@ -76,6 +76,7 @@ public enum BackupSettings {
     static let macOnly: Set<String> = [
         // The AI list server is a per-device setting on Android, so backups don't carry it.
         "aiListSourceUrl", "aiListSourceKey",
+        "deepFlowActive", "deepFlowActivatedAt", // whether it is on right now belongs to this device
         "lastBatchDownloadQuality",      // device-only on Android, never in its backups
         "lastDownloadSubtitleLanguage",  // device-only on Android, never in its backups
         "exploreCategory",   // the Explore tab you were last on
@@ -97,6 +98,9 @@ public enum BackupSettings {
         .toggle("commentsEnabled", "comments_enabled"),
         .toggle("liveChatEnabled", "live_chat_enabled"),
         .toggle("commentsPreviewEnabled", "comments_preview_enabled"),
+        .int("deepFlowExpireHours", "deep_flow_expire_hours"),
+        .toggle("deepFlowSaveToHistory", "deep_flow_save_history"),
+        .toggle("deepFlowOnSearch", "deep_flow_on_search"),
         .toggle("dearrowEnabled", "dearrow_enabled"),
         .toggle("dearrowRandomFrame", "dearrow_random_frame"),
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
@@ -147,6 +151,9 @@ public enum BackupSettings {
 
         // Shorts
         .toggle("hideWatchedShorts", "hide_watched_shorts"),
+        .toggle("shortsQueueContinuesIntoFeed", "shorts_queue_continue_into_feed"),
+        .toggle("shortsBackgroundPlay", "shorts_background_play"),
+        .toggle("shortsPipEnabled", "shorts_pip_enabled"),
         .toggle("hideWatchedSuggestions", "hide_watched_suggestions"),
         .choice("shortsPlaybackMode", "shorts_playback_mode", ["loop", "auto_next", "auto_interval"]),
         Rule(mac: "shortsAutoScrollSeconds") { settings in
@@ -244,6 +251,7 @@ public enum BackupSettings {
         .colour("subtitleBorderColor", "subtitle_border_color"),
 
         // Search (Android keeps the history ones beside its search history).
+        .toggle("watchHistoryPaused", "watch_history_paused"),
         .toggle("searchHistoryEnabled", "search_history_enabled"),
         .toggle("searchSuggestionsEnabled", "search_suggestions_enabled"),
         .toggle("searchHistoryAutoDelete", "auto_delete_history"),
@@ -258,6 +266,10 @@ public enum BackupSettings {
         .toggle("channelShortsTabWhenHidden", "channel_shorts_tab_when_hidden"),
         Rule(mac: "channelWatchFilter") { $0.strings?["channel_watch_filter"].map(Value.string) },
         .toggle("hideMembersOnly", "hide_members_only"),
+        .toggle("shareWithoutText", "share_without_text"),
+        .text("exploreStartCategory", "explore_start_category"),
+        .choice("appThemeMode", "theme_mode", ["SYSTEM", "LIGHT", "DARK"]),
+        .toggle("showWatchProgress", "show_watch_progress"),
         .toggle("notificationsEnabled", "notifications_enabled"),
         .toggle("notifNewVideosEnabled", "notif_new_videos_enabled"),
         .toggle("notifShortsEnabled", "notif_shorts_enabled"),

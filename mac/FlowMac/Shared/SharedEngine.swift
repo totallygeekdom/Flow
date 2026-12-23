@@ -81,6 +81,7 @@ enum SharedEngine {
                 offersSessionReset: error.offersSessionReset, lasting: error.lasting
             )
         }
+        let captions = SharedCaptions.tracks(from: answer)
         let video = CoreVideo(
             id: answer.videoId,
             title: answer.title,
@@ -97,15 +98,9 @@ enum SharedEngine {
             hlsManifestURL: answer.hlsManifestUrl.flatMap(URL.init(string:)),
             muxedFormats: answer.muxedFormats.compactMap(format(from:)),
             adaptiveFormats: answer.adaptiveFormats.compactMap(format(from:)),
-            captionTracks: answer.captionTracks.compactMap { track in
-                guard let url = URL(string: track.baseUrl) else { return nil }
-                var caption = CoreCaptionTrack(languageCode: track.languageCode, name: track.name,
-                                               baseURL: url, isAutomatic: track.isAutomatic)
-                caption.isTranslatable = track.isTranslatable
-                return caption
-            },
-            captionTranslationLanguages: answer.captionTranslationLanguages
+            captionTracks: captions.tracks
         )
+        info.automaticCaption = captions.automatic
         info.storyboardSpec = answer.storyboardSpec
         info.userAgent = answer.userAgent
         return info
@@ -124,6 +119,8 @@ enum SharedEngine {
             isDefaultAudioTrack: stream.isDefaultAudioTrack
         )
         format.fps = stream.fps > 0 ? Int(stream.fps) : nil
+        format.audioTrackID = stream.audioTrackId.isEmpty ? nil : stream.audioTrackId
+        format.audioTrackName = stream.audioTrackName.isEmpty ? nil : stream.audioTrackName
         return format
     }
 

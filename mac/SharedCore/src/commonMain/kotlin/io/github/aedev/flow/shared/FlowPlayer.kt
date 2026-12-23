@@ -238,15 +238,8 @@ internal fun sharedPlayer(
             adaptive
                 .filterNot { it.isDynamicRangeCompressed && (it.itag to it.audioTrack?.id) in untouched }
                 .mapNotNull(::sharedStream),
-        captionTracks =
-            captions?.captionTracks.orEmpty().mapNotNull { track ->
-                val code = track.languageCode ?: return@mapNotNull null
-                val url = track.baseUrl ?: return@mapNotNull null
-                SharedCaptionTrack(code, track.name?.text ?: code, url, track.kind == "asr", track.isTranslatable == true)
-            },
-        captionTranslationLanguages = captions?.translationLanguages.orEmpty().mapNotNull { it.languageCode },
         storyboardSpec = response.storyboards?.playerStoryboardSpecRenderer?.spec,
-    )
+    ).apply { captionRenderer = captions }
 }
 
 // A format without a plain url needs signature decoding, which VISIONOS answers never do.
@@ -262,6 +255,8 @@ private fun sharedStream(format: PlayerResponse.StreamingData.Format): SharedStr
         qualityLabel = format.qualityLabel,
         isDefaultAudioTrack = format.audioTrack?.audioIsDefault ?: true,
         fps = format.fps ?: 0,
+        audioTrackId = format.audioTrack?.id.orEmpty(),
+        audioTrackName = format.audioTrack?.displayName.orEmpty(),
     )
 }
 
@@ -285,10 +280,10 @@ class SharedPlayer(
     val hlsManifestUrl: String?,
     val muxedFormats: List<SharedStream>,
     val adaptiveFormats: List<SharedStream>,
-    val captionTracks: List<SharedCaptionTrack>,
-    val captionTranslationLanguages: List<String>,
     val storyboardSpec: String? = null,
 ) {
+    internal var captionRenderer: PlayerResponse.Captions.PlayerCaptionsTracklistRenderer? = null
+
     /** Set alongside [refusal] by [FlowPlayer.player]. */
     var error: SharedPlayerError? = null
         internal set
@@ -306,12 +301,7 @@ class SharedStream(
     val isDefaultAudioTrack: Boolean,
     /** 0 for audio, or when YouTube didn't say. */
     val fps: Int = 0,
-)
-
-class SharedCaptionTrack(
-    val languageCode: String,
-    val name: String,
-    val baseUrl: String,
-    val isAutomatic: Boolean,
-    val isTranslatable: Boolean,
+    /** Set on dubbed videos, which carry one audio stream per language. */
+    val audioTrackId: String = "",
+    val audioTrackName: String = "",
 )

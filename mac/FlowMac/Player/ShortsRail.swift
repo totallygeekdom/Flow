@@ -16,6 +16,7 @@ struct ShortsRail: View {
     @Environment(PlayerController.self) private var controller
     @Environment(DownloadManager.self) private var downloads
     @AppStorage("shortsPlaybackMode") private var mode = ShortsPlaybackMode.loop.rawValue
+    @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
 
     private var link: URL { URL(string: "https://youtube.com/shorts/\(short.id)")! }
 
@@ -57,9 +58,31 @@ struct ShortsRail: View {
             Picker("Quality", selection: Binding(get: { controller.shortsMaxHeight }, set: { controller.shortsMaxHeight = $0 })) {
                 ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
             }
+            if !controller.captionTracks.isEmpty {
+                Picker("Captions", selection: Binding(
+                    get: { controller.selectedCaption },
+                    set: { track in Task { await controller.selectCaption(track) } }
+                )) {
+                    Text("Off").tag(CaptionTrack?.none)
+                    ForEach(controller.captionTracks, id: \.self) { Text($0.name).tag(CaptionTrack?.some($0)) }
+                }
+            }
+            if let tracks = controller.info.flatMap({ $0.video.id == short.id ? $0.audioTracks : nil }), !tracks.isEmpty {
+                Picker("Audio Track", selection: Binding(
+                    get: { controller.audioTrackID ?? tracks.first { $0.isDefault }?.id ?? "" },
+                    set: { id in
+                        guard let track = tracks.first(where: { $0.id == id }) else { return }
+                        Task { await controller.selectAudioTrack(track) }
+                    }
+                )) {
+                    ForEach(tracks) { Text($0.name).tag($0.id) }
+                }
+            }
             Picker("Playback Speed", selection: Binding(get: { controller.shortsRate }, set: { controller.shortsRate = $0 })) {
                 ForEach(PlayerController.rateOptions, id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
             }
+            // The video player's setting too, as on Android.
+            Toggle("Ambient Mode", isOn: $ambientMode)
             Picker("Playback Mode", selection: $mode) {
                 ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
             }

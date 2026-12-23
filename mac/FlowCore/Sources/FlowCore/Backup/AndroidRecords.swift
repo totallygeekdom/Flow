@@ -66,7 +66,7 @@ public enum AndroidRecords {
         var playlist = UserPlaylist(id: item.id, name: name, videos: videos, createdAt: date(item.createdAt))
         playlist.description = item.description?.isEmpty == false ? item.description : nil
         // A cover that was a file on the phone isn't in the backup.
-        playlist.customCover = item.customCover.flatMap { $0.hasPrefix("file:") ? nil : $0.asURL }
+        playlist.customCover = item.customCover.flatMap { $0.hasPrefix("file:") ? nil : Optional($0).asURL }
         return playlist
     }
 

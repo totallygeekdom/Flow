@@ -63,6 +63,24 @@ enum SharedRecommendations {
         Array(try await started().interests().prefix(limit))
     }
 
+    /// The interest categories Android offers.
+    static var topicCatalog: [(name: String, topics: [String])] {
+        SharedNeuro.shared.topicCatalog.map { (name: $0.name, topics: $0.topics) }
+    }
+
+    static func topicPreferences() async throws -> (interests: [String], blocked: [String]) {
+        let found = try await started().topicPreferences()
+        return (found.interests, found.blocked)
+    }
+
+    static func setInterest(_ topic: String, followed: Bool) async throws {
+        try await started().setInterest(topic: topic, followed: followed)
+    }
+
+    static func setTopicBlocked(_ topic: String, blocked: Bool) async throws {
+        try await started().setTopicBlocked(topic: topic, blocked: blocked)
+    }
+
     static func totalInteractions() async throws -> Int {
         Int(try await started().totalInteractions().int32Value)
     }

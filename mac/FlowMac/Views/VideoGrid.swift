@@ -121,6 +121,7 @@ private struct CardFeedback: View {
 
 /// One video in a grid: big thumbnail with duration, then title and channel.
 struct VideoCard: View {
+    @Environment(LibraryModel.self) private var library
     let video: Video
     var badge: String?
     var reason: String?
