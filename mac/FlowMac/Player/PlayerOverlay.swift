@@ -12,6 +12,10 @@ struct PlayerOverlay: View {
     @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = false
     @AppStorage("overlaySponsorBlockEnabled") private var sponsorBlockButton = true
     @AppStorage("sbSkipButtonStyle") private var skipButtonStyle = "FULL"
+    @AppStorage("speedSliderEnabled") private var speedSlider = false
+    @AppStorage("overlaySleepTimerEnabled") private var sleepTimerButton = true
+    @State private var showsSpeed = false
+    @State private var showsSleepTimer = false
     @State private var showsQueue = false
     @State private var showsChapters = false
     @Environment(PlayerController.self) private var controller
@@ -39,6 +43,10 @@ struct PlayerOverlay: View {
                     .transition(.opacity)
                 controls(volume: $controller.volume)
                     .transition(.opacity)
+            }
+
+            if let countdown = controller.countdown {
+                AutoplayCountdownView(countdown: countdown)
             }
 
             // The skip button stays while the other controls are hidden, as on Android.
@@ -304,22 +312,15 @@ struct PlayerOverlay: View {
                 .tooltip("Captions")
             }
 
-            Menu {
-                Picker("Speed", selection: Binding(get: { controller.rate }, set: { controller.rate = $0 })) {
-                    ForEach(PlayerController.rateOptions, id: \.self) { Text(rateLabel($0)).tag($0) }
+            speedControl
+
+            if sleepTimerButton {
+                Button { showsSleepTimer = true } label: {
+                    Image(systemName: controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
                 }
-                .pickerStyle(.inline)
-            } label: {
-                if controller.rate == 1 {
-                    Image(systemName: "gauge.with.dots.needle.50percent")
-                } else {
-                    Text("\(controller.rate.formatted())×").font(.caption.weight(.semibold))
-                }
+                .tooltip("Sleep Timer")
+                .popover(isPresented: $showsSleepTimer) { SleepTimerPanel() }
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .tooltip("Playback Speed")
 
             if sponsorBlockEnabled, sponsorBlockButton, !controller.sponsorSegments.isEmpty {
                 IconButton(controller.isSponsorBlockOffForVideo ? "Turn SponsorBlock on for this video" : "Turn SponsorBlock off for this video",
@@ -337,6 +338,35 @@ struct PlayerOverlay: View {
         .font(.system(size: 13, weight: .medium))
         .pill()
         .clickable()
+    }
+
+    @ViewBuilder
+    private var speedControl: some View {
+        let label = Group {
+            if controller.rate == 1 {
+                Image(systemName: "gauge.with.dots.needle.50percent")
+            } else {
+                Text("\(controller.rate.formatted())×").font(.caption.weight(.semibold))
+            }
+        }
+        if speedSlider {
+            Button { showsSpeed = true } label: { label }
+                .tooltip("Playback Speed")
+                .popover(isPresented: $showsSpeed) { SpeedSliderPanel() }
+        } else {
+            Menu {
+                Picker("Speed", selection: Binding(get: { controller.rate }, set: { controller.chooseSpeed($0) })) {
+                    ForEach(PlayerController.rateOptions, id: \.self) { Text(rateLabel($0)).tag($0) }
+                }
+                .pickerStyle(.inline)
+            } label: {
+                label
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .tooltip("Playback Speed")
+        }
     }
 
     private var scrubber: some View {
@@ -392,7 +422,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters, !showsSpeed, !showsSleepTimer else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }

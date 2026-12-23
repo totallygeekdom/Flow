@@ -17,6 +17,11 @@ struct VideoClickLayer: View {
     @State private var run: (forward: Bool, total: Int)?
     @State private var runTask: Task<Void, Never>?
 
+    // Android's "hold to speed up" (2× by default; 0 turns it off).
+    @AppStorage("longPressPlaybackSpeed") private var holdSpeed = 2.0
+    @State private var isHolding = false
+    @State private var holdEnded = Date.distantPast
+
     /// How much of the width each seek side takes.
     private var sideFraction: CGFloat { zone == "NARROW" ? 1 / 4 : 1 / 3 }
 
@@ -27,11 +32,41 @@ struct VideoClickLayer: View {
                 .onTapGesture(coordinateSpace: .local) { location in
                     clicked(at: location.x, width: geometry.size.width)
                 }
+                .simultaneousGesture(hold)
                 .overlay { indicator(width: geometry.size.width) }
+                .overlay(alignment: .top) {
+                    if isHolding {
+                        Label("\(holdSpeed.formatted())×", systemImage: "forward.fill")
+                            .font(.callout.weight(.semibold))
+                            .pill()
+                            .foregroundStyle(.white)
+                            .padding(.top, 56)
+                            .allowsHitTesting(false)
+                    }
+                }
         }
     }
 
+    /// Press and hold to play faster until you let go.
+    private var hold: some Gesture {
+        LongPressGesture(minimumDuration: 0.4)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .onChanged { value in
+                guard case .second = value, !isHolding, holdSpeed > 0, controller.isPlaying else { return }
+                isHolding = true
+                controller.setSpeedBoost(true, speed: Float(holdSpeed))
+            }
+            .onEnded { _ in
+                guard isHolding else { return }
+                isHolding = false
+                holdEnded = Date()
+                controller.setSpeedBoost(false)
+            }
+    }
+
     private func clicked(at x: CGFloat, width: CGFloat) {
+        // Letting go after a hold isn't a click.
+        if isHolding || Date().timeIntervalSince(holdEnded) < 0.3 { return }
         // 1 for a single click, 2 for the second of a double click, and so on.
         let clicks = NSApp.currentEvent?.clickCount ?? 1
         let forward: Bool? = x < width * sideFraction ? false : x > width * (1 - sideFraction) ? true : nil

@@ -95,6 +95,11 @@ struct VideoDetailView: View {
         .task(id: commentsEnabled ? commentsToken : nil) {
             await comments.start(commentsEnabled ? commentsToken : nil)
         }
+        // "Open videos in fullscreen".
+        .onChange(of: playerController.fullscreenRequests, initial: false) {
+            appState.isTheaterMode = true
+            if let window = NSApp.keyWindow, !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+        }
         .task(id: video.id) {
             await playerController.play(video)
         }
