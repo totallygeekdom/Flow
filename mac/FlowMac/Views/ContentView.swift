@@ -52,6 +52,7 @@ struct ContentView: View {
                     case nil: Text("Select a section")
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .navigationDestination(for: Video.self) { video in
                     VideoDetailView(video: video)
                 }
@@ -74,8 +75,12 @@ struct ContentView: View {
                     ShortsPlayerView(selection: selection)
                 }
             }
+            // Pages with little on them (empty or loading) must still fill the window, or the
+            // stack shrinks to fit them and takes the mini player along.
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             // The page follows a back swipe (see BackGesture), with the page before it underneath.
-            .background(Color(nsColor: .windowBackgroundColor))
+            // It only needs to be opaque while it's sliding.
+            .background(appState.swipeOffset > 0 ? Color(nsColor: .windowBackgroundColor) : .clear)
             .shadow(color: .black.opacity(appState.swipeOffset > 0 ? 0.25 : 0), radius: 12)
             .offset(x: appState.swipeOffset)
             .background { pageUnderneath }

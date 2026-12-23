@@ -193,7 +193,7 @@ final class DownloadManager {
         // AVFoundation reads these fragmented files' picture length as double the real one, so
         // cap both tracks at the sound's length (accurate) and at the length YouTube gave.
         var duration = try await audioAsset.load(.duration)
-        if let length, length > 0 { duration = min(duration, CMTime(seconds: length + 1, preferredTimescale: 600)) }
+        if let length, length > 0 { duration = min(duration, CMTime(seconds: length, preferredTimescale: 600)) }
         let range = CMTimeRange(start: .zero, duration: duration)
         let composition = AVMutableComposition()
         try composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)?
