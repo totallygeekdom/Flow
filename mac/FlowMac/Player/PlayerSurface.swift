@@ -89,14 +89,30 @@ final class PlayerLayerView: NSView {
 /// AppKit's AirPlay button, which shows the list of nearby AirPlay devices.
 struct AirPlayButton: NSViewRepresentable {
     let player: AVPlayer
+    /// Called as the device list opens, to say what AirPlay can't send.
+    var opened: () -> Void = {}
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, AVRoutePickerViewDelegate {
+        var opened: () -> Void = {}
+
+        func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
+            opened()
+        }
+    }
 
     func makeNSView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
+        context.coordinator.opened = opened
+        picker.delegate = context.coordinator
         picker.player = player
         picker.isRoutePickerButtonBordered = false
         picker.setRoutePickerButtonColor(.white, for: .normal)
         return picker
     }
 
-    func updateNSView(_ picker: AVRoutePickerView, context: Context) {}
+    func updateNSView(_ picker: AVRoutePickerView, context: Context) {
+        context.coordinator.opened = opened
+    }
 }

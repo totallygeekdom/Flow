@@ -63,7 +63,7 @@ struct PlaybackSettings: View {
                                             "Keep playing recommended Shorts when a queue ends")
     static let shortsInterval = SettingInfo("Next Short after", keywords: ["shorts", "auto scroll"])
     static let shortsSpeed = SettingInfo("Shorts speed")
-    static let airPlayButton = SettingInfo("AirPlay Button", "Show the AirPlay button on the video player overlay", keywords: ["cast"])
+    static let airPlayButton = SettingInfo("AirPlay Button", "Show the AirPlay button on the video player. It sends only the sound of most videos.", keywords: ["cast"])
     static let soundOnlyButton = SettingInfo("Sound Only Button", "Show the headphones button that stops the picture")
     static let captionsButton = SettingInfo("Closed Captions Button", "Show CC button on the video player overlay")
     static let pipButton = SettingInfo("Picture-in-Picture Button", "Show PiP button on the video player overlay")

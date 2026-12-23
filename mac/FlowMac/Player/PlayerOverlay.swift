@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 import FlowCore
 
 /// Floating controls drawn over the video, in the style of the Apple TV app:
@@ -167,9 +168,14 @@ struct PlayerOverlay: View {
                 .tooltip(controller.isSoundOnly ? "Turn Sound Only Off" : "Sound Only")
             }
             if airPlayButton {
-                AirPlayButton(player: controller.player)
-                    .frame(width: 18, height: 18)
-                    .tooltip("AirPlay")
+                AirPlayButton(player: controller.player) {
+                    // Most videos are picture and sound joined here, which AirPlay can't send as picture.
+                    if controller.player.currentItem?.asset is AVComposition {
+                        controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
+                    }
+                }
+                .frame(width: 18, height: 18)
+                .tooltip("AirPlay (sound only for most videos)")
             }
             IconButton(appState.isTheaterMode ? "Exit Theater Mode" : "Theater Mode",
                        systemImage: appState.isTheaterMode ? "rectangle.inset.filled.and.person.filled" : "rectangle.inset.filled") {

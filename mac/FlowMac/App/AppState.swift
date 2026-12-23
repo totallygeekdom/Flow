@@ -11,6 +11,8 @@ final class AppState {
     var searchText = ""
     /// A search asked for from another page (a hashtag), for the Search page to run.
     var pendingSearch: String?
+    /// A video link sent to Flow, waiting for "Play now" or another choice.
+    var sharedLink: Video?
     /// Counts clicks on Home while already on its first page, so Home can scroll up or refresh.
     var homeReselects = 0
     let search = SearchModel()

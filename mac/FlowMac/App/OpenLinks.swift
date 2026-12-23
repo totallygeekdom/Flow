@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import FlowCore
 
 /// Android opens YouTube links tapped or shared in other apps. A Mac only gives web links to the
 /// default browser, so Flow takes them three other ways: the "Open in Flow" service on a
@@ -10,11 +11,13 @@ final class LinkOpener: NSObject {
     static let shared = LinkOpener()
 
     private var appState: AppState?
+    private var player: PlayerController?
     /// A link that arrived before the window was up.
     private var waiting: String?
 
-    func attach(_ state: AppState) {
+    func attach(_ state: AppState, player: PlayerController) {
         appState = state
+        self.player = player
         if let text = waiting {
             waiting = nil
             open(text)
@@ -31,13 +34,28 @@ final class LinkOpener: NSObject {
         Task {
             // Nothing opens or starts playing behind App lock.
             while AppLock.shared.locked { try? await Task.sleep(for: .milliseconds(300)) }
-            if case .search = await SharedEngine.submission(link) {
+            let submission = await SharedEngine.submission(link)
+            if case .search = submission {
                 NSSound.beep()
+                return
+            }
+            // Android's "Shared links": offer choices first, so what's playing isn't lost.
+            if case .video(let id, false) = submission, asks {
+                appState.sharedLink = (try? await SharedEngine.player(videoId: id))?.video
+                    ?? Video(id: id, title: "Shared video", channelName: "")
                 return
             }
             appState.isTheaterMode = false
             appState.selectedSection = .search
             appState.pendingSearch = link
+        }
+    }
+
+    private var asks: Bool {
+        switch UserDefaults.standard.string(forKey: "sharedLinkAction") ?? "ASK_WHILE_PLAYING" {
+        case "PLAY": false
+        case "ALWAYS_ASK": true
+        default: player?.nowPlaying != nil
         }
     }
 
@@ -48,6 +66,44 @@ final class LinkOpener: NSObject {
     /// The "Open in Flow" service, named in FlowMac-Info.plist.
     @objc func openLink(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString>?) {
         if let text = pasteboard.string(forType: .string) ?? pasteboard.string(forType: .URL) { open(text) }
+    }
+}
+
+/// The choices for a shared video, and playlist files opened from Finder.
+struct OpenedFromOutside: ViewModifier {
+    let appState: AppState
+    let player: PlayerController
+    let library: LibraryModel
+
+    func body(content: Content) -> some View {
+        content
+            .task { LinkOpener.shared.attach(appState, player: player) }
+            .dropDestination(for: URL.self) { urls, _ in
+                guard let url = urls.first(where: { !$0.isFileURL }) else { return false }
+                LinkOpener.shared.open(url.absoluteString)
+                return true
+            }
+            // Opened in this window rather than a new one.
+            .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+            .onOpenURL { url in
+                if url.isFileURL { library.importPlaylists([url]) }
+            }
+            .confirmationDialog(appState.sharedLink?.title ?? "", isPresented: Binding(
+                get: { appState.sharedLink != nil }, set: { if !$0 { appState.sharedLink = nil } }
+            ), presenting: appState.sharedLink) { video in
+                Button("Play now") {
+                    appState.isTheaterMode = false
+                    appState.path.append(video)
+                }
+                Button("Play next") { player.addToQueueNext(video) }
+                Button("Add to queue") { player.addToQueue(video) }
+                Button(library.isInWatchLater(video) ? "Remove from Watch Later" : "Watch Later") {
+                    library.menuToggleWatchLater(video)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("Play now replaces what is playing.")
+            }
     }
 }
 
