@@ -71,6 +71,11 @@ struct MiniPlayer: View {
                     }
                 }
             }
+            .onAppear {
+                guard controller.tucksMiniPlayer else { return }
+                controller.tucksMiniPlayer = false
+                tucked = corner.isLeading ? .left : .right
+            }
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }

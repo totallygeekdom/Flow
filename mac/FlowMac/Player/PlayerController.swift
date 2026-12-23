@@ -95,8 +95,12 @@ final class PlayerController {
     private(set) var relatedContinuation: String?
     private(set) var relatedLoadFailed = false
     @ObservationIgnored private var isLoadingRelated = false
+    /// Set by the Background button, for the mini player to start tucked away.
+    @ObservationIgnored var tucksMiniPlayer = false
     private(set) var commentsToken: String?
     private(set) var commentsTurnedOff = false
+    /// Filled when the video is a collaboration: two or more channels.
+    private(set) var collaborators: [Collaborator] = []
     /// YouTube's own like count for the current video, when the watch page has one.
     private(set) var likeCount: Int?
     private(set) var subscriberText: String?
@@ -306,6 +310,7 @@ final class PlayerController {
         relatedLoadFailed = false
         commentsToken = nil
         commentsTurnedOff = false
+        collaborators = []
         likeCount = nil
         subscriberText = nil
         liveChatToken = nil
@@ -408,7 +413,10 @@ final class PlayerController {
             if !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
             updateNowPlayingInfo()
             if copy != nil { Task { await self.fillDetails(for: info.video.id) } }
-            if !isLocal { await loadWatchNext(for: info.video.id) }
+            if !isLocal {
+                if !loopsCurrentVideo { Task { await self.loadCollaborators(for: info.video.id) } }
+                await loadWatchNext(for: info.video.id)
+            }
         } catch {
             // A newer request replaced this one, or you left before it finished: nothing to report.
             guard ticket == request, !Task.isCancelled, !(error is CancellationError),
@@ -482,6 +490,12 @@ final class PlayerController {
         chatReplayToken = next.chatReplayToken
     }
 
+    private func loadCollaborators(for videoId: String) async {
+        let found = await SharedEngine.collaborators(videoId: videoId)
+        guard info?.video.id == videoId, found.count > 1 else { return }
+        collaborators = found
+    }
+
     /// The next page of related videos, once the end of the list is reached.
     func loadMoreRelated() async {
         guard let token = relatedContinuation, !isLoadingRelated, let videoId = info?.video.id else { return }
@@ -548,6 +562,7 @@ final class PlayerController {
         relatedLoadFailed = false
         commentsToken = nil
         commentsTurnedOff = false
+        collaborators = []
         likeCount = nil
         subscriberText = nil
         liveChatToken = nil
