@@ -88,7 +88,7 @@ enum SharedRecommendations {
         try await started().importBrain(json: json).boolValue
     }
 
-    private static func sharedVideo(_ video: CoreVideo) -> SharedVideo {
+    static func sharedVideo(_ video: CoreVideo) -> SharedVideo {
         SharedVideo(
             id: video.id,
             title: video.title,

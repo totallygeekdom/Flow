@@ -86,6 +86,9 @@ struct SettingsView: View {
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }
 
+            HomeSettings()
+                .tabItem { Label("Home", systemImage: "house") }
+
             ActionButtonsSettings()
                 .tabItem { Label("Buttons", systemImage: "hand.thumbsup") }
 
@@ -144,5 +147,39 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 520, height: 480)
+    }
+}
+
+/// Android's Home settings, with its starting values.
+private struct HomeSettings: View {
+    @AppStorage("homeSubscriptionsEnabled") private var subscriptionsOnHome = true
+    @AppStorage("homeShortsShelfEnabled") private var shortsShelf = true
+    @AppStorage("continueWatchingEnabled") private var continueWatching = true
+    @AppStorage("homeNewVideosButtonEnabled") private var newVideosButton = true
+    @AppStorage("hideWatchedVideosFromHome") private var hideWatched = false
+    @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
+    @AppStorage("watchedThreshold") private var watchedThreshold = "ALMOST_FINISHED"
+
+    var body: some View {
+        Form {
+            Toggle(isOn: $subscriptionsOnHome) {
+                Text("Subscriptions on Home")
+                Text("Mix videos from channels you follow into Home")
+            }
+            Toggle("Home screen shorts shelf", isOn: $shortsShelf)
+            Toggle("Continue watching", isOn: $continueWatching)
+            Toggle(isOn: $newVideosButton) {
+                Text("New videos button")
+                Text("Show a button when a fresher feed is ready")
+            }
+            Toggle("Hide watched videos from Home", isOn: $hideWatched)
+            Toggle("Hide watched Shorts", isOn: $hideWatchedShorts)
+            Picker("Mark as watched when", selection: $watchedThreshold) {
+                Text("90% played").tag("PERCENT_90")
+                Text("95% played").tag("PERCENT_95")
+                Text("99% played").tag("PERCENT_99")
+                Text("Almost finished (last minute)").tag("ALMOST_FINISHED")
+            }
+        }
     }
 }

@@ -19,12 +19,8 @@ final class LibraryModel {
     var nameRequest: PlaylistNameRequest?
 
     private(set) var subscriptionFeed: [Video] = []
-    private(set) var homeFeed: [Video] = []
     private(set) var isLoadingSubscriptions = false
-    private(set) var isLoadingHome = false
     private(set) var lastError: String?
-    /// Set after you watch something, so Home refreshes itself next time it appears.
-    private(set) var homeIsStale = false
     /// What Android's FlowNeuro has learned, read after each change while the shared engine is on.
     private var sharedInterests: [String]?
     private var sharedTotalInteractions: Int?
@@ -54,6 +50,7 @@ final class LibraryModel {
             data.subscriptions.removeAll { $0.id == channel.id }
             subscriptionFeed.removeAll { $0.channelId == channel.id }
             learn(.unsubscribed, video: probe)
+            home.dropChannel(channel.id)
         } else {
             data.subscriptions.append(channel)
             data.subscriptions.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -88,69 +85,19 @@ final class LibraryModel {
 
     // MARK: Home
 
-    /// Builds the Home feed: candidates from your subscriptions, videos
-    /// related to what you watched last, and searches for your top interests,
-    /// all ranked by FlowNeuro.
-    func refreshHome() async {
-        guard !isLoadingHome else { return }
-        isLoadingHome = true
-        homeIsStale = false
-        lastError = nil
-        defer { isLoadingHome = false }
+    /// Android's Home, run by the shared core.
+    let home = HomeModel()
 
-        if subscriptionFeed.isEmpty, !data.subscriptions.isEmpty { await refreshSubscriptions() }
-        let seeds = data.history.prefix(3).map(\.video.id)
-        let queries = await discoveryQueries(limit: 3)
-
-        let (found, firstError) = await withTaskGroup(of: Result<[Video], Error>.self) { group in
-            for id in seeds {
-                group.addTask {
-                    do { return .success(try await InnerTube.shared.related(videoId: id)) } catch { return .failure(error) }
-                }
-            }
-            for query in queries {
-                group.addTask {
-                    do { return .success(try await InnerTube.shared.search(query)) } catch { return .failure(error) }
-                }
-            }
-            var all: [Video] = []
-            var firstError: Error?
-            for await result in group {
-                switch result {
-                case .success(let videos): all += videos
-                case .failure(let error): firstError = firstError ?? error
-                }
-            }
-            return (all, firstError)
-        }
-
-        // Videos you've already started are in Library; Home is for new ones.
-        let watched = Set(data.history.map(\.video.id))
-        let candidates = visible(subscriptionFeed + found).filter { !watched.contains($0.id) }
-        if candidates.isEmpty, !(seeds.isEmpty && queries.isEmpty) {
-            lastError = firstError.map { "Couldn't reach YouTube: \($0.localizedDescription)" } ?? "Couldn't reach YouTube."
-        }
-        homeFeed = Array(await rank(candidates).prefix(60))
+    func showHome() {
+        // Android keeps the followed channels' uploads stored; fill them if they haven't loaded yet.
+        if subscriptionFeed.isEmpty, !data.subscriptions.isEmpty { Task { await refreshSubscriptions() } }
+        home.show(data: data, feed: subscriptionFeed)
         refreshSharedStats()
     }
 
-    private func discoveryQueries(limit: Int) async -> [String] {
-        if SharedRecommendations.isEnabled {
-            do { return try await SharedRecommendations.discoveryQueries(limit: limit) } catch {
-                print("Shared FlowNeuro: discovery queries failed, using the Swift engine: \(error)")
-            }
-        }
-        return neuro.discoveryQueries(limit: limit)
-    }
-
-    private func rank(_ candidates: [Video]) async -> [Video] {
-        let subscribed = Set(data.subscriptions.map(\.id))
-        if SharedRecommendations.isEnabled {
-            do { return try await SharedRecommendations.rank(candidates, subscribedChannels: subscribed) } catch {
-                print("Shared FlowNeuro: ranking failed, using the Swift engine: \(error)")
-            }
-        }
-        return neuro.rank(candidates, subscribedChannels: subscribed)
+    /// Passes Home the current library and settings.
+    func updateHome() {
+        home.update(data: data, feed: subscriptionFeed)
     }
 
     // MARK: Recommendations
@@ -201,6 +148,7 @@ final class LibraryModel {
 
     func didStartWatching(_ video: Video) {
         data.recordWatch(video)
+        home.opened(video.id)
         sharedNeuro("open") { try await SharedRecommendations.opened(video) }
         save()
     }
@@ -221,8 +169,6 @@ final class LibraryModel {
         case .skipped: learn(.skipped, video: video)
         case nil: break
         }
-        // What you just watched changes your recommendations; Home rebuilds when next shown.
-        if signal != nil { homeIsStale = true }
         save()
     }
 
@@ -245,7 +191,6 @@ final class LibraryModel {
     func toggleLike(_ video: Video, description: String? = nil, learns: Bool = true) {
         if data.toggleLike(video), learns {
             learn(.liked, video: video, description: description)
-            homeIsStale = true
         }
         save()
     }
@@ -255,7 +200,6 @@ final class LibraryModel {
     func toggleDislike(_ video: Video, description: String? = nil) {
         if data.toggleDislike(video.id) {
             learn(.disliked, video: video, description: description)
-            homeIsStale = true
         }
         save()
     }
@@ -267,6 +211,7 @@ final class LibraryModel {
         if watched, played >= 0.2 { learn(.watched(progress: played), video: video) }
         data.setWatched(watched, video: video)
         save()
+        if watched { home.markedWatched(video.id) }
     }
 
     /// "I want more like this" on a video card: a like for FlowNeuro, not added to Liked.
@@ -322,14 +267,14 @@ final class LibraryModel {
 
     func notInterested(_ video: Video) {
         learn(.notInterested, video: video)
-        homeFeed.removeAll { $0.id == video.id }
+        home.notInterested(video)
         save()
     }
 
     /// Hides a channel everywhere: Home, Subscriptions and related lists.
     func blockChannel(_ channel: Channel) {
         data.blockChannel(channel)
-        homeFeed.removeAll { $0.channelId == channel.id }
+        home.dropChannel(channel.id)
         subscriptionFeed.removeAll { $0.channelId == channel.id }
         save()
     }
@@ -387,15 +332,16 @@ final class LibraryModel {
     func resetRecommendations() {
         neuro.reset()
         sharedNeuro("reset") { try await SharedRecommendations.reset() }
-        homeFeed = []
         save()
+        home.refresh()
     }
 
     /// Swaps in a whole library: importing a backup, or undoing that. Throws, changing nothing, if it can't be saved.
     func replaceLibrary(with newData: LibraryData) throws {
         try dataStore.save(newData)
         data = newData
-        homeIsStale = true
+        updateHome()
+        home.refresh()
         Task { await refreshSubscriptions() }
     }
 
@@ -403,6 +349,7 @@ final class LibraryModel {
         do {
             try dataStore.save(data)
             try brainStore.save(neuro.brain)
+            updateHome()
         } catch {
             lastError = "Couldn't save your library: \(error.localizedDescription)"
         }
