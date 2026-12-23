@@ -256,6 +256,8 @@ public enum BackupSettings {
         .toggle("channelShortsTabWhenHidden", "channel_shorts_tab_when_hidden"),
         Rule(mac: "channelWatchFilter") { $0.strings?["channel_watch_filter"].map(Value.string) },
         .toggle("hideMembersOnly", "hide_members_only"),
+        .toggle("shareWithoutText", "share_without_text"),
+        .text("exploreStartCategory", "explore_start_category"),
         .toggle("notificationsEnabled", "notifications_enabled"),
         .toggle("notifNewVideosEnabled", "notif_new_videos_enabled"),
         .toggle("notifShortsEnabled", "notif_shorts_enabled"),

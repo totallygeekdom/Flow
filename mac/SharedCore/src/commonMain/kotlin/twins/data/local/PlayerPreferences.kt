@@ -43,7 +43,7 @@ class PlayerPreferences(@Suppress("UNUSED_PARAMETER") context: Context) {
     val subscriptionShowLive = boolean("subsShowLive", true)
     val subscriptionShowUpcoming = boolean("subsShowUpcoming", true)
     private val subscriptionShowShorts = boolean("subsShowShorts", true)
-    private val shortsContentEnabled = boolean("shortsEnabled", true)
+    private val shortsContentEnabled = boolean("shortsContentEnabled", true)
     private val shortsShelfEnabled = boolean("subsShortsShelf", true)
     val effectiveSubscriptionShowShorts = combine(shortsContentEnabled, subscriptionShowShorts) { all, own -> all && own }
     val effectiveShortsShelfEnabled = combine(shortsContentEnabled, shortsShelfEnabled) { all, own -> all && own }

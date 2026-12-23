@@ -10,6 +10,9 @@ extension SettingsPage {
             ContentSettings.hideWatchedHome, ContentSettings.watchedThreshold,
             ContentSettings.hideWatched, ContentSettings.hideWatchedSuggestions, ContentSettings.hideUnplayable, ContentSettings.refreshOnLaunch,
             ContentSettings.hideWatchedShorts, ContentSettings.personalNotes, ContentSettings.videoNotes,
+            ContentSettings.hideMembersOnly, ContentSettings.channelVideosTab, ContentSettings.showShorts,
+            ContentSettings.channelShortsTab, ContentSettings.searchShorts, ContentSettings.shareWithoutText,
+            ContentSettings.exploreStart,
         ]
     ) { ContentSettings() }
 }
@@ -33,6 +36,14 @@ struct ContentSettings: View {
     static let refreshOnLaunch = SettingInfo("Refresh subscriptions at startup", "Check your subscription feed when the app opens")
     static let hideWatchedSuggestions = SettingInfo("Hide watched videos from suggestions",
                                                     "Keep them out of Up next and autoplay")
+    static let hideMembersOnly = SettingInfo("Hide members-only videos", "In search, channels, Home and suggestions")
+    static let channelVideosTab = SettingInfo("Open channels on Videos", "Start on Videos instead of Home")
+    static let showShorts = SettingInfo("Show Shorts", "Hide Shorts everywhere. Saved Shorts and history are kept.")
+    static let channelShortsTab = SettingInfo("Shorts tab on channels", "Keep a channel's Shorts tab while Shorts are hidden")
+    static let searchShorts = SettingInfo("Shorts in search", "Keep the Shorts chip in search while Shorts are hidden")
+    static let shareWithoutText = SettingInfo("Share links without text",
+                                              "Share just the video link, without the “Check out this video” message")
+    static let exploreStart = SettingInfo("Open Explore on", "The category Explore shows first")
     static let hideWatchedShorts = SettingInfo("Hide watched Shorts", "Keep Shorts you finished out of shelves and the Shorts feed")
     static let personalNotes = SettingInfo("Personal notes", "Keep private notes on channels and videos")
     static let videoNotes = SettingInfo("Video notes", "Show a note in the video description", keywords: ["personal notes"])
@@ -49,6 +60,13 @@ struct ContentSettings: View {
     @AppStorage("hideUnplayableSubscriptions") private var hideUnplayableSubscriptions = false
     @AppStorage("refreshSubscriptionsOnLaunch") private var refreshSubscriptionsOnLaunch = false
     @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
+    @AppStorage("hideMembersOnly") private var hideMembersOnly = false
+    @AppStorage("channelOpensOnVideos") private var channelOpensOnVideos = false
+    @AppStorage("shortsContentEnabled") private var showsShorts = true
+    @AppStorage("channelShortsTabWhenHidden") private var channelShortsTab = false
+    @AppStorage("searchShortsWhenHidden") private var searchShorts = false
+    @AppStorage("shareWithoutText") private var shareWithoutText = false
+    @AppStorage("exploreStartCategory") private var exploreStart = "LAST"
     @AppStorage("hideWatchedSuggestions") private var hideWatchedSuggestions = false
     @AppStorage("videoNotesEnabled") private var videoNotesEnabled = true
     @AppStorage("notesEnabled") private var notesEnabled = true
@@ -66,6 +84,10 @@ struct ContentSettings: View {
 
     var body: some View {
         Form {
+            Section("Everywhere") {
+                SettingToggle(Self.hideMembersOnly, isOn: $hideMembersOnly)
+                    .onChange(of: hideMembersOnly) { library.updateHome() }
+            }
             Section("Home") {
                 SettingPicker(Self.region, selection: $region) {
                     ForEach(regions, id: \.code) { Text($0.name).tag($0.code) }
@@ -90,7 +112,19 @@ struct ContentSettings: View {
                 SettingToggle(Self.hideUnplayable, isOn: $hideUnplayableSubscriptions)
                 SettingToggle(Self.refreshOnLaunch, isOn: $refreshSubscriptionsOnLaunch)
             }
+            Section("Channels") {
+                SettingToggle(Self.channelVideosTab, isOn: $channelOpensOnVideos)
+            }
             Section("Shorts") {
+                SettingToggle(Self.showShorts, isOn: $showsShorts)
+                    .onChange(of: showsShorts) { library.updateHome() }
+                // As on Android, these show as on while Shorts themselves are.
+                SettingToggle(Self.channelShortsTab, isOn: Binding(
+                    get: { channelShortsTab || showsShorts }, set: { channelShortsTab = $0 }))
+                    .disabled(showsShorts)
+                SettingToggle(Self.searchShorts, isOn: Binding(
+                    get: { searchShorts || showsShorts }, set: { searchShorts = $0 }))
+                    .disabled(showsShorts)
                 SettingToggle(Self.hideWatchedShorts, isOn: $hideWatchedShorts)
             }
             Section("Watched videos") {
@@ -100,6 +134,15 @@ struct ContentSettings: View {
                     Text("95% played").tag("PERCENT_95")
                     Text("99% played").tag("PERCENT_99")
                     Text("Almost finished (last minute)").tag("ALMOST_FINISHED")
+                }
+            }
+            Section("Sharing") {
+                SettingToggle(Self.shareWithoutText, isOn: $shareWithoutText)
+            }
+            Section("Explore") {
+                SettingPicker(Self.exploreStart, selection: $exploreStart) {
+                    Text("Last category").tag("LAST")
+                    ForEach(ExploreCategory.allCases) { Text($0.title).tag($0.rawValue.uppercased()) }
                 }
             }
             Section("Personal notes") {

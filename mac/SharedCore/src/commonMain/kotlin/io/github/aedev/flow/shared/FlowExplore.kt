@@ -1,5 +1,6 @@
 package io.github.aedev.flow.shared
 
+import io.github.aedev.flow.data.contentfilter.isMembersOnly
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.innertube.pages.channel.ChannelTabContent
 import io.github.aedev.flow.innertube.pages.channel.ChannelTabKind
@@ -75,8 +76,12 @@ object FlowExplore {
         YouTube.channelTab(browseId, params, FeedItemOwner(id = browseId), ChannelTabKind.Videos).getOrThrow().toExplorePage()
 }
 
+/** Explore leaves out members-only videos when the setting says so, as on Android. */
+private fun List<FeedItem>.withoutHidden(): List<FeedItem> =
+    if (KeyValueStore.boolean("hideMembersOnly")) filterNot(FeedItem::isMembersOnly) else this
+
 private fun sharedShelf(shelf: FeedShelf): SharedShelf? {
-    val videos = shelf.items.mapNotNull(FeedItem::videoOrNull).map(::sharedVideo)
+    val videos = shelf.items.withoutHidden().mapNotNull(FeedItem::videoOrNull).map(::sharedVideo)
     if (videos.isEmpty()) return null
     return SharedShelf(shelf.title.orEmpty(), videos, shelf.moreParams)
 }
@@ -85,6 +90,6 @@ private fun ChannelTabContent.toExplorePage() =
     SharedExplorePage(
         title = null,
         shelves = emptyList(),
-        videos = (items + sections.flatMap { it.items }).mapNotNull(FeedItem::videoOrNull).map(::sharedVideo),
+        videos = (items + sections.flatMap { it.items }).withoutHidden().mapNotNull(FeedItem::videoOrNull).map(::sharedVideo),
         continuation = continuation,
     )
