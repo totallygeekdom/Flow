@@ -112,6 +112,8 @@ struct SearchView: View {
     @State private var isSearching = false
     @State private var errorMessage: String?
     @State private var lastQuery = ""
+    /// Counts searches, so an older one that answers late can't replace newer results.
+    @State private var searchNumber = 0
     @State private var suggestions: [String] = []
     /// The filter chosen from the toolbar menu; nil searches unfiltered.
     @State private var filterParams: String?
@@ -125,7 +127,13 @@ struct SearchView: View {
             if isSearching {
                 ProgressView("Searching…")
             } else if let errorMessage {
-                ContentUnavailableView("Search Failed", systemImage: "wifi.exclamationmark", description: Text(errorMessage))
+                ContentUnavailableView {
+                    Label("Search Failed", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(errorMessage)
+                } actions: {
+                    Button("Try Again") { Task { await search(lastQuery, keepingFilter: true) } }
+                }
             } else if lastQuery.isEmpty {
                 ContentUnavailableView(
                     "Search YouTube",
@@ -195,12 +203,11 @@ struct SearchView: View {
     }
 
     private func loadMore() async {
-        guard let token = results.continuation,
-              let more = try? await nextPage(token) else {
-            results.continuation = nil
-            return
-        }
-        results.append(more)
+        guard let token = results.continuation else { return }
+        let number = searchNumber
+        let more = try? await nextPage(token)
+        guard number == searchNumber else { return }
+        if let more { results.append(more) } else { results.continuation = nil }
     }
 
     private func nextPage(_ token: String) async throws -> SearchResults {
@@ -215,14 +222,19 @@ struct SearchView: View {
             filterGroups = []
         }
         lastQuery = query
+        searchNumber += 1
+        let number = searchNumber
         library.didSearch(query)
         isSearching = true
         errorMessage = nil
-        defer { isSearching = false }
+        defer { if number == searchNumber { isSearching = false } }
         do {
-            results = try await SharedEngine.searchVideos(query, params: filterParams)
+            let found = try await SharedEngine.searchVideos(query, params: filterParams)
+            guard number == searchNumber else { return }
+            results = found
             if !results.filterGroups.isEmpty { filterGroups = results.filterGroups }
         } catch {
+            guard number == searchNumber else { return }
             errorMessage = error.localizedDescription
         }
     }
