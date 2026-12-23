@@ -136,8 +136,24 @@ public struct LibraryData: Codable, Sendable, Equatable {
     public var savedPlaylists: [Playlist] = []
     /// Playlists you made yourself.
     public var userPlaylists: [UserPlaylist] = []
+    /// Channels you blocked: their videos are hidden from Home, Subscriptions and related lists.
+    public var blockedChannels: [Channel] = []
 
     public init() {}
+
+    public func isBlocked(_ channelId: String?) -> Bool {
+        guard let channelId else { return false }
+        return blockedChannels.contains { $0.id == channelId }
+    }
+
+    public mutating func blockChannel(_ channel: Channel) {
+        guard !isBlocked(channel.id) else { return }
+        blockedChannels.append(channel)
+    }
+
+    public mutating func unblockChannel(_ id: String) {
+        blockedChannels.removeAll { $0.id == id }
+    }
 
     /// Reads every field if present, so files saved by older versions still load.
     public init(from decoder: Decoder) throws {
@@ -148,6 +164,7 @@ public struct LibraryData: Codable, Sendable, Equatable {
         watchLater = try container.decodeIfPresent([Video].self, forKey: .watchLater) ?? []
         savedPlaylists = try container.decodeIfPresent([Playlist].self, forKey: .savedPlaylists) ?? []
         userPlaylists = try container.decodeIfPresent([UserPlaylist].self, forKey: .userPlaylists) ?? []
+        blockedChannels = try container.decodeIfPresent([Channel].self, forKey: .blockedChannels) ?? []
     }
 
     /// Makes an empty playlist and returns its id.

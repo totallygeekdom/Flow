@@ -35,6 +35,19 @@ final class VideoTests: XCTestCase {
         XCTAssertTrue(data.userPlaylists.isEmpty)
     }
 
+    func testBlockedChannels() throws {
+        var data = LibraryData()
+        data.blockChannel(Channel(id: "UC1", name: "One"))
+        data.blockChannel(Channel(id: "UC1", name: "One"))
+        XCTAssertEqual(data.blockedChannels.count, 1)
+        XCTAssertTrue(data.isBlocked("UC1"))
+        XCTAssertFalse(data.isBlocked(nil))
+        let reloaded = try JSONDecoder().decode(LibraryData.self, from: JSONEncoder().encode(data))
+        XCTAssertTrue(reloaded.isBlocked("UC1"))
+        data.unblockChannel("UC1")
+        XCTAssertFalse(data.isBlocked("UC1"))
+    }
+
     func testCaptionCues() throws {
         let json = #"{"events":[{"tStartMs":0,"dDurationMs":1000},{"tStartMs":1000,"dDurationMs":2000,"segs":[{"utf8":"Hello "},{"utf8":"world"}]},{"tStartMs":4000,"dDurationMs":1000,"segs":[{"utf8":"Bye"}]}]}"#
         let cues = CaptionParser.cues(from: Data(json.utf8))

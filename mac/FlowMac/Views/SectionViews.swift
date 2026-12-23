@@ -61,6 +61,8 @@ struct HomeView: View {
 
 struct SubscriptionsView: View {
     @Environment(LibraryModel.self) private var library
+    /// Like Android's "Hide watched" in the subscriptions feed.
+    @AppStorage("hideWatchedSubscriptions") private var hideWatched = true
 
     var body: some View {
         Group {
@@ -74,12 +76,14 @@ struct SubscriptionsView: View {
                 ProgressView("Loading your subscriptions…")
             } else {
                 ScrollView {
-                    VideoGrid(videos: library.subscriptionFeed)
+                    VideoGrid(videos: library.visible(library.subscriptionFeed, hideWatched: hideWatched))
                 }
             }
         }
         .navigationTitle("Subscriptions")
         .toolbar {
+            Toggle(isOn: $hideWatched) { Label("Hide Watched", systemImage: "eye.slash") }
+                .help("Hide videos you've already watched")
             Button { Task { await library.refreshSubscriptions() } } label: {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }

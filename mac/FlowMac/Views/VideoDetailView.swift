@@ -10,7 +10,7 @@ struct VideoDetailView: View {
     @Environment(LibraryModel.self) private var library
     /// Up next loads with the video, so it only shows once this page's video is playing.
     private var related: [Video] {
-        playerController.info?.video.id == video.id ? playerController.related : []
+        playerController.info?.video.id == video.id ? library.visible(playerController.related) : []
     }
     private var commentsToken: String? {
         playerController.info?.video.id == video.id ? playerController.commentsToken : nil

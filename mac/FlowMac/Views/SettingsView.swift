@@ -31,6 +31,19 @@ struct SettingsView: View {
                 Button("Reset Recommendations…", role: .destructive) { confirmingReset = true }
             }
             .tabItem { Label("Recommendations", systemImage: "sparkles") }
+
+            Form {
+                if library.data.blockedChannels.isEmpty {
+                    Text("No blocked channels. Right-click a video and choose Block Channel.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(library.data.blockedChannels) { channel in
+                    LabeledContent(channel.name) {
+                        Button("Unblock") { library.unblockChannel(channel.id) }
+                    }
+                }
+            }
+            .tabItem { Label("Blocked", systemImage: "nosign") }
             .onAppear { library.refreshSharedStats() }
             .confirmationDialog("Reset what FlowNeuro has learned?", isPresented: $confirmingReset) {
                 Button("Reset", role: .destructive) { library.resetRecommendations() }

@@ -122,7 +122,7 @@ final class LibraryModel {
 
         // Videos you've already started are in Library; Home is for new ones.
         let watched = Set(data.history.map(\.video.id))
-        let candidates = (subscriptionFeed + found).filter { !watched.contains($0.id) }
+        let candidates = visible(subscriptionFeed + found).filter { !watched.contains($0.id) }
         if candidates.isEmpty, !(seeds.isEmpty && queries.isEmpty) {
             lastError = firstError.map { "Couldn't reach YouTube: \($0.localizedDescription)" } ?? "Couldn't reach YouTube."
         }
@@ -277,6 +277,26 @@ final class LibraryModel {
         learn(.notInterested, video: video)
         homeFeed.removeAll { $0.id == video.id }
         save()
+    }
+
+    /// Hides a channel everywhere: Home, Subscriptions and related lists.
+    func blockChannel(_ channel: Channel) {
+        data.blockChannel(channel)
+        homeFeed.removeAll { $0.channelId == channel.id }
+        subscriptionFeed.removeAll { $0.channelId == channel.id }
+        save()
+    }
+
+    func unblockChannel(_ id: String) {
+        data.unblockChannel(id)
+        save()
+    }
+
+    /// Keeps the videos you want to see: not from blocked channels, and (by default)
+    /// not ones you've already started. `hideShorts` is for the Subscriptions feed.
+    func visible(_ videos: [Video], hideWatched: Bool = false) -> [Video] {
+        let watched = hideWatched ? Set(data.history.map(\.video.id)) : []
+        return videos.filter { !data.isBlocked($0.channelId) && !watched.contains($0.id) }
     }
 
     /// Takes one video out of History (and the resume position that went with it).
