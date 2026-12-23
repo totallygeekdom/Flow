@@ -16,6 +16,9 @@ public struct StreamFormat: Sendable, Hashable {
     /// Set on dubbed videos, which carry one audio stream per language.
     public var audioTrackID: String?
     public var audioTrackName: String?
+    /// Samples a second and the file's size in bytes, when YouTube says.
+    public var sampleRate: Int?
+    public var contentLength: Int64?
 
     public init(itag: Int, url: URL, mimeType: String, bitrate: Int, width: Int?, height: Int?,
                 qualityLabel: String?, isDefaultAudioTrack: Bool) {
