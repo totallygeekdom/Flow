@@ -9,6 +9,8 @@ struct SubscriptionsView: View {
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
+    @AppStorage("subsSearchOpensGlobal") private var searchOpensGlobal = false
+    @State private var isManaging = false
 
     private var model: SubscriptionsModel { library.subscriptions }
     private var state: SubscriptionsModel.State { library.subscriptions.state }
@@ -21,6 +23,8 @@ struct SubscriptionsView: View {
                     systemImage: "play.square.stack",
                     description: Text("Subscribe to channels to see their latest videos here")
                 )
+            } else if isManaging {
+                SubscriptionsManageView { isManaging = false }
             } else {
                 feed
             }
@@ -29,6 +33,9 @@ struct SubscriptionsView: View {
         .toolbar {
             IconButton("Toggle View Mode", systemImage: state.isGrid ? "list.bullet" : "square.grid.2x2") {
                 model.toggleViewMode()
+            }
+            IconButton(searchOpensGlobal ? "Search" : "Search Subscriptions", systemImage: "magnifyingglass") {
+                if searchOpensGlobal { appState.selectedSection = .search } else { isManaging = true }
             }
             IconButton("Refresh", systemImage: "arrow.clockwise", shortcut: "⌘R") {
                 model.refreshEverything()
@@ -96,6 +103,7 @@ struct SubscriptionsView: View {
                         Divider().frame(height: 56)
                     }
                     ForEach(others) { quickAccessItem($0) }
+                    allItem
                 }
                 .padding(.horizontal)
             }
@@ -146,6 +154,26 @@ struct SubscriptionsView: View {
             Button(item.isPinned ? "Unpin" : "Pin to start") { model.togglePin(item.id) }
             NavigationLink("Open channel", value: item.channel)
         }
+    }
+
+    /// The end of the Quick access row: every channel, on the Manage page.
+    private var allItem: some View {
+        Button {
+            isManaging = true
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: "square.grid.2x2")
+                    .font(.title2)
+                    .frame(width: 56, height: 56)
+                    .background(.quaternary, in: Circle())
+                Text("All")
+                    .font(.caption)
+                    .frame(width: 72)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .clickable()
     }
 
     private func chip(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {

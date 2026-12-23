@@ -18,9 +18,6 @@ struct SettingsView: View {
     @AppStorage("queueAutoplayEnabled") private var queueAutoplayEnabled = true
     @AppStorage("overlayNextPrevEnabled") private var overlayNextPrevEnabled = true
     @AppStorage("showRelatedVideos") private var showRelatedVideos = true
-    @AppStorage("hideWatchedSubscriptions") private var hideWatchedSubscriptions = false
-    @AppStorage("hideUnplayableSubscriptions") private var hideUnplayableSubscriptions = false
-    @AppStorage("refreshSubscriptionsOnLaunch") private var refreshSubscriptionsOnLaunch = false
     @AppStorage("shortsPlaybackMode") private var shortsPlaybackMode = "loop"
     @AppStorage("shortsAutoScrollSeconds") private var shortsAutoScrollSeconds = 10
     @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
@@ -135,22 +132,7 @@ struct SettingsView: View {
                 Text("Your subscriptions and history stay. Home starts learning from scratch.")
             }
 
-            Form {
-                Toggle("Hide watched videos", isOn: $hideWatchedSubscriptions)
-                Toggle("Hide unplayable videos", isOn: $hideUnplayableSubscriptions)
-                    .help("Hide videos YouTube wouldn't play for you (removed, private or region-locked)")
-                Toggle("Refresh on launch", isOn: $refreshSubscriptionsOnLaunch)
-                    .help("Otherwise subscriptions load the first time you open them")
-                if !library.data.shortsHiddenChannels.isEmpty {
-                    Section("Shorts hidden from") {
-                        ForEach(library.data.shortsHiddenChannels) { channel in
-                            LabeledContent(channel.name) {
-                                Button("Show") { library.setShortsHidden(false, for: channel) }
-                            }
-                        }
-                    }
-                }
-            }
+            SubscriptionSettingsView()
             .tabItem { Label("Subscriptions", systemImage: "play.square.stack") }
 
             Form {

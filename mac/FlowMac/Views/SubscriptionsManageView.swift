@@ -1,0 +1,143 @@
+import SwiftUI
+import FlowCore
+
+/// Android's Manage mode: search your channels, sort them, pin them and unsubscribe.
+struct SubscriptionsManageView: View {
+    let close: () -> Void
+
+    @Environment(AppState.self) private var appState
+    @Environment(LibraryModel.self) private var library
+    @State private var query = ""
+    @State private var unsubscribed: Channel?
+
+    private static let sortModes = [
+        ("DEFAULT", "Default"), ("NAME_ASC", "Name (A–Z)"),
+        ("RECENTLY_UPDATED", "Recently updated"), ("MOST_WATCHED", "Most watched"),
+    ]
+
+    private var model: SubscriptionsModel { library.subscriptions }
+    private var state: SubscriptionsModel.State { library.subscriptions.state }
+
+    private var filtered: [SubscriptionsModel.ChannelItem] {
+        query.trimmingCharacters(in: .whitespaces).isEmpty
+            ? state.channels
+            : state.channels.filter { $0.channel.name.localizedCaseInsensitiveContains(query) }
+    }
+
+    /// Pinned channels in pin order; hidden while searching, as on Android.
+    private var pinned: [SubscriptionsModel.ChannelItem] {
+        query.isEmpty ? Array(state.quickAccess.prefix(state.pinnedCount)) : []
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                IconButton("Back", systemImage: "chevron.left", action: close)
+                    .keyboardShortcut(.cancelAction)
+                TextField("Search subscriptions ...", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                Menu {
+                    Picker("Sort channels", selection: Binding(
+                        get: { state.sortMode },
+                        set: { model.setSortMode($0) }
+                    )) {
+                        ForEach(Self.sortModes, id: \.0) { Text($0.1).tag($0.0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Image(systemName: "arrow.up.arrow.down")
+                }
+                .menuStyle(.button)
+                .fixedSize()
+                .tooltip("Sort channels")
+            }
+            .padding()
+
+            List {
+                if !pinned.isEmpty {
+                    Section("Pinned") {
+                        ForEach(pinned) { row($0) }
+                            .onMove { from, to in
+                                var ids = pinned.map(\.id)
+                                ids.move(fromOffsets: from, toOffset: to)
+                                model.setPinnedOrder(ids)
+                            }
+                    }
+                }
+                Section(filtered.count == 1 ? "1 channel" : "\(filtered.count) channels") {
+                    ForEach(filtered) { row($0) }
+                    if filtered.isEmpty {
+                        Text("No subscriptions found")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if let channel = unsubscribed { undoBanner(channel) }
+        }
+        .task(id: unsubscribed) {
+            guard unsubscribed != nil else { return }
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { unsubscribed = nil }
+        }
+    }
+
+    private func row(_ item: SubscriptionsModel.ChannelItem) -> some View {
+        HStack(spacing: 14) {
+            Button {
+                appState.path.append(item.channel)
+            } label: {
+                HStack(spacing: 14) {
+                    ChannelAvatar(channel: item.channel, size: 40)
+                    Text(item.channel.name)
+                        .font(.headline)
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .clickable()
+
+            Menu {
+                actions(item)
+            } label: {
+                Text("Subscribed")
+            }
+            .fixedSize()
+        }
+        .padding(.vertical, 4)
+        .contextMenu { actions(item) }
+    }
+
+    @ViewBuilder
+    private func actions(_ item: SubscriptionsModel.ChannelItem) -> some View {
+        Button(item.isPinned ? "Unpin" : "Pin to start") { model.togglePin(item.id) }
+        Toggle("Hide Shorts from this channel", isOn: Binding(
+            get: { item.hidesShorts },
+            set: { library.setShortsHidden($0, for: item.channel) }
+        ))
+        Divider()
+        Button("Unsubscribe", role: .destructive) {
+            // The stored channel keeps its picture for Undo.
+            let channel = library.data.subscriptions.first { $0.id == item.id } ?? item.channel
+            library.toggleSubscription(channel)
+            unsubscribed = channel
+        }
+    }
+
+    private func undoBanner(_ channel: Channel) -> some View {
+        HStack(spacing: 16) {
+            Text("Unsubscribed from \(channel.name)")
+            Button("Undo") {
+                if !library.isSubscribed(channel.id) { library.toggleSubscription(channel) }
+                unsubscribed = nil
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.regularMaterial, in: Capsule())
+        .padding()
+    }
+}
