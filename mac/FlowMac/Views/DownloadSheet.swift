@@ -2,11 +2,14 @@ import FlowCore
 import SwiftUI
 
 /// Android's download sheet: a tile per resolution, then audio-only tiles, with the sound track
-/// and subtitle menus between.
+/// and subtitle menus between. A sheet over the window, or a panel beside the video.
 struct DownloadSheet: View {
     let video: Video
+    /// Set when it's a panel in the video page's side column, which has no sheet to dismiss.
+    var closePanel: (() -> Void)?
     @Environment(DownloadManager.self) private var downloads
     @Environment(\.dismiss) private var dismiss
+    private var inPanel: Bool { closePanel != nil }
     @AppStorage("defaultDownloadQuality") private var defaultQuality = "720p"
     @AppStorage("lastDownloadSubtitleLanguage") private var lastSubtitle = ""
     @State private var choices: DownloadChoices?
@@ -22,7 +25,16 @@ struct DownloadSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Download").font(.title2.bold())
+                HStack {
+                    Text("Download").font(inPanel ? .headline : .title2.bold())
+                    if inPanel {
+                        Spacer()
+                        Button(action: close) { Image(systemName: "xmark") }
+                            .buttonStyle(.plain)
+                            .tooltip("Close")
+                            .clickable()
+                    }
+                }
                 Text(video.title).lineLimit(2)
                 Text(video.channelName).foregroundStyle(.secondary)
                 folderLine
@@ -44,15 +56,17 @@ struct DownloadSheet: View {
             }
             Divider()
             HStack {
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel, action: close).keyboardShortcut(.cancelAction)
                 Spacer()
                 Button(buttonTitle) { download() }
-                    .keyboardShortcut(.defaultAction)
+                    // Beside the video, Return is left to the rest of the page.
+                    .keyboardShortcut(inPanel ? nil : .defaultAction)
+                    .buttonStyle(.borderedProminent)
                     .disabled(choices == nil)
             }
             .padding()
         }
-        .frame(width: 520, height: 560)
+        .frame(width: inPanel ? nil : 520, height: inPanel ? nil : 560)
         .task { await load() }
     }
 
@@ -75,7 +89,7 @@ struct DownloadSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             if !choices.videos.isEmpty {
                 Text("Video").font(.headline)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3)) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: inPanel ? 2 : 3)) {
                     ForEach(choices.videos) { best in
                         let item = option(at: best, in: choices)
                         tile(item.label, detail: size(item.bytes), badge: item.badge,
@@ -238,6 +252,10 @@ struct DownloadSheet: View {
                 subtitleTranslated: subtitle?.isTranslated ?? false)
         }
         downloads.enqueue(video, request)
-        dismiss()
+        close()
+    }
+
+    private func close() {
+        if let closePanel { closePanel() } else { dismiss() }
     }
 }

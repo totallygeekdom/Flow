@@ -10,6 +10,7 @@ struct VideoDetailView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
+    @Environment(DownloadManager.self) private var downloads
     @AppStorage("showRelatedVideos") private var showRelated = true
     /// Android's "Return YouTube Dislike" setting (on by default).
     @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
@@ -25,6 +26,8 @@ struct VideoDetailView: View {
     /// The one-column page folds comments to their latest one until you open them.
     @State private var commentsOpen = false
     @State private var isFullScreen = false
+    /// Whether the page is wide enough for a side column, where the download choices go.
+    @State private var hasRoomBeside = false
     @State private var comments = CommentsStore()
     /// How deep this page sits in the navigation stack, to tell when it's been popped.
     @State private var pageDepth = Int.max
@@ -44,16 +47,31 @@ struct VideoDetailView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            if appState.isTheaterMode, isFullScreen {
-                player(openChapters: nil, openComments: nil)
-            } else {
-                page(size: geometry.size)
+            Group {
+                if appState.isTheaterMode, isFullScreen {
+                    player(openChapters: nil, openComments: nil)
+                } else {
+                    page(size: geometry.size)
+                }
             }
+            .onChange(of: geometry.size.width >= 840 && !(appState.isTheaterMode && isFullScreen), initial: true) { _, room in
+                hasRoomBeside = room
+                hostDownloads()
+            }
+        }
+        // One panel at a time: the download choices and the chapter list take turns.
+        .onChange(of: downloadOpen) { _, open in
+            if open { showsChapters = false }
+        }
+        .onChange(of: showsChapters) { _, open in
+            if open, downloadOpen { downloads.sheetVideo = nil }
         }
         .pageSelection()
         .navigationTitle(shown.title)
         // `.task(id:)` runs when the view appears and again if the id changes.
-        .onChange(of: video.id) {
+        .onChange(of: video.id) { old, _ in
+            if downloads.sheetVideo?.id == old { downloads.sheetVideo = nil }
+            hostDownloads()
             showsChapters = false
             descriptionOpen = false
             commentsOpen = false
@@ -83,17 +101,41 @@ struct VideoDetailView: View {
         .onAppear {
             playerController.setPage(pageID, visible: true)
             pageDepth = appState.path.count
+            hostDownloads()
         }
         // `onDisappear` only fires once the pop animation has finished, which left the mini
         // player missing for a moment after leaving. Notice the pop as soon as it starts.
         .onChange(of: appState.path.count) { _, count in
             if count < pageDepth { playerController.setPage(pageID, visible: false) }
+            // Covered or popped, the panel closes rather than turning into a sheet.
+            if count == pageDepth { hostDownloads() } else { leaveDownloads() }
         }
         .onDisappear {
             appState.isTheaterMode = false
+            leaveDownloads()
             // Keeps playing in the mini player.
             playerController.setPage(pageID, visible: false)
         }
+    }
+
+    private var downloadOpen: Bool {
+        downloads.panelHost == video.id && downloads.sheetVideo?.id == video.id
+    }
+
+    /// Takes the download choices for this video while there's a column to put them in. A
+    /// window made narrow gets the sheet back.
+    private func hostDownloads() {
+        if hasRoomBeside {
+            downloads.panelHost = video.id
+        } else if downloads.panelHost == video.id {
+            downloads.panelHost = nil
+        }
+    }
+
+    private func leaveDownloads() {
+        guard downloads.panelHost == video.id else { return }
+        if downloads.sheetVideo?.id == video.id { downloads.sheetVideo = nil }
+        downloads.panelHost = nil
     }
 
     /// The chapters belong to this page's video once it's the one loaded.
@@ -110,7 +152,7 @@ struct VideoDetailView: View {
         let wide = size.width >= 840
         let theater = appState.isTheaterMode
         let chaptersOpen = showsChapters && hasChapters
-        let hasSide = wide && (showRelated || playerController.queue.isVisible || chaptersOpen)
+        let hasSide = wide && (showRelated || playerController.queue.isVisible || chaptersOpen || downloadOpen)
         let sideWidth = min(max(size.width * 0.3, 320), 420)
         let mainWidth = size.width - 40 - (hasSide ? sideWidth + 20 : 0)
         // The player fills its column, but leaves the title in view.
@@ -203,10 +245,18 @@ struct VideoDetailView: View {
         .background(.black)
     }
 
-    /// The queue, then chapters when open, then related videos.
+    /// The queue, then chapters when open, then related videos. The download choices, when
+    /// open, stand in for the queue.
     @ViewBuilder
     private func sideContent(asGrid: Bool, panelHeight: CGFloat?) -> some View {
-        QueueColumn(height: panelHeight ?? 400)
+        if downloadOpen {
+            DownloadSheet(video: shown) { downloads.sheetVideo = nil }
+                .frame(height: max(panelHeight ?? 0, 480))
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+                .id(video.id)
+        } else {
+            QueueColumn(height: panelHeight ?? 400)
+        }
         if showsChapters, hasChapters {
             ChaptersPanel { showsChapters = false }
                 .frame(height: panelHeight ?? 440)

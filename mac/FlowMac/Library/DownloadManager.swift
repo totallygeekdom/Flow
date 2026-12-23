@@ -79,6 +79,8 @@ final class DownloadManager {
     @ObservationIgnored private var declined: Set<String> = []
     /// The video whose download sheet is open.
     var sheetVideo: Video?
+    /// The video whose page shows those choices beside it, so no sheet goes over the window.
+    var panelHost: String?
     private var finishing: Set<String> = []
     private var started: Set<String> = []
     private var waitingText: [String: String] = [:]

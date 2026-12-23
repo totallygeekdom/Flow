@@ -135,7 +135,10 @@ struct ContentView: View {
         .onChange(of: library.data.watchLater) { _, videos in downloads.playlistChanged(id: "Watch Later", videos: videos) }
         .onChange(of: library.data.liked) { _, videos in downloads.playlistChanged(id: "Liked Videos", videos: videos) }
         // The Download button's sheet, for whichever page asked.
-        .sheet(item: Binding(get: { downloads.sheetVideo }, set: { downloads.sheetVideo = $0 })) { video in
+        .sheet(item: Binding(
+            get: { downloads.sheetVideo.flatMap { $0.id == downloads.panelHost ? nil : $0 } },
+            set: { downloads.sheetVideo = $0 }
+        )) { video in
             DownloadSheet(video: video)
         }
         // Asks for a playlist's name when something sets `library.nameRequest`.
