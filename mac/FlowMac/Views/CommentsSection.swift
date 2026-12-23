@@ -103,6 +103,7 @@ private struct CommentRow: View {
                                 Label(count, systemImage: showsReplies ? "chevron.up" : "chevron.down")
                             }
                             .buttonStyle(.link)
+                            .clickable()
                         } else {
                             Text(count)
                         }
@@ -125,11 +126,13 @@ private struct CommentRow: View {
             if repliesFailed {
                 Button("Couldn't load replies. Try Again") { repliesFailed = false }
                     .buttonStyle(.link)
+                    .clickable()
             } else if replies.isEmpty {
                 LoadMoreRow { await loadReplies(firstToken) }
             } else if let next = nextRepliesToken {
                 Button("Show More Replies") { Task { await loadReplies(next) } }
                     .buttonStyle(.link)
+                    .clickable()
             }
         }
         .padding(.top, 6)
@@ -157,6 +160,7 @@ private struct CommentRow: View {
                 name
             }
             .buttonStyle(.plain)
+            .clickable()
         } else {
             name
         }

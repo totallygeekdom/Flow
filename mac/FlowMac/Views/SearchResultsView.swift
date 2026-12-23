@@ -108,6 +108,7 @@ struct ChannelRow: View {
                     Spacer()
                 }
                 .contentShape(Rectangle())
+                .clickable()
             }
             .buttonStyle(.plain)
             SubscribeButton(channel: channel)
@@ -141,6 +142,7 @@ struct ShortCard: View {
             }
         }
         .contentShape(Rectangle())
+        .clickable()
     }
 }
 
@@ -178,5 +180,6 @@ struct PlaylistCard: View {
             }
         }
         .contentShape(Rectangle())
+        .clickable()
     }
 }

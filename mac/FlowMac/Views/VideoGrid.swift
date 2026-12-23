@@ -82,6 +82,7 @@ private struct CardFeedback: View {
             }
             .controlSize(.small)
             .lineLimit(1)
+            .clickable()
         }
     }
 }
@@ -134,6 +135,7 @@ struct VideoCard: View {
             }
         }
         .contentShape(Rectangle())
+        .clickable()
         .task(id: video.id) {
             guard dearrowEnabled, !video.isShort else { return }
             branding = await DeArrow.branding(for: video.id)

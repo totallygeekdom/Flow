@@ -6,7 +6,6 @@ import SwiftUI
 /// relaunches with no extra code.
 struct SettingsView: View {
     @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = true
-    @AppStorage("preferredQuality") private var preferredQuality = "1080p"
     // Every default below matches Android Flow's.
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
@@ -26,8 +25,12 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Form {
-                Picker("Preferred quality", selection: $preferredQuality) {
-                    ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag("\($0)p") }
+                // Bound to the player, so the change applies to the video that's playing.
+                Picker("Preferred quality", selection: Binding(
+                    get: { playerController.maxHeight },
+                    set: { playerController.maxHeight = $0 }
+                )) {
+                    ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
                 }
                 Toggle("Autoplay next video", isOn: Binding(
                     get: { playerController.autoplay },
@@ -37,8 +40,8 @@ struct SettingsView: View {
                 Picker("Skip length", selection: $skipSeconds) {
                     ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
                 }
-                Toggle("Show frame-step buttons", isOn: $frameStepButtons)
-                    .help("Adds previous and next frame buttons to the player")
+                Toggle("Frame step buttons", isOn: $frameStepButtons)
+                    .help("Show step-back and step-forward arrows while paused")
                 Toggle("Show related videos", isOn: $showRelatedVideos)
                     .help("The Up next list under a video")
                 Picker("Mini player size", selection: $miniPlayerScale) {
@@ -69,6 +72,12 @@ struct SettingsView: View {
                 Button("Reset Recommendations…", role: .destructive) { confirmingReset = true }
             }
             .tabItem { Label("Recommendations", systemImage: "sparkles") }
+            .onAppear { library.refreshSharedStats() }
+            .confirmationDialog("Reset what FlowNeuro has learned?", isPresented: $confirmingReset) {
+                Button("Reset", role: .destructive) { library.resetRecommendations() }
+            } message: {
+                Text("Your subscriptions and history stay. Home starts learning from scratch.")
+            }
 
             Form {
                 Toggle("Hide watched videos", isOn: $hideWatchedSubscriptions)
@@ -100,12 +109,6 @@ struct SettingsView: View {
                 }
             }
             .tabItem { Label("Blocked", systemImage: "nosign") }
-            .onAppear { library.refreshSharedStats() }
-            .confirmationDialog("Reset what FlowNeuro has learned?", isPresented: $confirmingReset) {
-                Button("Reset", role: .destructive) { library.resetRecommendations() }
-            } message: {
-                Text("Your subscriptions and history stay. Home starts learning from scratch.")
-            }
 
             Form {
                 Text("Link this Mac to the Flow Android app. Coming in step 4.")

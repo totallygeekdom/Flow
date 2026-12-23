@@ -33,7 +33,8 @@ object SharedNeuro {
     suspend fun rank(candidates: List<SharedVideo>, subscribedChannelIds: List<String>): List<String> =
         lock.withLock { FlowNeuroEngine.rank(candidates.map(::androidVideo), subscribedChannelIds.toSet()).map { it.id } }
 
-    /** Learns from what the viewer did with [video]; [percentWatched] runs 0 to 100. */
+    /** Learns from what the viewer did with [video]; [percentWatched] is a share from 0 to 1,
+     * as Android's player and Shorts pass it, despite the name. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun record(video: SharedVideo, interaction: SharedInteraction, percentWatched: Float, description: String): Unit =
         lock.withLock { FlowNeuroEngine.onVideoInteraction(androidVideo(video, description), interaction.type, percentWatched) }

@@ -30,6 +30,7 @@ struct WatchActionRow<LikeDislike: View>: View {
                 ForEach(actions) { button($0) }
             }
             .controlSize(.large)
+            .clickable()
         }
         .scrollIndicators(.never)
     }

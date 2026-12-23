@@ -14,6 +14,7 @@ struct VideoDetailView: View {
     @State private var votes: ReturnYouTubeDislike.Votes?
     /// How deep this page sits in the navigation stack, to tell when it's been popped.
     @State private var pageDepth = Int.max
+    @State private var pageID = UUID()
     /// Up next loads with the video, so it only shows once this page's video is playing.
     private var related: [Video] {
         showRelated && playerController.info?.video.id == video.id ? library.visible(playerController.related) : []
@@ -55,6 +56,7 @@ struct VideoDetailView: View {
                 }
             }
         }
+        .pageSelection()
         .navigationTitle(shown.title)
         // `.task(id:)` runs when the view appears and again if the id changes.
         .task(id: video.id) {
@@ -65,18 +67,18 @@ struct VideoDetailView: View {
             if showVoteCounts { votes = await ReturnYouTubeDislike.votes(for: video.id) }
         }
         .onAppear {
-            playerController.isOnVideoPage = true
+            playerController.setPage(pageID, visible: true)
             pageDepth = appState.path.count
         }
         // `onDisappear` only fires once the pop animation has finished, which left the mini
         // player missing for a moment after leaving. Notice the pop as soon as it starts.
         .onChange(of: appState.path.count) { _, count in
-            if count < pageDepth { playerController.isOnVideoPage = false }
+            if count < pageDepth { playerController.setPage(pageID, visible: false) }
         }
         .onDisappear {
             appState.isTheaterMode = false
             // Keeps playing in the mini player.
-            playerController.isOnVideoPage = false
+            playerController.setPage(pageID, visible: false)
         }
     }
 
@@ -98,7 +100,7 @@ struct VideoDetailView: View {
     private var details: some View {
         Text(shown.title)
             .font(.title2.bold())
-            .textSelection(.enabled)
+            .selectableText()
 
         HStack {
             if let channelId = shown.channelId {
@@ -107,6 +109,7 @@ struct VideoDetailView: View {
                     Text(shown.channelName).font(.headline)
                 }
                 .buttonStyle(.plain)
+                .clickable()
                 SubscribeButton(channel: Channel(id: channelId, name: shown.channelName))
                     .controlSize(.small)
             } else {
@@ -217,6 +220,7 @@ private struct ChaptersStrip: View {
                                 ChapterCard(chapter: chapter, isCurrent: chapter == current)
                             }
                             .buttonStyle(.plain)
+                            .clickable()
                             .id(chapter.id)
                         }
                     }

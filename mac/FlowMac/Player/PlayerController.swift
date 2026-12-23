@@ -14,6 +14,10 @@ final class PlayerController {
     let player = AVPlayer()
 
     private(set) var info: PlayerInfo?
+    /// The video last asked for, which `info` only catches up with once its streams have arrived.
+    private(set) var requestedID: String?
+    /// Counts requests to play or stop, so a slow, older one can't take over from a newer one.
+    @ObservationIgnored private var request = 0
     private(set) var isLoading = false
     /// False from the moment a video is chosen until it has really started drawing frames, so the
     /// Shorts page can cover the player with the poster instead of showing the last video's frame.
@@ -23,6 +27,13 @@ final class PlayerController {
     /// Playback position, updated four times a second while playing.
     private(set) var currentTime: Double = 0
     private(set) var duration: Double = 0
+    /// True once a video has played to its end, until it's replayed or you seek back.
+    private(set) var hasEnded = false
+    /// When the frame-step buttons can be used: only on a paused video with a known length, like
+    /// Android. A live stream has nothing to step through.
+    var canStepFrames: Bool {
+        info != nil && !isPlaying && !isLoading && !hasEnded && duration > 0 && info?.isLive != true
+    }
     var isLooping = UserDefaults.standard.bool(forKey: "loopVideos") {
         didSet { UserDefaults.standard.set(isLooping, forKey: "loopVideos") }
     }
@@ -63,7 +74,8 @@ final class PlayerController {
 
     /// The video autoplay would pick: the first Up next you haven't mostly watched.
     var upNext: Video? {
-        related.first { !$0.isShort && library.watchedFraction($0.id) < 0.9 } ?? related.first
+        let shown = library.visible(related)
+        return shown.first { !$0.isShort && library.watchedFraction($0.id) < 0.9 } ?? shown.first
     }
 
     static let qualityOptions = [2160, 1440, 1080, 720, 480, 360]
@@ -115,6 +127,7 @@ final class PlayerController {
             MainActor.assumeIsolated {
                 guard let self, let item = note.object as? AVPlayerItem,
                       item === self.player.currentItem else { return }
+                self.hasEnded = !(self.isLooping || self.loopsCurrentVideo)
                 if self.isLooping || self.loopsCurrentVideo {
                     self.player.seek(to: .zero)
                     self.player.rate = self.rate
@@ -127,6 +140,7 @@ final class PlayerController {
             let playing = player.rate != 0
             Task { @MainActor in
                 self?.isPlaying = playing
+                if playing { self?.hasEnded = false }
                 self?.updateNowPlayingTime()
             }
         }
@@ -136,8 +150,19 @@ final class PlayerController {
 
     /// Fetches stream URLs for `video` and starts playing it.
     func play(_ video: Video) async {
-        if info?.video.id == video.id, player.currentItem != nil { return }
+        if info?.video.id == video.id, player.currentItem != nil {
+            // Back on the video that's loaded: drop any request for another one still in flight.
+            if requestedID != video.id {
+                request += 1
+                requestedID = video.id
+                isLoading = false
+            }
+            return
+        }
 
+        request += 1
+        let ticket = request
+        requestedID = video.id
         finishCurrentVideo()
         related = []
         commentsToken = nil
@@ -149,23 +174,33 @@ final class PlayerController {
         isLoading = true
         errorMessage = nil
         hasShownFrames = false
+        hasEnded = false
         player.pause()
         // Shorts swap videos in the same spot, so drop the old picture rather than flash its last frame.
         if loopsCurrentVideo { player.replaceCurrentItem(with: nil) }
-        defer { isLoading = false }
+        currentTime = 0
+        duration = 0
+        defer { if ticket == request { isLoading = false } }
 
         do {
             var info = try await InnerTube.shared.player(videoId: video.id)
+            guard ticket == request else { return }
             guard let source = info.bestSource(maxHeight: maxHeight) else {
                 throw InnerTubeError.noPlayableStream
             }
             let item = try await Self.makeItem(for: source, fallback: info)
+            guard ticket == request else { return }
             applyQualityCap(to: item)
             // The list's copy may have details the player response lacks.
             info.video.thumbnailURL = info.video.thumbnailURL ?? video.thumbnailURL
             info.video.channelId = info.video.channelId ?? video.channelId
             info.video.channelThumbnailURL = info.video.channelThumbnailURL ?? video.channelThumbnailURL
+            // The player response doesn't say what the list knew about these.
+            info.video.isShort = info.video.isShort || video.isShort
+            info.video.publishedAt = info.video.publishedAt ?? video.publishedAt
+            info.video.publishedText = info.video.publishedText ?? video.publishedText
             self.info = info
+            library.markPlayable(video.id)
             captionTracks = CaptionParser.ordered(info.captionTracks, preferredLanguage: Locale.current.language.languageCode?.identifier ?? "en")
             // Keep the language you last chose (or "off") from video to video.
             let preferred = UserDefaults.standard.string(forKey: "captionLanguage") ?? ""
@@ -177,18 +212,20 @@ final class PlayerController {
             furthestTime = 0
             duration = info.video.duration ?? 0
             player.replaceCurrentItem(with: item)
-            // Pick up where you left off, like Flow on Android.
-            if let resume = library.resumePosition(for: info.video) {
+            // Pick up where you left off, like Flow on Android. Shorts always start over.
+            if !loopsCurrentVideo, let resume = library.resumePosition(for: info.video) {
                 await player.seek(to: CMTime(seconds: resume, preferredTimescale: 600))
+                guard ticket == request else { return }
                 currentTime = resume
                 furthestTime = resume
             }
             player.rate = rate
             updateNowPlayingInfo()
             await loadWatchNext(for: info.video.id)
-        } catch is CancellationError {
-            // The user navigated away before loading finished. Nothing to report.
         } catch {
+            // A newer request replaced this one, or you left before it finished: nothing to report.
+            guard ticket == request, !Task.isCancelled, !(error is CancellationError),
+                  (error as? URLError)?.code != .cancelled else { return }
             errorMessage = error.localizedDescription
             // Remember videos that are really gone, so the feed can hide them. A "sign in to
             // confirm you're not a bot" answer says nothing about the video.
@@ -237,7 +274,14 @@ final class PlayerController {
 
     /// Whether the full video page is showing. When it isn't, the video keeps
     /// playing in the mini player, like Flow on Android.
-    var isOnVideoPage = false
+    var isOnVideoPage: Bool { !visiblePages.isEmpty }
+    /// The video and Shorts pages on screen. A set rather than one flag, because the next page
+    /// can appear before the last one reports that it's gone.
+    private var visiblePages: Set<UUID> = []
+
+    func setPage(_ page: UUID, visible: Bool) {
+        if visible { visiblePages.insert(page) } else { visiblePages.remove(page) }
+    }
 
     var showsMiniPlayer: Bool {
         info != nil && !isOnVideoPage && pictureInPicture?.isPictureInPictureActive != true
@@ -245,8 +289,21 @@ final class PlayerController {
 
     /// Ends playback entirely (the mini player's close button).
     func stop() {
+        request += 1
+        requestedID = nil
+        isLoading = false
+        errorMessage = nil
+        hasEnded = false
+        related = []
+        commentsToken = nil
+        chapters = []
+        captionTracks = []
+        selectedCaption = nil
+        captionCues = []
         pictureInPicture?.stopPictureInPicture()
         finishCurrentVideo()
+        currentTime = 0
+        duration = 0
         player.pause()
         player.replaceCurrentItem(with: nil)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -258,8 +315,8 @@ final class PlayerController {
     func finishCurrentVideo() {
         guard let info, info.video.id != "" else { return }
         let length = duration > 0 ? duration : (info.video.duration ?? 0)
-        let progress = length > 0 ? min(furthestTime / length, 1) : 0
-        library.didFinishWatching(info.video, progress: progress, position: currentTime, description: info.description)
+        library.didFinishWatching(info.video, furthest: furthestTime, duration: length,
+                                  position: currentTime, description: info.description)
         self.info = nil
         furthestTime = 0
     }
@@ -309,12 +366,14 @@ final class PlayerController {
         async let videoTracks = videoAsset.loadTracks(withMediaType: .video)
         async let audioTracks = audioAsset.loadTracks(withMediaType: .audio)
         async let videoDuration = videoAsset.load(.duration)
+        async let audioDuration = audioAsset.load(.duration)
 
         guard let videoTrack = try await videoTracks.first,
               let audioTrack = try await audioTracks.first else {
             throw InnerTubeError.noPlayableStream
         }
-        let range = CMTimeRange(start: .zero, duration: try await videoDuration)
+        // AVFoundation can read these files' picture as twice its real length, so stop at the sound's.
+        let range = CMTimeRange(start: .zero, duration: min(try await videoDuration, try await audioDuration))
 
         let composition = AVMutableComposition()
         try composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)?
@@ -327,7 +386,9 @@ final class PlayerController {
     // MARK: Controls
 
     func togglePlayPause() {
-        guard player.currentItem != nil else { return }
+        // `info` is nil while the next video loads, when the player still holds the last one.
+        guard info != nil, player.currentItem != nil else { return }
+        if hasEnded { seek(to: 0) }
         if player.rate == 0 { player.rate = rate } else { player.pause() }
     }
 
@@ -341,6 +402,7 @@ final class PlayerController {
     }
 
     func seek(to seconds: Double) {
+        hasEnded = false
         currentTime = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
@@ -354,13 +416,14 @@ final class PlayerController {
     func skipForward() { skip(by: Double(Self.skipSeconds)) }
     func skipBack() { skip(by: -Double(Self.skipSeconds)) }
 
-    /// Moves one frame, pausing first, for the frame-step buttons.
+    /// Moves a paused video by one frame, for the frame-step buttons.
     func stepFrame(forward: Bool) {
-        player.pause()
-        player.currentItem?.step(byCount: forward ? 1 : -1)
+        guard canStepFrames, let item = player.currentItem else { return }
+        item.step(byCount: forward ? 1 : -1)
     }
 
     func skip(by seconds: Double) {
+        hasEnded = false
         let target = player.currentTime() + CMTime(seconds: seconds, preferredTimescale: 600)
         player.seek(to: max(target, .zero))
     }
@@ -375,7 +438,8 @@ final class PlayerController {
             return .success
         }
         center.playCommand.addTarget { [weak self] _ in
-            Task { @MainActor in self?.player.play() }
+            // Like the play button: at the chosen speed, and from the start once it has ended.
+            Task { @MainActor in if self?.player.rate == 0 { self?.togglePlayPause() } }
             return .success
         }
         center.pauseCommand.addTarget { [weak self] _ in
