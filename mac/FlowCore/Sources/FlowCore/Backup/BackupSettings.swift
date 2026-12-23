@@ -263,7 +263,23 @@ public enum BackupSettings {
         .toggle("hideMembersOnly", "hide_members_only"),
         .toggle("shareWithoutText", "share_without_text"),
         .text("exploreStartCategory", "explore_start_category"),
-        .choice("appThemeMode", "theme_mode", ["SYSTEM", "LIGHT", "DARK"]),
+        // Android's theme is a palette plus a light or dark variant; the Mac keeps them apart.
+        Rule(mac: "appThemeMode") { settings in
+            settings.strings?["theme_mode"].map { mode in
+                if mode == "SYSTEM" || mode == "MATERIAL_YOU" { return .string("SYSTEM") }
+                let light = mode == "LIGHT" || mode == "CREAM_LIGHT" || settings.strings?["theme_variant"] == "LIGHT"
+                return .string(light ? "LIGHT" : "DARK")
+            }
+        },
+        Rule(mac: "appPalette") { settings in
+            settings.strings?["theme_mode"].map { mode in
+                switch mode {
+                case "SYSTEM", "MATERIAL_YOU": .string("SYSTEM")
+                case "LIGHT", "OLED", "CUSTOM": .string("DARK")
+                default: .string(mode)
+                }
+            }
+        },
         .toggle("showWatchProgress", "show_watch_progress"),
         .choice("dateDisplayMode", "date_display_mode", ["RELATIVE", "EXACT", "BOTH"]),
         .choice("dateFormatStyle", "date_format_style",

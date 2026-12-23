@@ -8,7 +8,7 @@ extension SettingsPage {
         settings: [
             AppearanceSettings.playerAppearance, AppearanceSettings.homeViewMode, AppearanceSettings.cardsPerRow,
             AppearanceSettings.cardActions, AppearanceSettings.cardMarkWatched, AppearanceSettings.theme,
-            AppearanceSettings.watchProgress, AppearanceSettings.dateTime,
+            AppearanceSettings.watchProgress, AppearanceSettings.dateTime, AppearanceSettings.palette,
         ]
     ) { AppearanceSettings() }
 }
@@ -18,6 +18,7 @@ struct AppearanceSettings: View {
     static let theme = SettingInfo("Theme", "Light, dark, or the same as your Mac", keywords: ["dark mode", "follow system"])
     static let watchProgress = SettingInfo("Show watch progress", "A bar on thumbnails for videos you've started")
     static let dateTime = SettingInfo("Date & Time Display", "Relative or exact upload dates")
+    static let palette = SettingInfo("Palettes", "The accent colour of one of Flow's themes", keywords: ["theme", "colour", "color"])
     static let homeViewMode = SettingInfo("Home Display Mode", "Grid or list on Home")
     static let cardsPerRow = SettingInfo("Cards per row", "Auto fits the window. Pick a number to fix it.",
                                          keywords: ["columns", "grid", "layout"])
@@ -25,6 +26,7 @@ struct AppearanceSettings: View {
     static let cardMarkWatched = SettingInfo("Video card mark as watched button", "An eye button on cards to mark videos as watched")
 
     @AppStorage("appThemeMode") private var themeMode = "SYSTEM"
+    @AppStorage("appPalette") private var palette = "SYSTEM"
     @AppStorage("showWatchProgress") private var showWatchProgress = true
     @AppStorage("homeViewMode") private var viewMode = "GRID"
     @AppStorage("homeFeedColumns") private var feedColumns = FeedColumns.auto.rawValue
@@ -43,6 +45,10 @@ struct AppearanceSettings: View {
                     Text("Dark").tag("DARK")
                 }
                 .onChange(of: themeMode) { AppTheme.apply() }
+                SettingPicker(Self.palette, selection: $palette) {
+                    Text("System accent colour").tag("SYSTEM")
+                    ForEach(ThemePalette.all) { Text($0.name).tag($0.id) }
+                }
             }
             Section {
                 SettingLink(Self.dateTime, page: SettingsPage.dateTime.id)
@@ -67,7 +73,7 @@ struct AppearanceSettings: View {
     }
 }
 
-/// Settings' light or dark choice, for every window. Android's colour themes aren't ported.
+/// Settings' light or dark choice, for every window. The palette tints the window (see ThemePalettes).
 @MainActor
 enum AppTheme {
     static func apply() {
