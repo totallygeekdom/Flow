@@ -27,7 +27,9 @@ struct PlayerOverlay: View {
     @AppStorage("liveChatEnabled") private var liveChatEnabled = true
     /// The right-hand time: what's left, or the whole length. Android starts on the length.
     @State private var showsRemaining = false
+    @AppStorage("sbSubmitEnabled") private var submitButton = false
     @State private var showsSpeed = false
+    @State private var showsSubmit = false
     @State private var showsSleepTimer = false
     @State private var showsQueue = false
     @State private var showsChapters = false
@@ -147,6 +149,10 @@ struct PlayerOverlay: View {
                            systemImage: controller.isPictureInPictureActive ? "pip.exit" : "pip.enter") {
                     controller.togglePictureInPicture()
                 }
+            }
+            if submitButton, let info = controller.info, !info.isLive {
+                IconButton("Submit SponsorBlock Segment", systemImage: "square.and.arrow.up.on.square") { showsSubmit = true }
+                    .popover(isPresented: $showsSubmit) { SponsorSubmitView { showsSubmit = false } }
             }
             if fills {
                 IconButton("Resize: \(Self.resizeLabels[resizeMode])", systemImage: Self.resizeSymbols[resizeMode]) {
@@ -660,7 +666,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters, !showsSpeed, !showsSleepTimer else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters, !showsSpeed, !showsSleepTimer, !showsSubmit else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }

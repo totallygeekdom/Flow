@@ -170,6 +170,8 @@ public enum BackupSettings {
         // SponsorBlock
         .toggle("sbSkipNotice", "sb_skip_notice_enabled"),
         .toggle("sbStartOff", "sb_start_off"),
+        .toggle("sbSubmitEnabled", "sb_submit_enabled"),
+        .text("sbUserId", "sb_user_id"),
         .choice("sbSkipButtonStyle", "sb_skip_button_style", ["FULL", "COMPACT", "ICON_ONLY"]),
         .toggle("overlaySponsorBlockEnabled", "overlay_sponsorblock_enabled"),
 

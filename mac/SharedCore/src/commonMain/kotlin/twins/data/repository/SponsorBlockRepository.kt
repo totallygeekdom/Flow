@@ -7,6 +7,8 @@ import io.github.aedev.flow.shared.platformHttpEngine
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerialName
@@ -15,6 +17,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.random.Random
 
 @Serializable
 private class HashedSegment(
@@ -31,7 +34,7 @@ private class HashedVideo(
 )
 
 /** Twin of Android's repository (OkHttp and Gson there): the same lookup, by hash prefix. */
-class SponsorBlockRepository {
+class SponsorBlockRepository(private val server: String = "https://sponsor.ajay.app") {
     private val client by lazy { HttpClient(platformHttpEngine()) }
 
     /** Segments for [videoId]. Only a hash prefix of the id is sent; the match is picked here. */
@@ -40,7 +43,7 @@ class SponsorBlockRepository {
             val prefix = Sha256.digest(videoId.encodeToByteArray())
                 .joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
                 .take(4)
-            val response = client.get("https://sponsor.ajay.app/api/skipSegments/$prefix") {
+            val response = client.get("$server/api/skipSegments/$prefix") {
                 parameter("categories", SponsorBlockCategories.all.toJsonArray())
                 parameter("actionTypes", SponsorBlockCategories.actionTypes.toJsonArray())
             }
@@ -49,6 +52,26 @@ class SponsorBlockRepository {
             throw e
         } catch (e: Exception) {
             emptyList()
+        }
+
+    /** Sends a new segment, with Android's parameters. True when the server takes it. */
+    suspend fun submitSegment(videoId: String, startTime: Float, endTime: Float, category: String, userId: String): Boolean =
+        try {
+            client.post("$server/api/skipSegments") {
+                parameter("videoID", videoId)
+                parameter("startTime", startTime.toString())
+                parameter("endTime", endTime.toString())
+                parameter("category", category)
+                parameter("userID", userId)
+                parameter("userAgent", "FlowYouTube/1.0")
+                parameter("UUID", List(32) { Random.nextInt(16).toString(16) }.joinToString(""))
+                parameter("duration", (endTime - startTime).toString())
+                setBody("")
+            }.status.value in 200..299
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
         }
 
     internal fun parse(body: String, videoId: String): List<SponsorBlockSegment> =
