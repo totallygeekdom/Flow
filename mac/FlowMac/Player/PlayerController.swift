@@ -23,6 +23,13 @@ final class PlayerController {
     /// Playback position, updated four times a second while playing.
     private(set) var currentTime: Double = 0
     private(set) var duration: Double = 0
+    /// True once a video has played to its end, until it's replayed or you seek back.
+    private(set) var hasEnded = false
+    /// When the frame-step buttons can be used: only on a paused video with a known length, like
+    /// Android. A live stream has nothing to step through.
+    var canStepFrames: Bool {
+        info != nil && !isPlaying && !isLoading && !hasEnded && duration > 0 && info?.isLive != true
+    }
     var isLooping = UserDefaults.standard.bool(forKey: "loopVideos") {
         didSet { UserDefaults.standard.set(isLooping, forKey: "loopVideos") }
     }
@@ -113,6 +120,7 @@ final class PlayerController {
             MainActor.assumeIsolated {
                 guard let self, let item = note.object as? AVPlayerItem,
                       item === self.player.currentItem else { return }
+                self.hasEnded = !(self.isLooping || self.loopsCurrentVideo)
                 if self.isLooping || self.loopsCurrentVideo {
                     self.player.seek(to: .zero)
                     self.player.rate = self.rate
@@ -125,6 +133,7 @@ final class PlayerController {
             let playing = player.rate != 0
             Task { @MainActor in
                 self?.isPlaying = playing
+                if playing { self?.hasEnded = false }
                 self?.updateNowPlayingTime()
             }
         }
@@ -146,6 +155,7 @@ final class PlayerController {
         isLoading = true
         errorMessage = nil
         hasShownFrames = false
+        hasEnded = false
         player.pause()
         // Shorts swap videos in the same spot, so drop the old picture rather than flash its last frame.
         if loopsCurrentVideo { player.replaceCurrentItem(with: nil) }
@@ -324,6 +334,7 @@ final class PlayerController {
 
     func togglePlayPause() {
         guard player.currentItem != nil else { return }
+        if hasEnded { seek(to: 0) }
         if player.rate == 0 { player.rate = rate } else { player.pause() }
     }
 
@@ -337,6 +348,7 @@ final class PlayerController {
     }
 
     func seek(to seconds: Double) {
+        hasEnded = false
         currentTime = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
@@ -350,13 +362,14 @@ final class PlayerController {
     func skipForward() { skip(by: Double(Self.skipSeconds)) }
     func skipBack() { skip(by: -Double(Self.skipSeconds)) }
 
-    /// Moves one frame, pausing first, for the frame-step buttons.
+    /// Moves a paused video by one frame, for the frame-step buttons.
     func stepFrame(forward: Bool) {
-        player.pause()
-        player.currentItem?.step(byCount: forward ? 1 : -1)
+        guard canStepFrames, let item = player.currentItem else { return }
+        item.step(byCount: forward ? 1 : -1)
     }
 
     func skip(by seconds: Double) {
+        hasEnded = false
         let target = player.currentTime() + CMTime(seconds: seconds, preferredTimescale: 600)
         player.seek(to: max(target, .zero))
     }
