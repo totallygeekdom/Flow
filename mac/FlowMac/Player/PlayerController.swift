@@ -130,6 +130,8 @@ final class PlayerController {
             applyQualityCap(to: item)
             let resume = player.currentTime()
             let wasPlaying = player.timeControlStatus != .paused
+            await AudioEffects.shared.apply(to: item)
+            guard ticket == request else { return }
             player.replaceCurrentItem(with: item)
             await player.seek(to: resume, toleranceBefore: .zero, toleranceAfter: .zero)
             guard ticket == request else { return }
@@ -140,6 +142,26 @@ final class PlayerController {
         } catch {
             print("Audio track: couldn't switch to \(name): \(error)")
         }
+    }
+
+    @ObservationIgnored private var silenceObserver: Any?
+    @ObservationIgnored private var isSkippingSilence = false
+
+    /// Runs through a silent stretch at speed, and goes back to yours when the sound returns.
+    private func skipSilenceTick(_ seconds: Double) {
+        guard isSkippingSilence || AudioEffects.skipsSilence, player.rate != 0 else {
+            isSkippingSilence = false
+            return
+        }
+        let silent = AudioEffects.skipsSilence && AudioEffects.shared.isSilent(at: seconds, in: player.currentItem)
+        guard silent != isSkippingSilence else { return }
+        isSkippingSilence = silent
+        player.rate = silent ? min(playRate * 3, 8) : playRate
+    }
+
+    /// Takes up the "Skip silence" setting for what's playing now.
+    func skipSilenceChanged() async {
+        await AudioEffects.shared.apply(to: player.currentItem)
     }
 
     /// Holding on the video (or a Short) speeds it up until you let go.
@@ -328,6 +350,12 @@ final class PlayerController {
     init(library: LibraryModel) {
         self.library = library
         setUpRemoteCommands()
+        // "Skip silence" needs a finer clock than the one below.
+        silenceObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main
+        ) { [weak self] time in
+            MainActor.assumeIsolated { self?.skipSilenceTick(time.seconds) }
+        }
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
             queue: .main
@@ -511,6 +539,8 @@ final class PlayerController {
             currentTime = 0
             furthestTime = 0
             duration = info.video.duration ?? 0
+            await AudioEffects.shared.apply(to: item)
+            guard ticket == request else { return }
             player.replaceCurrentItem(with: item)
             stepGoal = nil
             fileFrameRate = nil
@@ -865,6 +895,8 @@ final class PlayerController {
             streamURL = Self.url(of: source)
             let resume = currentTime
             let wasPlaying = player.timeControlStatus != .paused || player.currentItem?.status == .failed
+            await AudioEffects.shared.apply(to: item)
+            guard ticket == request else { return }
             player.replaceCurrentItem(with: item)
             if !fresh.isLive {
                 await player.seek(to: CMTime(seconds: resume, preferredTimescale: 600))

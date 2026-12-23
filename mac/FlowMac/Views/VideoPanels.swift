@@ -17,7 +17,7 @@ enum VideoPanel: Equatable {
 }
 
 enum PlayerSettingsPage: Equatable {
-    case main, quality, speed, captions, audio, sleepTimer, note
+    case main, quality, speed, captions, audio, equalizer, sleepTimer, note
 }
 
 /// The heading every side panel shares: its title, and the button that closes it.
@@ -96,6 +96,7 @@ struct PlayerSettingsPanel: View {
     @AppStorage("speedSliderEnabled") private var speedSlider = false
     @AppStorage("videoVolumeNormalization") private var normalizeVolume = true
     @AppStorage("videoStableVolume") private var stableVolume = false
+    @AppStorage("skipSilenceEnabled") private var skipSilence = false
     @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
     @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
     @AppStorage("fullscreenZoomToFill") private var zoomToFill = false
@@ -123,6 +124,7 @@ struct PlayerSettingsPanel: View {
         case .speed: "Playback Speed"
         case .captions: "Captions"
         case .audio: "Audio Track"
+        case .equalizer: "Equalizer"
         case .sleepTimer: "Sleep Timer"
         case .note: "Note"
         }
@@ -164,6 +166,8 @@ struct PlayerSettingsPanel: View {
                     Task { await controller.selectAudioTrack(track) }
                 }
             }
+        case .equalizer:
+            EqualizerView().padding(12)
         case .sleepTimer:
             SleepTimerPanel(inSidePanel: true)
         case .note:
@@ -226,6 +230,12 @@ struct PlayerSettingsPanel: View {
         }
 
         section("Audio Effects")
+        PanelRow(title: "Equalizer", value: AudioEffects.shared.equalizer.enabled ? nil : "Off", opensPage: true) {
+            open(.equalizer)
+        }
+        switchRow("Skip Silence", isOn: $skipSilence)
+            .tooltip("Skip parts with no audio")
+            .onChange(of: skipSilence) { Task { await controller.skipSilenceChanged() } }
         switchRow("Normalize Volume", isOn: $normalizeVolume)
             .tooltip("Turn loud videos down to the same level, like youtube.com")
             .onChange(of: normalizeVolume) { controller.applyVolume() }

@@ -208,6 +208,8 @@ public enum BackupSettings {
         .toggle("lowerQualityWhenSmall", "lower_quality_when_small"),
         .toggle("videoVolumeNormalization", "video_volume_normalization"),
         .toggle("videoStableVolume", "video_stable_volume"),
+        .toggle("skipSilenceEnabled", "skip_silence_enabled"),
+        .text("eqStateJson", "eq_state_json"),
         .text("preferredAudioLanguage", "preferred_audio_language"),
         .int("videoTitleMaxLines", "video_title_max_lines"),
         .toggle("hashtagsAboveTitle", "video_hashtags_above_title"),
