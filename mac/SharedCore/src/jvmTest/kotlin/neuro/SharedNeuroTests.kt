@@ -19,8 +19,8 @@ class SharedNeuroTests {
         val dir = Files.createTempDirectory("neuro").toString()
         SharedNeuro.start(dir)
         val redstone = (1..6).map { video("r$it", "Minecraft redstone computer tutorial part $it", "Redstoner") }
-        redstone.forEach { SharedNeuro.record(it, SharedInteraction.WATCHED, 95f, "Building logic gates with redstone in Minecraft survival") }
-        SharedNeuro.record(video("c1", "Easy pasta carbonara recipe", "Chef"), SharedInteraction.SKIPPED, 3f, "")
+        redstone.forEach { SharedNeuro.record(it, SharedInteraction.WATCHED, 0.95f, "Building logic gates with redstone in Minecraft survival") }
+        SharedNeuro.record(video("c1", "Easy pasta carbonara recipe", "Chef"), SharedInteraction.SKIPPED, 0.03f, "")
         assertTrue(SharedNeuro.totalInteractions() >= 6, "interactions ${SharedNeuro.totalInteractions()}")
 
         val candidates = listOf(
