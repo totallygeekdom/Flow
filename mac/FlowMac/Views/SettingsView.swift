@@ -187,6 +187,7 @@ struct SettingsView: View {
 private struct HomeSettings: View {
     @AppStorage("homeSubscriptionsEnabled") private var subscriptionsOnHome = true
     @AppStorage("homeShortsShelfEnabled") private var shortsShelf = true
+    @AppStorage("homeChipsEnabled") private var chipsEnabled = true
     @AppStorage("continueWatchingEnabled") private var continueWatching = true
     @AppStorage("homeNewVideosButtonEnabled") private var newVideosButton = true
     @AppStorage("hideWatchedVideosFromHome") private var hideWatched = false
@@ -197,6 +198,10 @@ private struct HomeSettings: View {
             Toggle(isOn: $subscriptionsOnHome) {
                 Text("Subscriptions on Home")
                 Text("Mix videos from channels you follow into Home")
+            }
+            Toggle(isOn: $chipsEnabled) {
+                Text("Home chips")
+                Text("Show the row of chips above the feed")
             }
             Toggle("Home screen shorts shelf", isOn: $shortsShelf)
             Toggle("Continue watching", isOn: $continueWatching)

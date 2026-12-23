@@ -36,6 +36,10 @@ final class HomeModel {
         send("viewport") { try await SharedHome.viewportChanged(index) }
     }
 
+    func selectChip(_ key: String) { send("chip") { try await SharedHome.selectChip(key) } }
+    func refreshChip() { send("chip refresh") { try await SharedHome.refreshChip() } }
+    func chipCardShown(_ id: String) { send("chip card") { try await SharedHome.chipCardShown(id) } }
+
     func cardSeen(_ id: String) { send("impression") { try await SharedHome.cardsSeen([id]) } }
     func shortSeen(_ id: String) { send("impression") { try await SharedHome.shortsSeen([id]) } }
     func opened(_ id: String) { send("opened") { try await SharedHome.opened(id) } }

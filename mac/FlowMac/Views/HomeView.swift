@@ -13,6 +13,7 @@ struct HomeView: View {
     @AppStorage("continueWatchingEnabled") private var continueWatching = true
     @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
     @AppStorage("homeNewVideosButtonEnabled") private var newVideosButton = true
+    @AppStorage("homeChipsEnabled") private var chipsEnabled = true
 
     /// Android's "Cards per row", set under Settings > Playback.
     @AppStorage("homeFeedColumns") private var feedColumns = FeedColumns.auto.rawValue
@@ -20,30 +21,89 @@ struct HomeView: View {
     private var home: HomeModel { library.home }
     private var state: HomeSnapshot { home.snapshot }
 
+    private var onAll: Bool { state.selectedChip == "all" }
+
     var body: some View {
-        content
-            .navigationTitle("Home")
-            .toolbar {
-                Button { home.refresh() } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
+        VStack(spacing: 0) {
+            if state.chips.count > 1 {
+                HomeChipRow(chips: state.chips, selected: state.selectedChip) { home.selectChip($0) }
+            }
+            Group {
+                if onAll { content } else { chipContent }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationTitle("Home")
+        .toolbar {
+            Button { refresh() } label: {
+                Label("Refresh", systemImage: "arrow.clockwise")
+            }
+            .keyboardShortcut("r", modifiers: .command)
+            .help("Refresh (⌘R)")
+            .disabled(onAll ? state.isLoading || state.isRefreshing : state.isRefreshingChip)
+        }
+        .onAppear {
+            guard !isSwipeUnderlay else { return }
+            library.showHome()
+        }
+        .onDisappear {
+            guard !isSwipeUnderlay else { return }
+            home.hide()
+        }
+        .onChange(of: library.subscriptionFeed) { library.updateHome() }
+        .onChange(of: [subscriptionsOnHome, shortsShelf, hideWatched, continueWatching, hideWatchedShorts, chipsEnabled]) {
+            library.updateHome()
+        }
+        .onChange(of: watchedThreshold) { library.updateHome() }
+    }
+
+    /// Refresh on a chip reloads that chip alone.
+    private func refresh() {
+        if onAll { home.refresh() } else { home.refreshChip() }
+    }
+
+    /// The grid's columns for `width`, following "Cards per row".
+    private func grid(for width: CGFloat) -> [GridItem] {
+        let preference = FeedColumns(rawValue: feedColumns) ?? .auto
+        // A single card stays the size an automatic column would be.
+        let widest: CGFloat = preference == .one ? width / CGFloat(FeedColumns.auto.count(width: width)) : .infinity
+        return Array(repeating: GridItem(.flexible(maximum: widest), spacing: 16, alignment: .top),
+                     count: preference.count(width: width))
+    }
+
+    @ViewBuilder
+    private var chipContent: some View {
+        switch state.chipStatus {
+        case .all, .loading:
+            ProgressView()
+        case .empty:
+            ContentUnavailableView("Nothing Here Right Now", systemImage: "play.rectangle.on.rectangle",
+                                   description: Text("Refresh to look again later."))
+        case .failed:
+            ContentUnavailableView {
+                Label("Couldn't Load This Right Now", systemImage: "wifi.exclamationmark")
+            } actions: {
+                Button("Retry") { home.refreshChip() }
+            }
+        case .videos, .mixes:
+            GeometryReader { window in
+                ScrollView {
+                    LazyVGrid(columns: grid(for: max(window.size.width - 32, 0)), spacing: 20) {
+                        if state.chipStatus == .mixes {
+                            ForEach(state.mixes) { MixCard(mix: $0) }
+                        } else {
+                            ForEach(state.chipVideos) { video in
+                                VideoGridCell(video: video, showsNotInterested: true)
+                                    .onAppear { home.chipCardShown(video.id) }
+                            }
+                        }
+                    }
+                    .padding(16)
                 }
-                .keyboardShortcut("r", modifiers: .command)
-                .help("Refresh (⌘R)")
-                .disabled(state.isLoading || state.isRefreshing)
+                // Each chip has its own list, starting at the top.
+                .id(state.selectedChip)
             }
-            .onAppear {
-                guard !isSwipeUnderlay else { return }
-                library.showHome()
-            }
-            .onDisappear {
-                guard !isSwipeUnderlay else { return }
-                home.hide()
-            }
-            .onChange(of: library.subscriptionFeed) { library.updateHome() }
-            .onChange(of: [subscriptionsOnHome, shortsShelf, hideWatched, continueWatching, hideWatchedShorts]) {
-                library.updateHome()
-            }
-            .onChange(of: watchedThreshold) { library.updateHome() }
+        }
     }
 
     @ViewBuilder
@@ -66,11 +126,8 @@ struct HomeView: View {
     private var feed: some View {
         GeometryReader { window in
             let width = max(window.size.width - 32, 0)
-            let preference = FeedColumns(rawValue: feedColumns) ?? .auto
-            let columns = preference.count(width: width)
-            // A single card stays the size an automatic column would be.
-            let widest: CGFloat = preference == .one ? width / CGFloat(FeedColumns.auto.count(width: width)) : .infinity
-            let grid = Array(repeating: GridItem(.flexible(maximum: widest), spacing: 16, alignment: .top), count: columns)
+            let grid = grid(for: width)
+            let columns = grid.count
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(spacing: 20) {
@@ -135,6 +192,73 @@ struct HomeView: View {
             }
             .padding(24)
         }
+    }
+}
+
+/// The chips above Home: All, your interests, then Android's fixed ones.
+private struct HomeChipRow: View {
+    let chips: [HomeSnapshot.Chip]
+    let selected: String
+    var select: (String) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(chips) { chip in
+                    Toggle(chip.label, isOn: Binding(get: { chip.key == selected }, set: { _ in select(chip.key) }))
+                        .toggleStyle(.button)
+                        .buttonBorderShape(.capsule)
+                        .help("Show \(chip.label) on Home")
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
+    }
+}
+
+/// A mix: the video it starts from, then what plays well after it, played as a queue.
+private struct MixCard: View {
+    let mix: HomeSnapshot.Mix
+    @Environment(PlayerController.self) private var playerController
+    @Environment(AppState.self) private var appState
+
+    private var title: String { "Mix - \(mix.seed.title)" }
+
+    var body: some View {
+        Button(action: play) {
+            VStack(alignment: .leading, spacing: 8) {
+                Color.clear
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .overlay {
+                        AsyncImage(url: mix.seed.thumbnailURL) { image in
+                            image.resizable().aspectRatio(contentMode: .fill)
+                        } placeholder: {
+                            Rectangle().fill(.quaternary)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(alignment: .bottomTrailing) {
+                        Label("\(mix.videos.count)", systemImage: "list.and.film")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
+                            .foregroundStyle(.white)
+                            .padding(6)
+                    }
+                Text(title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                Text(mix.seed.channelName).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .clickable()
+    }
+
+    private func play() {
+        let start = playerController.queue.set(mix.videos, startIndex: 0, title: title, shuffle: false)
+        if let start { appState.path.append(start) }
     }
 }
 

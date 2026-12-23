@@ -13,6 +13,30 @@ struct HomeSnapshot: Sendable {
         var id: String { video.id }
     }
 
+    struct Chip: Identifiable, Equatable, Sendable {
+        var key: String
+        var label: String
+        var id: String { key }
+    }
+
+    struct Mix: Identifiable, Sendable {
+        var seed: CoreVideo
+        var videos: [CoreVideo]
+        var id: String { seed.id }
+    }
+
+    /// What the selected chip shows. All is the feed itself.
+    enum ChipStatus: String, Sendable {
+        case all, loading, videos, mixes, empty, failed
+    }
+
+    var chips: [Chip] = []
+    var selectedChip = "all"
+    var chipStatus = ChipStatus.all
+    var chipVideos: [CoreVideo] = []
+    var mixes: [Mix] = []
+    var isRefreshingChip = false
+
     var version: Int64 = 0
     var cards: [Card] = []
     var shorts: [CoreVideo] = []
@@ -35,6 +59,7 @@ struct HomePreferences: Equatable, Sendable {
     var watchedThreshold = "ALMOST_FINISHED"
     var continueWatching = true
     var hideWatchedShorts = true
+    var chipsEnabled = true
 
     static var current: HomePreferences {
         let defaults = UserDefaults.standard
@@ -45,7 +70,8 @@ struct HomePreferences: Equatable, Sendable {
             hideWatched: flag("hideWatchedVideosFromHome", false),
             watchedThreshold: defaults.string(forKey: "watchedThreshold") ?? "ALMOST_FINISHED",
             continueWatching: flag("continueWatchingEnabled", true),
-            hideWatchedShorts: flag("hideWatchedShorts", true)
+            hideWatchedShorts: flag("hideWatchedShorts", true),
+            chipsEnabled: flag("homeChipsEnabled", true)
         )
     }
 }
@@ -95,7 +121,8 @@ enum SharedHome {
             hideWatched: preferences.hideWatched,
             watchedThreshold: preferences.watchedThreshold,
             continueWatching: preferences.continueWatching,
-            hideWatchedShorts: preferences.hideWatchedShorts
+            hideWatchedShorts: preferences.hideWatchedShorts,
+            chipsEnabled: preferences.chipsEnabled
         )
         try await shared.update(library: library, settings: settings)
     }
@@ -103,6 +130,14 @@ enum SharedHome {
     static func nextState(after version: Int64) async throws -> HomeSnapshot {
         let state = try await shared.nextState(after: version)
         return HomeSnapshot(
+            chips: state.chips.chips.map { HomeSnapshot.Chip(key: $0.key, label: $0.label) },
+            selectedChip: state.chips.selected,
+            chipStatus: HomeSnapshot.ChipStatus(rawValue: state.chips.status) ?? .all,
+            chipVideos: state.chips.videos.map { SharedEngine.video(from: $0) },
+            mixes: state.chips.mixes.map { mix in
+                HomeSnapshot.Mix(seed: SharedEngine.video(from: mix.seed), videos: mix.videos.map { SharedEngine.video(from: $0) })
+            },
+            isRefreshingChip: state.chips.isRefreshing,
             version: state.version,
             cards: state.cards.map {
                 HomeSnapshot.Card(video: SharedEngine.video(from: $0.video), fromChannelMemory: $0.fromChannelMemory, why: $0.why)
@@ -127,6 +162,9 @@ enum SharedHome {
     static func viewportChanged(_ index: Int) async throws { try await shared.viewportChanged(lastVisibleIndex: Int32(index)) }
     static func cardsSeen(_ ids: [String]) async throws { try await shared.cardsSeen(ids: ids) }
     static func shortsSeen(_ ids: [String]) async throws { try await shared.shortsSeen(ids: ids) }
+    static func selectChip(_ key: String) async throws { try await shared.selectChip(key: key) }
+    static func refreshChip() async throws { try await shared.refreshChip() }
+    static func chipCardShown(_ id: String) async throws { try await shared.chipCardShown(videoId: id) }
     static func opened(_ id: String) async throws { try await shared.opened(videoId: id) }
     static func notInterested(_ id: String, channelId: String) async throws {
         try await shared.notInterested(videoId: id, channelId: channelId)

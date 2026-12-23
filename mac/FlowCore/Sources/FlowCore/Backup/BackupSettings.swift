@@ -55,6 +55,7 @@ public enum BackupSettings {
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),
         .toggle("homeSubscriptionsEnabled", "home_subscriptions_enabled"),
         .toggle("homeShortsShelfEnabled", "home_shorts_shelf_enabled"),
+        .toggle("homeChipsEnabled", "home_chips_enabled"),
         .toggle("continueWatchingEnabled", "continue_watching_enabled"),
         .toggle("homeNewVideosButtonEnabled", "home_new_videos_button_enabled"),
         .toggle("hideWatchedVideosFromHome", "hide_watched_home_feed"),
