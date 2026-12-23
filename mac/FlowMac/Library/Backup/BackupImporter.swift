@@ -66,7 +66,7 @@ final class BackupImporter {
                 // The sandbox only lets us read files you pick, and only between these two calls.
                 let allowed = url.startAccessingSecurityScopedResource()
                 defer { if allowed { url.stopAccessingSecurityScopedResource() } }
-                let backup = try AndroidBackup(contentsOf: url)
+                let backup = try AndroidBackup(zip: Data(contentsOf: url))
                 return Opened(
                     backup: backup,
                     contents: BackupLibrary(backup),
@@ -137,7 +137,7 @@ final class BackupImporter {
             data.restore(snapshot.info.parts, from: old)
             try library.replaceLibrary(with: data)
             if let settings = snapshot.settings {
-                for key in BackupSettings.macKeys {
+                for key in settingKeys() {
                     // A setting missing from the copy had never been changed, so go back to its default.
                     if let value = settings[key] {
                         UserDefaults.standard.set(value, forKey: key)
@@ -156,14 +156,25 @@ final class BackupImporter {
         }
     }
 
+    /// The settings an import can change: the fixed ones, and a sort order for each playlist that has one.
+    private func settingKeys() -> [String] {
+        BackupSettings.macKeys + UserDefaults.standard.dictionaryRepresentation().keys
+            .filter { $0.hasPrefix(BackupSettings.playlistSortPrefix) }
+    }
+
     private func currentSettings() -> [String: Any] {
         var values: [String: Any] = [:]
-        for key in BackupSettings.macKeys { values[key] = UserDefaults.standard.object(forKey: key) }
+        for key in settingKeys() { values[key] = UserDefaults.standard.object(forKey: key) }
         return values
     }
 
-    /// `@AppStorage` notices changes by itself. The player keeps its own copy of autoplay, so tell it.
+    /// `@AppStorage` notices changes by itself. The player keeps its own copy of a few, so tell it.
     private func settingsChanged(_ player: PlayerController) {
-        player.autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true
+        let defaults = UserDefaults.standard
+        player.autoplay = defaults.object(forKey: "autoplay") as? Bool ?? true
+        player.isLooping = defaults.bool(forKey: "loopVideos")
+        player.maxHeight = PlayerController.preferredMaxHeight
+        player.shortsRate = Float(defaults.object(forKey: "shortsPlaybackSpeed") as? Double ?? 1)
+        player.shortsMaxHeight = defaults.object(forKey: "shortsMaxHeight") as? Int ?? 720
     }
 }

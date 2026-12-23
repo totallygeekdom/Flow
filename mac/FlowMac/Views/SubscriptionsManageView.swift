@@ -12,7 +12,9 @@ struct SubscriptionsManageView: View {
     @State private var unsubscribed: Channel?
     @State private var newGroupChannel: String?
     @State private var notedChannel: Channel?
-    @AppStorage("channelNotesEnabled") private var channelNotesEnabled = true
+    @AppStorage("channelNotesEnabled") private var channelNotesSetting = true
+    @AppStorage("notesEnabled") private var personalNotes = true
+    private var channelNotesEnabled: Bool { personalNotes && channelNotesSetting }
     @State private var choosingFile = false
     /// What the NewPipe import is doing, or how it ended.
     @State private var importStatus: String?

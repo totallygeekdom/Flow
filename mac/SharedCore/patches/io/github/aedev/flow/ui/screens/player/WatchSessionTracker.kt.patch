@@ -1,0 +1,69 @@
+Only the grading functions; the class needs Android's player and databases.
+<<<<<<< FIND
+import android.content.Context
+=======
+>>>>>>>
+<<<<<<< FIND
+import android.os.SystemClock
+=======
+>>>>>>>
+<<<<<<< FIND
+import android.util.Log
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.data.local.CachedHomeVideo
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.data.local.HomeFeedCacheRepository
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.data.local.ViewHistory
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.data.repository.YouTubeRepository
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.data.stats.VideoStatsRecorder
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.player.PlayerRelatedVideosPolicy
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.player.state.PlaybackCompletion
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.utils.ThumbnailUrlResolver
+=======
+>>>>>>>
+<<<<<<< FIND
+internal class WatchSessionTracker(
+=======
+/* Android's tracker class; FlowRecap is the Mac's.
+internal class WatchSessionTracker(
+>>>>>>>
+<<<<<<< FIND
+                Log.w("WatchSessionTracker", "Related prewarm failed for $videoId", error)
+            }
+        }
+    }
+}
+=======
+                Log.w("WatchSessionTracker", "Related prewarm failed for $videoId", error)
+            }
+        }
+    }
+}
+*/
+>>>>>>>

@@ -18,7 +18,9 @@ struct SubscriptionsView: View {
     /// The channel a new group is being named for.
     @State private var newGroupChannel: String?
     @State private var notedChannel: Channel?
-    @AppStorage("channelNotesEnabled") private var channelNotesEnabled = true
+    @AppStorage("channelNotesEnabled") private var channelNotesSetting = true
+    @AppStorage("notesEnabled") private var personalNotes = true
+    private var channelNotesEnabled: Bool { personalNotes && channelNotesSetting }
 
     private var model: SubscriptionsModel { library.subscriptions }
     private var state: SubscriptionsModel.State { library.subscriptions.state }

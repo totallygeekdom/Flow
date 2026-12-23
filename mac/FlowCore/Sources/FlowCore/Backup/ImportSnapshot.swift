@@ -98,6 +98,10 @@ extension LibraryData {
                 userPlaylists = old.userPlaylists
                 savedPlaylists = old.savedPlaylists
             case .blockedChannels: blockedChannels = old.blockedChannels
+            case .notes:
+                videoNotes = old.videoNotes
+                channelNotes = old.channelNotes
+                noteInfo = old.noteInfo
             case .recommendations, .settings: break
             }
         }

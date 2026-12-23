@@ -19,7 +19,6 @@ import io.github.aedev.flow.data.recommendation.NeighbourChannelsRepository
 import io.github.aedev.flow.data.recommendation.NeuroNeighbourStore
 import io.github.aedev.flow.data.recommendation.featuresAnyChannel
 import io.github.aedev.flow.data.repository.YouTubeRepository
-import io.github.aedev.flow.data.stats.VideoStatsRecorder
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.data.subscriptions.ChannelUploadsClient
 import io.github.aedev.flow.data.subscriptions.HomeSubscriptionUploads
@@ -137,10 +136,6 @@ object FlowHome {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun markedWatched(videoId: String): Unit = onHome { it.markedWatched(videoId) }
 
-    /** A view that counted towards the watch stats. */
-    @Throws(Throwable::class, CancellationException::class)
-    suspend fun viewed(videoId: String): Unit = onHome { it.videoStats.recordView(videoId) }
-
     /** The country codes of Android's "Content region" picker. */
     fun regionCodes(): List<String> = RegionCatalog.codes
 
@@ -213,7 +208,6 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
             persistentHomeFeedCache = cache,
         )
     private var refreshFailures = 0
-    val videoStats = VideoStatsRecorder(context)
     val chipFeeds =
         HomeChipFeeds(
             repository = repository,
@@ -223,7 +217,7 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
             channelMemory = channelMemory,
             viewHistory = viewHistory,
             likedVideos = likedVideos,
-            videoStats = videoStats,
+            videoStats = FlowRecap.recorder(context),
             homeFeedCache = cache,
             videoDao = VideoDao(),
         )

@@ -167,7 +167,6 @@ enum SharedHome {
     static func viewportChanged(_ index: Int) async throws { try await shared.viewportChanged(lastVisibleIndex: Int32(index)) }
     static func cardsSeen(_ ids: [String]) async throws { try await shared.cardsSeen(ids: ids) }
     static func shortsSeen(_ ids: [String]) async throws { try await shared.shortsSeen(ids: ids) }
-    static func viewed(_ id: String) async throws { try await shared.viewed(videoId: id) }
     static var regionCodes: [String] { shared.regionCodes() }
     static func selectChip(_ key: String) async throws { try await shared.selectChip(key: key) }
     static func refreshChip() async throws { try await shared.refreshChip() }
@@ -179,7 +178,7 @@ enum SharedHome {
     static func markedWatched(_ id: String) async throws { try await shared.markedWatched(videoId: id) }
     static func dropChannel(_ id: String) async throws { try await shared.dropChannel(channelId: id) }
 
-    private static func millis(_ date: Date?) -> Int64 {
+    private static func millis(_ date: Foundation.Date?) -> Int64 {
         guard let date else { return 0 }
         return Int64(date.timeIntervalSince1970 * 1000)
     }

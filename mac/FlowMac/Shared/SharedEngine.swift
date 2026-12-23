@@ -10,45 +10,6 @@ import FlowShared
 /// playlists, channels, Shorts, Explore and Home recommendations all go through it.
 /// (FlowCore's own client still does playback, downloads and the Subscriptions RSS feed.)
 enum SharedEngine {
-    /// One page of video results, and the token for the next.
-    static func searchVideos(_ query: String, continuation: String? = nil, params: String? = nil) async throws -> CoreSearchResults {
-        let page = try await FlowYouTube.shared.searchVideos(query: query, continuation: continuation, params: params)
-        var results = CoreSearchResults(
-            channels: page.channels.map {
-                CoreChannel(
-                    id: $0.id,
-                    name: $0.name,
-                    thumbnailURL: URL(string: $0.thumbnailUrl),
-                    subscriberText: $0.subscriberCount > 0
-                        ? "\(Int($0.subscriberCount).formatted(.number.notation(.compactName))) subscribers" : nil
-                )
-            },
-            shorts: page.videos.filter(\.isShort).map(video(from:)),
-            playlists: page.playlists.map {
-                CorePlaylist(
-                    id: $0.id,
-                    title: $0.title,
-                    channelName: "",
-                    videoCount: $0.videoCount > 0 ? Int($0.videoCount) : nil,
-                    thumbnailURL: URL(string: $0.thumbnailUrl)
-                )
-            },
-            videos: page.videos.filter { !$0.isShort }.map(video(from:)),
-            filterGroups: page.filterGroups.map { group in
-                CoreSearchFilterGroup(
-                    title: group.title,
-                    options: group.options.map { CoreSearchFilterOption(label: $0.label, params: $0.params, isSelected: $0.selected) }
-                )
-            }
-        )
-        results.continuation = page.continuation
-        return results
-    }
-
-    static func suggestions(for query: String) async throws -> [String] {
-        try await FlowYouTube.shared.suggestions(query: query)
-    }
-
     // MARK: Calls views use
 
     /// Related videos and the comments token for a video.
@@ -255,12 +216,6 @@ enum SharedEngine {
     static func channel(id: String, tab: ChannelTab, knownName: String = "") async throws -> CoreChannelPage {
         let page = try await FlowYouTube.shared.channelTab(channelId: id, channelName: knownName, tab: sharedTab(tab), continuation: nil)
         return channelPage(page, channel: CoreChannel(id: id, name: knownName))
-    }
-
-    /// The next page of a channel tab.
-    static func channelMore(_ channel: CoreChannel, tab: ChannelTab, token: String) async throws -> CoreChannelPage {
-        let page = try await FlowYouTube.shared.channelTab(channelId: channel.id, channelName: channel.name, tab: sharedTab(tab), continuation: token)
-        return channelPage(page, channel: channel)
     }
 
     private static func sharedTab(_ tab: ChannelTab) -> SharedChannelTab {

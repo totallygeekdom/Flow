@@ -24,6 +24,11 @@ targets:
       - path: ../app/src/main/resources/neuro
         type: folder
         buildPhase: resources
+    # Lets a download folder you chose still be reached after a relaunch.
+    entitlements:
+      path: FlowMac.entitlements
+      properties:
+        com.apple.security.files.bookmarks.app-scope: true
     dependencies:
       - package: FlowCore
       # Flow's shared Kotlin core; `make shared` builds it.
@@ -39,8 +44,9 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_APP_SANDBOX: YES
         ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER: readwrite
-        # Lets the app read a backup you pick in the Open dialog (Settings > Backup).
-        ENABLE_USER_SELECTED_FILES: readonly
+        # Lets the app read a backup you pick in the Open dialog (Settings > Backup), and save
+        # downloads into a folder you pick (Settings > Downloads).
+        ENABLE_USER_SELECTED_FILES: readwrite
         ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
         ENABLE_INCOMING_NETWORK_CONNECTIONS: YES
         CODE_SIGN_IDENTITY: "-"

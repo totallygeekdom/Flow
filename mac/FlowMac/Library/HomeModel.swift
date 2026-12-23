@@ -51,12 +51,6 @@ final class HomeModel {
         send("not interested") { try await SharedHome.notInterested(video.id, channelId: channelId) }
     }
 
-    /// A view that counted, for the Watched chip's order.
-    func viewed(_ id: String) {
-        start()
-        send("viewed") { try await SharedHome.viewed(id) }
-    }
-
     func markedWatched(_ id: String) { send("watched") { try await SharedHome.markedWatched(id) } }
     func dropChannel(_ id: String) { send("drop channel") { try await SharedHome.dropChannel(id) } }
 

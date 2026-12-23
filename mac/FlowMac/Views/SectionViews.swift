@@ -5,148 +5,14 @@ import FlowCore
 // Subscriptions in step 3, Search in step 2, Library in step 3.
 // `ContentUnavailableView` is Apple's built-in "nothing here yet" layout.
 
-struct SearchView: View {
-    @Environment(LibraryModel.self) private var library
-    @Environment(AppState.self) private var appState
-    @State private var results = SearchResults()
-    @State private var isSearching = false
-    @State private var errorMessage: String?
-    @State private var lastQuery = ""
-    /// Counts searches, so an older one that answers late can't replace newer results.
-    @State private var searchNumber = 0
-    @State private var suggestions: [String] = []
-    /// The filter chosen from the toolbar menu; nil searches unfiltered.
-    @State private var filterParams: String?
-    /// The menu comes with the first page and stays while you page or refilter.
-    @State private var filterGroups: [SearchFilterGroup] = []
-
-    var body: some View {
-        @Bindable var appState = appState
-
-        Group {
-            if isSearching {
-                ProgressView("Searching…")
-            } else if let errorMessage {
-                ContentUnavailableView {
-                    Label("Search Failed", systemImage: "wifi.exclamationmark")
-                } description: {
-                    Text(errorMessage)
-                } actions: {
-                    Button("Try Again") { Task { await search(lastQuery, keepingFilter: true) } }
-                }
-            } else if lastQuery.isEmpty {
-                ContentUnavailableView(
-                    "Search YouTube",
-                    systemImage: "magnifyingglass",
-                    description: Text("Type in the search field in the toolbar and press Return.")
-                )
-            } else if results.isEmpty {
-                ContentUnavailableView.search(text: lastQuery)
-            } else {
-                SearchResultsView(results: results, loadMore: loadMore)
-            }
-        }
-        .navigationTitle(lastQuery.isEmpty ? "Search" : lastQuery)
-        .toolbar {
-            if !filterGroups.isEmpty {
-                ToolbarItem {
-                    Menu {
-                        ForEach(filterGroups, id: \.title) { group in
-                            Section(group.title) {
-                                ForEach(group.options, id: \.params) { option in
-                                    Button {
-                                        // Picking the chosen option again clears the filter.
-                                        filterParams = option.isSelected || option.params.isEmpty ? nil : option.params
-                                        Task { await search(lastQuery, keepingFilter: true) }
-                                    } label: {
-                                        if option.isSelected {
-                                            Label(option.label, systemImage: "checkmark")
-                                        } else {
-                                            Text(option.label)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } label: {
-                        Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
-                    }
-                    .help("Filter by upload date, type, duration or sort order")
-                }
-            }
-        }
-        // Puts a native search field in the window's toolbar.
-        .searchable(text: $appState.searchText, placement: .toolbar)
-        // Suggestions drop down under the search field as you type.
-        .searchSuggestions {
-            ForEach(suggestions, id: \.self) { suggestion in
-                Label(suggestion, systemImage: "magnifyingglass").searchCompletion(suggestion)
-            }
-        }
-        .onSubmit(of: .search) {
-            suggestions = []
-            Task { await search(appState.searchText) }
-        }
-        // Waits for a pause in typing before asking, and cancels the
-        // previous request when you type again.
-        .task(id: appState.searchText) {
-            let text = appState.searchText.trimmingCharacters(in: .whitespaces)
-            guard !text.isEmpty, text != lastQuery else { suggestions = []; return }
-            try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled else { return }
-            let found = (try? await SharedEngine.suggestions(for: text)) ?? []
-            // Picking a suggestion changes the text and searches at once; don't
-            // reopen the list for a query that's already been searched.
-            guard !Task.isCancelled, text != lastQuery else { return }
-            suggestions = found
-        }
-    }
-
-    private func loadMore() async {
-        guard let token = results.continuation else { return }
-        let number = searchNumber
-        let more = try? await nextPage(token)
-        guard number == searchNumber else { return }
-        if let more { results.append(more) } else { results.continuation = nil }
-    }
-
-    private func nextPage(_ token: String) async throws -> SearchResults {
-        try await SharedEngine.searchVideos(lastQuery, continuation: token, params: filterParams)
-    }
-
-    private func search(_ query: String, keepingFilter: Bool = false) async {
-        let query = query.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return }
-        if !keepingFilter {
-            filterParams = nil
-            filterGroups = []
-        }
-        lastQuery = query
-        searchNumber += 1
-        let number = searchNumber
-        library.didSearch(query)
-        isSearching = true
-        errorMessage = nil
-        defer { if number == searchNumber { isSearching = false } }
-        do {
-            let found = try await SharedEngine.searchVideos(query, params: filterParams)
-            guard number == searchNumber else { return }
-            results = found
-            if !results.filterGroups.isEmpty { filterGroups = results.filterGroups }
-        } catch {
-            guard number == searchNumber else { return }
-            errorMessage = error.localizedDescription
-        }
-    }
-}
-
 struct LibraryView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
+    @AppStorage("notesEnabled") private var notesEnabled = true
     @State private var deleting: UserPlaylist?
-    @State private var confirmingClear = false
+    @State private var width: CGFloat = 0
     /// Filters Watch Later, Liked Videos and History by title or channel.
     @State private var filter = ""
 
@@ -178,15 +44,7 @@ struct LibraryView: View {
                     Text("Make a playlist from the ⋯ menu on a video, or here.").foregroundStyle(.secondary)
                 }
                 ForEach(library.data.userPlaylists) { playlist in
-                    NavigationLink(value: playlist) {
-                        Label {
-                            Text(playlist.name)
-                            Text("\(playlist.videos.count) videos").foregroundStyle(.secondary)
-                        } icon: {
-                            Image(systemName: "music.note.list")
-                        }
-                        .clickable()
-                    }
+                    PlaylistLink(playlist: playlist)
                     .contextMenu {
                         Button("Rename…") { library.nameRequest = PlaylistNameRequest(renaming: playlist) }
                         Button("Delete…", role: .destructive) { deleting = playlist }
@@ -246,30 +104,50 @@ struct LibraryView: View {
                          empty: filter.isEmpty ? "Click the clock on a video to save it for later." : "No matches.")
             videoSection("Liked Videos", all: library.data.liked,
                          empty: filter.isEmpty ? "Videos you like will appear here." : "No matches.")
+            if notesEnabled {
+                Section("Notes") {
+                    NavigationLink(value: NotesPage()) {
+                        Label {
+                            Text("Notes")
+                            Text("\(library.data.notes.count) notes").foregroundStyle(.secondary)
+                        } icon: {
+                            Image(systemName: "note.text")
+                        }
+                        .clickable()
+                    }
+                }
+            }
+            Section {
+                RecapEntryRow()
+                NavigationLink(value: LocalMediaPage()) {
+                    Label {
+                        Text("Local media")
+                        Text("Play videos on this Mac").foregroundStyle(.secondary)
+                    } icon: {
+                        Image(systemName: "play.rectangle.on.rectangle")
+                    }
+                    .clickable()
+                }
+            }
             Section("History") {
                 let history = library.data.history.filter { matches($0.video) }
                 if history.isEmpty {
                     Text(filter.isEmpty ? "Videos you watch will appear here." : "No matches.").foregroundStyle(.secondary)
                 }
-                ForEach(history) { entry in
-                    NavigationLink(value: entry.video) {
-                        VideoRow(video: entry.video)
-                            .overlay(alignment: .bottomLeading) {
-                                if entry.progress > 0 {
-                                    ProgressView(value: entry.progress)
-                                        .tint(.red)
-                                        .frame(width: 168)
-                                        .controlSize(.mini)
-                                }
-                            }
-                    }
-                    .contextMenu {
-                        QueueMenuItems(video: entry.video)
-                        Button("Remove from History", systemImage: "trash") { library.removeFromHistory(entry.id) }
+                // The latest few; the History page has the rest, with its filters.
+                ForEach(history.prefix(5)) { entry in
+                    HistoryRow(entry: entry)
+                }
+                if !library.data.history.isEmpty {
+                    NavigationLink(value: HistoryPage()) {
+                        Label("Show all history", systemImage: "clock.arrow.circlepath").clickable()
                     }
                 }
             }
         }
+        // Android's tablet Library keeps its sections a readable width.
+        .contentMargins(.horizontal, max(0, (width - 720) / 2), for: .scrollContent)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .confirmationDialog("Delete \"\(deleting?.name ?? "")\"?",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             presenting: deleting) { playlist in
@@ -277,16 +155,6 @@ struct LibraryView: View {
         }
         .navigationTitle("Library")
         .searchable(text: $filter, prompt: "Search Watch Later, Liked and History")
-        .toolbar {
-            Button("Clear History", systemImage: "trash") { confirmingClear = true }
-                .help("Clear History")
-                .disabled(library.data.history.isEmpty)
-        }
-        .confirmationDialog("Clear your watch history?", isPresented: $confirmingClear) {
-            Button("Clear History", role: .destructive) { library.clearHistory() }
-        } message: {
-            Text("Your recommendations keep what they've learned. To reset those too, use Settings.")
-        }
     }
 
     /// Watch Later and Liked Videos play as playlists, like on Android: clicking a video queues

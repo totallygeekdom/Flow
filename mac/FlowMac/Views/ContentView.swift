@@ -76,6 +76,21 @@ struct ContentView: View {
                 .navigationDestination(for: UserPlaylist.self) { playlist in
                     UserPlaylistView(playlistId: playlist.id).modifier(SwipeBackPage())
                 }
+                .navigationDestination(for: HistoryPage.self) { _ in
+                    HistoryView().modifier(SwipeBackPage())
+                }
+                .navigationDestination(for: LocalMediaPage.self) { _ in
+                    LocalMediaView().modifier(SwipeBackPage())
+                }
+                .navigationDestination(for: RecapPage.self) { _ in
+                    RecapView().modifier(SwipeBackPage())
+                }
+                .navigationDestination(for: NotesPage.self) { _ in
+                    NotesView().modifier(SwipeBackPage())
+                }
+                .navigationDestination(for: SavedShortsPage.self) { _ in
+                    SavedShortsView().modifier(SwipeBackPage())
+                }
                 .navigationDestination(for: ChannelPosts.self) { posts in
                     ChannelPostsView(channel: posts.channel).modifier(SwipeBackPage())
                 }
@@ -127,7 +142,8 @@ struct ContentView: View {
                     if let playlist = request.renaming {
                         library.renamePlaylist(playlist.id, to: name)
                     } else {
-                        library.createPlaylist(named: name, adding: request.adding)
+                        let id = library.createPlaylist(named: name, adding: request.adding)
+                        if !request.addingAll.isEmpty { library.addToPlaylist(request.addingAll, to: id) }
                     }
                 }
                 library.nameRequest = nil

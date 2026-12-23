@@ -4,6 +4,9 @@ import io.github.aedev.flow.shared.time.platformTimeZoneId
 import io.github.aedev.flow.shared.time.platformUtcOffsetSeconds
 
 /** `java.util.Calendar.getInstance()` for reading the local date and time; read only. */
+// Swift would otherwise see this as a second `Calendar`.
+@OptIn(kotlin.experimental.ExperimentalObjCName::class)
+@kotlin.native.ObjCName("FlowCompatCalendar")
 class Calendar private constructor(epochMillis: Long) {
     private val fields = IntArray(4)
 
