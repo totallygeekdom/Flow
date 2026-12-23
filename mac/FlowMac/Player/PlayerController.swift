@@ -7,7 +7,7 @@ import FlowCore
 ///
 /// `@MainActor` means all of this runs on the main thread, which SwiftUI and
 /// AVKit both expect. Network calls still happen in the background because
-/// `await InnerTube.shared...` hops off the main thread while it waits.
+/// `await SharedEngine...` hops off the main thread while it waits.
 @MainActor
 @Observable
 final class PlayerController {
@@ -272,7 +272,7 @@ final class PlayerController {
         defer { if ticket == request { isLoading = false } }
 
         do {
-            var info = try await InnerTube.shared.player(videoId: video.id)
+            var info = try await SharedEngine.player(videoId: video.id)
             guard ticket == request else { return }
             guard let source = info.bestSource(maxHeight: heightCap) else {
                 throw InnerTubeError.noPlayableStream
@@ -442,7 +442,7 @@ final class PlayerController {
     /// YouTube's stream servers expect the same user agent that asked for the URLs.
     private static func asset(for url: URL) -> AVURLAsset {
         AVURLAsset(url: url, options: [
-            "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": ClientProfile.visionOS.userAgent],
+            "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": SharedEngine.streamUserAgent],
         ])
     }
 

@@ -1,0 +1,82 @@
+import Foundation
+
+/// One top-level comment under a video.
+public struct Comment: Identifiable, Hashable, Sendable {
+    public let id: String
+    public var author: String
+    public var authorChannelId: String?
+    public var avatarURL: URL?
+    public var text: String
+    public var publishedText: String?
+    /// As YouTube shows it, e.g. "1.2K". Nil when nobody liked it.
+    public var likeText: String?
+    public var replyCount: Int
+    /// Loads the replies; nil when there are none or they can't be loaded.
+    public var repliesToken: String?
+
+    public init(id: String, author: String, authorChannelId: String? = nil, avatarURL: URL? = nil,
+                text: String, publishedText: String? = nil, likeText: String? = nil, replyCount: Int = 0,
+                repliesToken: String? = nil) {
+        self.id = id
+        self.author = author
+        self.authorChannelId = authorChannelId
+        self.avatarURL = avatarURL
+        self.text = text
+        self.publishedText = publishedText
+        self.likeText = likeText
+        self.replyCount = replyCount
+        self.repliesToken = repliesToken
+    }
+}
+
+/// A page of comments.
+public struct CommentsPage: Sendable {
+    public var comments: [Comment]
+    /// "1,234 Comments", from the first page only.
+    public var countText: String?
+    public var continuation: String?
+
+    public init(comments: [Comment], countText: String? = nil, continuation: String? = nil) {
+        self.comments = comments
+        self.countText = countText
+        self.continuation = continuation
+    }
+}
+
+/// What the `next` endpoint gives a video page: Up next, plus the token that
+/// loads its comments (YouTube doesn't send comments with the page itself).
+public struct WatchNext: Sendable {
+    public var related: [Video]
+    public var commentsToken: String?
+    public var chapters: [Chapter]
+
+    /// The watch page's like count; nil when YouTube sends none.
+    public var likeCount: Int?
+
+    public init(related: [Video], commentsToken: String?, chapters: [Chapter] = [], likeCount: Int? = nil) {
+        self.likeCount = likeCount
+        self.related = related
+        self.commentsToken = commentsToken
+        self.chapters = chapters
+    }
+}
+
+/// A named part of a video, starting at `start` seconds.
+public struct Chapter: Hashable, Sendable, Identifiable {
+    public var title: String
+    public var start: Double
+    public var thumbnailURL: URL?
+
+    public var id: Double { start }
+
+    public init(title: String, start: Double, thumbnailURL: URL? = nil) {
+        self.title = title
+        self.start = start
+        self.thumbnailURL = thumbnailURL
+    }
+
+    /// The chapter playing at `time`: the last one that starts at or before it.
+    public static func current(in chapters: [Chapter], at time: Double) -> Chapter? {
+        chapters.last { $0.start <= time + 0.5 }
+    }
+}

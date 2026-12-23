@@ -7,7 +7,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 
 object PerformanceDispatcher {
-    val networkIO: CoroutineDispatcher = Dispatchers.IO
+    // One at a time: Android's Home code shares plain lists between its jobs, and the Mac's
+    // @Synchronized stand-in doesn't lock. Suspended network requests still run side by side.
+    val networkIO: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
     val parsing: CoroutineDispatcher = Dispatchers.Default
-    val diskIO: CoroutineDispatcher = Dispatchers.IO
+    val diskIO: CoroutineDispatcher = networkIO
 }

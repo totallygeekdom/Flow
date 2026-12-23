@@ -12,6 +12,18 @@ public struct StreamFormat: Sendable, Hashable {
     /// For dubbed videos: whether this is the original-language audio track.
     public let isDefaultAudioTrack: Bool
 
+    public init(itag: Int, url: URL, mimeType: String, bitrate: Int, width: Int?, height: Int?,
+                qualityLabel: String?, isDefaultAudioTrack: Bool) {
+        self.itag = itag
+        self.url = url
+        self.mimeType = mimeType
+        self.bitrate = bitrate
+        self.width = width
+        self.height = height
+        self.qualityLabel = qualityLabel
+        self.isDefaultAudioTrack = isDefaultAudioTrack
+    }
+
     public var isVideo: Bool { mimeType.hasPrefix("video/") }
     public var isAudio: Bool { mimeType.hasPrefix("audio/") }
 
@@ -46,6 +58,19 @@ public struct PlayerInfo: Sendable {
     public var captionTracks: [CaptionTrack] = []
     public var captionTranslationLanguages: [String] = []
 
+    public init(video: Video, description: String, isLive: Bool, hlsManifestURL: URL?,
+                muxedFormats: [StreamFormat], adaptiveFormats: [StreamFormat],
+                captionTracks: [CaptionTrack] = [], captionTranslationLanguages: [String] = []) {
+        self.video = video
+        self.description = description
+        self.isLive = isLive
+        self.hlsManifestURL = hlsManifestURL
+        self.muxedFormats = muxedFormats
+        self.adaptiveFormats = adaptiveFormats
+        self.captionTracks = captionTracks
+        self.captionTranslationLanguages = captionTranslationLanguages
+    }
+
     /// Chooses what to play, preferring HLS, then the best separate streams
     /// at or below `maxHeight`, then a muxed file.
     public func bestSource(maxHeight: Int = 1080) -> PlaybackSource? {
@@ -67,59 +92,5 @@ public struct PlayerInfo: Sendable {
     /// The highest quality single file with both video and audio.
     public var bestMuxed: StreamFormat? {
         muxedFormats.filter(\.isAVFoundationCompatible).max { ($0.height ?? 0) < ($1.height ?? 0) }
-    }
-}
-
-enum PlayerParser {
-    static func info(from json: JSON) throws -> PlayerInfo {
-        let status = json["playabilityStatus"]?["status"]?.string ?? "UNKNOWN"
-        guard status == "OK" else {
-            let reason = json["playabilityStatus"]?["reason"]?.string
-                ?? json["playabilityStatus"]?["messages"]?[0]?.string
-                ?? "This video can't be played (\(status))."
-            throw InnerTubeError.unplayable(reason: reason)
-        }
-
-        let details = json["videoDetails"] ?? .null
-        let streaming = json["streamingData"] ?? .null
-        let id = details["videoId"]?.string ?? ""
-        let video = Video(
-            id: id,
-            title: details["title"]?.string ?? "",
-            channelName: details["author"]?.string ?? "",
-            channelId: details["channelId"]?.string,
-            duration: details["lengthSeconds"]?.int.map(TimeInterval.init),
-            viewCount: details["viewCount"]?.int,
-            thumbnailURL: SearchParser.bestThumbnail(details["thumbnail"])
-        )
-        return PlayerInfo(
-            video: video,
-            description: details["shortDescription"]?.string ?? "",
-            isLive: details["isLive"]?.bool ?? false,
-            hlsManifestURL: streaming["hlsManifestUrl"]?.string.flatMap(URL.init(string:)),
-            muxedFormats: streaming["formats"]?.array.compactMap(format(from:)) ?? [],
-            adaptiveFormats: streaming["adaptiveFormats"]?.array.compactMap(format(from:)) ?? [],
-            captionTracks: CaptionParser.tracks(from: json),
-            captionTranslationLanguages: CaptionParser.translationLanguages(from: json)
-        )
-    }
-
-    /// Formats without a plain `url` need signature decoding, which the
-    /// VISIONOS client avoids. We skip them rather than port the decipherer.
-    static func format(from json: JSON) -> StreamFormat? {
-        guard let itag = json["itag"]?.int,
-              let urlString = json["url"]?.string,
-              let url = URL(string: urlString),
-              let mimeType = json["mimeType"]?.string else { return nil }
-        return StreamFormat(
-            itag: itag,
-            url: url,
-            mimeType: mimeType,
-            bitrate: json["bitrate"]?.int ?? 0,
-            width: json["width"]?.int,
-            height: json["height"]?.int,
-            qualityLabel: json["qualityLabel"]?.string,
-            isDefaultAudioTrack: json["audioTrack"]?["audioIsDefault"]?.bool ?? true
-        )
     }
 }

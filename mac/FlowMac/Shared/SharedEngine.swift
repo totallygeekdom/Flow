@@ -8,7 +8,7 @@ import FlowShared
 ///
 /// It's the app's only YouTube engine for browsing: search, related videos, comments,
 /// playlists, channels, Shorts, Explore and Home recommendations all go through it.
-/// (FlowCore's own client still does playback: the player, captions and stream URLs.)
+/// (FlowCore's own client still does playback, downloads and the Subscriptions RSS feed.)
 enum SharedEngine {
     /// One page of video results, and the token for the next.
     static func searchVideos(_ query: String, continuation: String? = nil, params: String? = nil) async throws -> CoreSearchResults {
@@ -61,6 +61,59 @@ enum SharedEngine {
                 CoreChapter(title: $0.title, start: Double($0.startSeconds), thumbnailURL: $0.thumbnailUrl.flatMap(URL.init(string:)))
             },
             likeCount: next.likeCount.map { Int($0.int64Value) }
+        )
+    }
+
+    /// Stream URLs have to be fetched with the user agent of the client that was given them.
+    static var streamUserAgent: String { FlowPlayer.shared.streamUserAgent }
+
+    /// Forgets the anonymous visitor id, so the next player request starts a fresh one.
+    static func resetVisitor() {
+        FlowPlayer.shared.resetVisitor()
+    }
+
+    /// Everything needed to play a video: details, stream URLs and the caption list.
+    static func player(videoId: String) async throws -> CorePlayerInfo {
+        let answer = try await FlowPlayer.shared.player(videoId: videoId)
+        if let refusal = answer.refusal { throw InnerTubeError.unplayable(reason: refusal) }
+        let video = CoreVideo(
+            id: answer.videoId,
+            title: answer.title,
+            channelName: answer.channelName,
+            channelId: answer.channelId.isEmpty ? nil : answer.channelId,
+            duration: TimeInterval(answer.lengthSeconds),
+            viewCount: answer.viewCount >= 0 ? Int(answer.viewCount) : nil,
+            thumbnailURL: answer.thumbnailUrl.flatMap(URL.init(string:))
+        )
+        return CorePlayerInfo(
+            video: video,
+            description: answer.description_,
+            isLive: answer.isLive,
+            hlsManifestURL: answer.hlsManifestUrl.flatMap(URL.init(string:)),
+            muxedFormats: answer.muxedFormats.compactMap(format(from:)),
+            adaptiveFormats: answer.adaptiveFormats.compactMap(format(from:)),
+            captionTracks: answer.captionTracks.compactMap { track in
+                guard let url = URL(string: track.baseUrl) else { return nil }
+                var caption = CoreCaptionTrack(languageCode: track.languageCode, name: track.name,
+                                               baseURL: url, isAutomatic: track.isAutomatic)
+                caption.isTranslatable = track.isTranslatable
+                return caption
+            },
+            captionTranslationLanguages: answer.captionTranslationLanguages
+        )
+    }
+
+    private static func format(from stream: SharedStream) -> CoreStreamFormat? {
+        guard let url = URL(string: stream.url) else { return nil }
+        return CoreStreamFormat(
+            itag: Int(stream.itag),
+            url: url,
+            mimeType: stream.mimeType,
+            bitrate: Int(stream.bitrate),
+            width: stream.width > 0 ? Int(stream.width) : nil,
+            height: stream.height > 0 ? Int(stream.height) : nil,
+            qualityLabel: stream.qualityLabel,
+            isDefaultAudioTrack: stream.isDefaultAudioTrack
         )
     }
 
