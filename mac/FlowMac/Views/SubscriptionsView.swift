@@ -14,6 +14,9 @@ struct SubscriptionsView: View {
     @State private var showsPosts = false
     /// Raised by Refresh in the Posts view, to fetch them again.
     @State private var postsReload = 0
+    @State private var showsGroups = false
+    /// The channel a new group is being named for.
+    @State private var newGroupChannel: String?
 
     private var model: SubscriptionsModel { library.subscriptions }
     private var state: SubscriptionsModel.State { library.subscriptions.state }
@@ -35,6 +38,8 @@ struct SubscriptionsView: View {
             }
         }
         .navigationTitle("Subscriptions")
+        .sheet(isPresented: $showsGroups) { SubscriptionGroupsSheet() }
+        .newGroupPrompt(for: $newGroupChannel, model: library.subscriptions)
         .toolbar {
             IconButton("Toggle View Mode", systemImage: state.isGrid ? "list.bullet" : "square.grid.2x2") {
                 model.toggleViewMode()
@@ -132,6 +137,8 @@ struct SubscriptionsView: View {
                             model.selectGroup(group.name)
                         }
                     }
+                    IconButton("Manage Groups", systemImage: "pencil") { showsGroups = true }
+                        .buttonStyle(.borderless)
                 }
                 .padding(.horizontal)
             }
@@ -167,6 +174,7 @@ struct SubscriptionsView: View {
         .contextMenu {
             Button(item.isPinned ? "Unpin" : "Pin to start") { model.togglePin(item.id) }
             NavigationLink("Open channel", value: item.channel)
+            ChannelGroupMenu(channelId: item.id) { newGroupChannel = item.id }
         }
     }
 

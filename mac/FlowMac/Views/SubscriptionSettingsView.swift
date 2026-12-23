@@ -12,6 +12,7 @@ struct SubscriptionSettingsView: View {
     @AppStorage("subsPostsChip") private var postsChip = true
     @AppStorage("subsAllChip") private var allChip = true
     @AppStorage("subsUngrouped") private var ungrouped = false
+    @AppStorage("showChannelGroupBadges") private var groupBadges = false
     @AppStorage("hideWatchedSubscriptions") private var hideWatched = false
     @AppStorage("hideUnplayableSubscriptions") private var hideUnplayable = false
     @AppStorage("refreshSubscriptionsOnLaunch") private var refreshOnLaunch = false
@@ -43,6 +44,7 @@ struct SubscriptionSettingsView: View {
                        Binding(get: { allChip || !hasGroup }, set: { allChip = $0 }))
                     .disabled(!hasGroup)
                 toggle("Ungrouped group", "A chip for channels in no group", $ungrouped)
+                toggle("Show group on channel avatars", "Label avatars with their subscription group", $groupBadges)
             }
             Section("Watched and unplayable") {
                 toggle("Hide Watched Videos from Subscriptions", "Hide videos you've watched from Subscriptions", $hideWatched)

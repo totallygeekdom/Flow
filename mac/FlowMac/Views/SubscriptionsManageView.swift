@@ -9,6 +9,7 @@ struct SubscriptionsManageView: View {
     @Environment(LibraryModel.self) private var library
     @State private var query = ""
     @State private var unsubscribed: Channel?
+    @State private var newGroupChannel: String?
 
     private static let sortModes = [
         ("DEFAULT", "Default"), ("NAME_ASC", "Name (A–Z)"),
@@ -76,6 +77,7 @@ struct SubscriptionsManageView: View {
         .overlay(alignment: .bottom) {
             if let channel = unsubscribed { undoBanner(channel) }
         }
+        .newGroupPrompt(for: $newGroupChannel, model: library.subscriptions)
         .task(id: unsubscribed) {
             guard unsubscribed != nil else { return }
             try? await Task.sleep(for: .seconds(6))
@@ -118,6 +120,7 @@ struct SubscriptionsManageView: View {
             get: { item.hidesShorts },
             set: { library.setShortsHidden($0, for: item.channel) }
         ))
+        ChannelGroupMenu(channelId: item.id) { newGroupChannel = item.id }
         Divider()
         Button("Unsubscribe", role: .destructive) {
             // The stored channel keeps its picture for Undo.

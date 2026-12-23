@@ -201,6 +201,20 @@ final class SubscriptionsModel {
         return (queue ?? []).map(Self.video)
     }
 
+    // MARK: Groups
+
+    func createGroup(_ name: String, channelIds: [String], inAll: Bool) {
+        engine.createGroup(name: name, channelIds: channelIds, inAll: inAll)
+    }
+
+    func updateGroup(_ oldName: String, name: String, channelIds: [String], inAll: Bool) {
+        engine.updateGroup(oldName: oldName, newName: name, channelIds: channelIds, inAll: inAll)
+    }
+
+    func deleteGroup(_ name: String) { engine.deleteGroup(name: name) }
+    func setGroupHidden(_ name: String, _ hidden: Bool) { engine.setGroupHidden(name: name, hidden: hidden) }
+    func setGroupOrder(_ names: [String]) { engine.setGroupOrder(names: names) }
+
     // MARK: Posts
 
     /// Eight channels' recent posts; `next` is nil after the last round.
