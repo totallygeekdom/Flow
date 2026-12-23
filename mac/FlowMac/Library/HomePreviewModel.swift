@@ -14,6 +14,15 @@ final class HomePreviewModel {
     private(set) var showsVideo = false
     private(set) var isMuted = true
     @ObservationIgnored private(set) var player: AVPlayer?
+    /// Where the preview is, how long the video is, and whether it's waiting for data.
+    private(set) var position = 0.0
+    private(set) var duration = 0.0
+    private(set) var isBuffering = false
+    private(set) var storyboard: Storyboard?
+    private(set) var hasCaptions = false
+    private(set) var captionsOn = false
+    private var cues: [CaptionCue] = []
+    var caption: String? { captionsOn ? CaptionParser.text(in: cues, at: position) : nil }
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var selection: Task<Void, Never>?
@@ -21,6 +30,12 @@ final class HomePreviewModel {
     @ObservationIgnored private var done: Set<String> = []
     @ObservationIgnored private var stoppedAt: [String: Double] = [:]
     @ObservationIgnored private var endObserver: NSObjectProtocol?
+    @ObservationIgnored private var timeObserver: Any?
+    @ObservationIgnored private var statusObserver: NSKeyValueObservation?
+    @ObservationIgnored private var captionTask: Task<Void, Never>?
+    @ObservationIgnored private var captionTrack: CaptionTrack?
+    /// Turning captions on or off holds for later previews this session.
+    @ObservationIgnored private var captionsChoice: Bool?
     @ObservationIgnored private var isExpensiveNetwork = false
     @ObservationIgnored private let monitor = NWPathMonitor()
 
@@ -100,6 +115,7 @@ final class HomePreviewModel {
                 forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
             ) { [weak self] _ in Task { @MainActor in self?.finish(id) } }
             self.player = player
+            prepare(player, found)
             player.play()
             showsVideo = true
             try await Task.sleep(for: Self.longest)
@@ -108,6 +124,58 @@ final class HomePreviewModel {
         } catch {
             done.insert(id)
         }
+    }
+
+    /// What the controls on the card show: time, buffering, seek pictures and captions.
+    private func prepare(_ player: AVPlayer, _ info: PlayerInfo) {
+        duration = info.video.duration ?? 0
+        position = max(player.currentTime().seconds, 0)
+        storyboard = info.storyboardSpec.flatMap { Storyboard(spec: $0, duration: duration) }
+        timeObserver = player.addPeriodicTimeObserver(
+            forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main
+        ) { [weak self] time in
+            MainActor.assumeIsolated { self?.position = time.seconds }
+        }
+        statusObserver = player.observe(\.timeControlStatus) { [weak self] player, _ in
+            let waiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
+            Task { @MainActor in self?.isBuffering = waiting }
+        }
+        // Android's choice: your subtitle language, else the Mac's, else the first that isn't a
+        // translation. They start on only when your language matched.
+        let preferred = UserDefaults.standard.string(forKey: "preferredSubtitleLanguage") ?? "none"
+        let system = Locale.current.language.languageCode?.identifier ?? "en"
+        var tracks = CaptionParser.ordered(info.captionTracks, preferredLanguage: preferred != "none" ? preferred : system)
+        if let translated = CaptionParser.translation(
+            of: info.captionTracks, offered: info.captionTranslationLanguages, into: preferred
+        ) {
+            tracks.append(translated)
+        }
+        let match = CaptionParser.bestMatch(in: tracks, language: preferred)
+        captionTrack = match ?? CaptionParser.bestMatch(in: tracks, language: system) ?? tracks.first { !$0.isTranslated }
+        hasCaptions = captionTrack != nil
+        captionsOn = hasCaptions && (captionsChoice ?? (match != nil))
+        if captionsOn { loadCaptions() }
+    }
+
+    private func loadCaptions() {
+        guard cues.isEmpty, captionTask == nil, let track = captionTrack else { return }
+        captionTask = Task {
+            // A caption that fails to load must not stop the video.
+            guard let (data, _) = try? await URLSession.shared.data(from: track.jsonURL), !Task.isCancelled else { return }
+            cues = CaptionParser.cues(from: data, automatic: track.isAutomatic)
+        }
+    }
+
+    func toggleCaptions() {
+        captionsOn.toggle()
+        captionsChoice = captionsOn
+        if captionsOn { loadCaptions() }
+    }
+
+    func seek(to seconds: Double) {
+        let target = min(max(seconds, 0), max(duration, 0))
+        position = target
+        player?.seek(to: CMTime(seconds: target, preferredTimescale: 600))
     }
 
     private func finish(_ id: String) {
@@ -124,9 +192,20 @@ final class HomePreviewModel {
         task = nil
         if let player, let activeID { stoppedAt[activeID] = player.currentTime().seconds }
         player?.pause()
+        if let timeObserver { player?.removeTimeObserver(timeObserver) }
+        timeObserver = nil
         player = nil
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
         endObserver = nil
+        statusObserver = nil
+        captionTask?.cancel()
+        captionTask = nil
+        captionTrack = nil
+        cues = []
+        hasCaptions = false
+        captionsOn = false
+        isBuffering = false
+        storyboard = nil
         showsVideo = false
         activeID = nil
     }
