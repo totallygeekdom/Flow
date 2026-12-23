@@ -18,6 +18,15 @@ struct MiniPlayer: View {
         }
         var isLeading: Bool { self == .topLeading || self == .bottomLeading }
         var isTop: Bool { self == .topLeading || self == .topTrailing }
+
+        init(isLeading: Bool, isTop: Bool) {
+            switch (isTop, isLeading) {
+            case (true, true): self = .topLeading
+            case (true, false): self = .topTrailing
+            case (false, true): self = .bottomLeading
+            case (false, false): self = .bottomTrailing
+            }
+        }
     }
 
     private let margin: CGFloat = 16
@@ -145,16 +154,5 @@ struct MiniPlayer: View {
         }
         .buttonStyle(.plain)
         .help(help)
-    }
-}
-
-private extension MiniPlayer.Corner {
-    init(isLeading: Bool, isTop: Bool) {
-        switch (isTop, isLeading) {
-        case (true, true): self = .topLeading
-        case (true, false): self = .topTrailing
-        case (false, true): self = .bottomLeading
-        case (false, false): self = .bottomTrailing
-        }
     }
 }
