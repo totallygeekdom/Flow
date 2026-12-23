@@ -27,6 +27,7 @@ struct ShortsPlayerView: View {
     /// Titles and channels looked up for Shorts that came without them, by id.
     @State private var details: [String: Video] = [:]
     @State private var currentID: String?
+    @State private var pageID = UUID()
     /// Keyboard focus, so ↑ ↓ and space reach this page without a click first.
     @FocusState private var isFocused: Bool
 
@@ -81,14 +82,14 @@ struct ShortsPlayerView: View {
         .task(id: currentID) { await playCurrent() }
         .onAppear {
             isFocused = true
-            controller.isOnVideoPage = true
+            controller.setPage(pageID, visible: true)
             controller.loopsCurrentVideo = true
         }
         .onDisappear {
             controller.loopsCurrentVideo = false
-            controller.isOnVideoPage = false
-            // Shorts don't continue in the mini player.
-            controller.stop()
+            controller.setPage(pageID, visible: false)
+            // Shorts don't continue in the mini player. Another page may already be playing something else.
+            if let id = controller.requestedID, shorts.contains(where: { $0.id == id }) { controller.stop() }
         }
     }
 

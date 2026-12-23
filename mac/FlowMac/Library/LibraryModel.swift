@@ -205,17 +205,24 @@ final class LibraryModel {
         save()
     }
 
-    /// Called when you leave a video. Teaches FlowNeuro how much you liked it.
-    func didFinishWatching(_ video: Video, progress: Double, position: Double, description: String?) {
+    /// Called when you leave a video: saves how far you got and teaches FlowNeuro, by Android's
+    /// rules (see `WatchRules`). `furthest` is the furthest point reached, `position` where you were.
+    func didFinishWatching(_ video: Video, furthest: Double, duration: Double, position: Double, description: String?) {
+        var progress = duration > 0 ? min(furthest / duration, 1) : 0
+        // A finished Short is stored as fully watched.
+        if video.isShort, progress >= WatchRules.shortCompleteFraction { progress = 1 }
         data.updateProgress(videoId: video.id, progress: progress, position: position)
-        // What you just watched changes your recommendations; Home rebuilds when next shown.
-        homeIsStale = true
-        let watchedSeconds = progress * (video.duration ?? 0)
-        if progress < 0.1 && watchedSeconds < 30 {
-            learn(.skipped, video: video)
-        } else {
-            learn(.watched(progress: progress), video: video, description: description)
+
+        let signal = video.isShort
+            ? WatchRules.shortSignal(furthest: furthest, duration: duration)
+            : WatchRules.videoSignal(furthest: furthest, duration: duration)
+        switch signal {
+        case .watched(let fraction): learn(.watched(progress: fraction), video: video, description: description)
+        case .skipped: learn(.skipped, video: video)
+        case nil: break
         }
+        // What you just watched changes your recommendations; Home rebuilds when next shown.
+        if signal != nil { homeIsStale = true }
         save()
     }
 
@@ -307,6 +314,12 @@ final class LibraryModel {
         save()
     }
 
+    func markPlayable(_ videoId: String) {
+        guard data.unplayableVideoIds.contains(videoId) else { return }
+        data.markPlayable(videoId)
+        save()
+    }
+
     func markUnplayable(_ videoId: String) {
         data.markUnplayable(videoId)
         save()
@@ -331,10 +344,12 @@ final class LibraryModel {
         save()
     }
 
-    /// Keeps the videos you want to see: not from blocked channels, and (by default)
-    /// not ones you've already started. `hideShorts` is for the Subscriptions feed.
+    /// Keeps the videos you want to see: not from blocked channels, and with `hideWatched`
+    /// not ones you've finished.
     func visible(_ videos: [Video], hideWatched: Bool = false) -> [Video] {
-        let watched = hideWatched ? Set(data.history.map(\.video.id)) : []
+        let watched = hideWatched
+            ? Set(data.history.filter { WatchRules.isWatched(fraction: $0.progress, duration: $0.video.duration) }.map(\.video.id))
+            : []
         return videos.filter { !data.isBlocked($0.channelId) && !watched.contains($0.id) }
     }
 
