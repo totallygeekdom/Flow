@@ -95,6 +95,8 @@ final class PlayerController {
     private(set) var relatedContinuation: String?
     private(set) var relatedLoadFailed = false
     @ObservationIgnored private var isLoadingRelated = false
+    /// Set by the Background button, for the mini player to start tucked away.
+    @ObservationIgnored var tucksMiniPlayer = false
     private(set) var commentsToken: String?
     private(set) var commentsTurnedOff = false
     /// Filled when the video is a collaboration: two or more channels.

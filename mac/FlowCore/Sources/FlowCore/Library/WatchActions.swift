@@ -5,11 +5,12 @@ public enum WatchAction: String, CaseIterable, Sendable, Identifiable {
     case likeDislike = "LIKE_DISLIKE"
     case save = "SAVE"
     case download = "DOWNLOAD"
-    case watched = "WATCHED"
+    case note = "NOTE"
+    case background = "BACKGROUND"
     case share = "SHARE"
     case copyLink = "COPY_LINK"
     case copyAtTime = "COPY_AT_TIME"
-    case note = "NOTE"
+    case watched = "WATCHED"
 
     public var id: String { rawValue }
 
