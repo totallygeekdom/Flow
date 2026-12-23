@@ -1,0 +1,205 @@
+package io.github.aedev.flow.shared
+
+import io.github.aedev.flow.shared.compat.System
+import io.github.aedev.flow.sync.crypto.SyncBytes
+import io.github.aedev.flow.sync.crypto.SyncCrypto
+import io.github.aedev.flow.sync.qr.LocalNetworkAddress
+import io.github.aedev.flow.sync.transport.SyncConnection
+import io.github.aedev.flow.sync.transport.WsClient
+import io.github.aedev.flow.sync.transport.WsServer
+import io.github.aedev.flow.sync2.crypto.MemberSecrets
+import io.github.aedev.flow.sync2.crypto.Purpose
+import io.github.aedev.flow.sync2.crypto.lanTag
+import io.github.aedev.flow.sync2.crypto.purposeKey
+import io.github.aedev.flow.sync2.data.LanAddressRow
+import io.github.aedev.flow.sync2.data.LinkedDatabase
+import io.github.aedev.flow.sync2.data.toEntries
+import io.github.aedev.flow.sync2.engine.Session
+import io.github.aedev.flow.sync2.lan.LanGreeter
+import io.github.aedev.flow.sync2.lan.LanLink
+import io.github.aedev.flow.sync2.lan.LanPeer
+import io.github.aedev.flow.sync2.lan.MAX_LAN_FRAME
+import io.github.aedev.flow.sync2.lan.dialLink
+import io.github.aedev.flow.sync2.roster.replayRoster
+import io.github.aedev.flow.sync2.store.GroupStore
+import io.github.aedev.flow.sync2.store.LocalStore
+import io.ktor.network.selector.SelectorManager
+import io.ktor.network.sockets.aSocket
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** What this device advertises as `_flow._tcp`, with TXT records `v=2` and `t=`[tag]. */
+data class LanService(
+    val name: String,
+    val port: Int,
+    val tag: String,
+)
+
+/**
+ * The Mac's twin of Android's LanSync: serves sessions, dials members that discovery finds or that were
+ * met before, and syncs around each meeting. The app does the mDNS advertising and finding, and calls
+ * [start] again each hour, as the tag changes, and after the network changes.
+ */
+class SharedLanSync(
+    private val db: LinkedDatabase,
+    private val local: LocalStore,
+    private val device: MemberSecrets,
+    private val sync: SharedSyncRun,
+    private val scope: CoroutineScope,
+) {
+    private var server: WsServer? = null
+    private var name: String? = null
+    private var tags = emptySet<String>()
+    private var port = 0
+    private val guard = Mutex()
+    private val syncing = Mutex()
+    private val open = HashSet<String>()
+    private val dialed = HashMap<String, Long>()
+
+    /** Listens on [lastPort] (0 for any) and says what to advertise; null when this device is in no group. */
+    suspend fun start(lastPort: Int = 0): LanService? {
+        stop()
+        val session = session() ?: return null
+        val lanKey = purposeKey(session.currentKey(), session.group, session.state.epoch, Purpose.LAN)
+        val greeter = LanGreeter { session() }
+        val server =
+            WsServer("/flow-sync/2", MAX_LAN_FRAME) { connection ->
+                if (greeter.takes(connection)) scope.launch { accept(connection, greeter) }
+            }
+        // A port something else took since last time: any other will do, as discovery names it.
+        port = server.start(if (isFree(lastPort)) lastPort else 0)
+        this.server = server
+        val now = System.currentTimeMillis() / 1000
+        tags = listOf(now - HOUR_S, now, now + HOUR_S).map { SyncBytes.toHex(lanTag(lanKey, it)) }.toSet()
+        val advertised = "Flow-" + SyncBytes.toHex(SyncCrypto.randomBytes(2))
+        name = advertised
+        return LanService(advertised, port, SyncBytes.toHex(lanTag(lanKey, now)))
+    }
+
+    /** Checked before binding: the server reports a port taken only as an uncaught error. */
+    private suspend fun isFree(port: Int): Boolean =
+        port != 0 &&
+            SelectorManager().use { selector ->
+                runCatching { aSocket(selector).tcp().bind("0.0.0.0", port).close() }.isSuccess
+            }
+
+    fun stop() {
+        server?.stop()
+        server = null
+        name = null
+        tags = emptySet()
+    }
+
+    /** A `_flow._tcp` service discovery resolved. Only a member of this group, on a local address, is dialed. */
+    suspend fun found(
+        serviceName: String,
+        host: String,
+        peerPort: Int,
+        tag: String?,
+    ) {
+        if (serviceName == name || tag !in tags || !LocalNetworkAddress.isLocal(host)) return
+        val at = LocalNetworkAddress.urlHost(host)
+        if (guard.withLock { dialed["$at:$peerPort"]?.let { System.currentTimeMillis() - it < REDIAL_MS } == true }) return
+        dial(at, peerPort)
+    }
+
+    /** Dials every member met before, for networks that drop discovery and for changes made here. */
+    suspend fun reach() =
+        coroutineScope {
+            for (row in db.lan().addresses()) launch { dial(row.host, row.port) }
+        }
+
+    private suspend fun session(): Session? {
+        db.groups().group() ?: return null
+        return Session.openForLan(db, GroupStore(local, null), device)
+    }
+
+    private suspend fun syncNow() = syncing.withLock { sync.run() }
+
+    private suspend fun dial(
+        host: String,
+        peerPort: Int,
+    ) {
+        val address = "$host:$peerPort"
+        if (!guard.withLock { open.add(address) }) return
+        var link: LanLink? = null
+        try {
+            guard.withLock { dialed[address] = System.currentTimeMillis() }
+            syncNow()
+            val session = session() ?: return
+            link = dialLink(session, port) { connect(address) } ?: return
+            converse(link, session)
+            db.lan().save(LanAddressRow(link.peer, host, peerPort))
+            afterMeeting()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("LAN session failed: $e")
+        } finally {
+            link?.close()
+            guard.withLock { open.remove(address) }
+        }
+    }
+
+    private suspend fun connect(address: String): SyncConnection? =
+        withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
+            runCatching { WsClient(MAX_LAN_FRAME).connect("ws://$address/flow-sync/2") }.getOrNull()
+        }
+
+    private suspend fun accept(
+        connection: SyncConnection,
+        greeter: LanGreeter,
+    ) {
+        try {
+            // What changed here is written first, so this meeting carries it.
+            syncNow()
+            val (link, session) = greeter.greet(connection) ?: return
+            converse(link, session)
+            // A device this one removed only takes the roster that says so.
+            if (link.peerRemoved) return
+            val host = connection.remoteHost
+            val peerPort = link.peerPort
+            if (host != null && peerPort != null) db.lan().save(LanAddressRow(link.peer, LocalNetworkAddress.urlHost(host), peerPort))
+            afterMeeting()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("LAN session failed: $e")
+        } finally {
+            connection.close()
+        }
+    }
+
+    /** Both pull; a removed member is only answered. */
+    private suspend fun converse(
+        link: LanLink,
+        session: Session,
+    ) = coroutineScope {
+        val peer = LanPeer(link, session, local)
+        val reader = peer.start(this)
+        if (!link.peerRemoved) peer.pull()
+        peer.awaitQuiet(QUIET_MS)
+        link.close()
+        reader.join()
+    }
+
+    /** Merges what arrived, and forgets the addresses of devices no longer in the group. */
+    private suspend fun afterMeeting() {
+        val result = syncNow()
+        db.lan().keepOnly(replayRoster(db.groups().roster().toEntries()).members.keys.toList())
+        // Changes written only now need one more meeting to travel.
+        if (result != null && result.sent > 0) scope.launch { reach() }
+    }
+
+    private companion object {
+        const val HOUR_S = 3_600L
+        const val QUIET_MS = 3_000L
+        const val CONNECT_TIMEOUT_MS = 3_000L
+        const val REDIAL_MS = 60_000L
+    }
+}

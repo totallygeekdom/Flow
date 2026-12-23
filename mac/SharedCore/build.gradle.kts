@@ -639,6 +639,8 @@ kotlin {
                 implementation("io.ktor:ktor-client-websockets:3.5.2")
                 implementation("io.ktor:ktor-server-cio:3.5.2")
                 implementation("io.ktor:ktor-server-websockets:3.5.2")
+                // Trying a port before the server takes it, which only reports a taken one as a crash.
+                implementation("io.ktor:ktor-network:3.5.2")
                 // Android's sync database, unchanged: Room over a bundled SQLite.
                 implementation("androidx.room:room-runtime:2.8.4")
                 implementation("androidx.sqlite:sqlite-bundled:2.6.2")

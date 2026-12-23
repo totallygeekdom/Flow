@@ -1,6 +1,12 @@
 package facade
 
 import io.github.aedev.flow.shared.LibraryHost
+import io.github.aedev.flow.shared.SharedLanSync
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import io.github.aedev.flow.shared.SharedLibrarySync
 import io.github.aedev.flow.shared.SharedSyncRun
 import io.github.aedev.flow.shared.compat.File
@@ -22,6 +28,7 @@ import io.github.aedev.flow.sync2.store.GroupStore
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -68,7 +75,7 @@ class SharedSyncRunTests {
         val local = heldStore(db)
         val library = Library()
         private val directory = "build/test-libraries/${Random.nextLong()}".also { File(it).mkdirs() }
-        private val run = SharedSyncRun(db, local, keys, SharedLibrarySync(directory), library)
+        val run = SharedSyncRun(db, local, keys, SharedLibrarySync(directory), library)
 
         suspend fun session() = Session.open(db, GroupStore(local, null), keys)
 
@@ -137,5 +144,51 @@ class SharedSyncRunTests {
             mac.library.saves = true
             mac.sync()
             assertEquals(listOf("fromPhone"), mac.library.ids())
+        }
+
+    @Test
+    fun devices_that_find_each_other_over_the_network_end_up_with_both_libraries() =
+        runTest {
+            val (phone, mac) = paired()
+            phone.library.watch("fromPhone", 1_000)
+            mac.library.watch("fromMac", 2_000)
+            withContext(Dispatchers.Default) {
+                val served = CoroutineScope(SupervisorJob())
+                val phoneLan = SharedLanSync(phone.db, phone.local, phone.keys, phone.run, served)
+                val macLan = SharedLanSync(mac.db, mac.local, mac.keys, mac.run, served)
+                try {
+                    phoneLan.start()
+                    val service = macLan.start()!!
+                    phoneLan.found(service.name, "127.0.0.1", service.port, service.tag)
+                    withTimeout(20_000) {
+                        while (mac.library.ids() != phone.library.ids() || mac.library.ids().size < 2) delay(100)
+                    }
+                } finally {
+                    phoneLan.stop()
+                    macLan.stop()
+                    served.cancel()
+                }
+            }
+            assertEquals(listOf("fromMac", "fromPhone"), mac.library.ids())
+        }
+
+    @Test
+    fun a_taken_port_is_swapped_for_a_free_one() =
+        runTest {
+            val (_, mac) = paired()
+            val (_, other) = paired()
+            withContext(Dispatchers.Default) {
+                val served = CoroutineScope(SupervisorJob())
+                val first = SharedLanSync(other.db, other.local, other.keys, other.run, served)
+                val second = SharedLanSync(mac.db, mac.local, mac.keys, mac.run, served)
+                try {
+                    val taken = first.start()!!.port
+                    assertNotEquals(taken, second.start(taken)!!.port)
+                } finally {
+                    first.stop()
+                    second.stop()
+                    served.cancel()
+                }
+            }
         }
 }
