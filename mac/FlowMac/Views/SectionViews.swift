@@ -231,6 +231,8 @@ struct SearchView: View {
 struct LibraryView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
+    @Environment(PlayerController.self) private var playerController
+    @Environment(AppState.self) private var appState
     @State private var confirmingClear = false
     /// Filters Watch Later, Liked Videos and History by title or channel.
     @State private var filter = ""
@@ -324,9 +326,9 @@ struct LibraryView: View {
                     }
                 }
             }
-            videoSection("Watch Later", videos: library.data.watchLater.filter(matches),
+            videoSection("Watch Later", all: library.data.watchLater,
                          empty: filter.isEmpty ? "Click the clock on a video to save it for later." : "No matches.")
-            videoSection("Liked Videos", videos: library.data.liked.filter(matches),
+            videoSection("Liked Videos", all: library.data.liked,
                          empty: filter.isEmpty ? "Videos you like will appear here." : "No matches.")
             Section("History") {
                 let history = library.data.history.filter { matches($0.video) }
@@ -346,6 +348,7 @@ struct LibraryView: View {
                             }
                     }
                     .contextMenu {
+                        QueueMenuItems(video: entry.video)
                         Button("Remove from History", systemImage: "trash") { library.removeFromHistory(entry.id) }
                     }
                 }
@@ -365,13 +368,28 @@ struct LibraryView: View {
         }
     }
 
-    private func videoSection(_ title: String, videos: [Video], empty: String) -> some View {
-        Section(title) {
+    /// Watch Later and Liked Videos play as playlists, like on Android: clicking a video queues
+    /// the whole list, filtered or not, and starts there.
+    private func videoSection(_ title: String, all: [Video], empty: String) -> some View {
+        let videos = all.filter(matches)
+        return Section(title) {
             if videos.isEmpty {
                 Text(empty).foregroundStyle(.secondary)
             }
             ForEach(videos) { video in
-                NavigationLink(value: video) { VideoRow(video: video) }
+                Button {
+                    let index = all.firstIndex { $0.id == video.id } ?? 0
+                    if let start = playerController.queue.set(all, startIndex: index, title: title, shuffle: false) {
+                        appState.path.append(start)
+                    }
+                } label: {
+                    VideoRow(video: video)
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    QueueMenuItems(video: video)
+                    AddToPlaylistMenu(video: video)
+                }
             }
         }
     }

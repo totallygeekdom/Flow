@@ -8,6 +8,8 @@ import FlowCore
 struct PlayerOverlay: View {
     @AppStorage("skipSeconds") private var skipSeconds = 10
     @AppStorage("frameStepButtons") private var frameStepButtons = false
+    @AppStorage("overlayNextPrevEnabled") private var nextPreviousButtons = true
+    @State private var showsQueue = false
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     let title: String
@@ -153,6 +155,10 @@ struct PlayerOverlay: View {
 
     private var centerButtons: some View {
         HStack(spacing: 36) {
+            if nextPreviousButtons {
+                videoButton("backward.end.fill", label: "Previous Video", shortcut: "⇧⌘←",
+                            enabled: controller.canPlayPrevious) { controller.playPreviousVideo() }
+            }
             if frameStepButtons { frameStepButton("backward.frame.fill", help: "Previous Frame", forward: false) }
             circleButton("gobackward.\(skipSeconds)", label: "Back \(skipSeconds) Seconds", shortcut: "⌘←", size: 40) { controller.skipBack() }
             circleButton(controller.isPlaying ? "pause.fill" : "play.fill",
@@ -161,7 +167,18 @@ struct PlayerOverlay: View {
             }
             circleButton("goforward.\(skipSeconds)", label: "Forward \(skipSeconds) Seconds", shortcut: "⌘→", size: 40) { controller.skipForward() }
             if frameStepButtons { frameStepButton("forward.frame.fill", help: "Next Frame", forward: true) }
+            if nextPreviousButtons {
+                videoButton("forward.end.fill", label: "Next Video", shortcut: "⇧⌘→",
+                            enabled: controller.canPlayNext) { controller.playNextVideo() }
+            }
         }
+    }
+
+    private func videoButton(_ symbol: String, label: String, shortcut: String, enabled: Bool,
+                             action: @escaping () -> Void) -> some View {
+        circleButton(symbol, label: label, shortcut: shortcut, size: 36, action: action)
+            .disabled(!enabled)
+            .opacity(enabled ? 1 : 0.4)
     }
 
     /// The arrows only make sense on a paused picture, as on Android. While the video plays they keep
@@ -175,6 +192,11 @@ struct PlayerOverlay: View {
 
     private var optionsPill: some View {
         HStack(spacing: 14) {
+            // The way to the queue in full screen and theater mode, where the page's card is hidden.
+            if controller.queue.isVisible {
+                IconButton("Playlist queue", systemImage: "list.triangle") { showsQueue = true }
+                    .popover(isPresented: $showsQueue) { QueuePanel().environment(\.colorScheme, .dark) }
+            }
             Menu {
                 Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
                     ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
@@ -279,7 +301,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }

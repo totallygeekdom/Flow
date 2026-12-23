@@ -1,7 +1,6 @@
 package io.github.aedev.flow.shared
 
 import io.github.aedev.flow.data.model.Video
-import io.github.aedev.flow.player.AbandonedVideoSkips
 import io.github.aedev.flow.player.PlaybackQueueController
 import io.github.aedev.flow.player.QueueAddOutcome
 import io.github.aedev.flow.player.RemovedQueueEntry
@@ -28,15 +27,13 @@ class SharedQueueRemoval internal constructor(internal val entry: RemovedQueueEn
 
 /**
  * Android's video queue for the Mac app: [PlaybackQueueController] decides the order and what plays
- * next, [AbandonedVideoSkips] how many dead videos in a row it may pass, and
- * [PlayerNavigationHistory] what Previous goes back to without a queue.
+ * next, and [PlayerNavigationHistory] what Previous goes back to without a queue.
  *
  * The queue only needs a video's id, so ids are all that cross over; the Mac app keeps the videos.
  * Use it from the main thread only.
  */
 class SharedQueue {
     private val queue = PlaybackQueueController()
-    private val skips = AbandonedVideoSkips()
     private val history = PlayerNavigationHistory()
 
     val ids: List<String> get() = queue.videos.value.map { it.id }
@@ -96,11 +93,6 @@ class SharedQueue {
 
     /** Whether the queue moved to this video by itself, in which case it starts from the beginning. */
     fun isReachedByAdvance(id: String): Boolean = queue.isReachedByAdvance(id)
-
-    /** Whether to pass over a video that can't be played. Stops after two in a row. */
-    fun trySkipAbandoned(): Boolean = skips.trySkip(queue.hasNext)
-
-    fun onPlaybackStarted() = skips.onPlaybackStarted()
 
     val canGoBackInHistory: Boolean get() = history.canGoPrevious
 

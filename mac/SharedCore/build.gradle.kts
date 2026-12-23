@@ -50,7 +50,6 @@ val flowNeuroFiles = listOf(
 val queueFiles = listOf(
     "io/github/aedev/flow/player/PlaybackQueueController.kt",
     "io/github/aedev/flow/player/PlaylistQueueOrder.kt",
-    "io/github/aedev/flow/player/AbandonedVideoSkips.kt",
     "io/github/aedev/flow/ui/screens/player/state/PlayerNavigationHistory.kt",
     "io/github/aedev/flow/ui/screens/player/state/QueueDockState.kt",
 )

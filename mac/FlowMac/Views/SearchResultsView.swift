@@ -41,6 +41,10 @@ struct SearchResultsView: View {
                         ForEach(results.videos) { video in
                             NavigationLink(value: video) { VideoRow(video: video) }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    QueueMenuItems(video: video)
+                                    AddToPlaylistMenu(video: video)
+                                }
                         }
                     }
                 }

@@ -18,6 +18,7 @@ struct VideoGrid: View {
                 }
                 .buttonStyle(.plain)
                 .contextMenu {
+                    QueueMenuItems(video: video)
                     if let channelId = video.channelId {
                         NavigationLink("Go to Channel", value: Channel(id: channelId, name: video.channelName))
                     }

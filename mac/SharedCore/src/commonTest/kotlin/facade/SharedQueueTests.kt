@@ -81,16 +81,6 @@ class SharedQueueTests {
     }
 
     @Test
-    fun deadVideosAreSkippedTwiceInARowAtMost() {
-        val queue = queueOf("a", "b", "c", "d")
-        assertTrue(queue.trySkipAbandoned())
-        assertTrue(queue.trySkipAbandoned())
-        assertFalse(queue.trySkipAbandoned())
-        queue.onPlaybackStarted()
-        assertTrue(queue.trySkipAbandoned())
-    }
-
-    @Test
     fun historyRemembersWhatWasOpenedBefore() {
         val queue = SharedQueue()
         queue.recordOpened("a")

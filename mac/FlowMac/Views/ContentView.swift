@@ -84,6 +84,7 @@ struct ContentView: View {
             .overlay {
                 MiniPlayer()
             }
+            .overlay { PlayerNoticeBanner() }
         }
         // Autoplay: swap the finished video's page for the next one, so Back
         // still returns to where you came from. In the mini player, just play it.
