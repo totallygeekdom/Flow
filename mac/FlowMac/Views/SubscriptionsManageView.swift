@@ -172,6 +172,7 @@ struct SubscriptionsManageView: View {
             Button(library.data.channelNotes[item.id] == nil ? "Add note" : "Edit note") { notedChannel = item.channel }
         }
         ChannelGroupMenu(channelId: item.id) { newGroupChannel = item.id }
+        ChannelAlertItems(channelId: item.id)
         Divider()
         Button("Unsubscribe", role: .destructive) {
             // The stored channel keeps its picture for Undo.

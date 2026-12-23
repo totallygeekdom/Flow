@@ -200,6 +200,9 @@ struct SettingsView: View {
             SubscriptionSettingsView()
             .tabItem { Label("Subscriptions", systemImage: "play.square.stack") }
 
+            NotificationSettingsView()
+            .tabItem { Label("Notifications", systemImage: "bell") }
+
             Form {
                 if library.data.blockedChannels.isEmpty {
                     Text("No blocked channels. Right-click a video and choose Block Channel.")

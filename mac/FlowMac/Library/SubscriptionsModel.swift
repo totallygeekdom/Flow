@@ -138,6 +138,9 @@ final class SubscriptionsModel {
         )
     }
 
+    /// Returns once the shared code has the library as it is now.
+    func handedOver() async { await handOver?.value }
+
     // MARK: Loading
 
     /// The screen appeared, or three minutes passed on it: fetch what has gone stale.
