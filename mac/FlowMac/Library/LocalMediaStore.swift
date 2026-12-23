@@ -202,7 +202,7 @@ final class LocalMediaStore {
     }
 
     /// A frame a tenth of the way in, kept in Caches.
-    private nonisolated static func thumbnail(_ asset: AVURLAsset, id: Int64, duration: Double) async -> URL? {
+    nonisolated static func thumbnail(_ asset: AVURLAsset, id: Int64, duration: Double) async -> URL? {
         let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Flow/LocalThumbnails", isDirectory: true)
         let file = folder.appendingPathComponent("\(id).jpg")
