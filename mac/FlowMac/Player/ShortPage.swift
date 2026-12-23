@@ -63,6 +63,7 @@ struct ShortPage: View {
         ZStack {
             if isActive {
                 PlayerSurface(playerController: controller, ownsPictureInPicture: false)
+                    .overlay { CaptionLayer(controlsVisible: false) }
                 // Black (the player's own background) stays over the player until frames are really
                 // playing, so there's no flash of the previous Short or of a differently framed picture.
                 if !controller.hasShownFrames { Color.black.transition(.opacity) }

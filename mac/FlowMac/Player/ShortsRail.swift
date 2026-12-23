@@ -57,6 +57,15 @@ struct ShortsRail: View {
             Picker("Quality", selection: Binding(get: { controller.shortsMaxHeight }, set: { controller.shortsMaxHeight = $0 })) {
                 ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
             }
+            if !controller.captionTracks.isEmpty {
+                Picker("Captions", selection: Binding(
+                    get: { controller.selectedCaption },
+                    set: { track in Task { await controller.selectCaption(track) } }
+                )) {
+                    Text("Off").tag(CaptionTrack?.none)
+                    ForEach(controller.captionTracks, id: \.self) { Text($0.name).tag(CaptionTrack?.some($0)) }
+                }
+            }
             Picker("Playback Speed", selection: Binding(get: { controller.shortsRate }, set: { controller.shortsRate = $0 })) {
                 ForEach(PlayerController.rateOptions, id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
             }

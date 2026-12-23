@@ -12,7 +12,7 @@ extension SettingsPage {
             PlaybackSettings.customSpeeds, PlaybackSettings.speedSlider, PlaybackSettings.holdSpeed,
             PlaybackSettings.autoPip, PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage,
             PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
-            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.liveChat, PlaybackSettings.shortsMode,
+            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.liveChat, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue,
             PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.airPlayButton,
             PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
             PlaybackSettings.sleepTimerButton, PlaybackSettings.speedIndicator,
@@ -49,6 +49,8 @@ struct PlaybackSettings: View {
     static let commentsPreview = SettingInfo("Comments preview", "In a narrow window, fold comments to the latest one until you open them")
     static let liveChat = SettingInfo("Live chat", "Show the chat of live streams and its replay")
     static let shortsMode = SettingInfo("Shorts Playback Mode")
+    static let shortsContinue = SettingInfo("Continue with recommendations",
+                                            "Keep playing recommended Shorts when a queue ends")
     static let shortsInterval = SettingInfo("Next Short after", keywords: ["shorts", "auto scroll"])
     static let shortsSpeed = SettingInfo("Shorts speed")
     static let airPlayButton = SettingInfo("AirPlay Button", "Show the AirPlay button on the video player overlay", keywords: ["cast"])
@@ -89,6 +91,7 @@ struct PlaybackSettings: View {
     @AppStorage("liveChatEnabled") private var liveChatEnabled = true
     @AppStorage("shortsPlaybackMode") private var shortsPlaybackMode = "loop"
     @AppStorage("shortsAutoScrollSeconds") private var shortsAutoScrollSeconds = 10
+    @AppStorage("shortsQueueContinuesIntoFeed") private var shortsContinue = true
     @AppStorage("overlayCastEnabled") private var airPlayButton = true
     @AppStorage("overlayCcEnabled") private var captionsButton = false
     @AppStorage("overlayPipEnabled") private var pipButton = false
@@ -227,6 +230,7 @@ struct PlaybackSettings: View {
         // Lets `$player.…` bind to the player, so a change applies to the video that's playing.
         @Bindable var player = player
         return Section("Shorts player") {
+            SettingToggle(Self.shortsContinue, isOn: $shortsContinue)
             SettingPicker(Self.shortsMode, selection: $shortsPlaybackMode) {
                 ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
             }
