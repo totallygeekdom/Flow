@@ -334,13 +334,6 @@ final class PlayerController {
             player.replaceCurrentItem(with: item)
             stepGoal = nil
             fileFrameRate = nil
-            if let copy {
-                Task {
-                    let tracks = try? await AVURLAsset(url: copy.file).loadTracks(withMediaType: .video)
-                    let rate = try? await tracks?.first?.load(.nominalFrameRate)
-                    if self.info?.video.id == video.id { self.fileFrameRate = rate }
-                }
-            }
             // Pick up where you left off, like Flow on Android. Shorts always start over,
             // and so does a video the queue moved to.
             if !loopsCurrentVideo, !queue.isReachedByAdvance(info.video.id), let resume = library.resumePosition(for: info.video) {
