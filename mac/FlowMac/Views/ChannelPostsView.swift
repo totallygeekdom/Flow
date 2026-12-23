@@ -30,6 +30,7 @@ struct ChannelPostsView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var nextPageFailed = false
+    @State private var attempt = 0
 
     var body: some View {
         ScrollView {
@@ -38,7 +39,7 @@ struct ChannelPostsView: View {
                 if isLoading {
                     ProgressView().frame(maxWidth: .infinity).padding()
                 } else if let errorMessage {
-                    ContentUnavailableView("Couldn't Load Posts", systemImage: "wifi.exclamationmark", description: Text(errorMessage))
+                    LoadFailed(title: "Couldn't Load Posts", message: errorMessage) { attempt += 1 }
                 } else if posts.isEmpty {
                     ContentUnavailableView("No Posts", systemImage: "text.bubble", description: Text("\(channel.name) hasn't posted here."))
                 } else if let token = continuation {
@@ -56,12 +57,16 @@ struct ChannelPostsView: View {
         }
         .pageSelection()
         .navigationTitle("\(channel.name) Posts")
-        .task {
+        .task(id: attempt) {
+            guard posts.isEmpty else { return }
+            errorMessage = nil
+            isLoading = true
             do {
                 let page = try await SharedEngine.channelPosts(channel)
                 posts = page.posts
                 continuation = page.continuation
             } catch {
+                if Task.isCancelled { return }
                 errorMessage = error.localizedDescription
             }
             isLoading = false

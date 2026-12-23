@@ -158,7 +158,10 @@ struct ExploreSeeAllView: View {
             if let content {
                 ScrollView { ExploreGrid(content: content) }
             } else if let errorMessage {
-                ContentUnavailableView("Couldn't Load \(seeAll.title)", systemImage: "wifi.exclamationmark", description: Text(errorMessage))
+                LoadFailed(title: "Couldn't Load \(seeAll.title)", message: errorMessage) {
+                    self.errorMessage = nil
+                    attempt += 1
+                }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
