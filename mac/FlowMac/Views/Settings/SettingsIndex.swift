@@ -14,7 +14,7 @@ extension SettingsPage {
     static let groups: [(title: String?, pages: [SettingsPage])] = [
         (nil, [.yourTaste, .topics]),
         ("Look & feel", [.appearance]),
-        ("Watching", [.playback, .quality, .feeds, .subscriptions, .integrations]),
+        ("Watching", [.playback, .quality, .language, .feeds, .subscriptions, .integrations]),
         ("Your data", [.history, .downloads, .backup]),
         ("System", [.notifications, .wellbeing]),
     ]

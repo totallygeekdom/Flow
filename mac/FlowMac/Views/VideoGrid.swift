@@ -187,7 +187,7 @@ struct VideoCard: View {
             HStack(alignment: .top, spacing: 10) {
                 VideoChannelAvatar(video: video, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(deArrow?.title ?? video.title)
+                    VideoTitle(videoId: video.id, fallback: deArrow?.title ?? video.title, allowsOriginal: deArrow?.title == nil)
                         .font(.headline)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)

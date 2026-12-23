@@ -29,7 +29,7 @@ struct VideoRow: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(video.title)
+                VideoTitle(videoId: video.id, fallback: video.title)
                     .font(.headline)
                     .lineLimit(2)
                 HStack(spacing: 6) {

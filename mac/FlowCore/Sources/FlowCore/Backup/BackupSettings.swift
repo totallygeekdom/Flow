@@ -265,6 +265,8 @@ public enum BackupSettings {
         .text("exploreStartCategory", "explore_start_category"),
         .choice("appThemeMode", "theme_mode", ["SYSTEM", "LIGHT", "DARK"]),
         .toggle("showWatchProgress", "show_watch_progress"),
+        .text("contentLanguage", "content_language"),
+        .toggle("originalTitles", "original_titles"),
         .toggle("bedtimeReminder", "bedtime_reminder"),
         .int("bedtimeStartHour", "bedtime_start_hour"),
         .int("bedtimeStartMinute", "bedtime_start_minute"),
