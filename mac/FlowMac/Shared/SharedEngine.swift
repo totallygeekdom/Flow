@@ -64,8 +64,10 @@ enum SharedEngine {
         )
     }
 
-    /// Stream URLs have to be fetched with the user agent of the client that was given them.
-    static var streamUserAgent: String { FlowPlayer.shared.streamUserAgent }
+    /// YouTube refused to serve this stream, so the next player request asks a different client.
+    static func reportRefused(_ streamURL: URL) {
+        FlowPlayer.shared.reportRefused(streamUrl: streamURL.absoluteString)
+    }
 
     /// Forgets the anonymous visitor id, so the next player request starts a fresh one.
     static func resetVisitor() {
@@ -102,12 +104,13 @@ enum SharedEngine {
             captionTranslationLanguages: answer.captionTranslationLanguages
         )
         info.storyboardSpec = answer.storyboardSpec
+        info.userAgent = answer.userAgent
         return info
     }
 
     private static func format(from stream: SharedStream) -> CoreStreamFormat? {
         guard let url = URL(string: stream.url) else { return nil }
-        return CoreStreamFormat(
+        var format = CoreStreamFormat(
             itag: Int(stream.itag),
             url: url,
             mimeType: stream.mimeType,
@@ -117,6 +120,8 @@ enum SharedEngine {
             qualityLabel: stream.qualityLabel,
             isDefaultAudioTrack: stream.isDefaultAudioTrack
         )
+        format.fps = stream.fps > 0 ? Int(stream.fps) : nil
+        return format
     }
 
     /// A page of comments.

@@ -2,8 +2,17 @@ import SwiftUI
 import FlowCore
 import UniformTypeIdentifiers
 
-/// Settings > Backup: bring in a backup from Flow on Android, or undo the last one.
+extension SettingsPage {
+    static let backup = SettingsPage(
+        id: "backup", title: "Backup & restore", symbol: "externaldrive",
+        settings: [BackupSettingsView.importBackup]
+    ) { BackupSettingsView() }
+}
+
+/// Settings > Backup & restore: bring in a backup from Flow on Android, or undo the last one.
 struct BackupSettingsView: View {
+    static let importBackup = SettingInfo("Import from Android", keywords: ["master backup", "restore", "undo"])
+
     @Environment(LibraryModel.self) private var library
     @Environment(PlayerController.self) private var playerController
     @State private var importer = BackupImporter()
@@ -13,10 +22,13 @@ struct BackupSettingsView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Import from Android") {
+                LabeledContent {
                     Button("Choose Backup…") { choosingFile = true }
                         .disabled(importer.isWorking)
+                } label: {
+                    SettingLabel(Self.importBackup)
                 }
+                .id(Self.importBackup.title)
             } footer: {
                 Text("On your phone, make a master backup in Flow's settings and copy the zip to this Mac. You choose what to import before anything changes.")
                     .foregroundStyle(.secondary)
@@ -157,7 +169,7 @@ private struct BackupImportSheet: View {
             Section("Skipped") { Text(report.skipped.formatted()).foregroundStyle(.secondary) }
         }
         Section {
-            Text("To take this back, use Undo Last Import in Settings > Backup.").foregroundStyle(.secondary)
+            Text("To take this back, use Undo Last Import in Settings > Backup & restore.").foregroundStyle(.secondary)
         }
     }
 

@@ -68,6 +68,11 @@ val storyboardFiles = listOf(
     "io/github/aedev/flow/ui/components/videoplayer/controls/SeekStripFrame.kt",
 )
 
+/** The frame-step buttons' arithmetic. SharedFrameStep is the facade. */
+val frameStepFiles = listOf(
+    "io/github/aedev/flow/player/FrameStepPolicy.kt",
+)
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -86,6 +91,10 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/utils/relativedate/**",
     "io/github/aedev/flow/utils/protobuf/**",
     "io/github/aedev/flow/player/sabr/proto/ProtobufReader.kt",
+    // What FlowPlayer's fallbacks between clients decide with.
+    "io/github/aedev/flow/player/stream/PlayabilityVerdict.kt",
+    "io/github/aedev/flow/player/stream/LiveDetectionRules.kt",
+    "io/github/aedev/flow/player/error/StreamDenialClassifier.kt",
     "io/github/aedev/flow/data/profile/StoreScope.kt",
     // Android's Home mixing: pure Kotlin, so the Mac builds the same page.
     "io/github/aedev/flow/ui/screens/home/HomeFeedMixer.kt",
@@ -134,7 +143,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + frameStepFiles
 
 
 /**
@@ -231,8 +240,6 @@ val implicitImports = listOf(
     Regex("""@JvmOverloads\b""") to "kotlin.jvm.JvmOverloads",
     Regex("""@JvmInline\b""") to "kotlin.jvm.JvmInline",
     Regex("""\bDispatchers\.IO\b""") to "kotlinx.coroutines.IO",
-    // Kotlin/Native has no @Synchronized; the stand-in is a marker (see compat/Android.kt).
-    Regex("""@Synchronized\b""") to "io.github.aedev.flow.shared.compat.Synchronized",
     Regex("""\bCharacter\.""") to "io.github.aedev.flow.shared.compat.Character",
     Regex("""\.codePointAt\(""") to "io.github.aedev.flow.shared.compat.codePointAt",
     Regex("""\.codePointBefore\(""") to "io.github.aedev.flow.shared.compat.codePointBefore",
@@ -306,6 +313,7 @@ val portableAndroidSources by tasks.registering {
                 // Fully qualified uses, e.g. java.net.URLDecoder.decode(...).
                 text = text.replace(Regex("""(?<![\w.])${Regex.escape(from)}(?=\W)"""), to)
             }
+            text = lockSynchronized(path, text)
             val added = implicit.filter { (pattern, name) ->
                 pattern.containsMatchIn(text) && !Regex("""(?m)^import ${Regex.escape(name)}$""").containsMatchIn(text)
             }.map { it.second }.distinct()
@@ -318,6 +326,64 @@ val portableAndroidSources by tasks.registering {
         }
         writeStringResources(out, usedStrings.sorted())
     }
+}
+
+/**
+ * Kotlin/Native has no @Synchronized, and Android's code counts on it where its jobs share plain
+ * lists and maps. Each such function takes the compat lock instead. Fails on a shape it can't read.
+ */
+fun lockSynchronized(path: String, source: String): String {
+    var text = source
+    val annotation = Regex("""(?m)^([ \t]*)@Synchronized[ \t]*\n""")
+    while (true) {
+        val found = annotation.find(text) ?: break
+        val indent = found.groupValues[1].length
+        fun unreadable(): Nothing = error("$path: can't add a lock to the @Synchronized function at\n" + text.substring(found.range.first).take(200))
+        val start = text.indexOf("fun ", found.range.last).takeIf { it >= 0 } ?: unreadable()
+        // Past the parameters, to the body: "{" for a block, "=" for an expression.
+        var i = text.indexOf('(', start)
+        var depth = 0
+        do {
+            if (text[i] == '(') depth++ else if (text[i] == ')') depth--
+            i++
+        } while (depth > 0)
+        val signatureEnd = i
+        while (text[i] != '{' && text[i] != '=') i++
+        text =
+            if (text[i] == '{') {
+                // Android's blocks hold no braces in strings or comments that would upset the count.
+                var end = i
+                var braces = 0
+                do {
+                    if (text[end] == '{') braces++ else if (text[end] == '}') braces--
+                    end++
+                } while (braces > 0)
+                text.substring(0, i + 1) + " globalLock(); try {" + text.substring(i + 1, end - 1) +
+                    "} finally { globalUnlock() } " + text.substring(end - 1)
+            } else {
+                // Without a written type, wrapping could change what the function returns.
+                if (':' !in text.substring(signatureEnd, i)) unreadable()
+                // The expression ends before a blank line or a line indented no further than the function.
+                var end = text.indexOf('\n', i).let { if (it < 0) text.length else it }
+                while (end < text.length) {
+                    val next = text.substring(end + 1).substringBefore('\n')
+                    if (next.isBlank() || next.takeWhile { it == ' ' }.length <= indent) break
+                    end += 1 + next.length
+                }
+                text.substring(0, i + 1) + " synchronized(this) {" + text.substring(i + 1, end) + " }" + text.substring(end)
+            }
+        text = text.removeRange(found.range)
+    }
+    check(!Regex("""@(get:|set:)?Synchronized\b""").containsMatchIn(text)) { "$path: an @Synchronized that isn't on its own line above a function" }
+    text = text.replace(Regex("""(?m)^import (kotlin\.jvm\.|io\.github\.aedev\.flow\.shared\.compat\.)Synchronized\n"""), "")
+    if (text != source) {
+        val names = listOf("globalLock", "globalUnlock", "synchronized")
+            .filter { Regex("""(?<![.\w])$it\(""").containsMatchIn(text) }
+            .map { "import io.github.aedev.flow.shared.compat.$it" }
+            .filter { it !in text }
+        if (names.isNotEmpty()) text = text.replaceFirst(Regex("""(?m)^(package [\w.]+)$"""), "$1\n\n" + names.joinToString("\n"))
+    }
+    return text
 }
 
 /**
@@ -376,6 +442,7 @@ kotlin {
             }
         }
         commonTest.dependencies {
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
             implementation(kotlin("test"))
         }
         // FlowNeuro's word lists. The Mac app bundles the same folder (see project.yml).
