@@ -13,11 +13,13 @@ struct FlowMacApp: App {
     @State private var library: LibraryModel
     @State private var playerController: PlayerController
     @State private var downloads = DownloadManager()
+    @State private var notifications: NotificationsModel
 
     init() {
         // The player tells the library what you watched, so both share one instance.
         let library = LibraryModel()
         _library = State(initialValue: library)
+        _notifications = State(initialValue: NotificationsModel(subscriptions: library.subscriptions))
         _playerController = State(initialValue: PlayerController(library: library))
     }
 
@@ -28,6 +30,8 @@ struct FlowMacApp: App {
                 .environment(playerController)
                 .environment(library)
                 .environment(downloads)
+                .environment(notifications)
+                .task { await notifications.keepChecking() }
                 .frame(minWidth: 800, minHeight: 500)
                 .task { BreakReminder.shared.start() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
@@ -44,6 +48,7 @@ struct FlowMacApp: App {
             SettingsView()
                 .environment(library)
                 .environment(playerController)
+                .environment(notifications)
         }
         // The window can be dragged larger than its smallest layout.
         .windowResizability(.contentMinSize)

@@ -10,45 +10,6 @@ import FlowShared
 /// playlists, channels, Shorts, Explore and Home recommendations all go through it.
 /// (FlowCore's own client still does playback, downloads and the Subscriptions RSS feed.)
 enum SharedEngine {
-    /// One page of video results, and the token for the next.
-    static func searchVideos(_ query: String, continuation: String? = nil, params: String? = nil) async throws -> CoreSearchResults {
-        let page = try await FlowYouTube.shared.searchVideos(query: query, continuation: continuation, params: params)
-        var results = CoreSearchResults(
-            channels: page.channels.map {
-                CoreChannel(
-                    id: $0.id,
-                    name: $0.name,
-                    thumbnailURL: URL(string: $0.thumbnailUrl),
-                    subscriberText: $0.subscriberCount > 0
-                        ? "\(Int($0.subscriberCount).formatted(.number.notation(.compactName))) subscribers" : nil
-                )
-            },
-            shorts: page.videos.filter(\.isShort).map(video(from:)),
-            playlists: page.playlists.map {
-                CorePlaylist(
-                    id: $0.id,
-                    title: $0.title,
-                    channelName: "",
-                    videoCount: $0.videoCount > 0 ? Int($0.videoCount) : nil,
-                    thumbnailURL: URL(string: $0.thumbnailUrl)
-                )
-            },
-            videos: page.videos.filter { !$0.isShort }.map(video(from:)),
-            filterGroups: page.filterGroups.map { group in
-                CoreSearchFilterGroup(
-                    title: group.title,
-                    options: group.options.map { CoreSearchFilterOption(label: $0.label, params: $0.params, isSelected: $0.selected) }
-                )
-            }
-        )
-        results.continuation = page.continuation
-        return results
-    }
-
-    static func suggestions(for query: String) async throws -> [String] {
-        try await FlowYouTube.shared.suggestions(query: query)
-    }
-
     // MARK: Calls views use
 
     /// Related videos and the comments token for a video.
@@ -143,21 +104,41 @@ enum SharedEngine {
             avatarUrl: channel.thumbnailURL?.absoluteString ?? "",
             continuation: continuation
         )
-        let posts = page.posts.map { post in
-            ChannelPost(
-                id: post.id,
-                authorName: post.authorName,
-                avatarURL: URL(string: post.authorAvatarUrl),
-                text: post.text,
-                imageURLs: post.imageUrls.compactMap(URL.init(string:)),
-                video: post.video.map(video(from:)),
-                pollChoices: post.pollChoices,
-                likeText: post.likeCountText,
-                commentText: post.commentCountText,
-                publishedText: post.publishedTimeText
-            )
-        }
-        return (posts, page.continuation)
+        return (page.posts.map(post(from:)), page.continuation)
+    }
+
+    static func post(from post: SharedPost) -> ChannelPost {
+        ChannelPost(
+            id: post.id,
+            authorName: post.authorName,
+            authorChannelId: post.authorChannelId,
+            avatarURL: URL(string: post.authorAvatarUrl),
+            text: post.text,
+            imageURLs: post.imageUrls.compactMap(URL.init(string:)),
+            video: post.video.map(video(from:)),
+            pollChoices: post.pollChoices,
+            likeText: post.likeCountText,
+            commentText: post.commentCountText,
+            publishedText: post.publishedTimeText,
+            commentsParams: post.commentsParams
+        )
+    }
+
+    /// A post's first comments, with its sort menu (Top, then Newest).
+    static func postComments(_ post: ChannelPost) async throws -> (page: CoreCommentsPage, sorts: [PostCommentSort]) {
+        let page = try await FlowYouTube.shared.postComments(postId: post.id, params: post.commentsParams)
+        return (commentsPage(from: page), page.sorts.map { PostCommentSort(title: $0.title, token: $0.token) })
+    }
+
+    /// The post's comments oldest first; `capped` when there are older ones still.
+    static func oldestPostComments(newestToken: String) async throws -> (comments: [CoreComment], capped: Bool) {
+        let result = try await FlowYouTube.shared.postCommentsOldest(newestToken: newestToken)
+        let page = SharedCommentPage(comments: result.comments, continuation: nil, totalText: nil, sorts: [])
+        return (commentsPage(from: page).comments, result.capped)
+    }
+
+    static func postCommentsContinuation(_ token: String) async throws -> CoreCommentsPage {
+        commentsPage(from: try await FlowYouTube.shared.postCommentsContinuation(token: token))
     }
 
     /// Everything about one Short that the feed leaves out; nil when YouTube won't say.
@@ -235,12 +216,6 @@ enum SharedEngine {
     static func channel(id: String, tab: ChannelTab, knownName: String = "") async throws -> CoreChannelPage {
         let page = try await FlowYouTube.shared.channelTab(channelId: id, channelName: knownName, tab: sharedTab(tab), continuation: nil)
         return channelPage(page, channel: CoreChannel(id: id, name: knownName))
-    }
-
-    /// The next page of a channel tab.
-    static func channelMore(_ channel: CoreChannel, tab: ChannelTab, token: String) async throws -> CoreChannelPage {
-        let page = try await FlowYouTube.shared.channelTab(channelId: channel.id, channelName: channel.name, tab: sharedTab(tab), continuation: token)
-        return channelPage(page, channel: channel)
     }
 
     private static func sharedTab(_ tab: ChannelTab) -> SharedChannelTab {

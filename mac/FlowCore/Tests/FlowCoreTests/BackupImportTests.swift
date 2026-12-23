@@ -177,6 +177,34 @@ final class BackupImportTests: XCTestCase {
         XCTAssertEqual(BackupSettings.values(from: android), ["channelPlaybackSpeeds": .speeds(["UCart": 1.5, "UCzoo": 2])])
     }
 
+    func testNotes() throws {
+        let json = """
+        {"notes":[
+          {"id":"video:v1","targetId":"v1","kind":"Video","text":" Try the second knot ","updatedAt":1700000000000,"title":"Knots","position":0},
+          {"id":"channel:UCart","targetId":"UCart","kind":"Channel","text":"Good sketches","updatedAt":2,"title":"Art Desk"},
+          {"id":"video:v2","targetId":"v2","kind":"Video","text":"   "}
+        ]}
+        """
+        let imported = BackupLibrary(AndroidBackup(appData: try JSONDecoder().decode(AndroidBackup.AppData.self, from: Data(json.utf8))))
+        XCTAssertEqual(imported.count(.notes), 2)
+        XCTAssertEqual(imported.library.videoNotes, ["v1": "Try the second knot"])
+        XCTAssertEqual(imported.library.notes.first?.info.title, "Knots")
+        XCTAssertEqual(imported.library.notes.first?.info.position, 0)
+
+        var here = LibraryData()
+        here.setNote("Mine", videoId: "v1")
+        let added = imported.merged(into: here, parts: [.notes], mode: .add)
+        XCTAssertEqual(added.library.videoNotes["v1"], "Mine")
+        XCTAssertEqual(added.library.channelNotes, ["UCart": "Good sketches"])
+        XCTAssertEqual(added.added[.notes], 1)
+        XCTAssertEqual(imported.merged(into: here, parts: [.notes], mode: .replace).library.videoNotes["v1"], "Try the second knot")
+    }
+
+    func testPlaylistSortOrders() {
+        let android = AndroidBackup.Settings(stringSets: ["playlist_sort_orders": ["watch_later|NEWEST", "broken"]])
+        XCTAssertEqual(BackupSettings.values(from: android), ["playlistSort.watch_later": .string("NEWEST")])
+    }
+
     /// Made with a script from invented data.
     private static let zip = """
     UEsDBBQAAAAIAElOl13y7E07UwMAAMQKAAANAAAAYXBwX2RhdGEuanNvbsVW23LTMBD9FY+eQ5s4LZe8lQBDoUBnknKdjkex14moIhldmqad/Dsr2Y7lmBLK

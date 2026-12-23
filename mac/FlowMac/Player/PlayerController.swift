@@ -18,6 +18,8 @@ final class PlayerController {
     private(set) var requestedID: String?
     /// Counts requests to play or stop, so a slow, older one can't take over from a newer one.
     @ObservationIgnored private var request = 0
+    /// Where the next video you open should start, for a time written in a note.
+    @ObservationIgnored private var startAt: (videoId: String, seconds: Double)?
     private(set) var isLoading = false
     /// False from the moment a video is chosen until it has really started drawing frames, so the
     /// Shorts page can cover the player with the poster instead of showing the last video's frame.
@@ -343,7 +345,11 @@ final class PlayerController {
             }
             // Pick up where you left off, like Flow on Android. Shorts always start over,
             // and so does a video the queue moved to.
-            if !loopsCurrentVideo, !queue.isReachedByAdvance(info.video.id), let resume = library.resumePosition(for: info.video) {
+            // A time picked in a note wins over where you left off.
+            let asked = startAt?.videoId == info.video.id ? startAt?.seconds : nil
+            startAt = nil
+            if !loopsCurrentVideo, !queue.isReachedByAdvance(info.video.id) || asked != nil,
+               let resume = asked ?? library.resumePosition(for: info.video) {
                 await player.seek(to: CMTime(seconds: resume, preferredTimescale: 600))
                 guard ticket == request else { return }
                 currentTime = resume
@@ -593,6 +599,15 @@ final class PlayerController {
             pictureInPicture.stopPictureInPicture()
         } else {
             pictureInPicture.startPictureInPicture()
+        }
+    }
+
+    /// Moves `videoId` to `seconds`, now if it's loaded and when it loads if not.
+    func start(_ videoId: String, at seconds: Double) {
+        if info?.video.id == videoId, player.currentItem != nil {
+            seek(to: seconds)
+        } else {
+            startAt = (videoId, seconds)
         }
     }
 

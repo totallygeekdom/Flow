@@ -14,6 +14,7 @@ public enum BackupSettings {
         case string(String)
         /// Playback speed by channel id.
         case speeds([String: Double])
+        case list([String])
 
         public var object: Any {
             switch self {
@@ -22,6 +23,7 @@ public enum BackupSettings {
             case .double(let value): value
             case .string(let value): value
             case .speeds(let value): value
+            case .list(let value): value
             }
         }
     }
@@ -75,6 +77,9 @@ public enum BackupSettings {
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
         "settingsPage",      // the Settings page you were last on
+        "lastSubscriptionCheck", // when new uploads were last looked for
+        "searchHistory",     // past searches, which the import doesn't bring over yet
+        "playlistSort.\\(playlistId)", // one per playlist: `values(from:)` sets these
     ]
 
     static let rules: [Rule] = [
@@ -96,6 +101,7 @@ public enum BackupSettings {
         .toggle("overlayNextPrevEnabled", "overlay_next_prev_enabled"),
         .toggle("videoCardActionsEnabled", "video_card_actions_enabled"),
         .toggle("videoCardMarkWatchedEnabled", "video_card_mark_watched_enabled"),
+        .toggle("notesEnabled", "notes_enabled"),
         .toggle("videoNotesEnabled", "video_notes_enabled"),
         .toggle("combineShareActions", "combine_share_actions"),
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),
@@ -187,6 +193,16 @@ public enum BackupSettings {
             return .speeds(speeds)
         },
 
+        // Channel downloads, the Subscriptions shelf and the Notes page.
+        .toggle("channelAutoDownloadEnabled", "channel_auto_download_enabled"),
+        Rule(mac: "autoDownloadChannels") { $0.stringSets?["auto_download_channels"].map { .list($0.sorted()) } },
+        .toggle("subsShortsShelf", "shorts_shelf_enabled"),
+        // The Mac saves this choice by its title.
+        Rule(mac: "notesSort") { settings in
+            let titles = ["Recent": "Recently edited", "Oldest": "Oldest first", "Title": "Title", "Custom": "Custom order"]
+            return settings.strings?["notes_sort"].flatMap { titles[$0] }.map(Value.string)
+        },
+
         // Captions
         .toggle("autoEnableSubtitles", "auto_enable_subtitles"),
         .text("preferredSubtitleLanguage", "preferred_subtitle_language"),
@@ -204,6 +220,42 @@ public enum BackupSettings {
         .number("subtitleBorderWidth", "subtitle_border_width"),
         .colour("subtitleBorderColor", "subtitle_border_color"),
 
+        // Search (Android keeps the history ones beside its search history).
+        .toggle("searchHistoryEnabled", "search_history_enabled"),
+        .toggle("searchSuggestionsEnabled", "search_suggestions_enabled"),
+        .toggle("searchHistoryAutoDelete", "auto_delete_history"),
+        Rule(mac: "searchHistoryMaxSize") { $0.ints?["max_history_size"].map(Value.int) },
+        Rule(mac: "searchHistoryRetentionDays") { $0.ints?["history_retention_days"].map(Value.int) },
+        .toggle("searchIsGridMode", "search_is_grid_mode"),
+        .toggle("shortsContentEnabled", "shorts_content_enabled"),
+        .toggle("searchShortsWhenHidden", "search_shorts_when_hidden"),
+        // Channel pages.
+        .toggle("channelIsGridView", "channel_is_grid_view"),
+        .toggle("channelOpensOnVideos", "channel_opens_on_videos"),
+        .toggle("channelShortsTabWhenHidden", "channel_shorts_tab_when_hidden"),
+        Rule(mac: "channelWatchFilter") { $0.strings?["channel_watch_filter"].map(Value.string) },
+        .toggle("hideMembersOnly", "hide_members_only"),
+        .toggle("notificationsEnabled", "notifications_enabled"),
+        .toggle("notifNewVideosEnabled", "notif_new_videos_enabled"),
+        .toggle("notifShortsEnabled", "notif_shorts_enabled"),
+        .toggle("subsShowVideos", "subscription_show_videos"),
+        .toggle("subsShowShorts", "subscription_show_shorts"),
+        .toggle("subsShowLive", "subscription_show_live"),
+        .toggle("subsShowUpcoming", "subscription_show_upcoming"),
+        .toggle("subsCollaborations", "subscription_collaborations_enabled"),
+        .toggle("subsPostsChip", "subs_posts_chip"),
+        .toggle("subsAllChip", "subs_all_chip"),
+        .toggle("subsUngrouped", "subs_ungrouped_enabled"),
+        .toggle("showChannelGroupBadges", "show_channel_group_badges"),
+        .toggle("subsRefreshWhenOpened", "subs_refresh_when_opened"),
+        .toggle("subsShowCheckedVideoCount", "subs_show_checked_video_count"),
+        .toggle("subsSearchOpensGlobal", "subs_search_opens_global"),
+        .toggle("subsFullWidthView", "subs_full_width_view"),
+        .toggle("countImportedAsWatched", "count_imported_as_watched"),
+        .toggle("channelNotesEnabled", "channel_notes_enabled"),
+        Rule(mac: "inboxSource") { $0.strings?["inbox_source"].map(Value.string) },
+        Rule(mac: "subsSortMode") { $0.strings?["subs_sort_mode"].map(Value.string) },
+        Rule(mac: "subscriptionCheckIntervalMinutes") { $0.ints?["subscription_check_interval_minutes"].map(Value.int) },
         // Small, Normal or Large in both apps.
         Rule(mac: "miniPlayerScale") { settings in
             settings.floats?["mini_player_scale"].flatMap { closest(to: $0, in: [0.35, 0.45, 0.55]) }.map(Value.double)
@@ -239,6 +291,8 @@ public enum BackupSettings {
         ]
     }
 
+    public static let playlistSortPrefix = "playlistSort."
+
     /// Every `UserDefaults` key an import can change, so they can be saved first and put back.
     public static var macKeys: [String] { rules.map(\.mac) }
 
@@ -246,6 +300,11 @@ public enum BackupSettings {
         guard let settings else { return [:] }
         var values: [String: Value] = [:]
         for rule in rules { values[rule.mac] = rule.read(settings) }
+        // Each playlist's sort order has its own key. Android keeps "playlist id|order".
+        for entry in settings.stringSets?["playlist_sort_orders"] ?? [] {
+            let parts = entry.split(separator: "|")
+            if parts.count == 2 { values[playlistSortPrefix + parts[0]] = .string(String(parts[1])) }
+        }
         return values
     }
 

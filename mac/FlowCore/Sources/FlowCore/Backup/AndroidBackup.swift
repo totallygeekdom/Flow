@@ -48,7 +48,7 @@ public struct AndroidBackup: Sendable {
         public var videos: [VideoItem]?
         public var likedVideos: [LikedVideo]?
         public var subscriptionGroups: [Ignored]?
-        public var notes: [Ignored]?
+        public var notes: [NoteItem]?
         public var contentPreferences: ContentPreferences?
         public var settings: Settings?
 
@@ -118,6 +118,23 @@ public struct AndroidBackup: Sendable {
         public var uploadDate: String?
         public var channelThumbnailUrl: String?
         public var isMusic: Bool?
+    }
+
+    public struct NoteItem: Codable, Sendable {
+        public var targetId: String
+        /// "Video" or "Channel".
+        public var kind: String?
+        public var text: String?
+        public var updatedAt: Int64?
+        public var title: String?
+        public var channelName: String?
+        public var channelId: String?
+        public var thumbnailUrl: String?
+        public var durationSeconds: Int?
+        public var channelAvatarUrl: String?
+        public var subscriberCountText: String?
+        /// Where it was dragged in the custom order.
+        public var position: Int?
     }
 
     public struct ContentPreferences: Codable, Sendable {
