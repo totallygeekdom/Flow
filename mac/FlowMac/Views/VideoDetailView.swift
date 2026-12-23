@@ -21,6 +21,7 @@ struct VideoDetailView: View {
     // Android's "Ambient glow" and "Ambient mode", both off by default.
     @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
     @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
+    @AppStorage("videoQueueOpen") private var queueOpen = true
     /// The side panel that's open, if any.
     @State private var panel: VideoPanel?
     @State private var descriptionOpen = false
