@@ -4,6 +4,7 @@ import io.github.aedev.flow.innertube.pages.renderer.CommunityCommentsPage
 import io.github.aedev.flow.data.model.Comment
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.innertube.YouTube
+import io.github.aedev.flow.innertube.models.response.ChatReplaySeed
 import io.github.aedev.flow.innertube.models.response.VideoChaptersParser
 import io.github.aedev.flow.innertube.models.response.WatchMetadataResponse
 import io.github.aedev.flow.innertube.pages.VideoCommentsSection
@@ -95,6 +96,8 @@ object FlowYouTube {
             chapters = VideoChaptersParser.parse(json).map { SharedChapter(it.title, it.startTimeSeconds, it.thumbnailUrl) },
             likeCount = watchPageLikeCount(json),
             subscriberText = watchPageSubscribers(json),
+            liveChatToken = ChatReplaySeed.liveToken(json),
+            chatReplayToken = ChatReplaySeed.token(json),
         )
     }
 
@@ -365,6 +368,10 @@ class SharedWatchNext(
     val chapters: List<SharedChapter> = emptyList(),
     val likeCount: Long? = null,
     val subscriberText: String? = null,
+    /** Where a stream's chat starts; only meaningful while it is live. */
+    val liveChatToken: String? = null,
+    /** Where a finished stream's chat replay starts, or null. */
+    val chatReplayToken: String? = null,
 )
 
 /** One Short in full. A count is -1 when YouTube doesn't give it; an empty string means there's none. */

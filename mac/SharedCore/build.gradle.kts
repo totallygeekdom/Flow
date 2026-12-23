@@ -177,6 +177,16 @@ val transcriptFiles =
         "ui/screens/player/state/TranscriptTrackChoice.kt",
     ).map { "io/github/aedev/flow/$it" }
 
+// Live chat and chat replay: Android's polling, pacing and reading of the messages.
+val liveChatFiles =
+    listOf(
+        "data/model/LiveChatMessage.kt",
+        "data/repository/LiveChatRepository.kt",
+        "ui/screens/player/LiveChatController.kt",
+        "ui/screens/player/ChatReplayController.kt",
+        "ui/screens/player/ChatReplayTimeline.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -248,7 +258,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + transcriptFiles + frameStepFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + transcriptFiles + liveChatFiles + frameStepFiles + subscriptionFiles
 
 
 /**
