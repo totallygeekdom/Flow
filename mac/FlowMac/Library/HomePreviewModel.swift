@@ -101,7 +101,7 @@ final class HomePreviewModel {
             let found = try await info
             guard !found.isLive, let url = found.bestMuxed?.url ?? found.hlsManifestURL, activeID == id else { return }
             let asset = AVURLAsset(url: url, options: [
-                "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": SharedEngine.streamUserAgent],
+                "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": found.userAgent],
             ])
             let item = AVPlayerItem(asset: asset)
             item.preferredMaximumResolution = CGSize(width: 854, height: 480)
@@ -246,13 +246,13 @@ struct PreviewSurface: View {
 
     var body: some View {
         if let preview, preview.activeID == videoId, preview.showsVideo, let player = preview.player {
-            PlayerLayerView(player: player)
+            PreviewLayerView(player: player)
                 .allowsHitTesting(false)
         }
     }
 }
 
-private struct PlayerLayerView: NSViewRepresentable {
+private struct PreviewLayerView: NSViewRepresentable {
     let player: AVPlayer
 
     func makeNSView(context: Context) -> NSView {
