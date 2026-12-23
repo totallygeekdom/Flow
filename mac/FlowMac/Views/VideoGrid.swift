@@ -49,6 +49,11 @@ struct VideoGridCell: View {
     var asRow = false
     var badge: String?
 
+    @Environment(PlayerController.self) private var playerController
+    /// Only Home previews videos on their cards.
+    @Environment(HomePreviewModel.self) private var preview: HomePreviewModel?
+    @State private var previewTouches = 0
+
     var body: some View {
         VStack(spacing: 6) {
             NavigationLink(value: video) {
@@ -59,6 +64,21 @@ struct VideoGridCell: View {
                 }
             }
             .buttonStyle(.plain)
+            .simultaneousGesture(TapGesture().onEnded {
+                if let seconds = preview?.openAt(video.id) { playerController.previewHandoff = (video.id, seconds) }
+            })
+            .overlay(alignment: .top) {
+                if let preview, preview.activeID == video.id, preview.showsVideo {
+                    // Over the thumbnail only; clicks outside the controls still open the video.
+                    Color.clear
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .allowsHitTesting(false)
+                        .overlay { HomePreviewControls(preview: preview, touches: previewTouches) }
+                }
+            }
+            .onContinuousHover { _ in
+                if preview?.activeID == video.id { previewTouches += 1 }
+            }
             CardFeedback(video: video)
         }
         .contextMenu { VideoMenuItems(video: video, showsNotInterested: showsNotInterested) }
@@ -146,6 +166,9 @@ struct VideoCard: View {
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
     @State private var branding: DeArrowBranding?
     @State private var brandingAnswered = false
+    @Environment(HomePreviewModel.self) private var preview: HomePreviewModel?
+
+    private var isPreviewing: Bool { preview?.activeID == video.id && preview?.showsVideo == true }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -159,10 +182,11 @@ struct VideoCard: View {
                         Rectangle().fill(.quaternary)
                     }
                 }
-                .overlay(alignment: .bottom) { WatchedBar(videoId: video.id) }
+                .overlay { PreviewSurface(videoId: video.id) }
+                .overlay(alignment: .bottom) { if !isPreviewing { WatchedBar(videoId: video.id) } }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(alignment: .bottomTrailing) {
-                    if let duration = badge ?? video.formattedDuration {
+                    if let duration = badge ?? video.formattedDuration, !isPreviewing {
                         Text(duration)
                             .font(.caption2.monospacedDigit().weight(.semibold))
                             .padding(.horizontal, 5)

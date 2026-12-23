@@ -17,6 +17,17 @@ struct HomeView: View {
     @AppStorage("homeFeedEnabled") private var feedEnabled = true
     @AppStorage("homeViewMode") private var viewMode = "GRID"
     @State private var showsRefreshFailed = false
+    @State private var network = OnlineMonitor()
+    @State private var preview = HomePreviewModel()
+    @State private var cardFrames: [String: CGRect] = [:]
+    @State private var viewportHeight: CGFloat = 0
+    @AppStorage("feedAutoplay") private var feedAutoplay = "OFF"
+    @Environment(PlayerController.self) private var playerController
+    @Environment(\.controlActiveState) private var windowState
+    @State private var isAtTop = true
+    @State private var chipScrollToTop = 0
+    @AppStorage("refreshHomeOnReselect") private var refreshOnReselect = true
+    @Environment(AppState.self) private var appState
 
     private var isList: Bool { viewMode == "LIST" }
 
@@ -60,6 +71,7 @@ struct HomeView: View {
         }
         .onDisappear {
             guard !isSwipeUnderlay else { return }
+            preview.release()
             home.hide()
         }
         .onChange(of: library.subscriptionFeed) { library.updateHome() }
@@ -67,6 +79,13 @@ struct HomeView: View {
             library.updateHome()
         }
         .onChange(of: watchedThreshold) { library.updateHome() }
+        .environment(preview)
+        .onChange(of: cardFrames) { updatePreview() }
+        .onChange(of: previewsAllowed) { updatePreview() }
+        // Cards already on screen stay put when the connection returns; an empty page tries again.
+        .onChange(of: network.isOnline) {
+            if network.isOnline && state.cards.isEmpty && !isSwipeUnderlay && feedEnabled { home.refresh() }
+        }
         .onChange(of: feedEnabled) {
             if feedEnabled { library.showHome() } else { home.hide() }
         }
@@ -109,6 +128,11 @@ struct HomeView: View {
                      count: preference.count(width: width))
     }
 
+    private func position(of chip: String) -> Binding<String?> {
+        let home = home
+        return Binding(get: { home.scrollPositions[chip] }, set: { home.scrollPositions[chip] = $0 })
+    }
+
     @ViewBuilder
     private var chipContent: some View {
         switch state.chipStatus {
@@ -136,10 +160,21 @@ struct HomeView: View {
                             }
                         }
                     }
+                    .scrollTargetLayout()
                     .padding(16)
                 }
-                // Each chip has its own list, starting at the top.
-                .id(state.selectedChip)
+                .scrollPosition(id: position(of: state.selectedChip))
+                // Each chip has its own list, left where you last had it.
+                .id("\(state.selectedChip) \(chipScrollToTop)")
+                .onChange(of: appState.homeReselects) {
+                    let first = state.chipStatus == .mixes ? state.mixes.first?.id : state.chipVideos.first?.id
+                    if let current = home.scrollPositions[state.selectedChip], current != first {
+                        home.scrollPositions[state.selectedChip] = first
+                        chipScrollToTop += 1
+                    } else if refreshOnReselect {
+                        home.refreshChip()
+                    }
+                }
             }
         }
     }
@@ -148,11 +183,13 @@ struct HomeView: View {
     private var content: some View {
         if state.cards.isEmpty && (state.isLoading || state.version == 0) {
             ProgressView("Finding videos for you…")
+        } else if state.cards.isEmpty && (state.error != nil || !network.isOnline) {
+            HomeOfflineView(message: state.error ?? "No internet connection.") { home.refresh() }
         } else if state.cards.isEmpty {
             ContentUnavailableView {
                 Label("Nothing Here Yet", systemImage: "sparkles")
             } description: {
-                Text(state.error ?? "Search for something and watch a few videos, or subscribe to channels. FlowNeuro learns what you like, right here on your Mac.")
+                Text("Search for something and watch a few videos, or subscribe to channels. FlowNeuro learns what you like, right here on your Mac.")
             } actions: {
                 Button("Refresh") { home.refresh() }
             }
@@ -170,9 +207,11 @@ struct HomeView: View {
                 ScrollView {
                     VStack(spacing: 20) {
                         Color.clear.frame(height: 0).id("top")
+                            .onGeometryChange(for: Bool.self) { $0.frame(in: .named("home")).minY >= -1 } action: { isAtTop = $0 }
                         LazyVGrid(columns: grid, spacing: 20) {
                             ForEach(state.cards.prefix(columns)) { card($0) }
                         }
+                        .scrollTargetLayout()
                         if !state.continueWatchingIds.isEmpty {
                             ContinueWatchingRow(ids: state.continueWatchingIds, cardWidth: min(max(width / 2.6, 260), 380))
                         }
@@ -182,9 +221,22 @@ struct HomeView: View {
                         LazyVGrid(columns: grid, spacing: 20) {
                             ForEach(state.cards.dropFirst(columns)) { card($0) }
                         }
+                        .scrollTargetLayout()
                         footer
                     }
                     .padding(16)
+                }
+                .coordinateSpace(name: "home")
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
+                .onPreferenceChange(PreviewFrames.self) { cardFrames = $0 }
+                .scrollPosition(id: position(of: "all"))
+                // Android: choosing Home again scrolls up; already at the top, it refreshes.
+                .onChange(of: appState.homeReselects) {
+                    if !isAtTop {
+                        withAnimation { scroll.scrollTo("top", anchor: .top) }
+                    } else if refreshOnReselect {
+                        home.refresh()
+                    }
                 }
                 .overlay(alignment: .top) {
                     if state.hasNewVideos && newVideosButton {
@@ -202,12 +254,33 @@ struct HomeView: View {
         }
     }
 
+    /// No preview behind the main player, in another window's shadow or in the list layout.
+    private var previewsAllowed: Bool {
+        feedAutoplay != "OFF" && feedEnabled && onAll && !isList && !isSwipeUnderlay
+            && windowState != .inactive && !playerController.isPlaying
+    }
+
+    private func updatePreview() {
+        preview.layout(cardFrames, height: viewportHeight, allowed: previewsAllowed)
+    }
+
     private func card(_ card: HomeSnapshot.Card) -> some View {
         VideoGridCell(video: card.video, showsNotInterested: true,
                       reason: card.fromChannelMemory ? "From a channel you watch" : nil, asRow: isList)
             .help(card.why)
+            .background {
+                if feedAutoplay != "OFF", Self.canPreview(card.video) {
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: PreviewFrames.self, value: [card.id: geometry.frame(in: .named("home"))])
+                    }
+                }
+            }
             .onAppear { home.cardAppeared(card.id) }
             .modifier(SeenAfterASecond { home.cardSeen(card.id) })
+    }
+
+    private static func canPreview(_ video: Video) -> Bool {
+        !video.isShort && (video.duration ?? 0) > 0
     }
 
     @ViewBuilder

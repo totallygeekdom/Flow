@@ -19,6 +19,7 @@ import io.github.aedev.flow.data.recommendation.NeighbourChannelsRepository
 import io.github.aedev.flow.data.recommendation.NeuroNeighbourStore
 import io.github.aedev.flow.data.recommendation.featuresAnyChannel
 import io.github.aedev.flow.data.repository.YouTubeRepository
+import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.data.subscriptions.ChannelUploadsClient
 import io.github.aedev.flow.data.subscriptions.HomeSubscriptionUploads
 import io.github.aedev.flow.data.subscriptions.SubscriptionFeedRepository
@@ -58,6 +59,7 @@ import io.github.aedev.flow.ui.screens.home.filterWatched
 import io.github.aedev.flow.ui.screens.home.nearsEndOfFeed
 import io.github.aedev.flow.ui.screens.home.saveLastFeed
 import io.github.aedev.flow.utils.PerformanceDispatcher
+import io.github.aedev.flow.utils.RegionCatalog
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -133,6 +135,9 @@ object FlowHome {
 
     @Throws(Throwable::class, CancellationException::class)
     suspend fun markedWatched(videoId: String): Unit = onHome { it.markedWatched(videoId) }
+
+    /** The country codes of Android's "Content region" picker. */
+    fun regionCodes(): List<String> = RegionCatalog.codes
 
     /** A channel was blocked or unsubscribed. */
     @Throws(Throwable::class, CancellationException::class)
@@ -293,6 +298,8 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
         val old = settings
         settings = new
         MacHomeData.settings.value = new.toMac()
+        // Android asks YouTube for the chosen region's content, everywhere.
+        YouTube.locale = YouTube.locale.copy(gl = new.region)
         FlowSubscriptions.setSubscriptions(library.subscriptions.map { SharedSubscription(it.id, it.name, it.thumbnailUrl) })
         // Normally stored already; this only adds uploads the store hasn't seen.
         subscriptionFeedRepository.mergeChannelTabUploads(library.feed.map { it.androidVideo() })

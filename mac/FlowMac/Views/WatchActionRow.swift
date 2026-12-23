@@ -1,12 +1,14 @@
 import SwiftUI
 import FlowCore
 
-/// The buttons under a video: Android's row, in its order, with its labels. It scrolls sideways
-/// when the window is too narrow. Order and visibility are in Settings > Player & playback.
+/// The buttons under a video: Android's row, in its order, with its labels. What doesn't fit
+/// goes into a More menu. Order and visibility are in Settings > Player & playback.
 struct WatchActionRow<LikeDislike: View>: View {
     let video: Video
     let isLive: Bool
     let likeDislike: LikeDislike
+    /// Opens "Save to" beside the video. Nil with no side column, so Save is a menu.
+    var openSave: (() -> Void)?
 
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
@@ -30,14 +32,76 @@ struct WatchActionRow<LikeDislike: View>: View {
     }
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(actions) { button($0) }
+        let actions = actions
+        // As on YouTube, what doesn't fit goes into a More menu; Android's order is kept.
+        ViewThatFits(in: .horizontal) {
+            ForEach(Array(stride(from: actions.count, through: 0, by: -1)), id: \.self) { shown in
+                HStack(spacing: 8) {
+                    ForEach(actions.prefix(shown)) { button($0) }
+                    if shown < actions.count {
+                        moreMenu(Array(actions.dropFirst(shown)))
+                    }
+                }
+                .fixedSize()
             }
-            .controlSize(.large)
-            .clickable()
         }
-        .scrollIndicators(.never)
+        .controlSize(.large)
+        .clickable()
+        .popover(isPresented: $editingNote) { noteEditor }
+    }
+
+    private func moreMenu(_ actions: [WatchAction]) -> some View {
+        Menu {
+            ForEach(actions) { menuItem($0) }
+        } label: {
+            Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
+        }
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More actions")
+    }
+
+    @ViewBuilder
+    private func menuItem(_ action: WatchAction) -> some View {
+        switch action {
+        case .likeDislike:
+            Button(library.isLiked(video) ? "Remove Like" : "Like") {
+                library.toggleLike(video, description: playerController.info?.description)
+            }
+            Button(library.isDisliked(video) ? "Remove Dislike" : "Dislike") {
+                library.toggleDislike(video, description: playerController.info?.description)
+            }
+        case .save:
+            if let openSave {
+                Button("Save…", action: openSave)
+            } else {
+                Menu("Save") { saveItems }
+            }
+        case .download:
+            if downloads.isDownloaded(video.id) {
+                Button("Show Downloaded File") { downloads.reveal(video.id) }
+            } else {
+                switch downloads.states[video.id] {
+                case .downloading, .preparing, .finishing:
+                    Button("Cancel Download") { downloads.cancel(video.id) }
+                case .failed:
+                    Button("Retry Download") { downloads.retry(video) }
+                case nil:
+                    Button("Download") { downloads.start(video) }
+                }
+            }
+        case .watched:
+            let watched = library.data.isWatched(video.id)
+            Button(watched ? "Mark Unwatched" : "Mark Watched") { library.setWatched(!watched, video: video) }
+        case .share:
+            Menu("Share") { shareItems }
+        case .copyLink:
+            Button("Copy Link") { copy(link()) }
+        case .copyAtTime:
+            Button("Copy Link at Current Time") { copy(link(at: currentSecond ?? 0)) }
+        case .note:
+            Button(library.data.videoNotes[video.id] == nil ? "Add Note" : "Note") { openNote() }
+        }
     }
 
     @ViewBuilder
@@ -46,7 +110,12 @@ struct WatchActionRow<LikeDislike: View>: View {
         case .likeDislike:
             likeDislike
         case .save:
-            saveMenu
+            if let openSave {
+                Button(action: openSave) { saveLabel }
+                    .help("Save to Watch Later or a playlist")
+            } else {
+                saveMenu
+            }
         case .download:
             downloadButton
         case .watched:
@@ -74,23 +143,32 @@ struct WatchActionRow<LikeDislike: View>: View {
         ActionLabel(title: title, symbol: symbol, iconOnly: iconOnly)
     }
 
-    private var saveMenu: some View {
-        let saved = library.data.isVideoSaved(video.id)
-        return Menu {
-            Toggle("Watch Later", isOn: Binding(
-                get: { library.isInWatchLater(video) },
-                set: { _ in library.toggleWatchLater(video) }
+    @ViewBuilder
+    private var saveItems: some View {
+        Toggle("Watch Later", isOn: Binding(
+            get: { library.isInWatchLater(video) },
+            set: { _ in library.toggleWatchLater(video) }
+        ))
+        ForEach(library.data.userPlaylists) { playlist in
+            Toggle(playlist.name, isOn: Binding(
+                get: { playlist.contains(video.id) },
+                set: { _ in library.togglePlaylistMembership(video, in: playlist.id) }
             ))
-            ForEach(library.data.userPlaylists) { playlist in
-                Toggle(playlist.name, isOn: Binding(
-                    get: { playlist.contains(video.id) },
-                    set: { _ in library.togglePlaylistMembership(video, in: playlist.id) }
-                ))
-            }
-            Divider()
-            Button("New Playlist…") { library.nameRequest = PlaylistNameRequest(adding: video) }
+        }
+        Divider()
+        Button("New Playlist…") { library.nameRequest = PlaylistNameRequest(adding: video) }
+    }
+
+    private var saveLabel: some View {
+        let saved = library.data.isVideoSaved(video.id)
+        return label(saved ? "Saved" : "Save", saved ? "bookmark.fill" : "bookmark")
+    }
+
+    private var saveMenu: some View {
+        Menu {
+            saveItems
         } label: {
-            label(saved ? "Saved" : "Save", saved ? "bookmark.fill" : "bookmark")
+            saveLabel
         }
         .menuIndicator(.hidden)
         .fixedSize()
@@ -103,19 +181,26 @@ struct WatchActionRow<LikeDislike: View>: View {
             Button { downloads.reveal(video.id) } label: { label("Downloaded", "checkmark.circle") }
                 .help("Show the file in Finder")
         } else {
-            switch downloads.states[video.id] {
+            switch downloads.state(of: video.id) {
             case .downloading(let fraction):
                 cancelButton("\(Int(fraction * 100))%", fraction: fraction)
             case .preparing:
                 cancelButton("Starting…", fraction: nil)
             case .finishing:
                 cancelButton("Finishing…", fraction: nil)
+            case .queued:
+                cancelButton("Queued", fraction: nil)
+            case .waiting(let text):
+                cancelButton(text, fraction: nil)
+            case .paused:
+                Button { downloads.resume(video.id) } label: { label("Resume download", "play.circle") }
+                    .help("Carry on with the paused download")
             case .failed(let message):
                 Button { downloads.retry(video) } label: { label("Retry download", "exclamationmark.triangle") }
                     .help(message)
             case nil:
                 Button { downloads.start(video) } label: { label("Download", "arrow.down.circle") }
-                    .help("Save this video to your Downloads folder")
+                    .help("Save this video to watch offline")
             }
         }
     }
@@ -134,14 +219,19 @@ struct WatchActionRow<LikeDislike: View>: View {
     }
 
     @ViewBuilder
+    private var shareItems: some View {
+        Button("Copy Link") { copy(link()) }
+        if !isLive, !video.isShort, let second = currentSecond, second >= 1 {
+            Button("Copy Link at \(timeText(second))") { copy(link(at: second)) }
+        }
+        ShareLink("Share…", item: URL(string: link())!)
+    }
+
+    @ViewBuilder
     private var shareButton: some View {
         if combineShare {
             Menu {
-                Button("Copy Link") { copy(link()) }
-                if !isLive, !video.isShort, let second = currentSecond, second >= 1 {
-                    Button("Copy Link at \(timeText(second))") { copy(link(at: second)) }
-                }
-                ShareLink("Share…", item: URL(string: link())!)
+                shareItems
             } label: {
                 label("Share", "square.and.arrow.up")
             }
@@ -156,35 +246,38 @@ struct WatchActionRow<LikeDislike: View>: View {
 
     private var noteButton: some View {
         let note = library.data.videoNotes[video.id]
-        return Button {
-            noteDraft = note ?? ""
-            editingNote = true
-        } label: {
+        return Button { openNote() } label: {
             label(note == nil ? "Add note" : "Note", note == nil ? "note.text.badge.plus" : "note.text")
         }
         .help(note == nil ? "Add note" : "Edit note")
-        .popover(isPresented: $editingNote) {
-            VStack(alignment: .trailing, spacing: 8) {
-                TextEditor(text: $noteDraft)
-                    .font(.body)
-                    .frame(width: 320, height: 160)
-                HStack {
-                    if note != nil {
-                        Button("Delete", role: .destructive) {
-                            library.setNote("", on: video)
-                            editingNote = false
-                        }
-                    }
-                    Spacer()
-                    Button("Save") {
-                        library.setNote(noteDraft, on: video)
+    }
+
+    private func openNote() {
+        noteDraft = library.data.videoNotes[video.id] ?? ""
+        editingNote = true
+    }
+
+    private var noteEditor: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            TextEditor(text: $noteDraft)
+                .font(.body)
+                .frame(width: 320, height: 160)
+            HStack {
+                if library.data.videoNotes[video.id] != nil {
+                    Button("Delete", role: .destructive) {
+                        library.setNote("", on: video)
                         editingNote = false
                     }
-                    .keyboardShortcut(.defaultAction)
                 }
+                Spacer()
+                Button("Save") {
+                    library.setNote(noteDraft, on: video)
+                    editingNote = false
+                }
+                .keyboardShortcut(.defaultAction)
             }
-            .padding(12)
         }
+        .padding(12)
     }
 
     private var currentSecond: Int? {

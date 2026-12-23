@@ -4,7 +4,7 @@ import UserNotifications
 /// Android's "Break Reminder": a notification after the chosen time with Flow on screen (off by
 /// default, every 30 minutes). Five minutes or more away counts as the break and starts over.
 @MainActor
-final class BreakReminder: NSObject, UNUserNotificationCenterDelegate {
+final class BreakReminder {
     static let shared = BreakReminder()
 
     private var task: Task<Void, Never>?
@@ -14,7 +14,6 @@ final class BreakReminder: NSObject, UNUserNotificationCenterDelegate {
 
     func start() {
         guard task == nil else { return }
-        UNUserNotificationCenter.current().delegate = self
         task = Task { [weak self] in
             let step = Duration.seconds(15)
             while !Task.isCancelled {
@@ -57,12 +56,5 @@ final class BreakReminder: NSObject, UNUserNotificationCenterDelegate {
         content.body = "You've been watching for a while."
         content.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "break", content: content, trigger: nil))
-    }
-
-    /// Without this, macOS shows nothing while Flow is the app in front.
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
     }
 }

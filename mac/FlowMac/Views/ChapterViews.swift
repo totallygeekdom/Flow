@@ -1,9 +1,8 @@
 import SwiftUI
 import FlowCore
 
-// Android's chapters: a pill on the player, a seek bar divided by chapter, a "Chapters" row by the
-// description, and one vertical list that opens beside the video in a wide window (Android's tablet
-// layout) or over it when there's no room.
+// Android's chapters: a pill on the player, a seek bar divided by chapter, and one vertical list
+// that opens in the side column, or in the page when there's only one column.
 
 /// "12 chapters".
 func chapterCountText(_ count: Int) -> String {
@@ -20,17 +19,7 @@ struct ChaptersPanel: View {
         let chapters = controller.chapters
         let current = controller.currentChapter
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Chapters").font(.headline)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                IconButton("Close", systemImage: "xmark", action: onClose)
-                    .buttonStyle(.plain)
-                    .clickable()
-            }
-            .padding(12)
+            PanelHeader(title: "Chapters", subtitle: subtitle, onClose: onClose)
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -113,30 +102,6 @@ struct ChaptersPanel: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 6))
-    }
-}
-
-/// The "Chapters" row above the description.
-struct ChaptersRow: View {
-    let count: Int
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Chapters").font(.headline)
-                    Text(chapterCountText(count)).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.secondary)
-            }
-            .padding()
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .clickable()
     }
 }
 

@@ -8,14 +8,14 @@ import FlowShared
 ///
 /// It's the app's only YouTube engine for browsing: search, related videos, comments,
 /// playlists, channels, Shorts, Explore and Home recommendations all go through it.
-/// (FlowCore's own client still does playback, downloads and the Subscriptions RSS feed.)
+/// (FlowCore's own client still does the Subscriptions RSS feed.)
 enum SharedEngine {
     // MARK: Calls views use
 
     /// Related videos and the comments token for a video.
     static func watchNext(videoId: String) async throws -> CoreWatchNext {
         let next = try await FlowYouTube.shared.watchNext(videoId: videoId)
-        return CoreWatchNext(
+        var found = CoreWatchNext(
             related: next.related.map(video(from:)),
             commentsToken: next.commentsToken,
             chapters: next.chapters.map {
@@ -23,6 +23,8 @@ enum SharedEngine {
             },
             likeCount: next.likeCount.map { Int($0.int64Value) }
         )
+        found.subscriberText = next.subscriberText
+        return found
     }
 
     /// YouTube refused to serve this stream, so the next player request asks a different client.
@@ -180,7 +182,7 @@ enum SharedEngine {
     }
 
     private static func commentsPage(from page: SharedCommentPage) -> CoreCommentsPage {
-        CoreCommentsPage(
+        var result = CoreCommentsPage(
             comments: page.comments.map { shared in
                 CoreComment(
                     id: shared.id,
@@ -197,6 +199,8 @@ enum SharedEngine {
             countText: page.totalText,
             continuation: page.continuation
         )
+        result.sorts = page.sorts.map { CommentSort(title: $0.title, token: $0.token) }
+        return result
     }
 
     /// A playlist's first page (`continuation` nil) or a later one.

@@ -9,6 +9,7 @@ struct ContentView: View {
     @Environment(AppState.self) private var appState
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
+    @Environment(DownloadManager.self) private var downloads
     @Environment(NotificationsModel.self) private var notifications
     @State private var playlistName = ""
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
@@ -36,6 +37,12 @@ struct ContentView: View {
             List(SidebarItem.allCases, selection: $appState.selectedSection) { item in
                 Label(item.title, systemImage: item.systemImage)
                     .tag(item)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    // The list reports only a change of selection, so a second click is caught here.
+                    .simultaneousGesture(TapGesture().onEnded {
+                        if appState.selectedSection == item { appState.reselect(item) }
+                    })
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
@@ -91,6 +98,9 @@ struct ContentView: View {
                 .navigationDestination(for: ExploreSeeAll.self) { seeAll in
                     ExploreSeeAllView(seeAll: seeAll).modifier(SwipeBackPage())
                 }
+                .navigationDestination(for: DownloadsPage.self) { _ in
+                    DownloadsView().modifier(SwipeBackPage())
+                }
                 .navigationDestination(for: ShortsSelection.self) { selection in
                     ShortsPlayerView(selection: selection).modifier(SwipeBackPage())
                 }
@@ -123,6 +133,19 @@ struct ContentView: View {
             guard let video else { return }
             notifications.videoToOpen = nil
             appState.path.append(video)
+        }
+        // "Download new items in downloaded playlists", for your own lists.
+        .onChange(of: library.data.userPlaylists) { _, lists in
+            for list in lists { downloads.playlistChanged(id: list.id, videos: list.videos) }
+        }
+        .onChange(of: library.data.watchLater) { _, videos in downloads.playlistChanged(id: "Watch Later", videos: videos) }
+        .onChange(of: library.data.liked) { _, videos in downloads.playlistChanged(id: "Liked Videos", videos: videos) }
+        // The Download button's sheet, for whichever page asked.
+        .sheet(item: Binding(
+            get: { downloads.sheetVideo.flatMap { $0.id == downloads.panelHost ? nil : $0 } },
+            set: { downloads.sheetVideo = $0 }
+        )) { video in
+            DownloadSheet(video: video)
         }
         // Asks for a playlist's name when something sets `library.nameRequest`.
         .alert(

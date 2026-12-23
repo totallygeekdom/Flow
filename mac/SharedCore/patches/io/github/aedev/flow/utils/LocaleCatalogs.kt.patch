@@ -1,0 +1,37 @@
+# The Mac names regions and languages itself, with the system's locale data; only the code lists stay.
+<<<<<<< FIND
+    /** [code]'s name in [displayLocale], e.g. "Deutsch" → "German" for an English UI. */
+    fun displayName(
+        code: String,
+        displayLocale: Locale = Locale.getDefault(),
+    ): String =
+        Locale
+            .forLanguageTag(code)
+            .getDisplayLanguage(displayLocale)
+            .capitalized(displayLocale)
+            .ifBlank { code }
+
+    /** [code]'s name in its own language, e.g. "Deutsch". */
+    fun nativeName(code: String): String {
+        val locale = Locale.forLanguageTag(code)
+        return locale.getDisplayLanguage(locale).capitalized(locale).ifBlank { code }
+    }
+=======
+>>>>>>>
+<<<<<<< FIND
+    fun displayName(
+        code: String,
+        displayLocale: Locale = Locale.getDefault(),
+    ): String = Locale("", code).getDisplayCountry(displayLocale).ifBlank { code }
+
+    /** Every region as (code, name), alphabetical by name in [displayLocale]. */
+    fun sorted(displayLocale: Locale = Locale.getDefault()): List<Pair<String, String>> =
+        codes
+            .map { it to displayName(it, displayLocale) }
+            .sortedWith(compareBy(java.text.Collator.getInstance(displayLocale)) { it.second })
+=======
+>>>>>>>
+<<<<<<< FIND
+private fun String.capitalized(locale: Locale): String = replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+=======
+>>>>>>>

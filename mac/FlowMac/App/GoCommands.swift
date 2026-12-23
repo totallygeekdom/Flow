@@ -15,8 +15,8 @@ struct GoCommands: Commands {
             Divider()
             ForEach(SidebarItem.allCases) { item in
                 Button(item.title) {
-                    // Choosing the section you're in goes back to its first page.
-                    if appState.selectedSection == item { appState.path = NavigationPath() }
+                    // Choosing the section you're in goes back to its first page; on Home's, it scrolls up or refreshes.
+                    if appState.selectedSection == item { appState.reselect(item) }
                     appState.selectedSection = item
                 }
                 .keyboardShortcut(

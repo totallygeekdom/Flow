@@ -182,6 +182,17 @@ val storyboardFiles = listOf(
     "io/github/aedev/flow/ui/components/videoplayer/controls/SeekStripFrame.kt",
 )
 
+/** Downloads: which streams a download offers and picks, file names and retry waits. SharedDownloads is the facade. */
+val downloadFiles = listOf(
+    "io/github/aedev/flow/data/video/DownloadStreamPolicy.kt",
+    "io/github/aedev/flow/data/video/storage/DownloadNaming.kt",
+    "io/github/aedev/flow/data/video/downloader/work/DownloadWaits.kt",
+    "io/github/aedev/flow/data/video/downloader/work/DownloadQueue.kt",
+    "io/github/aedev/flow/player/stream/AudioVariantPolicy.kt",
+    "io/github/aedev/flow/player/stream/VideoCodecUtils.kt",
+    "io/github/aedev/flow/ui/components/shared/DownloadSheetChoices.kt",
+)
+
 /** Android's channel page: which tabs show, how one pages and what the watched filter keeps. */
 // Playlist pages: Android's sort orders and the playlist file other Flows can import.
 val playlistFiles =
@@ -311,10 +322,11 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/data/feed/FeedPrefetchQueue.kt",
     "io/github/aedev/flow/data/local/ContinueWatchingRule.kt",
     "io/github/aedev/flow/data/local/WatchedThreshold.kt",
+    "io/github/aedev/flow/utils/LocaleCatalogs.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + syncFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + frameStepFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + frameStepFiles + subscriptionFiles
 
 
 /**
@@ -513,7 +525,7 @@ val portableOutput = layout.buildDirectory.dir("portable")
 val portableAndroidSources by tasks.registering {
     val sourceRoot = androidSources
     val patchRoot = patchDir
-    val includes = sharedFiles
+    val includes = sharedFiles + syncFiles
     val skip = (notYetPortable + twinned).toSet()
     val imports = compatImports
     val implicit = implicitImports

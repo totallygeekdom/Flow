@@ -3,11 +3,14 @@ package io.github.aedev.flow.shared
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.data.recommendation.InteractionType
+import io.github.aedev.flow.data.recommendation.NeuroDisplayForms
+import io.github.aedev.flow.data.recommendation.NeuroScoring
 import io.github.aedev.flow.shared.compat.Context
 import io.github.aedev.flow.shared.compat.File
 import io.github.aedev.flow.shared.compat.InputStream
 import io.github.aedev.flow.shared.compat.OutputStream
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Clock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerializationException
@@ -20,6 +23,7 @@ import kotlinx.serialization.json.JsonObject
  * lands in the middle of another call.
  */
 object SharedNeuro {
+    private const val TASTE_MIN_SPECIFICITY = 0.3
     private val lock = Mutex()
     private var context: Context? = null
 
@@ -58,9 +62,21 @@ object SharedNeuro {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun discoveryQueries(): List<String> = lock.withLock { FlowNeuroEngine.generateDiscoveryQueries() }
 
-    /** The interests Home shows as chips, by label. */
+    /**
+     * The interests Android's Your taste lists as learned, strongest first: its `tasteTopics`. Home's
+     * chips are stricter, and can be none at all for a viewer with many small interests.
+     */
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun interests(): List<String> = lock.withLock { FlowNeuroEngine.interestChips().map { it.label } }
+    suspend fun interests(): List<String> =
+        lock.withLock {
+            val brain = FlowNeuroEngine.getBrainSnapshot()
+            val picks = FlowNeuroEngine.pickKeys(brain)
+            brain.interests.topics.entries
+                .filter { it.value > 0.0 && it.key !in brain.blockedTopics && NeuroScoring.stripDomainTag(it.key) !in picks }
+                .filter { FlowNeuroEngine.specificity(it.key) >= TASTE_MIN_SPECIFICITY }
+                .sortedByDescending { it.value }
+                .map { NeuroDisplayForms.label(brain.displayForms, it.key) }
+        }
 
     @Throws(Throwable::class, CancellationException::class)
     suspend fun totalInteractions(): Int = lock.withLock { FlowNeuroEngine.getBrainSnapshot().totalInteractions }
@@ -78,12 +94,7 @@ object SharedNeuro {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun importBrain(json: String): Boolean =
         lock.withLock {
-            val brain =
-                try {
-                    Json.parseToJsonElement(json) as? JsonObject
-                } catch (_: SerializationException) {
-                    null
-                } ?: return@withLock false
+            val brain = parseObject(json) ?: return@withLock false
             FlowNeuroEngine.importBrainFromStream(InputStream(JsonObject(brain - "blockedChannels").toString()))
         }
 
@@ -94,6 +105,31 @@ object SharedNeuro {
             val out = OutputStream()
             check(FlowNeuroEngine.exportBrainToStream(out)) { "export failed" }
             out.text()
+        }
+
+    /**
+     * Adds what the Mac's earlier Swift recommendation engine had learned ([json], its brain.json).
+     * Only gaps are filled: wherever this brain already has a value it stays, because both engines
+     * learned the same events while they ran side by side. Returns false, changing nothing, if
+     * [json] isn't readable. Running it again changes nothing.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun adoptSwiftBrain(json: String): Boolean =
+        lock.withLock {
+            val old = parseObject(json) ?: return@withLock false
+            val out = OutputStream()
+            check(FlowNeuroEngine.exportBrainToStream(out)) { "export failed" }
+            val current = parseObject(out.text()) ?: error("export wasn't readable")
+            val merged = SwiftBrain.merge(current, old, Clock.System.now().toEpochMilliseconds()) ?: return@withLock false
+            // afterSync re-reads the Swift engine's words the way Android spells its keys.
+            FlowNeuroEngine.getInstance(requireContext()).importBrainFromStream(InputStream(merged.toString()), afterSync = true)
+        }
+
+    private fun parseObject(json: String): JsonObject? =
+        try {
+            Json.parseToJsonElement(json) as? JsonObject
+        } catch (_: SerializationException) {
+            null
         }
 
     private fun requireContext(): Context = context ?: error("SharedNeuro.start wasn't called")

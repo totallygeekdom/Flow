@@ -1,13 +1,16 @@
 import SwiftUI
 import FlowCore
 
-/// The video page: player on top, then title, channel and description.
-/// In theater mode only the player is shown, filling the window.
+/// The video page, laid out like YouTube's website: the player, title, channel, buttons,
+/// description and comments in a wide column, and the queue, chapters and related videos beside
+/// it. A narrow window has one column. Theater mode gives the player the window's width; in full
+/// screen it is all there is.
 struct VideoDetailView: View {
     let video: Video
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
+    @Environment(DownloadManager.self) private var downloads
     @AppStorage("showRelatedVideos") private var showRelated = true
     /// Android's "Return YouTube Dislike" setting (on by default).
     @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
@@ -15,13 +18,18 @@ struct VideoDetailView: View {
     /// Android's "Comments" and "Comments preview" settings (both on by default).
     @AppStorage("commentsEnabled") private var commentsEnabled = true
     @AppStorage("commentsPreviewEnabled") private var commentsPreview = true
-    /// The panel you opened: in the side column when the window is wide, else over the lower page.
     // Android's "Ambient glow" and "Ambient mode", both off by default.
     @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
     @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
+    @AppStorage("videoQueueOpen") private var queueOpen = true
+    /// The side panel that's open, if any.
     @State private var panel: VideoPanel?
-    /// Closing the comments the side column shows by itself leaves the description there.
-    @State private var closedComments = false
+    @State private var descriptionOpen = false
+    /// The one-column page folds comments to their latest one until you open them.
+    @State private var commentsOpen = false
+    @State private var isFullScreen = false
+    /// Whether the page is wide enough for a side column, where the download choices go.
+    @State private var hasRoomBeside = false
     @State private var comments = CommentsStore()
     /// How deep this page sits in the navigation stack, to tell when it's been popped.
     @State private var pageDepth = Int.max
@@ -40,60 +48,50 @@ struct VideoDetailView: View {
     }
 
     var body: some View {
-        Group {
-            if appState.isTheaterMode {
-                player(openChapters: nil, openComments: nil)
-            } else {
-                GeometryReader { geometry in
-                    // Android's tablet layout: from 840 wide in a landscape window, the video and
-                    // its details sit beside one side column. Narrower, everything is one column.
-                    let wide = geometry.size.width >= 840 && geometry.size.width > geometry.size.height
-                    HStack(spacing: 0) {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 12) {
-                                player(
-                                    openChapters: { panel = .chapters },
-                                    openComments: isAvailable(.comments) ? { panel = .comments } : nil
-                                )
-                                    .aspectRatio(16 / 9, contentMode: .fit)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    .background {
-                                        if ambientGlow {
-                                            AmbientPicture().scaleEffect(1.06).opacity(0.7)
-                                        }
-                                    }
-                                details
-                                if !wide {
-                                    QueueCard()
-                                    upNext(asGrid: geometry.size.width >= 600)
-                                }
-                            }
-                            .padding()
-                        }
-                        if wide {
-                            sideColumn
-                                .frame(width: 380)
-                        }
-                    }
-                    // Narrow windows have no side column, so a panel rises over the lower page
-                    // like Android's bottom sheet, leaving the video in view.
-                    .overlay(alignment: .bottom) {
-                        if !wide, let panel, isAvailable(panel) {
-                            panelView(panel) { self.panel = nil }
-                                .frame(height: geometry.size.height * 0.6)
-                                .background(.regularMaterial)
-                                .overlay(alignment: .top) { Divider() }
-                        }
-                    }
+        GeometryReader { geometry in
+            Group {
+                if appState.isTheaterMode, isFullScreen {
+                    player(openPanel: nil, openComments: nil)
+                } else {
+                    page(size: geometry.size)
                 }
+            }
+            .onChange(of: geometry.size.width >= 840 && !(appState.isTheaterMode && isFullScreen), initial: true) { _, room in
+                hasRoomBeside = room
+                hostDownloads()
+            }
+        }
+        // Download, from this page's buttons, opens beside the video. Opening another panel or
+        // closing this one puts the choices away.
+        .onChange(of: downloads.sheetVideo?.id) { _, id in
+            if id == video.id, downloads.panelHost == video.id {
+                panel = .download
+            } else if panel == .download {
+                panel = nil
+            }
+        }
+        .onChange(of: panel) { old, new in
+            if old == .download, new != .download, downloads.panelHost == video.id,
+               downloads.sheetVideo?.id == video.id {
+                downloads.sheetVideo = nil
             }
         }
         .pageSelection()
         .navigationTitle(shown.title)
         // `.task(id:)` runs when the view appears and again if the id changes.
-        .onChange(of: video.id) {
+        .onChange(of: video.id) { old, _ in
+            if downloads.sheetVideo?.id == old { downloads.sheetVideo = nil }
+            hostDownloads()
             panel = nil
-            closedComments = false
+            descriptionOpen = false
+            commentsOpen = false
+        }
+        .onAppear { isFullScreen = NSApp.keyWindow?.styleMask.contains(.fullScreen) == true }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didEnterFullScreenNotification)) { _ in
+            isFullScreen = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didExitFullScreenNotification)) { _ in
+            isFullScreen = false
         }
         .task(id: commentsEnabled ? commentsToken : nil) {
             await comments.start(commentsEnabled ? commentsToken : nil)
@@ -113,17 +111,40 @@ struct VideoDetailView: View {
         .onAppear {
             playerController.setPage(pageID, visible: true)
             pageDepth = appState.path.count
+            hostDownloads()
         }
         // `onDisappear` only fires once the pop animation has finished, which left the mini
         // player missing for a moment after leaving. Notice the pop as soon as it starts.
         .onChange(of: appState.path.count) { _, count in
             if count < pageDepth { playerController.setPage(pageID, visible: false) }
+            // Covered or popped, the panel closes rather than turning into a sheet.
+            if count == pageDepth { hostDownloads() } else { leaveDownloads() }
         }
         .onDisappear {
             appState.isTheaterMode = false
+            leaveDownloads()
             // Keeps playing in the mini player.
             playerController.setPage(pageID, visible: false)
         }
+    }
+
+    /// Takes the download choices for this video while there's a column to put them in. A
+    /// window made narrow gets the sheet back.
+    private func hostDownloads() {
+        if hasRoomBeside {
+            downloads.panelHost = video.id
+            if downloads.sheetVideo?.id == video.id { panel = .download }
+        } else if downloads.panelHost == video.id {
+            downloads.panelHost = nil
+            if panel == .download { panel = nil }
+        }
+    }
+
+    private func leaveDownloads() {
+        if panel == .download { panel = nil }
+        guard downloads.panelHost == video.id else { return }
+        if downloads.sheetVideo?.id == video.id { downloads.sheetVideo = nil }
+        downloads.panelHost = nil
     }
 
     /// The chapters belong to this page's video once it's the one loaded.
@@ -131,13 +152,106 @@ struct VideoDetailView: View {
         playerController.info?.video.id == video.id && !playerController.chapters.isEmpty
     }
 
-    private func player(openChapters: (() -> Void)?, openComments: (() -> Void)?) -> some View {
+    private var showsComments: Bool {
+        commentsEnabled && commentsToken != nil && playerController.info?.isLive != true
+    }
+
+    /// One scrolling page, as on the website.
+    private func page(size: CGSize) -> some View {
+        let wide = size.width >= 840
+        let theater = appState.isTheaterMode
+        let opened = openedPanel
+        let hasSide = wide && (showRelated || playerController.queue.isVisible || opened != nil)
+        let sideWidth = min(max(size.width * 0.3, 320), 420)
+        let mainWidth = size.width - 40 - (hasSide ? sideWidth + 20 : 0)
+        // The player fills its column, but leaves the title in view.
+        let height = max(min((theater ? size.width : mainWidth) * 9 / 16, size.height - (theater ? 110 : 150)), 180)
+
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    if theater {
+                        watchPlayer(proxy: proxy, side: wide, theater: true).frame(height: height)
+                    }
+                    HStack(alignment: .top, spacing: 20) {
+                        mainColumn(proxy: proxy, wide: wide, width: size.width, mainWidth: mainWidth,
+                                   playerHeight: theater ? nil : height)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if hasSide {
+                            // As on the website, the queue and panels are about as tall as the video.
+                            let panelHeight = max(min(mainWidth * 9 / 16, size.height - 150), 400)
+                            VStack(spacing: 12) { sideContent(asGrid: false, panelHeight: panelHeight) }
+                                .frame(width: sideWidth)
+                                .id("panel")
+                        }
+                    }
+                    .padding(20)
+                }
+            }
+        }
+    }
+
+    /// Under (or, outside theater mode, including) the player. [playerHeight] is nil in theater
+    /// mode, where the player is above both columns.
+    private func mainColumn(proxy: ScrollViewProxy, wide: Bool, width: CGFloat, mainWidth: CGFloat,
+                            playerHeight: CGFloat?) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let playerHeight {
+                watchPlayer(proxy: proxy, side: wide, theater: false)
+                    .frame(height: playerHeight)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .background {
+                        if ambientGlow {
+                            AmbientPicture().scaleEffect(1.06).opacity(0.7)
+                        }
+                    }
+            }
+            titleAndActions(width: mainWidth, openSave: wide ? { panel = .save } : nil)
+            descriptionBox
+            if !wide {
+                sideContent(asGrid: width >= 600, panelHeight: nil)
+            }
+            if showsComments {
+                Group {
+                    if !wide, commentsPreview, !commentsOpen {
+                        commentsTeaser
+                    } else {
+                        commentsSection
+                    }
+                }
+                .id("comments")
+            }
+        }
+    }
+
+    /// [side] is whether there's a column for panels; without one the player opens popovers.
+    private func watchPlayer(proxy: ScrollViewProxy, side: Bool, theater: Bool) -> some View {
+        let open: (VideoPanel) -> Void = { wanted in
+            if wanted == .queue {
+                panel = nil
+                queueOpen = true
+            } else {
+                panel = wanted
+            }
+            // In theater mode the column is below the player, so bring it into view.
+            if theater { Task { withAnimation { proxy.scrollTo("panel", anchor: .top) } } }
+        }
+        return player(
+            openPanel: side ? open : nil,
+            openComments: showsComments ? {
+                commentsOpen = true
+                withAnimation { proxy.scrollTo("comments", anchor: .top) }
+            } : nil
+        )
+    }
+
+    private func player(openPanel: ((VideoPanel) -> Void)?, openComments: (() -> Void)?) -> some View {
         ZStack {
             if ambientMode {
                 AmbientPicture().clipped()
             }
             PlayerSurface(playerController: playerController, clearBackground: ambientMode)
-            PlayerOverlay(title: shown.title, openChapters: openChapters, openComments: openComments)
+            PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments)
             if playerController.isLoading {
                 ProgressView().controlSize(.large)
             } else if let message = playerController.errorMessage {
@@ -148,69 +262,36 @@ struct VideoDetailView: View {
         .background(.black)
     }
 
-    /// The column beside the video. What you opened takes it over; otherwise it shows related
-    /// videos, or with those turned off, the comments or the description, as on Android.
-    @ViewBuilder
-    private var sideColumn: some View {
-        if let panel, isAvailable(panel) {
-            panelView(panel) { self.panel = nil }
-        } else if showRelated {
-            ScrollView {
-                VStack(spacing: 12) {
-                    QueueCard()
-                    upNext(asGrid: false)
-                }
-                .padding(.vertical)
-                .padding(.trailing)
-            }
-        } else {
-            let showsComments = commentsEnabled && !closedComments && playerController.info?.isLive != true
-            VStack(spacing: 0) {
-                QueueCard().padding(.trailing)
-                if showsComments {
-                    panelView(.comments) { closedComments = true }
-                } else {
-                    panelView(.description, onClose: nil)
-                }
-            }
-        }
+    /// The open panel, unless it's a chapter list this video doesn't have.
+    private var openedPanel: VideoPanel? {
+        panel == .chapters && !hasChapters ? nil : panel
     }
 
-    private func isAvailable(_ panel: VideoPanel) -> Bool {
-        switch panel {
-        case .comments: commentsEnabled
-        case .description: true
-        case .chapters: hasChapters
+    /// The open panel, or the queue when none is, with related videos below. In one column
+    /// ([panelHeight] nil) the queue stays where it is.
+    @ViewBuilder
+    private func sideContent(asGrid: Bool, panelHeight: CGFloat?) -> some View {
+        if openedPanel == nil || panelHeight == nil {
+            QueueColumn(height: panelHeight ?? 400)
         }
+        if let opened = openedPanel {
+            panelView(opened)
+                .frame(height: panelHeight ?? 440)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        }
+        upNext(asGrid: asGrid)
     }
 
     @ViewBuilder
-    private func panelView(_ panel: VideoPanel, onClose: (() -> Void)?) -> some View {
-        switch panel {
-        case .comments:
-            VideoPanelFrame(title: comments.countText ?? "Comments", onClose: onClose) {
-                if commentsToken == nil {
-                    Text("No comments to show.").foregroundStyle(.secondary)
-                } else {
-                    CommentsList(store: comments)
-                }
-            }
-        case .description:
-            VideoPanelFrame(title: "Description", onClose: onClose) {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(shown.title).font(.headline).selectableText()
-                    if let facts {
-                        Text(facts).font(.caption).foregroundStyle(.secondary)
-                    }
-                    if hasChapters {
-                        ChaptersRow(count: playerController.chapters.count) { self.panel = .chapters }
-                    }
-                    LinkedText(text: descriptionText ?? "No description.")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        case .chapters:
-            ChaptersPanel { onClose?() }
+    private func panelView(_ opened: VideoPanel) -> some View {
+        switch opened {
+        case .queue: EmptyView()
+        case .chapters: ChaptersPanel { panel = nil }
+        case .save: SavePanel(video: shown) { panel = nil }
+        case .download: DownloadSheet(video: shown) { panel = nil }.id(video.id)
+        case .sleepTimer: SleepTimerSidePanel { panel = nil }
+        case .settings(let page):
+            PlayerSettingsPanel(page: page, open: { panel = .settings($0) }, onClose: { panel = nil })
         }
     }
 
@@ -226,44 +307,153 @@ struct VideoDetailView: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// The title, then the channel on the left and the buttons on the right.
     @ViewBuilder
-    private var details: some View {
+    private func titleAndActions(width: CGFloat, openSave: (() -> Void)?) -> some View {
         Text(shown.title)
             .font(.title2.bold())
             .selectableText()
+        if width >= 640 {
+            HStack(spacing: 16) {
+                channelRow
+                actions(openSave: openSave).frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        } else {
+            channelRow
+            actions(openSave: openSave).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
 
-        HStack {
+    private var channelRow: some View {
+        HStack(spacing: 10) {
             if let channelId = shown.channelId {
-                VideoChannelAvatar(video: shown, size: 36)
-                NavigationLink(value: Channel(id: channelId, name: shown.channelName)) {
-                    Text(shown.channelName).font(.headline)
+                let channel = Channel(id: channelId, name: shown.channelName)
+                VideoChannelAvatar(video: shown, size: 40)
+                VStack(alignment: .leading, spacing: 1) {
+                    NavigationLink(value: channel) {
+                        Text(shown.channelName).font(.headline).lineLimit(1)
+                    }
+                    .buttonStyle(.plain)
+                    .clickable()
+                    if playerController.info?.video.id == video.id, let subscribers = playerController.subscriberText {
+                        Text(subscribers).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
-                .buttonStyle(.plain)
-                .clickable()
-                SubscribeButton(channel: Channel(id: channelId, name: shown.channelName))
-                    .controlSize(.small)
+                SubscribeButton(channel: channel)
+                    .padding(.leading, 6)
             } else {
                 Text(shown.channelName).font(.headline)
             }
-            if let views = shown.viewCount {
-                Text("· \(views.formatted()) views").foregroundStyle(.secondary)
-            }
-            Spacer()
-            actions
         }
+    }
 
-        // Short previews, as on Android; each opens in full.
-        PreviewCard(title: "Description", subtitle: facts, text: descriptionText, lines: 3) {
-            panel = .description
-        }
-        if commentsEnabled, commentsToken != nil {
-            let latest = commentsPreview ? comments.comments.first : nil
-            PreviewCard(title: "Comments", subtitle: comments.countText,
-                        text: latest.map { "\($0.author): \($0.text)" }, lines: 2) {
-                closedComments = false
-                panel = .comments
+    /// Views and date, then the description, which opens where it is. Chapters sit inside it.
+    private var descriptionBox: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let facts {
+                Text(facts).font(.headline)
+            }
+            LinkedText(text: descriptionText ?? "No description.")
+                .lineLimit(descriptionOpen ? nil : 3)
+                .fixedSize(horizontal: false, vertical: true)
+            if descriptionOpen, hasChapters {
+                chapterStrip
+            }
+            if descriptionText != nil || hasChapters {
+                Button(descriptionOpen ? "Show less" : "...more") { descriptionOpen.toggle() }
+                    .buttonStyle(.plain)
+                    .fontWeight(.semibold)
+                    .clickable()
             }
         }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var chapterStrip: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Chapters").font(.headline)
+                Spacer()
+                Button("View all") { panel = .chapters }
+                    .buttonStyle(.link)
+                    .clickable()
+            }
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 10) {
+                    ForEach(playerController.chapters) { chapter in
+                        Button { playerController.seek(to: chapter.start) } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                AsyncImage(url: chapter.thumbnailURL ?? shown.thumbnailURL) { image in
+                                    image.resizable().aspectRatio(contentMode: .fill)
+                                } placeholder: {
+                                    Rectangle().fill(.quaternary)
+                                }
+                                .frame(width: 144, height: 81)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                Text(chapter.title).font(.callout).lineLimit(2)
+                                Text(Video.format(seconds: chapter.start) ?? "0:00")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(width: 144, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .clickable()
+                    }
+                }
+            }
+        }
+    }
+
+    /// One column's folded comments: the count and the latest one.
+    private var commentsTeaser: some View {
+        Button { commentsOpen = true } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(comments.countText ?? "Comments").font(.headline)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                }
+                if let latest = comments.comments.first {
+                    Text("\(latest.author): \(latest.text)").lineLimit(2).multilineTextAlignment(.leading)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .clickable()
+        .help("Show comments")
+    }
+
+    private var commentsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 20) {
+                Text(comments.countText ?? "Comments").font(.title3.bold())
+                if comments.sorts.count > 1 {
+                    Menu {
+                        ForEach(Array(comments.sorts.enumerated()), id: \.offset) { index, sort in
+                            Toggle(sort.title, isOn: Binding(
+                                get: { comments.sortIndex == index },
+                                set: { _ in Task { await comments.choose(index) } }
+                            ))
+                        }
+                    } label: {
+                        Label("Sort by", systemImage: "line.3.horizontal.decrease")
+                    }
+                    .fixedSize()
+                    .help("Sort comments")
+                    .clickable()
+                }
+            }
+            CommentsList(store: comments)
+        }
+        .padding(.top, 8)
     }
 
     /// Android's segmented Like | Dislike: the like side shows the count (or "Like"/"Liked"),
@@ -302,11 +492,12 @@ struct VideoDetailView: View {
 
     private func compact(_ count: Int) -> String { count.formatted(.number.notation(.compactName)) }
 
-    private var actions: some View {
+    private func actions(openSave: (() -> Void)?) -> some View {
         WatchActionRow(
             video: shown,
             isLive: playerController.info?.video.id == shown.id && playerController.info?.isLive == true,
-            likeDislike: likeDislike
+            likeDislike: likeDislike,
+            openSave: openSave
         )
     }
 
