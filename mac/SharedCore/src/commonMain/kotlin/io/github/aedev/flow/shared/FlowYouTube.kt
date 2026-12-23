@@ -89,7 +89,7 @@ object FlowYouTube {
         val related = json.watchRelatedResults(YouTube.locale.hl)
         val section = YouTube.commentsSection(json)
         return SharedWatchNext(
-            related = related.videos().filter { it.id != videoId }.map(::sharedVideo),
+            related = related.videos().filter { it.id != videoId }.map(::sharedVideo).withoutAiChannels(),
             relatedContinuation = related.continuation,
             commentsToken = (section as? VideoCommentsSection.Open)?.token,
             commentsTurnedOff = section is VideoCommentsSection.TurnedOff,
@@ -127,7 +127,7 @@ object FlowYouTube {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun moreRelated(continuation: String): SharedVideoPage {
         val related = YouTube.relatedContinuationJson(continuation).getOrThrow().relatedContinuationResults(YouTube.locale.hl)
-        return SharedVideoPage(related.videos().map(::sharedVideo), related.continuation)
+        return SharedVideoPage(related.videos().map(::sharedVideo).withoutAiChannels(), related.continuation)
     }
 
     /** A page of comments, from a watch page's comments token or a page's continuation. */
@@ -538,6 +538,9 @@ internal fun sharedComment(comment: Comment) = SharedComment(
     pinnedByText = comment.pinnedByText.orEmpty(),
     repliesToken = comment.continuationToken,
 )
+
+/** Android drops AI-list channels from suggestions, as from its feeds. */
+private fun List<SharedVideo>.withoutAiChannels() = filterNot { FlowAiList.blocks(it.channelId, it.channelName) }
 
 /** The related lane's videos, Shorts shelves included, in YouTube's order. */
 private fun WatchRelatedResults.videos(): List<Video> =
