@@ -104,6 +104,11 @@ val storyboardFiles = listOf(
     "io/github/aedev/flow/ui/components/videoplayer/controls/SeekStripFrame.kt",
 )
 
+/** The frame-step buttons' arithmetic. SharedFrameStep is the facade. */
+val frameStepFiles = listOf(
+    "io/github/aedev/flow/player/FrameStepPolicy.kt",
+)
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -170,7 +175,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + frameStepFiles + subscriptionFiles
 
 
 /**

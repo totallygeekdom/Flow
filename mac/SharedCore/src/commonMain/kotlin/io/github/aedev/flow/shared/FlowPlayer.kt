@@ -102,6 +102,7 @@ private fun sharedStream(format: PlayerResponse.StreamingData.Format): SharedStr
         height = format.height ?: 0,
         qualityLabel = format.qualityLabel,
         isDefaultAudioTrack = format.audioTrack?.audioIsDefault ?: true,
+        fps = format.fps ?: 0,
     )
 }
 
@@ -136,6 +137,8 @@ class SharedStream(
     val height: Int,
     val qualityLabel: String?,
     val isDefaultAudioTrack: Boolean,
+    /** 0 for audio, or when YouTube didn't say. */
+    val fps: Int = 0,
 )
 
 class SharedCaptionTrack(

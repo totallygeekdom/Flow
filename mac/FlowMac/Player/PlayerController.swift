@@ -167,6 +167,10 @@ final class PlayerController {
     private let library: LibraryModel
     /// The furthest point reached in the current video, for watch history.
     private var furthestTime: Double = 0
+    /// Where the last frame step is still seeking to.
+    @ObservationIgnored private var stepGoal: Double?
+    /// The frame rate of a downloaded file, which has no format list to say.
+    @ObservationIgnored private var fileFrameRate: Float?
 
     private var timeObserver: Any?
     private var rateObserver: NSKeyValueObservation?
@@ -214,6 +218,7 @@ final class PlayerController {
             let playing = player.rate != 0
             Task { @MainActor in
                 self?.isPlaying = playing
+                if playing { self?.stepGoal = nil }
                 if playing { self?.hasEnded = false }
                 self?.playbackChanged(playing: playing)
                 self?.updateNowPlayingTime()
@@ -311,6 +316,15 @@ final class PlayerController {
             furthestTime = 0
             duration = info.video.duration ?? 0
             player.replaceCurrentItem(with: item)
+            stepGoal = nil
+            fileFrameRate = nil
+            if let copy {
+                Task {
+                    let tracks = try? await AVURLAsset(url: copy.file).loadTracks(withMediaType: .video)
+                    let rate = try? await tracks?.first?.load(.nominalFrameRate)
+                    if self.info?.video.id == video.id { self.fileFrameRate = rate }
+                }
+            }
             // Pick up where you left off, like Flow on Android. Shorts always start over,
             // and so does a video the queue moved to.
             if !loopsCurrentVideo, !queue.isReachedByAdvance(info.video.id), let resume = library.resumePosition(for: info.video) {
@@ -514,6 +528,7 @@ final class PlayerController {
 
     /// A seek that SponsorBlock doesn't adjust.
     func jump(to seconds: Double) {
+        stepGoal = nil
         hasEnded = false
         pausedAt = nil
         cancelCountdown()
@@ -531,12 +546,37 @@ final class PlayerController {
     func skipBack() { skip(by: -Double(Self.skipSeconds)) }
 
     /// Moves a paused video by one frame, for the frame-step buttons.
+    /// Android seeks exactly to one frame away. (`AVPlayerItem.step` does nothing on streams.)
     func stepFrame(forward: Bool) {
-        guard canStepFrames, let item = player.currentItem else { return }
-        item.step(byCount: forward ? 1 : -1)
+        guard canStepFrames else { return }
+        // Clicks that arrive before the last seek lands carry on from where it was heading.
+        let position = stepGoal ?? player.currentTime().seconds
+        guard position.isFinite,
+              let target = FrameStep.target(from: position, duration: duration,
+                                            frameRate: frameRate, forward: forward) else { return }
+        stepGoal = target
+        hasEnded = false
+        pausedAt = nil
+        cancelCountdown()
+        currentTime = target
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 90_000), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+            Task { @MainActor in
+                if finished, self?.stepGoal == target { self?.stepGoal = nil }
+            }
+        }
+    }
+
+    /// The frame rate of the picture on screen; 30 when nothing says.
+    private var frameRate: Float {
+        guard let item = player.currentItem else { return 30 }
+        let height = Int(item.presentationSize.height)
+        let videos = (info?.adaptiveFormats ?? []).filter { $0.fps != nil }
+        let shown = videos.first { $0.height == height } ?? videos.max { ($0.height ?? 0) < ($1.height ?? 0) }
+        return shown?.fps.map { Float($0) } ?? fileFrameRate ?? 30
     }
 
     func skip(by seconds: Double) {
+        stepGoal = nil
         hasEnded = false
         pausedAt = nil
         cancelCountdown()
