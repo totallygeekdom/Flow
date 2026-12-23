@@ -188,6 +188,7 @@ struct LibraryView: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
+    @State private var deleting: UserPlaylist?
     @State private var confirmingClear = false
     /// Filters Watch Later, Liked Videos and History by title or channel.
     @State private var filter = ""
@@ -231,7 +232,7 @@ struct LibraryView: View {
                     }
                     .contextMenu {
                         Button("Rename…") { library.nameRequest = PlaylistNameRequest(renaming: playlist) }
-                        Button("Delete", role: .destructive) { library.deletePlaylist(playlist.id) }
+                        Button("Delete…", role: .destructive) { deleting = playlist }
                     }
                 }
                 Button("New Playlist…", systemImage: "plus") { library.nameRequest = PlaylistNameRequest() }
@@ -293,7 +294,7 @@ struct LibraryView: View {
                 if history.isEmpty {
                     Text(filter.isEmpty ? "Videos you watch will appear here." : "No matches.").foregroundStyle(.secondary)
                 }
-                ForEach(history.prefix(200)) { entry in
+                ForEach(history) { entry in
                     NavigationLink(value: entry.video) {
                         VideoRow(video: entry.video)
                             .overlay(alignment: .bottomLeading) {
@@ -311,6 +312,11 @@ struct LibraryView: View {
                     }
                 }
             }
+        }
+        .confirmationDialog("Delete \"\(deleting?.name ?? "")\"?",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            presenting: deleting) { playlist in
+            Button("Delete", role: .destructive) { library.deletePlaylist(playlist.id) }
         }
         .navigationTitle("Library")
         .searchable(text: $filter, prompt: "Search Watch Later, Liked and History")

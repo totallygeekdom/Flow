@@ -53,6 +53,14 @@ public enum BackupSettings {
         .toggle("videoNotesEnabled", "video_notes_enabled"),
         .toggle("combineShareActions", "combine_share_actions"),
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),
+        .toggle("homeSubscriptionsEnabled", "home_subscriptions_enabled"),
+        .toggle("homeShortsShelfEnabled", "home_shorts_shelf_enabled"),
+        .toggle("continueWatchingEnabled", "continue_watching_enabled"),
+        .toggle("homeNewVideosButtonEnabled", "home_new_videos_button_enabled"),
+        .toggle("hideWatchedVideosFromHome", "hide_watched_home_feed"),
+        .toggle("hideWatchedShorts", "hide_watched_shorts"),
+        Rule(mac: "watchedThreshold") { $0.strings?["watched_threshold"].map(Value.string) },
+        Rule(mac: "homeFeedColumns") { $0.strings?["home_feed_columns"].map(Value.string) },
         Rule(mac: "watchActionOrder") { $0.strings?["watch_action_order"].map(Value.string) },
         // Small, Normal or Large in both apps.
         Rule(mac: "miniPlayerScale") { settings in

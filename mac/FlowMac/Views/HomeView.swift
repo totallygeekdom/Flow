@@ -14,6 +14,9 @@ struct HomeView: View {
     @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
     @AppStorage("homeNewVideosButtonEnabled") private var newVideosButton = true
 
+    /// Android's "Cards per row", set under Settings > Playback.
+    @AppStorage("homeFeedColumns") private var feedColumns = FeedColumns.auto.rawValue
+
     private var home: HomeModel { library.home }
     private var state: HomeSnapshot { home.snapshot }
 
@@ -63,8 +66,11 @@ struct HomeView: View {
     private var feed: some View {
         GeometryReader { window in
             let width = max(window.size.width - 32, 0)
-            let columns = Self.columns(for: width)
-            let grid = Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: columns)
+            let preference = FeedColumns(rawValue: feedColumns) ?? .auto
+            let columns = preference.count(width: width)
+            // A single card stays the size an automatic column would be.
+            let widest: CGFloat = preference == .one ? width / CGFloat(FeedColumns.auto.count(width: width)) : .infinity
+            let grid = Array(repeating: GridItem(.flexible(maximum: widest), spacing: 16, alignment: .top), count: columns)
             ScrollViewReader { scroll in
                 ScrollView {
                     VStack(spacing: 20) {
@@ -99,14 +105,6 @@ struct HomeView: View {
                 }
             }
         }
-    }
-
-    /// Android's `feedGridLayoutFor`: cells of at least 272 points, three at most unless they'd pass 460.
-    static func columns(for width: CGFloat) -> Int {
-        let fitting = max(Int(width / 272), 1)
-        var columns = min(fitting, 3)
-        while columns < fitting && width / CGFloat(columns) > 460 { columns += 1 }
-        return columns
     }
 
     private func card(_ card: HomeSnapshot.Card) -> some View {

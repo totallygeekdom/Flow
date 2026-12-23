@@ -1,4 +1,5 @@
 import SwiftUI
+import FlowCore
 
 /// The Settings window (Flow > Settings…, or ⌘,).
 ///
@@ -20,6 +21,10 @@ struct SettingsView: View {
     @AppStorage("hideWatchedSubscriptions") private var hideWatchedSubscriptions = false
     @AppStorage("hideUnplayableSubscriptions") private var hideUnplayableSubscriptions = false
     @AppStorage("refreshSubscriptionsOnLaunch") private var refreshSubscriptionsOnLaunch = false
+    @AppStorage("shortsPlaybackMode") private var shortsPlaybackMode = "loop"
+    @AppStorage("shortsAutoScrollSeconds") private var shortsAutoScrollSeconds = 10
+    @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
+    @AppStorage("homeFeedColumns") private var feedColumns = FeedColumns.auto.rawValue
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
     @State private var confirmingReset = false
@@ -60,6 +65,28 @@ struct SettingsView: View {
                     Text("Show previous and next video buttons on the video player overlay")
                 }
                 Toggle("Skip sponsors with SponsorBlock", isOn: $sponsorBlockEnabled)
+                Section("Shorts") {
+                    Picker("Playback mode", selection: $shortsPlaybackMode) {
+                        ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    if shortsPlaybackMode == ShortsPlaybackMode.interval.rawValue {
+                        Stepper("Next Short after \(shortsAutoScrollSeconds) seconds", value: $shortsAutoScrollSeconds, in: 5...20)
+                    }
+                    Picker("Shorts quality", selection: Binding(
+                        get: { playerController.shortsMaxHeight },
+                        set: { playerController.shortsMaxHeight = $0 }
+                    )) {
+                        ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
+                    }
+                    Picker("Shorts speed", selection: Binding(
+                        get: { playerController.shortsRate },
+                        set: { playerController.shortsRate = $0 }
+                    )) {
+                        ForEach(PlayerController.rateOptions, id: \.self) { Text(verbatim: "\($0.formatted())×").tag($0) }
+                    }
+                    Toggle("Hide watched Shorts", isOn: $hideWatchedShorts)
+                        .help("Leave Shorts you finished out of the Shorts feed")
+                }
                 Picker("Skip length", selection: $skipSeconds) {
                     ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
                 }
@@ -67,6 +94,12 @@ struct SettingsView: View {
                     .help("Show step-back and step-forward arrows while paused")
                 Toggle("Show related videos", isOn: $showRelatedVideos)
                     .help("The Up next list under a video")
+                Picker("Cards per row", selection: $feedColumns) {
+                    ForEach(FeedColumns.allCases, id: \.rawValue) { columns in
+                        Text(columns.fixedCount.map(String.init) ?? "Auto").tag(columns.rawValue)
+                    }
+                }
+                .help("Auto fits the window. Pick a number to fix it.")
                 Picker("Mini player size", selection: $miniPlayerScale) {
                     Text("Small").tag(0.35)
                     Text("Normal").tag(0.45)
@@ -157,7 +190,6 @@ private struct HomeSettings: View {
     @AppStorage("continueWatchingEnabled") private var continueWatching = true
     @AppStorage("homeNewVideosButtonEnabled") private var newVideosButton = true
     @AppStorage("hideWatchedVideosFromHome") private var hideWatched = false
-    @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
     @AppStorage("watchedThreshold") private var watchedThreshold = "ALMOST_FINISHED"
 
     var body: some View {
@@ -173,7 +205,6 @@ private struct HomeSettings: View {
                 Text("Show a button when a fresher feed is ready")
             }
             Toggle("Hide watched videos from Home", isOn: $hideWatched)
-            Toggle("Hide watched Shorts", isOn: $hideWatchedShorts)
             Picker("Mark as watched when", selection: $watchedThreshold) {
                 Text("90% played").tag("PERCENT_90")
                 Text("95% played").tag("PERCENT_95")

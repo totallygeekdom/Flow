@@ -9,10 +9,13 @@ import FlowCore
 struct CommentsSection: View {
     let videoId: String
     let token: String?
+    /// A Short's own comment panel loads through different requests than a watch page's.
+    var isShort = false
 
     @State private var comments: [Comment] = []
     @State private var countText: String?
     @State private var nextToken: String?
+    @State private var loadedToken: String?
     @State private var failed = false
     @State private var isExpanded = true
 
@@ -20,7 +23,7 @@ struct CommentsSection: View {
         if let token {
             DisclosureGroup(isExpanded: $isExpanded) {
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(comments) { CommentRow(comment: $0) }
+                    ForEach(comments) { CommentRow(comment: $0, isShort: isShort) }
                     if let nextToken {
                         LoadMoreRow { await load(nextToken, first: false) }
                             .id(nextToken)
@@ -33,12 +36,15 @@ struct CommentsSection: View {
                 Text(countText ?? "Comments").font(.title3.bold())
             }
             // Start over when the video changes (autoplay reuses this view).
+            // Coming back to the page keeps what was loaded.
             .task(id: token) {
+                guard loadedToken != token else { return }
                 comments = []
                 countText = nil
                 failed = false
                 nextToken = nil
                 await load(token, first: true)
+                if !Task.isCancelled && !failed { loadedToken = token }
             }
             .padding(.top, 8)
         }
@@ -46,7 +52,7 @@ struct CommentsSection: View {
 
     private func load(_ token: String, first: Bool) async {
         do {
-            let page = try await SharedEngine.comments(token)
+            let page = isShort ? try await SharedEngine.shortComments(token) : try await SharedEngine.comments(token)
             var seen = Set(comments.map(\.id))
             comments += page.comments.filter { seen.insert($0.id).inserted }
             if first { countText = page.countText }
@@ -62,6 +68,7 @@ struct CommentsSection: View {
 
 private struct CommentRow: View {
     let comment: Comment
+    let isShort: Bool
 
     @State private var showsReplies = false
     @State private var replies: [Comment] = []
@@ -122,7 +129,7 @@ private struct CommentRow: View {
     /// Replies sit under the comment, indented by the avatar column, and load a page at a time.
     private func repliesList(firstToken: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(replies) { CommentRow(comment: $0) }
+            ForEach(replies) { CommentRow(comment: $0, isShort: isShort) }
             if repliesFailed {
                 Button("Couldn't load replies. Try Again") { repliesFailed = false }
                     .buttonStyle(.link)
@@ -140,7 +147,9 @@ private struct CommentRow: View {
 
     private func loadReplies(_ token: String) async {
         do {
-            let page = try await SharedEngine.commentReplies(token)
+            let page = isShort
+                ? try await SharedEngine.shortCommentReplies(token)
+                : try await SharedEngine.commentReplies(token)
             var seen = Set(replies.map(\.id))
             replies += page.comments.filter { seen.insert($0.id).inserted }
             nextRepliesToken = page.comments.isEmpty ? nil : page.continuation

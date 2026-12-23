@@ -168,6 +168,12 @@ public actor InnerTube {
 
     // MARK: Plumbing
 
+    /// Forgets the anonymous visitor id, so the next request starts a fresh one. For when
+    /// YouTube starts refusing the URLs it handed out.
+    public func resetVisitor() {
+        visitorData = nil
+    }
+
     private func mintVisitorData() async throws {
         _ = try await post("visitor_id", client: .web, body: [:])
     }
