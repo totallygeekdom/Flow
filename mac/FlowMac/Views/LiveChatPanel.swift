@@ -142,7 +142,7 @@ struct LiveChatPanel: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(body)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
     }
 
     /// Black on a light colour, white on a dark one.

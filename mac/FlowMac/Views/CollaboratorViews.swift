@@ -33,7 +33,7 @@ struct CollaborationRow: View {
             .buttonStyle(.plain)
             .clickable()
             Button(subscribed ? "Subscribed" : "Subscribe", action: open)
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
                 .clickable()
                 .padding(.leading, 6)
         }

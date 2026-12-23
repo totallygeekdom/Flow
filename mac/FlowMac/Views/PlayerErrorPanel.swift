@@ -21,29 +21,29 @@ struct PlayerErrorPanel: View {
                     Button("Reset YouTube Session", systemImage: "arrow.counterclockwise") {
                         Task { await controller.retry(resettingSession: true) }
                     }
-                    .buttonStyle(.borderedProminent)
-                    retry.buttonStyle(.bordered)
+                    .buttonStyle(.glassProminent)
+                    retry.buttonStyle(.glass)
                 } else {
-                    retry.buttonStyle(.borderedProminent)
+                    retry.buttonStyle(.glassProminent)
                 }
                 Button("Copy Logs", systemImage: "doc.on.doc") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(report, forType: .string)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
                 .help("Copy the details of this failure")
                 Button("Open in YouTube", systemImage: "safari") {
                     if let url = URL(string: "https://www.youtube.com/watch?v=\(videoId)") {
                         NSWorkspace.shared.open(url)
                     }
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
             }
             .controlSize(.large)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.red.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+        .background(.red.opacity(0.12), in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
     }
 
     private var report: String {

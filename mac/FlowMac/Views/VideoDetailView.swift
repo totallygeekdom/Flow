@@ -262,7 +262,7 @@ struct VideoDetailView: View {
             if let playerHeight {
                 watchPlayer(proxy: proxy, side: wide, theater: false)
                     .frame(height: playerHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .thumbnailShape()
                     .background {
                         if ambientGlow {
                             AmbientPicture().scaleEffect(1.06).opacity(0.7)
@@ -360,7 +360,7 @@ struct VideoDetailView: View {
         if let opened = openedPanel {
             panelView(opened)
                 .frame(height: panelHeight ?? 440)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+                .panelSurface()
         }
         upNext(asGrid: asGrid)
     }
@@ -494,7 +494,7 @@ struct VideoDetailView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        .panelSurface()
     }
 
     /// Android's card that opens the chat, which starts closed.
@@ -508,7 +508,7 @@ struct VideoDetailView: View {
                 Image(systemName: "chevron.right").foregroundStyle(.secondary)
             }
             .padding(12)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+            .panelSurface()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -522,7 +522,8 @@ struct VideoDetailView: View {
                 Text("Chapters").font(.headline)
                 Spacer()
                 Button("View all") { panel = .chapters }
-                    .buttonStyle(.link)
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
                     .clickable()
             }
             ScrollView(.horizontal) {
@@ -536,7 +537,7 @@ struct VideoDetailView: View {
                                     Rectangle().fill(.quaternary)
                                 }
                                 .frame(width: 144, height: 81)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .thumbnailShape(Design.rowThumbnailRadius)
                                 Text(chapter.title).font(.callout).lineLimit(2)
                                 Text(Video.format(seconds: chapter.start) ?? "0:00")
                                     .font(.caption.monospacedDigit())
@@ -568,7 +569,7 @@ struct VideoDetailView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+            .panelSurface()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -671,7 +672,7 @@ struct VideoDetailView: View {
     }
 
     @ViewBuilder
-    private func shelfView(_ shelf: RelatedShelf) -> some View {
+    private func shelfView(_ shelf: RelatedShelf, margin: CGFloat) -> some View {
         switch shelf.content {
         case .playlist(let playlist, let byline):
             NavigationLink(value: playlist) {
@@ -682,12 +683,12 @@ struct VideoDetailView: View {
                         Color.secondary.opacity(0.2)
                     }
                     .frame(width: 168, height: 94)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .thumbnailShape(Design.rowThumbnailRadius)
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: playlist.id.hasPrefix("RD") ? "dot.radiowaves.left.and.right" : "list.triangle")
                             .font(.caption)
                             .padding(5)
-                            .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 4))
+                            .background(.black.opacity(0.7), in: Capsule())
                             .foregroundStyle(.white)
                             .padding(4)
                     }
@@ -718,6 +719,7 @@ struct VideoDetailView: View {
                             }
                         }
                     }
+                    .pageRow(margin: margin)
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -751,7 +753,8 @@ struct VideoDetailView: View {
                                 }
                         }
                     }
-                    if let shelf = segment.shelf { shelfView(shelf) }
+                    // Up next as a grid means one column, full width, so its Shorts can reach the edges.
+                    if let shelf = segment.shelf { shelfView(shelf, margin: asGrid ? 20 : 0) }
                 }
                 if playerController.relatedLoadFailed {
                     Button("Couldn't load more. Try Again") { Task { await playerController.loadMoreRelated() } }
