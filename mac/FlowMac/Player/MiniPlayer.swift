@@ -71,6 +71,15 @@ struct MiniPlayer: View {
                     }
                 }
             }
+            .onAppear {
+                guard controller.tucksMiniPlayer else { return }
+                controller.tucksMiniPlayer = false
+                tucked = corner.isLeading ? .left : .right
+            }
+            // Pulling a tucked player back out brings its picture back.
+            .onChange(of: tucked == nil) { _, shown in
+                if shown { controller.restorePicture() }
+            }
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }

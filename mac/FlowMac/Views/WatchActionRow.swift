@@ -20,6 +20,7 @@ struct WatchActionRow<LikeDislike: View>: View {
     @AppStorage("videoNotesEnabled") private var videoNotesEnabled = true
     @AppStorage("notesEnabled") private var personalNotes = true
     private var notesEnabled: Bool { personalNotes && videoNotesEnabled }
+    @Environment(AppState.self) private var appState
     @State private var editingNote = false
     @State private var noteDraft = ""
 
@@ -99,6 +100,8 @@ struct WatchActionRow<LikeDislike: View>: View {
             Menu("Share") { shareItems }
         case .copyLink:
             Button("Copy Link") { copy(link()) }
+        case .background:
+            Button("Play in Background", action: playInBackground)
         case .copyAtTime:
             Button("Copy Link at Current Time") { copy(link(at: currentSecond ?? 0)) }
         case .note:
@@ -138,7 +141,19 @@ struct WatchActionRow<LikeDislike: View>: View {
                 .help("Copy a link that starts where you are")
         case .note:
             noteButton
+        case .background:
+            Button(action: playInBackground) { label("Background", "headphones") }
+                .help("Keep listening without the picture")
         }
+    }
+
+    /// Android's Background button: the page closes and the video plays on as sound only, its
+    /// mini player tucked against the edge.
+    private func playInBackground() {
+        guard playerController.info?.video.id == video.id else { return }
+        playerController.playSoundOnly()
+        if !playerController.isPlaying { playerController.togglePlayPause() }
+        if !appState.path.isEmpty { appState.path.removeLast() }
     }
 
     private func label(_ title: String, _ symbol: String) -> some View {

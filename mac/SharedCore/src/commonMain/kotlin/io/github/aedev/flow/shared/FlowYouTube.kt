@@ -116,6 +116,13 @@ object FlowYouTube {
 
     private val watchPageJson = Json { ignoreUnknownKeys = true }
 
+    /** The channels of a collaboration video; one or none for any other video. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun videoCollaborators(videoId: String): List<SharedCollaborator> =
+        YouTube.videoCollaborators(videoId).getOrThrow().map {
+            SharedCollaborator(it.name, it.channelId, it.thumbnailUrl, it.subscriberCountText)
+        }
+
     /** More of the related lane, from [SharedWatchNext.relatedContinuation]. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun moreRelated(continuation: String): SharedVideoPage {
@@ -357,6 +364,8 @@ class SharedChannelPage(
 )
 
 class SharedPlaylist(val id: String, val title: String, val thumbnailUrl: String, val videoCount: Int)
+
+class SharedCollaborator(val name: String, val channelId: String, val thumbnailUrl: String, val subscriberCountText: String)
 
 class SharedWatchNext(
     val related: List<SharedVideo>,

@@ -43,6 +43,9 @@ struct VideoDetailView: View {
     private var related: [Video] {
         showRelated && playerController.info?.video.id == video.id ? library.visible(playerController.related) : []
     }
+    private var collaborators: [Collaborator] {
+        playerController.info?.video.id == video.id ? playerController.collaborators : []
+    }
     private var commentsToken: String? {
         playerController.info?.video.id == video.id ? playerController.commentsToken : nil
     }
@@ -317,7 +320,8 @@ struct VideoDetailView: View {
     /// The open panel, unless this video has nothing to put in it.
     private var openedPanel: VideoPanel? {
         (panel == .chapters && !hasChapters) || (panel == .transcript && !hasTranscript)
-            || (panel == .liveChat && chatSource == nil) ? nil : panel
+            || (panel == .liveChat && chatSource == nil)
+            || (panel == .collaborators && collaborators.isEmpty) ? nil : panel
     }
 
     /// The open panel, or the queue when none is, with related videos below. In one column
@@ -343,6 +347,12 @@ struct VideoDetailView: View {
         case .transcript: TranscriptPanel(video: shown) { panel = nil }
         case .liveChat: LiveChatPanel(chat: chat, isReplay: chatSource?.isReplay == true) { panel = nil }
         case .save: SavePanel(video: shown) { panel = nil }
+        case .collaborators:
+            VStack(spacing: 0) {
+                PanelHeader(title: "Collaborators") { panel = nil }
+                Divider()
+                ScrollView { CollaboratorList(collaborators: playerController.collaborators) }
+            }
         case .download: DownloadSheet(video: shown) { panel = nil }.id(video.id)
         case .sleepTimer: SleepTimerSidePanel { panel = nil }
         case .settings(let page):
@@ -375,18 +385,20 @@ struct VideoDetailView: View {
             .selectableText()
         if width >= 640 {
             HStack(spacing: 16) {
-                channelRow
+                channelRow(openList: openSave == nil ? nil : { panel = .collaborators })
                 actions(openSave: openSave).frame(maxWidth: .infinity, alignment: .trailing)
             }
         } else {
-            channelRow
+            channelRow(openList: openSave == nil ? nil : { panel = .collaborators })
             actions(openSave: openSave).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private var channelRow: some View {
+    private func channelRow(openList: (() -> Void)?) -> some View {
         HStack(spacing: 10) {
-            if let channelId = shown.channelId {
+            if !collaborators.isEmpty {
+                CollaborationRow(collaborators: collaborators, openList: openList)
+            } else if let channelId = shown.channelId {
                 let channel = Channel(id: channelId, name: shown.channelName)
                 VideoChannelAvatar(video: shown, size: 40)
                 VStack(alignment: .leading, spacing: 1) {

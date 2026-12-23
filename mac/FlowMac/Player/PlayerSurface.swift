@@ -10,6 +10,8 @@ struct PlayerSurface: NSViewRepresentable {
     let playerController: PlayerController
     /// Only the main video page owns Picture in Picture; the mini player doesn't.
     var ownsPictureInPicture = true
+    /// A Short without Picture in Picture still has to know when its window goes out of sight.
+    var watchesWindow = false
     /// Lets whatever is behind show where the video leaves black bars.
     var clearBackground = false
 
@@ -19,6 +21,8 @@ struct PlayerSurface: NSViewRepresentable {
         view.playerLayer.videoGravity = .resizeAspect
         if ownsPictureInPicture {
             playerController.pictureInPicture = AVPictureInPictureController(playerLayer: view.playerLayer)
+        }
+        if ownsPictureInPicture || watchesWindow {
             view.onVisibilityChange = { [weak playerController] visible in
                 playerController?.playerWindowChanged(visible: visible)
             }
