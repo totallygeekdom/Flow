@@ -373,7 +373,7 @@ final class PlayerController {
         item?.preferredMaximumResolution = CGSize(width: height * 16 / 9, height: height)
     }
 
-    private static var preferredMaxHeight: Int {
+    static var preferredMaxHeight: Int {
         let setting = UserDefaults.standard.string(forKey: "preferredQuality") ?? "1080p"
         // Settings stores "1080p"; strip the "p".
         return Int(setting.dropLast()) ?? 1080

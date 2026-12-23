@@ -162,8 +162,13 @@ final class BackupImporter {
         return values
     }
 
-    /// `@AppStorage` notices changes by itself. The player keeps its own copy of autoplay, so tell it.
+    /// `@AppStorage` notices changes by itself. The player keeps its own copy of a few, so tell it.
     private func settingsChanged(_ player: PlayerController) {
-        player.autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true
+        let defaults = UserDefaults.standard
+        player.autoplay = defaults.object(forKey: "autoplay") as? Bool ?? true
+        player.isLooping = defaults.bool(forKey: "loopVideos")
+        player.maxHeight = PlayerController.preferredMaxHeight
+        player.shortsRate = Float(defaults.object(forKey: "shortsPlaybackSpeed") as? Double ?? 1)
+        player.shortsMaxHeight = defaults.object(forKey: "shortsMaxHeight") as? Int ?? 720
     }
 }

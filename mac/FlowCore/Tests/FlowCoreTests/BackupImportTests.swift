@@ -170,12 +170,30 @@ final class BackupImportTests: XCTestCase {
         let values = BackupSettings.values(from: try backup().appData.settings)
         XCTAssertEqual(values, [
             "sponsorBlockEnabled": .bool(false), "autoplay": .bool(false),
-            "skipSeconds": .int(15), "preferredQuality": .string("1440p"),
+            "skipSeconds": .int(15), "doubleTapSeekSeconds": .int(20), "preferredQuality": .string("1440p"),
+            "preferredSubtitleLanguage": .string("fr"),
         ], "only settings in the backup; captions stay off unless Android turns them on by itself")
         let auto = AndroidBackup.Settings(strings: ["default_quality_wifi": "Auto", "preferred_subtitle_language": "fr"], booleans: ["auto_enable_subtitles": true])
-        XCTAssertEqual(BackupSettings.values(from: auto), ["captionLanguage": .string("fr")])
+        XCTAssertEqual(BackupSettings.values(from: auto), [
+            "captionLanguage": .string("fr"), "preferredSubtitleLanguage": .string("fr"), "autoEnableSubtitles": .bool(true),
+        ])
         let mini = AndroidBackup.Settings(booleans: ["mini_player_show_skip_controls": true], floats: ["mini_player_scale": 0.5500001])
         XCTAssertEqual(BackupSettings.values(from: mini), ["miniPlayerShowSkipControls": .bool(true), "miniPlayerScale": .double(0.55)])
+    }
+
+    func testConvertsSettingsStoredDifferently() {
+        let android = AndroidBackup.Settings(
+            strings: ["shorts_quality_wifi": "480p", "subtitle_edge_type": "OUTLINE", "double_tap_seek_zone": "EDGE_TO_EDGE"],
+            booleans: ["hide_watched_videos": true],
+            ints: ["subtitle_text_color": -256, "shorts_auto_scroll_seconds": 90],
+            floats: ["shorts_playback_speed": 1.6],
+            stringSets: ["hidden_watch_actions": ["SHARE", "SAVE"]]
+        )
+        XCTAssertEqual(BackupSettings.values(from: android), [
+            "shortsMaxHeight": .int(480), "subtitleEdgeType": .string("OUTLINE"), "hideWatchedVideosFromHome": .bool(true),
+            "subtitleTextColor": .int(0xFFFF_FF00), "shortsAutoScrollSeconds": .int(20), "shortsPlaybackSpeed": .double(1.5),
+            "hiddenWatchActions": .string("SAVE,SHARE"),
+        ])
     }
 
     /// Made with a script from invented data.
