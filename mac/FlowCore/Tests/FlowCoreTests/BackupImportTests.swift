@@ -196,6 +196,18 @@ final class BackupImportTests: XCTestCase {
         ])
     }
 
+    func testSponsorBlockCategories() {
+        let android = AndroidBackup.Settings(
+            strings: ["sb_action_intro": "SHOW_TOAST", "sb_action_outro": "SOMETHING_NEW"], ints: ["sb_color_filler": -16_711_936]
+        )
+        XCTAssertEqual(BackupSettings.values(from: android), ["sbAction_intro": .string("SHOW_TOAST"), "sbColor_filler": .int(0x00FF00)])
+    }
+
+    func testChannelSpeeds() {
+        let android = AndroidBackup.Settings(stringSets: ["channel_playback_speeds": ["UCart|1.5", "UCzoo|2.0", "broken"]])
+        XCTAssertEqual(BackupSettings.values(from: android), ["channelPlaybackSpeeds": .speeds(["UCart": 1.5, "UCzoo": 2])])
+    }
+
     /// Made with a script from invented data.
     private static let zip = """
     UEsDBBQAAAAIAElOl13y7E07UwMAAMQKAAANAAAAYXBwX2RhdGEuanNvbsVW23LTMBD9FY+eQ5s4LZe8lQBDoUBnknKdjkex14moIhldmqad/Dsr2Y7lmBLK

@@ -12,6 +12,8 @@ public enum BackupSettings {
         case int(Int)
         case double(Double)
         case string(String)
+        /// Playback speed by channel id.
+        case speeds([String: Double])
 
         public var object: Any {
             switch self {
@@ -19,6 +21,7 @@ public enum BackupSettings {
             case .int(let value): value
             case .double(let value): value
             case .string(let value): value
+            case .speeds(let value): value
             }
         }
     }
@@ -140,6 +143,49 @@ public enum BackupSettings {
         .choice("doubleTapSeekZone", "double_tap_seek_zone", ["NORMAL", "NARROW"]),
         .choice("seekIndicatorStyle", "seek_indicator_style", ["DOME", "PILL"]),
 
+        // SponsorBlock
+        .toggle("sbSkipNotice", "sb_skip_notice_enabled"),
+        .toggle("sbStartOff", "sb_start_off"),
+        .choice("sbSkipButtonStyle", "sb_skip_button_style", ["FULL", "COMPACT", "ICON_ONLY"]),
+        .toggle("overlaySponsorBlockEnabled", "overlay_sponsorblock_enabled"),
+
+        // Home layout
+        .toggle("homeFeedEnabled", "home_feed_enabled"),
+        .choice("homeViewMode", "home_view_mode", ["GRID", "LIST"]),
+
+        // Player buttons and playback
+        .toggle("startVideosPaused", "start_videos_paused"),
+        .toggle("openVideosFullscreen", "open_videos_fullscreen"),
+        .toggle("rememberPlaybackSpeed", "remember_playback_speed"),
+        .toggle("speedPerChannel", "speed_per_channel"),
+        .toggle("customSpeedsEnabled", "custom_speeds_enabled"),
+        .toggle("speedSliderEnabled", "speed_slider_enabled"),
+        .toggle("sleepTimerCloseAppOnExpiry", "sleep_timer_close_app_on_expiry"),
+        .toggle("pauseVideoWhenMuted", "pause_video_when_muted"),
+        .toggle("overlayCastEnabled", "overlay_cast_enabled"),
+        .toggle("overlayCcEnabled", "overlay_cc_enabled"),
+        .toggle("overlayPipEnabled", "overlay_pip_enabled"),
+        .toggle("overlayAutoplayEnabled", "overlay_autoplay_enabled"),
+        .toggle("overlaySleepTimerEnabled", "overlay_sleeptimer_enabled"),
+        .toggle("overlaySpeedIndicatorEnabled", "overlay_speed_indicator_enabled"),
+        .toggle("overlayCommentsEnabled", "overlay_comments_enabled"),
+        .int("autoplayCountdownSeconds", "autoplay_countdown_seconds"),
+        .int("resumeRewindSeconds", "resume_rewind_seconds"),
+        .int("resumeRewindMinPauseSeconds", "resume_rewind_min_pause_seconds"),
+        .number("playbackSpeed", "playback_speed"),
+        .number("longPressPlaybackSpeed", "long_press_playback_speed"),
+        .text("customSpeedPresets", "custom_speed_presets"),
+        // Android keeps a set of "channel id, separator, speed"; the Mac a dictionary.
+        Rule(mac: "channelPlaybackSpeeds") { settings in
+            guard let entries = settings.stringSets?["channel_playback_speeds"] else { return nil }
+            var speeds: [String: Double] = [:]
+            for entry in entries.sorted() {
+                let parts = entry.split(separator: "|")
+                if parts.count == 2, let speed = Double(parts[1]) { speeds[String(parts[0])] = speed }
+            }
+            return .speeds(speeds)
+        },
+
         // Captions
         .toggle("autoEnableSubtitles", "auto_enable_subtitles"),
         .text("preferredSubtitleLanguage", "preferred_subtitle_language"),
@@ -175,7 +221,22 @@ public enum BackupSettings {
                   let language = settings.strings?["preferred_subtitle_language"], !language.isEmpty, language != "none" else { return nil }
             return .string(language)
         },
+    ] + sponsorCategories.flatMap(categoryRules)
+
+    /// SponsorBlock's segment kinds. Each has an action and a colour, saved under its own keys.
+    static let sponsorCategories = [
+        "sponsor", "intro", "outro", "selfpromo", "interaction", "poi_highlight",
+        "music_offtopic", "filler", "preview", "hook", "exclusive_access",
     ]
+
+    private static func categoryRules(_ category: String) -> [Rule] {
+        [
+            .choice("sbAction_\(category)", "sb_action_\(category)",
+                    ["SKIP", "SKIP_ONCE", "SKIP_BUTTON", "SHOW_TOAST", "MUTE", "IGNORE", "DISABLED"]),
+            // The Mac keeps these colours without the see-through part.
+            Rule(mac: "sbColor_\(category)") { $0.ints?["sb_color_\(category)"].map { .int($0 & 0xFF_FFFF) } },
+        ]
+    }
 
     /// Every `UserDefaults` key an import can change, so they can be saved first and put back.
     public static var macKeys: [String] { rules.map(\.mac) }
