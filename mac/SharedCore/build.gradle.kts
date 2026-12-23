@@ -208,6 +208,17 @@ val liveChatFiles =
         "ui/screens/player/ChatReplayTimeline.kt",
     ).map { "io/github/aedev/flow/$it" }
 
+// The Shorts feed: Android's four lanes, their quotas and what each asks YouTube for.
+val shortsFeedFiles =
+    listOf(
+        "data/shorts/feed/*.kt",
+        "data/shorts/ShortsFeedRepository.kt",
+        "data/shorts/ChannelShortsFeed.kt",
+        "data/shorts/queue/ShortsQueueLoader.kt",
+        "data/shorts/queue/SubscriptionDeepShortsLoader.kt",
+        "data/model/ShortVideo.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -279,7 +290,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + transcriptFiles + liveChatFiles + frameStepFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles
 
 
 /**

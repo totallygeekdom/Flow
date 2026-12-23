@@ -172,7 +172,7 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
     private val subscriptionRepository: SubscriptionRepository = FlowSubscriptions.repository
     private val subscriptionFeedRepository: SubscriptionFeedRepository = FlowSubscriptions.feed
     private val preferences = PlayerPreferences(context)
-    private val cache = HomeFeedCacheRepository(context)
+    private val cache = HomeFeedCacheRepository.of(context)
     private val viewHistory = ViewHistory()
     private val likedVideos = LikedVideosRepository()
     private val uploadsClient = ChannelUploadsClient()

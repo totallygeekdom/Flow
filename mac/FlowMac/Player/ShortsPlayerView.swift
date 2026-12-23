@@ -79,6 +79,10 @@ struct ShortsPlayerView: View {
         }
         .navigationTitle("Shorts")
         .task(id: currentID) { await playCurrent() }
+        .task(id: currentID) { await recordShown() }
+        .onChange(of: hasDwelled) {
+            if hasDwelled, let id = currentID { SharedShorts.noteDwell(id) }
+        }
         .task(id: "\(currentID ?? "") \(mode) \(autoScrollSeconds)") { await advanceOnTimer() }
         .onChange(of: controller.shortLoopCount) {
             if mode == ShortsPlaybackMode.autoNext.rawValue, panel == nil { move(by: 1) }
@@ -137,6 +141,7 @@ struct ShortsPlayerView: View {
                     info: details[short.id],
                     showComments: { panel = panel == .comments ? nil : .comments },
                     showDescription: { panel = .description },
+                    wantMore: source == nil ? nil : { Task { await wantMore(like: short) } },
                     notInterested: { notInterested(short) },
                     block: { block(short) }
                 )
@@ -179,7 +184,37 @@ struct ShortsPlayerView: View {
         guard let info = await SharedEngine.shortInfo(id: id) else { return }
         details[id] = info
         // The feed doesn't say whose a Short is until now.
-        if source != nil, library.data.isBlocked(info.video.channelId) { remove { $0.id == id } }
+        guard source != nil else { return }
+        let blocked = await SharedShorts.isBlocked(info.video)
+        if blocked || library.data.isBlocked(info.video.channelId) { remove { $0.id == id } }
+    }
+
+    /// Android counts a Short as shown after a second on screen.
+    private func recordShown() async {
+        guard let id = currentID else { return }
+        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+        await SharedShorts.recordShown(id)
+    }
+
+    /// Eight seconds of a Short and Android lets it seed the reels that follow.
+    private var hasDwelled: Bool {
+        controller.requestedID == currentID && controller.currentTime >= 8
+    }
+
+    private func wantMore(like short: Video) async {
+        guard let index = shorts.firstIndex(where: { $0.id == short.id }) else { return }
+        do {
+            let merged = try await SharedShorts.wantMore(like: short, in: shorts, at: index)
+            // The list may have moved on while YouTube answered.
+            let known = Set(shorts.map(\.id))
+            let fresh = library.shortsForFeed(merged).filter { !known.contains($0.id) }
+            guard let now = shorts.firstIndex(where: { $0.id == currentID }) else { return }
+            for (offset, each) in fresh.enumerated() {
+                shorts.insert(each, at: min(now + 1 + offset * 2, shorts.count))
+            }
+        } catch {
+            print("Shorts: more like this failed: \(error)")
+        }
     }
 
     /// Appends the next stretch of the feed, when there is a feed to page.
@@ -237,6 +272,7 @@ struct ShortsPlayerView: View {
     private func block(_ short: Video) {
         guard let channelId = short.channelId else { return }
         library.blockChannel(Channel(id: channelId, name: short.channelName))
+        SharedShorts.evictChannel(channelId)
         remove { video(for: $0).channelId == channelId }
     }
 
@@ -260,20 +296,21 @@ extension Array {
     }
 }
 
-/// The Shorts section: YouTube's endless Shorts feed in the vertical player, like Flow's
-/// Shorts tab on Android. More Shorts load as you near the end.
+/// The Shorts section: Android's Shorts tab feed in the vertical player, ranked by FlowNeuro
+/// from your subscriptions and what you watch. More Shorts load as you near the end.
 struct ShortsFeedView: View {
     @Environment(LibraryModel.self) private var library
-    @State private var first: (shorts: [Video], continuation: String?)?
+    @State private var first: [Video]?
     @State private var errorMessage: String?
 
     var body: some View {
         Group {
             if let first {
                 ShortsPlayerView(
-                    selection: ShortsSelection(shorts: first.shorts, index: 0),
-                    source: ShortsSource(continuation: first.continuation) { token in
-                        try await SharedEngine.shortsFeed(continuation: token)
+                    selection: ShortsSelection(shorts: first, index: 0),
+                    // The feed has no end, and keeps its own place.
+                    source: ShortsSource(continuation: "more") { _ in
+                        (try await SharedShorts.nextPage(), "more")
                     }
                 )
             } else if let errorMessage {
@@ -294,15 +331,12 @@ struct ShortsFeedView: View {
     private func load() async {
         errorMessage = nil
         do {
-            var page = try await SharedEngine.shortsFeed()
-            var shorts = library.shortsForFeed(page.shorts)
-            // Everything on the first page already watched: read on before giving up.
-            while shorts.isEmpty, let next = page.continuation {
-                page = try await SharedEngine.shortsFeed(continuation: next)
-                if page.shorts.isEmpty { break }
-                shorts = library.shortsForFeed(page.shorts)
+            var shorts = library.shortsForFeed(try await SharedShorts.open(library.data))
+            // Everything in the first reels already watched: read on before giving up.
+            for _ in 0..<3 where shorts.isEmpty {
+                shorts = library.shortsForFeed(try await SharedShorts.nextPage())
             }
-            if shorts.isEmpty { errorMessage = "YouTube sent no Shorts." } else { first = (shorts, page.continuation) }
+            if shorts.isEmpty { errorMessage = "YouTube sent no Shorts." } else { first = shorts }
         } catch is CancellationError {
         } catch {
             errorMessage = error.localizedDescription
