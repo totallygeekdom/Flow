@@ -1,49 +1,22 @@
 import SwiftUI
 
-/// Settings > SponsorBlock, with Android's options and defaults.
-struct SponsorBlockSettingsView: View {
-    @Environment(PlayerController.self) private var controller
-    @AppStorage("sponsorBlockEnabled") private var enabled = false
-    @AppStorage("sbStartOff") private var startOff = false
-    @AppStorage("sbSkipNotice") private var skipNotice = true
-    @AppStorage("sbSkipButtonStyle") private var buttonStyle = "FULL"
-    @AppStorage("overlaySponsorBlockEnabled") private var playerButton = true
+extension SettingsPage {
+    static let sponsorBlockSegments = SettingsPage(
+        id: "sponsorblock_segments", title: "SponsorBlock Segment Actions", symbol: "shield",
+        parent: "integrations", settings: []
+    ) { SponsorBlockSegmentsSettings() }
+}
+
+/// What SponsorBlock does with each kind of segment, and the color it marks it with.
+struct SponsorBlockSegmentsSettings: View {
+    @Environment(PlayerController.self) private var player
 
     var body: some View {
         Form {
-            Toggle(isOn: $enabled) {
-                Text("SponsorBlock")
-                Text("Skip sponsored and other marked parts of videos (sponsor.ajay.app)")
+            ForEach(SponsorCategory.all) { category in
+                SponsorCategoryRow(category: category, onChange: player.applySponsorBlockSettings)
             }
-            Group {
-                Toggle(isOn: $startOff) {
-                    Text("Start videos with it off")
-                    Text("Turn it on for a video from the player")
-                }
-                Toggle(isOn: $skipNotice) {
-                    Text("Show skip message")
-                    Text("Shows a message when a segment is skipped")
-                }
-                Picker("Skip button style", selection: $buttonStyle) {
-                    Text("Full (names the segment)").tag("FULL")
-                    Text("Compact (just Skip)").tag("COMPACT")
-                    Text("Icon only").tag("ICON_ONLY")
-                }
-                Toggle(isOn: $playerButton) {
-                    Text("SponsorBlock Button")
-                    Text("Shown when SponsorBlock is on and the video has segments")
-                }
-                Section("Segment actions") {
-                    ForEach(SponsorCategory.all) { category in
-                        SponsorCategoryRow(category: category, onChange: controller.applySponsorBlockSettings)
-                    }
-                }
-            }
-            .disabled(!enabled)
         }
-        .formStyle(.grouped)
-        .onChange(of: enabled) { controller.applySponsorBlockSettings() }
-        .onChange(of: startOff) { controller.applySponsorBlockSettings() }
     }
 }
 

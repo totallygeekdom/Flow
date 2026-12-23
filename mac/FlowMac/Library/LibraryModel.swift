@@ -35,7 +35,7 @@ final class LibraryModel {
         data = loaded
         subscriptions = SubscriptionsModel(library: loaded)
         neuro = FlowNeuro(brain: brainStore.load() ?? UserBrain())
-        // Settings > Subscriptions > Refresh on launch (Android's default: off).
+        // Settings > Feeds & content > Refresh on launch (Android's default: off).
         if UserDefaults.standard.bool(forKey: "refreshSubscriptionsOnLaunch") {
             Task { await refreshSubscriptions() }
         }

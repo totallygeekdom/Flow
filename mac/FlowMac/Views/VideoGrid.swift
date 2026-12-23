@@ -105,7 +105,7 @@ struct VideoCard: View {
     let video: Video
     var badge: String?
     var reason: String?
-    /// Settings > Playback. Same options and defaults as Android: off, and "thumbnails only" never shows the uploader's picture.
+    /// Settings > Integrations. Same options and defaults as Android: off, and "thumbnails only" never shows the uploader's picture.
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
     @State private var branding: DeArrowBranding?
