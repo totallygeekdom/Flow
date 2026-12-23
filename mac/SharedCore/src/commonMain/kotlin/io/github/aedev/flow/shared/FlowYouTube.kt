@@ -412,6 +412,8 @@ class SharedComment(
     val likeCountText: String,
     val replyCount: Int,
     val isPinned: Boolean,
+    /** "Pinned by @name", or "" when YouTube didn't word it. */
+    val pinnedByText: String = "",
     /** Loads this comment's replies through [FlowYouTube.commentReplies]; null when it has none. */
     val repliesToken: String? = null,
 )
@@ -524,6 +526,7 @@ internal fun sharedComment(comment: Comment) = SharedComment(
     likeCountText = comment.likeCountText,
     replyCount = comment.replyCount,
     isPinned = comment.isPinned,
+    pinnedByText = comment.pinnedByText.orEmpty(),
     repliesToken = comment.continuationToken,
 )
 

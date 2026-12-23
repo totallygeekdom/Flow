@@ -96,6 +96,7 @@ final class PlayerController {
     private(set) var relatedLoadFailed = false
     @ObservationIgnored private var isLoadingRelated = false
     private(set) var commentsToken: String?
+    private(set) var commentsTurnedOff = false
     /// YouTube's own like count for the current video, when the watch page has one.
     private(set) var likeCount: Int?
     private(set) var subscriberText: String?
@@ -304,6 +305,7 @@ final class PlayerController {
         relatedContinuation = nil
         relatedLoadFailed = false
         commentsToken = nil
+        commentsTurnedOff = false
         likeCount = nil
         subscriberText = nil
         liveChatToken = nil
@@ -472,6 +474,7 @@ final class PlayerController {
         related = withoutWatched(suggestable(next.related, to: videoId))
         relatedContinuation = next.relatedContinuation
         commentsToken = next.commentsToken
+        commentsTurnedOff = next.commentsTurnedOff
         chapters = next.chapters
         likeCount = next.likeCount
         subscriberText = next.subscriberText
@@ -544,6 +547,7 @@ final class PlayerController {
         relatedContinuation = nil
         relatedLoadFailed = false
         commentsToken = nil
+        commentsTurnedOff = false
         likeCount = nil
         subscriberText = nil
         liveChatToken = nil

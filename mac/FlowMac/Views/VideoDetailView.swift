@@ -268,6 +268,10 @@ struct VideoDetailView: View {
                     }
                 }
                 .id("comments")
+            } else if commentsEnabled, playerController.info?.video.id == video.id,
+                      playerController.commentsTurnedOff {
+                Label("Comments are turned off", systemImage: "bubble.left.and.exclamationmark.bubble.right")
+                    .foregroundStyle(.secondary)
             }
         }
     }

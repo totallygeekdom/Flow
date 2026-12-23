@@ -35,6 +35,7 @@ enum SharedEngine {
             likeCount: next.likeCount.map { Int($0.int64Value) }
         )
         found.relatedContinuation = next.relatedContinuation
+        found.commentsTurnedOff = next.commentsTurnedOff
         found.subscriberText = next.subscriberText
         found.liveChatToken = next.liveChatToken
         found.chatReplayToken = next.chatReplayToken
@@ -206,8 +207,8 @@ enum SharedEngine {
 
     private static func commentsPage(from page: SharedCommentPage) -> CoreCommentsPage {
         var result = CoreCommentsPage(
-            comments: page.comments.map { shared in
-                CoreComment(
+            comments: page.comments.map { shared -> CoreComment in
+                var comment = CoreComment(
                     id: shared.id,
                     author: shared.author,
                     authorChannelId: shared.authorChannelId.isEmpty ? nil : shared.authorChannelId,
@@ -218,6 +219,10 @@ enum SharedEngine {
                     replyCount: Int(shared.replyCount),
                     repliesToken: shared.repliesToken
                 )
+                if shared.isPinned {
+                    comment.pinnedText = shared.pinnedByText.isEmpty ? "Pinned by creator" : shared.pinnedByText
+                }
+                return comment
             },
             countText: page.totalText,
             continuation: page.continuation
