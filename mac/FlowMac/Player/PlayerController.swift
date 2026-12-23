@@ -97,6 +97,8 @@ final class PlayerController {
     @ObservationIgnored private var isLoadingRelated = false
     /// Set by the Background button, for the mini player to start tucked away.
     @ObservationIgnored var tucksMiniPlayer = false
+    /// Android's sound-only playback: the picture isn't loaded until a player shows again.
+    @ObservationIgnored private var isSoundOnly = false
     private(set) var commentsToken: String?
     private(set) var commentsTurnedOff = false
     /// Filled when the video is a collaboration: two or more channels.
@@ -221,6 +223,8 @@ final class PlayerController {
                 guard let self else { return }
                 self.currentTime = time.seconds.isFinite ? time.seconds : 0
                 self.furthestTime = max(self.furthestTime, self.currentTime)
+                // A new item (the queue moving on) arrives with its picture on.
+                if self.isSoundOnly { self.applyPicture() }
                 if !self.isScrubbing { self.sponsorBlockTick() }
                 self.reportToRecap()
                 if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 { self.hasShownFrames = true }
@@ -544,6 +548,29 @@ final class PlayerController {
 
     func setPage(_ page: UUID, visible: Bool) {
         if visible { visiblePages.insert(page) } else { visiblePages.remove(page) }
+        if visible { restorePicture() }
+    }
+
+    /// The Background button: carry on as sound only, with the mini player tucked away.
+    func playSoundOnly() {
+        isSoundOnly = true
+        tucksMiniPlayer = true
+        applyPicture()
+    }
+
+    func restorePicture() {
+        guard isSoundOnly else { return }
+        isSoundOnly = false
+        applyPicture()
+    }
+
+    private func applyPicture() {
+        guard let item = player.currentItem else { return }
+        for track in item.tracks where track.assetTrack?.mediaType == .video && track.isEnabled == isSoundOnly {
+            track.isEnabled = !isSoundOnly
+        }
+        // HLS picks its own stream: ask for the smallest.
+        if isSoundOnly { item.preferredPeakBitRate = 200_000 } else { item.preferredPeakBitRate = 0 }
     }
 
     var showsMiniPlayer: Bool {
@@ -552,6 +579,7 @@ final class PlayerController {
 
     /// Ends playback entirely (the mini player's close button).
     func stop() {
+        isSoundOnly = false
         request += 1
         requestedID = nil
         isLoading = false
