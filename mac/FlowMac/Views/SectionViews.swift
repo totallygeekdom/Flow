@@ -254,6 +254,7 @@ struct LibraryView: View {
                             ChannelAvatar(channel: channel, size: 24)
                             Text(channel.name)
                         }
+                        .clickable()
                     }
                 }
             }
@@ -269,6 +270,7 @@ struct LibraryView: View {
                         } icon: {
                             Image(systemName: "music.note.list")
                         }
+                        .clickable()
                     }
                     .contextMenu {
                         Button("Rename…") { library.nameRequest = PlaylistNameRequest(renaming: playlist) }
@@ -283,6 +285,7 @@ struct LibraryView: View {
                     ForEach(library.data.savedPlaylists) { playlist in
                         NavigationLink(value: playlist) {
                             Label(playlist.title, systemImage: "list.bullet.rectangle")
+                                .clickable()
                         }
                     }
                 }

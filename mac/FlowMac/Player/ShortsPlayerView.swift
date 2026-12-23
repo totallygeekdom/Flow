@@ -139,6 +139,7 @@ struct ShortsPlayerView: View {
         .buttonStyle(.plain)
         .foregroundStyle(.white)
         .tooltip(help, shortcut: shortcut)
+        .clickable()
     }
 }
 

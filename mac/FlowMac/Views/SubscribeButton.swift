@@ -14,6 +14,7 @@ struct SubscribeButton: View {
                   systemImage: subscribed ? "checkmark" : "plus")
         }
         .buttonStyle(.borderedProminent)
+        .clickable()
         .tint(subscribed ? Color.secondary : Color.red)
         .help(subscribed ? "Unsubscribe from \(channel.name)" : "Subscribe to \(channel.name)")
     }

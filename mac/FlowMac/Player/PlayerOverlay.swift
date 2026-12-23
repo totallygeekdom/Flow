@@ -130,6 +130,7 @@ struct PlayerOverlay: View {
         }
         .font(.system(size: 13, weight: .medium))
         .pill()
+        .clickable()
     }
 
     private func volumePill(volume: Binding<Float>) -> some View {
@@ -149,6 +150,7 @@ struct PlayerOverlay: View {
         }
         .font(.system(size: 13, weight: .medium))
         .pill()
+        .clickable()
     }
 
     private var centerButtons: some View {
@@ -238,6 +240,7 @@ struct PlayerOverlay: View {
         }
         .font(.system(size: 13, weight: .medium))
         .pill()
+        .clickable()
     }
 
     private var scrubber: some View {
@@ -268,6 +271,7 @@ struct PlayerOverlay: View {
                 .contentShape(Circle())
         }
         .tooltip(label, shortcut: shortcut)
+        .clickable()
     }
 
     // MARK: Behaviour

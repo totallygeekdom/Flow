@@ -56,6 +56,7 @@ struct VideoDetailView: View {
                 }
             }
         }
+        .pageSelection()
         .navigationTitle(shown.title)
         // `.task(id:)` runs when the view appears and again if the id changes.
         .task(id: video.id) {
@@ -99,7 +100,7 @@ struct VideoDetailView: View {
     private var details: some View {
         Text(shown.title)
             .font(.title2.bold())
-            .textSelection(.enabled)
+            .selectableText()
 
         HStack {
             if let channelId = shown.channelId {
@@ -108,6 +109,7 @@ struct VideoDetailView: View {
                     Text(shown.channelName).font(.headline)
                 }
                 .buttonStyle(.plain)
+                .clickable()
                 SubscribeButton(channel: Channel(id: channelId, name: shown.channelName))
                     .controlSize(.small)
             } else {
@@ -209,6 +211,7 @@ struct VideoDetailView: View {
         }
         .labelStyle(.iconOnly)
         .controlSize(.large)
+        .clickable()
     }
 
     @ViewBuilder
@@ -252,6 +255,7 @@ private struct ChaptersStrip: View {
                                 ChapterCard(chapter: chapter, isCurrent: chapter == current)
                             }
                             .buttonStyle(.plain)
+                            .clickable()
                             .id(chapter.id)
                         }
                     }
