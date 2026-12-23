@@ -70,6 +70,12 @@ struct ContentView: View {
                 .navigationDestination(for: UserPlaylist.self) { playlist in
                     UserPlaylistView(playlistId: playlist.id).modifier(SwipeBackPage())
                 }
+                .navigationDestination(for: HistoryPage.self) { _ in
+                    HistoryView().modifier(SwipeBackPage())
+                }
+                .navigationDestination(for: SavedShortsPage.self) { _ in
+                    SavedShortsView().modifier(SwipeBackPage())
+                }
                 .navigationDestination(for: ChannelPosts.self) { posts in
                     ChannelPostsView(channel: posts.channel).modifier(SwipeBackPage())
                 }

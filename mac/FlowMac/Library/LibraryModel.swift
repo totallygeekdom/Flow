@@ -345,6 +345,16 @@ final class LibraryModel {
         save()
     }
 
+    func restoreHistory(_ entry: HistoryEntry) {
+        data.restoreHistory(entry)
+        save()
+    }
+
+    func clearShortsHistory() {
+        data.clearShortsHistory()
+        save()
+    }
+
     func clearHistory() {
         data.history.removeAll()
         save()

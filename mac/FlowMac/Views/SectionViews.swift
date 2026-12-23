@@ -11,7 +11,7 @@ struct LibraryView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
     @State private var deleting: UserPlaylist?
-    @State private var confirmingClear = false
+    @State private var width: CGFloat = 0
     /// Filters Watch Later, Liked Videos and History by title or channel.
     @State private var filter = ""
 
@@ -43,15 +43,7 @@ struct LibraryView: View {
                     Text("Make a playlist from the ⋯ menu on a video, or here.").foregroundStyle(.secondary)
                 }
                 ForEach(library.data.userPlaylists) { playlist in
-                    NavigationLink(value: playlist) {
-                        Label {
-                            Text(playlist.name)
-                            Text("\(playlist.videos.count) videos").foregroundStyle(.secondary)
-                        } icon: {
-                            Image(systemName: "music.note.list")
-                        }
-                        .clickable()
-                    }
+                    PlaylistLink(playlist: playlist)
                     .contextMenu {
                         Button("Rename…") { library.nameRequest = PlaylistNameRequest(renaming: playlist) }
                         Button("Delete…", role: .destructive) { deleting = playlist }
@@ -116,25 +108,20 @@ struct LibraryView: View {
                 if history.isEmpty {
                     Text(filter.isEmpty ? "Videos you watch will appear here." : "No matches.").foregroundStyle(.secondary)
                 }
-                ForEach(history) { entry in
-                    NavigationLink(value: entry.video) {
-                        VideoRow(video: entry.video)
-                            .overlay(alignment: .bottomLeading) {
-                                if entry.progress > 0 {
-                                    ProgressView(value: entry.progress)
-                                        .tint(.red)
-                                        .frame(width: 168)
-                                        .controlSize(.mini)
-                                }
-                            }
-                    }
-                    .contextMenu {
-                        QueueMenuItems(video: entry.video)
-                        Button("Remove from History", systemImage: "trash") { library.removeFromHistory(entry.id) }
+                // The latest few; the History page has the rest, with its filters.
+                ForEach(history.prefix(5)) { entry in
+                    HistoryRow(entry: entry)
+                }
+                if !library.data.history.isEmpty {
+                    NavigationLink(value: HistoryPage()) {
+                        Label("Show all history", systemImage: "clock.arrow.circlepath").clickable()
                     }
                 }
             }
         }
+        // Android's tablet Library keeps its sections a readable width.
+        .contentMargins(.horizontal, max(0, (width - 720) / 2), for: .scrollContent)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .confirmationDialog("Delete \"\(deleting?.name ?? "")\"?",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             presenting: deleting) { playlist in
@@ -142,16 +129,6 @@ struct LibraryView: View {
         }
         .navigationTitle("Library")
         .searchable(text: $filter, prompt: "Search Watch Later, Liked and History")
-        .toolbar {
-            Button("Clear History", systemImage: "trash") { confirmingClear = true }
-                .help("Clear History")
-                .disabled(library.data.history.isEmpty)
-        }
-        .confirmationDialog("Clear your watch history?", isPresented: $confirmingClear) {
-            Button("Clear History", role: .destructive) { library.clearHistory() }
-        } message: {
-            Text("Your recommendations keep what they've learned. To reset those too, use Settings.")
-        }
     }
 
     /// Watch Later and Liked Videos play as playlists, like on Android: clicking a video queues

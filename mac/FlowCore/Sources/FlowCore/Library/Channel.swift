@@ -251,6 +251,16 @@ public struct LibraryData: Codable, Sendable, Equatable {
             .map(\.element)
     }
 
+    /// Puts a removed entry back where its time says, unless it has been watched again since.
+    public mutating func restoreHistory(_ entry: HistoryEntry) {
+        guard !history.contains(where: { $0.id == entry.id }) else { return }
+        history.insert(entry, at: history.firstIndex { $0.watchedAt < entry.watchedAt } ?? history.count)
+    }
+
+    public mutating func clearShortsHistory() {
+        history.removeAll { $0.video.isShort == true }
+    }
+
     public static let savedShortsName = "Saved Shorts"
 
     /// The "Saved Shorts" playlist, which Android Flow also keeps. Made on first use.
