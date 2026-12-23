@@ -1,0 +1,23 @@
+Media3's MIME types, spelled out: the Mac has no Media3.
+
+<<<<<<< FIND
+import androidx.media3.common.MimeTypes
+import io.github.aedev.flow.player.renderer.subtitle.Srv3SubtitleParser
+
+=======
+
+>>>>>>>
+
+<<<<<<< FIND
+    SRV3(Srv3SubtitleParser.MIME_TYPE, "srv3"),
+    VTT(MimeTypes.TEXT_VTT, "vtt"),
+    SRT(MimeTypes.APPLICATION_SUBRIP),
+    SSA(MimeTypes.TEXT_SSA),
+    TTML(MimeTypes.APPLICATION_TTML),
+=======
+    SRV3("application/x-youtube-srv3", "srv3"),
+    VTT("text/vtt", "vtt"),
+    SRT("application/x-subrip"),
+    SSA("text/x-ssa"),
+    TTML("application/ttml+xml"),
+>>>>>>>
