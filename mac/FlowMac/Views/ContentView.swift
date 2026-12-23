@@ -9,6 +9,7 @@ struct ContentView: View {
     @Environment(AppState.self) private var appState
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
+    @Environment(DownloadManager.self) private var downloads
     @State private var playlistName = ""
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
 
@@ -97,6 +98,10 @@ struct ContentView: View {
             } else {
                 Task { await playerController.play(next) }
             }
+        }
+        // The Download button's sheet, for whichever page asked.
+        .sheet(item: Binding(get: { downloads.sheetVideo }, set: { downloads.sheetVideo = $0 })) { video in
+            DownloadSheet(video: video)
         }
         // Asks for a playlist's name when something sets `library.nameRequest`.
         .alert(

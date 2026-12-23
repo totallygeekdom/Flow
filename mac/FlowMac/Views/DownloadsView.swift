@@ -1,0 +1,186 @@
+import FlowCore
+import SwiftUI
+
+/// Android's Downloads screen: what's still downloading, then everything saved, with search,
+/// sorting, a storage summary and deleting several at once.
+struct DownloadsView: View {
+    @Environment(DownloadManager.self) private var downloads
+    @AppStorage("downloadsStorageCard") private var showsStorage = true
+    @AppStorage("downloadsConfirmDelete") private var confirmsDelete = true
+    @AppStorage("downloadsSort") private var sort = "NEWEST"
+    @State private var search = ""
+    @State private var selection: Set<String> = []
+    @State private var deleting: Set<String> = []
+    @State private var confirmingCancelAll = false
+
+    private var shown: [DownloadManager.Item] {
+        let matching = search.isEmpty ? downloads.items : downloads.items.filter {
+            "\($0.title) \($0.channelName)".localizedCaseInsensitiveContains(search)
+        }
+        switch sort {
+        case "OLDEST": return matching.sorted { $0.date < $1.date }
+        case "LARGEST": return matching.sorted { $0.fileSize > $1.fileSize }
+        case "TITLE": return matching.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        case "CHANNEL": return matching.sorted { $0.channelName.localizedCaseInsensitiveCompare($1.channelName) == .orderedAscending }
+        default: return matching.sorted { $0.date > $1.date }
+        }
+    }
+
+    var body: some View {
+        List(selection: $selection) {
+            if showsStorage { storage }
+            if !downloads.jobs.isEmpty {
+                Section {
+                    ForEach(downloads.jobs) { job in DownloadJobRow(job: job) }
+                } header: {
+                    HStack {
+                        Text("Downloading")
+                        Spacer()
+                        Button("Cancel All") { confirmingCancelAll = true }.buttonStyle(.link)
+                    }
+                }
+            }
+            Section("Downloaded") {
+                if shown.isEmpty {
+                    Text(search.isEmpty ? "Videos you download will appear here." : "No matches.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(shown) { item in
+                    row(item)
+                        .swipeActions {
+                            // As on Android, swiping skips the question. The file goes to the Trash.
+                            Button("Delete", role: .destructive) { downloads.remove([item.id]) }
+                        }
+                }
+            }
+        }
+        .contextMenu(forSelectionType: String.self) { ids in
+            let items = downloads.items.filter { ids.contains($0.id) }
+            if items.count == 1, let item = items.first {
+                Button("Open") { downloads.open(item) }
+                Button("Show in Finder") { downloads.reveal(item.id) }
+            }
+            if !items.isEmpty {
+                Button("Delete…", role: .destructive) { delete(ids) }
+            }
+        } primaryAction: { ids in
+            downloads.items.filter { ids.contains($0.id) }.prefix(1).forEach(downloads.open)
+        }
+        .onDeleteCommand { delete(selection) }
+        .searchable(text: $search, prompt: "Search downloads")
+        .navigationTitle("Downloads")
+        .toolbar {
+            Picker("Sort", selection: $sort) {
+                Text("Newest first").tag("NEWEST")
+                Text("Oldest first").tag("OLDEST")
+                Text("Largest first").tag("LARGEST")
+                Text("Title").tag("TITLE")
+                Text("Channel").tag("CHANNEL")
+            }
+            .help("Sort downloads")
+            IconButton("Delete selected", systemImage: "trash") { delete(selection) }
+                .disabled(selection.isEmpty)
+        }
+        .confirmationDialog(
+            deleting.count == 1 ? "Delete this download?" : "Delete \(deleting.count) downloads?",
+            isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })
+        ) {
+            Button("Move to Trash", role: .destructive) {
+                downloads.remove(deleting)
+                selection = []
+            }
+        }
+        .confirmationDialog("Cancel every unfinished download?", isPresented: $confirmingCancelAll) {
+            Button("Cancel Downloads", role: .destructive) { downloads.cancelAll() }
+        }
+    }
+
+    private func delete(_ ids: Set<String>) {
+        let ids = ids.intersection(downloads.items.map(\.id))
+        guard !ids.isEmpty else { return }
+        if confirmsDelete {
+            deleting = ids
+        } else {
+            downloads.remove(ids)
+            selection = []
+        }
+    }
+
+    private var storage: some View {
+        let used = downloads.items.reduce(0) { $0 + $1.fileSize }
+        let free = DownloadFolder.freeBytes(at: DownloadFolder.current)
+        return HStack {
+            Label("\(format(used)) used", systemImage: "internaldrive")
+            Spacer()
+            Text("\(format(free)) free").foregroundStyle(.secondary)
+        }
+    }
+
+    private func format(_ bytes: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+
+    private func row(_ item: DownloadManager.Item) -> some View {
+        let missing = !FileManager.default.fileExists(atPath: item.path)
+        return HStack(spacing: 10) {
+            AsyncImage(url: item.thumbnail ?? URL(string: "https://i.ytimg.com/vi/\(item.id)/mqdefault.jpg")) { image in
+                image.resizable().aspectRatio(contentMode: .fill)
+            } placeholder: {
+                Color.primary.opacity(0.08)
+            }
+            .frame(width: 96, height: 54)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title).lineLimit(2)
+                Text(item.channelName).font(.caption).foregroundStyle(.secondary)
+                Text(missing ? "File is missing" : [item.quality, format(item.fileSize)]
+                    .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// One unfinished download, with its pause, resume, retry and cancel buttons.
+struct DownloadJobRow: View {
+    let job: DownloadManager.Job
+    @Environment(DownloadManager.self) private var downloads
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(job.video.title).lineLimit(1)
+                switch downloads.state(of: job.id) {
+                case .downloading(let fraction): progress(fraction, "\(Int(fraction * 100))%")
+                case .paused(let fraction): progress(fraction, "Paused")
+                case .preparing: status("Preparing…")
+                case .finishing: status("Finishing…")
+                case .queued: status("Queued")
+                case .waiting(let text): status(text)
+                case .failed(let message): Text(message).font(.caption).foregroundStyle(.red).lineLimit(2)
+                case nil: EmptyView()
+                }
+            }
+            Spacer()
+            switch downloads.state(of: job.id) {
+            case .paused: IconButton("Resume", systemImage: "play.circle") { downloads.resume(job.id) }
+            case .failed: IconButton("Retry", systemImage: "arrow.clockwise.circle") { downloads.resume(job.id) }
+            case .finishing: EmptyView()
+            default: IconButton("Pause", systemImage: "pause.circle") { downloads.pause(job.id) }
+            }
+            IconButton("Cancel download", systemImage: "xmark.circle") { downloads.cancel(job.id) }
+        }
+        .buttonStyle(.borderless)
+    }
+
+    private func status(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary)
+    }
+
+    private func progress(_ fraction: Double, _ text: String) -> some View {
+        HStack {
+            ProgressView(value: min(max(fraction, 0), 1)).frame(maxWidth: 220)
+            status(text)
+        }
+    }
+}

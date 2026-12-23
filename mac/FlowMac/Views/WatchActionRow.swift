@@ -98,19 +98,26 @@ struct WatchActionRow<LikeDislike: View>: View {
             Button { downloads.reveal(video.id) } label: { label("Downloaded", "checkmark.circle") }
                 .help("Show the file in Finder")
         } else {
-            switch downloads.states[video.id] {
+            switch downloads.state(of: video.id) {
             case .downloading(let fraction):
                 cancelButton("\(Int(fraction * 100))%", fraction: fraction)
             case .preparing:
                 cancelButton("Starting…", fraction: nil)
             case .finishing:
                 cancelButton("Finishing…", fraction: nil)
+            case .queued:
+                cancelButton("Queued", fraction: nil)
+            case .waiting(let text):
+                cancelButton(text, fraction: nil)
+            case .paused:
+                Button { downloads.resume(video.id) } label: { label("Resume download", "play.circle") }
+                    .help("Carry on with the paused download")
             case .failed(let message):
                 Button { downloads.retry(video) } label: { label("Retry download", "exclamationmark.triangle") }
                     .help(message)
             case nil:
                 Button { downloads.start(video) } label: { label("Download", "arrow.down.circle") }
-                    .help("Save this video to your Downloads folder")
+                    .help("Save this video to watch offline")
             }
         }
     }

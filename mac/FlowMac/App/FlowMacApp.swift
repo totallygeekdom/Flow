@@ -44,6 +44,7 @@ struct FlowMacApp: App {
             SettingsView()
                 .environment(library)
                 .environment(playerController)
+                .environment(downloads)
         }
     }
 }

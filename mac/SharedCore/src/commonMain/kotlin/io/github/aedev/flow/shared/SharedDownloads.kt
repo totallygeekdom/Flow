@@ -1,6 +1,7 @@
 package io.github.aedev.flow.shared
 
 import io.github.aedev.flow.data.video.DownloadStreamPolicy
+import io.github.aedev.flow.data.video.storage.DownloadNaming
 import io.github.aedev.flow.data.video.downloader.work.DownloadQueuePlan
 import io.github.aedev.flow.data.local.dao.QueuedDownload
 import io.github.aedev.flow.data.local.entity.DownloadItemStatus
@@ -105,4 +106,13 @@ object SharedDownloadQueue {
             limit,
             held,
         ).toStart
+}
+
+/** Android's names for downloaded files. */
+object SharedDownloadFiles {
+    /** "Title.mp4", or "Title (2).mp4" when a file in [taken] already has that name. */
+    fun fileName(title: String, fallback: String, extension: String, taken: List<String>): String {
+        val used = taken.toHashSet()
+        return DownloadNaming.unique(DownloadNaming.fileName(title, fallback, extension)) { it in used }
+    }
 }

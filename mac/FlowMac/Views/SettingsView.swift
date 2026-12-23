@@ -179,6 +179,8 @@ struct SettingsView: View {
             SponsorBlockSettingsView()
                 .tabItem { Label("SponsorBlock", systemImage: "shield") }
 
+            DownloadSettingsView()
+                .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }
             CaptionSettingsView()
                 .tabItem { Label("Subtitles", systemImage: "captions.bubble") }
             HomeSettings()
@@ -241,7 +243,7 @@ struct SettingsView: View {
             .tabItem { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
         }
         .formStyle(.grouped)
-        .frame(width: 640, height: 520)
+        .frame(width: 720, height: 520)
     }
 }
 

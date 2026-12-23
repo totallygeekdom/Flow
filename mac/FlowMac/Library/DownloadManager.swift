@@ -1,13 +1,11 @@
 import AppKit
-import AVFoundation
 import FlowCore
 import Foundation
+import Network
+import UserNotifications
 
-/// Saves videos to ~/Downloads/Flow as MP4 files you can keep and play anywhere.
-///
-/// YouTube serves HD video and sound as two separate files, so a download fetches both
-/// (in 8 MB pieces, which YouTube's servers handle without throttling), then joins them
-/// into one MP4 without re-encoding.
+/// The download queue and the list of what's been saved, as in Android Flow: a few downloads at a
+/// time, which can be paused and resumed, and which wait and retry when the network drops.
 @MainActor
 @Observable
 final class DownloadManager {
@@ -17,57 +15,154 @@ final class DownloadManager {
         var channelName: String
         var path: String
         var date: Date
+        // Downloads made by earlier versions don't have these.
+        var audioOnly: Bool?
+        var quality: String?
+        var duration: Double?
+        var thumbnail: URL?
+        var subtitlePath: String?
+
+        var fileSize: Int {
+            (try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0
+        }
+    }
+
+    /// A download that hasn't finished. `status` uses Android's names.
+    struct Job: Identifiable, Codable, Hashable {
+        var video: Video
+        var request: DownloadRequest
+        var status = "PENDING"
+        var error: String?
+        var fraction = 0.0
+        var id: String { video.id }
     }
 
     enum State: Equatable {
+        case queued
+        case waiting(String)
         case preparing
         case downloading(Double)    // 0...1
+        case paused(Double)
         case finishing
         case failed(String)
     }
 
-    private struct Saved: Codable { var items: [Item] = [] }
-
-    private(set) var items: [Item]
-    private(set) var states: [String: State] = [:]
-    private(set) var videos: [String: Video] = [:]
-    private var tasks: [String: Task<Void, Never>] = [:]
-    private let store = JSONFileStore<Saved>(filename: "downloads.json")
-
-    init() {
-        items = store.load()?.items ?? []
+    private struct Saved: Codable {
+        var items: [Item] = []
+        var jobs: [Job]?
     }
 
-    var activeIDs: [String] { states.keys.sorted() }
+    private(set) var items: [Item]
+    private(set) var jobs: [Job]
+    /// The video whose download sheet is open.
+    var sheetVideo: Video?
+    private var finishing: Set<String> = []
+    private var started: Set<String> = []
+    private var waitingText: [String: String] = [:]
+    private var online = true
+    private var metered = false
+    @ObservationIgnored private var running: [String: (token: UUID, task: Task<Void, Never>)] = [:]
+    /// Cancelled tasks that may still be writing their files.
+    @ObservationIgnored private var stopping: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var retry: Task<Void, Never>?
+    @ObservationIgnored private let waits = DownloadRetryWaits()
+    @ObservationIgnored private let store = JSONFileStore<Saved>(filename: "downloads.json")
+    @ObservationIgnored private let monitor = NWPathMonitor()
+    @ObservationIgnored private let notificationClicks = DownloadNotificationClicks()
+
+    init() {
+        DownloadFolder.openRemembered()
+        let saved = store.load()
+        items = saved?.items ?? []
+        // Whatever was downloading when the app quit goes back in the queue.
+        jobs = (saved?.jobs ?? []).map {
+            var job = $0
+            if job.status == "DOWNLOADING" { job.status = "PENDING" }
+            return job
+        }
+        UNUserNotificationCenter.current().delegate = notificationClicks
+        monitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            let metered = path.isExpensive
+            Task { @MainActor in self?.networkChanged(online: online, metered: metered) }
+        }
+        monitor.start(queue: .global(qos: .utility))
+    }
+
+    // MARK: Asking
+
+    var activeIDs: [String] { jobs.map(\.id) }
 
     func isDownloaded(_ videoId: String) -> Bool {
         items.contains { $0.id == videoId && FileManager.default.fileExists(atPath: $0.path) }
     }
 
-    func start(_ video: Video) {
-        guard tasks[video.id] == nil, !isDownloaded(video.id) else { return }
-        states[video.id] = .preparing
-        videos[video.id] = video
-        tasks[video.id] = Task { [weak self] in
-            do {
-                let url = try await Self.download(video) { fraction in
-                    Task { @MainActor in self?.states[video.id] = .downloading(fraction) }
-                } finishing: {
-                    Task { @MainActor in self?.states[video.id] = .finishing }
-                }
-                self?.finish(video, at: url)
-            } catch is CancellationError {
-                self?.clear(video.id)
-            } catch {
-                self?.states[video.id] = .failed(error.localizedDescription)
-                self?.tasks[video.id] = nil
-            }
+    func state(of videoId: String) -> State? {
+        guard let job = jobs.first(where: { $0.id == videoId }) else { return nil }
+        switch job.status {
+        case "PAUSED": return .paused(job.fraction)
+        case "FAILED": return .failed(job.error ?? "The download failed.")
+        case "DOWNLOADING":
+            if finishing.contains(videoId) { return .finishing }
+            return started.contains(videoId) ? .downloading(job.fraction) : .preparing
+        default:
+            if let text = waitingText[videoId] { return .waiting(text) }
+            return .queued
         }
     }
 
-    func retry(_ video: Video) {
-        clear(video.id)
-        start(video)
+    // MARK: Starting
+
+    /// The Download button: opens the sheet, or with "Ask every time" off, downloads straight
+    /// away at your download quality.
+    func start(_ video: Video) {
+        if UserDefaults.standard.object(forKey: "downloadAskEveryTime") as? Bool ?? true {
+            sheetVideo = video
+        } else {
+            let setting = UserDefaults.standard.string(forKey: "defaultDownloadQuality") ?? "720p"
+            enqueue(video, DownloadRequest(height: Int(setting.dropLast()) ?? 720))
+        }
+    }
+
+    /// Queues a download, replacing any earlier one of the same video.
+    func enqueue(_ video: Video, _ request: DownloadRequest) {
+        if let job = jobs.first(where: { $0.id == video.id }), job.status != "FAILED" { return }
+        discard(video.id)
+        jobs.append(Job(video: video, request: request))
+        askToNotify()
+        save()
+        pump()
+    }
+
+    // MARK: Controlling
+
+    func pause(_ videoId: String) {
+        update(videoId) { $0.status = "PAUSED" }
+        stop(videoId)
+        waits.clear(videoId)
+        save()
+        pump()
+    }
+
+    func resume(_ videoId: String) {
+        update(videoId) { $0.status = "PENDING"; $0.error = nil }
+        waits.clear(videoId)
+        waitingText[videoId] = nil
+        save()
+        pump()
+    }
+
+    func retry(_ video: Video) { resume(video.id) }
+
+    func cancel(_ videoId: String) {
+        discard(videoId)
+        save()
+        pump()
+    }
+
+    func cancelAll() {
+        jobs.map(\.id).forEach(discard)
+        save()
     }
 
     func reveal(_ videoId: String) {
@@ -75,172 +170,203 @@ final class DownloadManager {
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.path)])
     }
 
-    func cancel(_ videoId: String) {
-        tasks[videoId]?.cancel()
-        clear(videoId)
-    }
+    func open(_ item: Item) { NSWorkspace.shared.open(URL(fileURLWithPath: item.path)) }
 
-    /// Takes a finished download out of the list, and its file off the disk.
-    func remove(_ item: Item) {
-        try? FileManager.default.removeItem(atPath: item.path)
-        items.removeAll { $0.id == item.id }
-        save()
-    }
-
-    private func finish(_ video: Video, at url: URL) {
-        items.removeAll { $0.id == video.id }
-        items.insert(Item(id: video.id, title: video.title, channelName: video.channelName, path: url.path, date: Date()), at: 0)
-        clear(video.id)
-        save()
-    }
-
-    private func clear(_ videoId: String) {
-        states[videoId] = nil
-        videos[videoId] = nil
-        tasks[videoId] = nil
-    }
-
-    private func save() { try? store.save(Saved(items: items)) }
-
-    // MARK: Fetching
-
-    private nonisolated static func download(
-        _ video: Video,
-        progress: @escaping @Sendable (Double) -> Void,
-        finishing: @escaping @Sendable () -> Void
-    ) async throws -> URL {
-        let info = try await SharedEngine.player(videoId: video.id)
-        let setting = UserDefaults.standard.string(forKey: "preferredQuality") ?? "1080p"
-        let maxHeight = Int(setting.dropLast()) ?? 1080
-
-        let videos = info.adaptiveFormats.filter { $0.isVideo && $0.isAVFoundationCompatible }
-        let audios = info.adaptiveFormats.filter { $0.isAudio && $0.isAVFoundationCompatible }
-        let fitting = videos.filter { ($0.height ?? 0) <= maxHeight }
-        let bestVideo = (fitting.isEmpty ? videos : fitting).max { ($0.height ?? 0, $0.bitrate) < ($1.height ?? 0, $1.bitrate) }
-        let defaultAudios = audios.filter(\.isDefaultAudioTrack)
-        let bestAudio = (defaultAudios.isEmpty ? audios : defaultAudios).max { $0.bitrate < $1.bitrate }
-
-        let directory = try destinationDirectory()
-        let target = directory.appendingPathComponent("\(safeName(info.video.title.isEmpty ? video.title : info.video.title)) [\(video.id)].mp4")
-        try? FileManager.default.removeItem(at: target)
-        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("flow-download-\(video.id)", isDirectory: true)
-        try? FileManager.default.removeItem(at: scratch)
-        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: scratch) }
-
-        if let bestVideo, let bestAudio {
-            let videoFile = scratch.appendingPathComponent("video.mp4")
-            let audioFile = scratch.appendingPathComponent("audio.m4a")
-            // Video is most of the bytes, so it gets most of the progress bar.
-            try await fetch(bestVideo, of: video.id, userAgent: info.userAgent, to: videoFile) { progress($0 * 0.9) }
-            try await fetch(bestAudio, of: video.id, userAgent: info.userAgent, to: audioFile) { progress(0.9 + $0 * 0.1) }
-            finishing()
-            try await join(video: videoFile, audio: audioFile, into: target, length: info.video.duration)
-        } else if let muxed = info.bestMuxed {
-            try await fetch(muxed, of: video.id, userAgent: info.userAgent, to: target, progress: progress)
-        } else {
-            throw InnerTubeError.noPlayableStream
+    /// Takes finished downloads out of the list and moves their files to the Trash.
+    func remove(_ ids: Set<String>) {
+        for item in items where ids.contains(item.id) {
+            for path in [item.path, item.subtitlePath].compactMap({ $0 }) {
+                try? FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
+            }
         }
-        return target
+        items.removeAll { ids.contains($0.id) }
+        save()
     }
 
-    private nonisolated static func destinationDirectory() throws -> URL {
-        // With the Downloads-folder entitlement this is the real ~/Downloads.
-        let downloads = try FileManager.default.url(for: .downloadsDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let directory = downloads.appendingPathComponent("Flow", isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory
+    // MARK: The queue
+
+    private var wifiOnly: Bool { UserDefaults.standard.bool(forKey: "downloadOverWifiOnly") }
+
+    /// Starts what Android's plan says should be running.
+    func pump() {
+        let pending = jobs.filter { $0.status == "PENDING" }.map(\.id)
+        let blocked = !online ? "Waiting for network" : wifiOnly && metered ? "Waiting for Wi-Fi" : nil
+        for id in pending { waitingText[id] = blocked ?? (waits.held.contains(id) ? "Waiting to retry" : nil) }
+        retry?.cancel()
+        if let delay = waits.nextRetry {
+            retry = Task { [weak self] in
+                try? await Task.sleep(for: delay + .milliseconds(100))
+                if !Task.isCancelled { self?.pump() }
+            }
+        }
+        guard blocked == nil else { return }
+        let limit = UserDefaults.standard.object(forKey: "concurrentDownloads") as? Int ?? 3
+        let start = DownloadRules.toStart(queue: jobs.map { ($0.id, $0.status) }, running: Set(running.keys),
+                                          limit: min(max(limit, 1), 5), held: waits.held)
+        start.forEach(run)
     }
 
-    private nonisolated static func safeName(_ title: String) -> String {
-        let bad = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters)
-        let cleaned = title.components(separatedBy: bad).joined(separator: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return String((cleaned.isEmpty ? "Video" : cleaned).prefix(120))
-    }
-
-    /// Downloads `format` to `file`, one 8 MB range at a time. YouTube sometimes refuses a
-    /// URL partway through (403), so a failed range gets fresh URLs and carries on from there.
-    private nonisolated static func fetch(
-        _ format: StreamFormat, of videoId: String, userAgent: String, to file: URL, progress: @Sendable (Double) -> Void
-    ) async throws {
-        let chunk = 8 * 1024 * 1024
-        FileManager.default.createFile(atPath: file.path, contents: nil)
-        let handle = try FileHandle(forWritingTo: file)
-        defer { try? handle.close() }
-
-        var url = format.url
-        var agent = userAgent
-        var offset = 0
-        var total: Int?
-        var failures = 0
-        while total == nil || offset < total! {
-            try Task.checkCancellation()
-            var request = URLRequest(url: url, timeoutInterval: 30)
-            request.setValue(agent, forHTTPHeaderField: "User-Agent")
-            request.setValue("bytes=\(offset)-\(offset + chunk - 1)", forHTTPHeaderField: "Range")
-            let data: Data
-            let http: HTTPURLResponse
+    private func run(_ videoId: String) {
+        guard let job = jobs.first(where: { $0.id == videoId }) else { return }
+        update(videoId) { $0.status = "DOWNLOADING" }
+        waitingText[videoId] = nil
+        let token = UUID()
+        let previous = stopping.removeValue(forKey: videoId)
+        let scratch = Self.scratch(videoId)
+        let folder = DownloadFolder.current
+        let threads = UserDefaults.standard.object(forKey: "downloadThreads") as? Int ?? 3
+        let task = Task { [weak self] in
+            await previous?.value
             do {
-                let (body, response) = try await URLSession.shared.data(for: request)
-                guard let answer = response as? HTTPURLResponse, answer.statusCode == 206 || answer.statusCode == 200 else {
-                    throw InnerTubeError.http(status: (response as? HTTPURLResponse)?.statusCode ?? 0)
-                }
-                (data, http) = (body, answer)
+                let files = try await DownloadTransfer.run(
+                    video: job.video, request: job.request, scratch: scratch, folder: folder,
+                    pieces: min(max(threads, 1), 8),
+                    progress: { fraction in Task { @MainActor in self?.progressed(videoId, token, fraction) } },
+                    finishing: { Task { @MainActor in self?.joining(videoId, token) } })
+                self?.finished(job, token, files)
             } catch {
-                try Task.checkCancellation()
-                failures += 1
-                guard failures <= 4 else { throw error }
-                try await Task.sleep(for: .seconds(failures))
-                if failures > 1 { SharedEngine.resetVisitor() }
-                // The same itag is the same file, so the bytes already saved still fit.
-                if let info = try? await SharedEngine.player(videoId: videoId),
-                   let fresh = (info.adaptiveFormats + [info.bestMuxed].compactMap { $0 })
-                       .first(where: { $0.itag == format.itag && $0.isDefaultAudioTrack == format.isDefaultAudioTrack }) {
-                    url = fresh.url
-                    agent = info.userAgent
-                }
-                continue
+                self?.failed(videoId, token, error)
             }
-            failures = 0
-            if total == nil {
-                // "Content-Range: bytes 0-8388607/123456789"
-                if let range = http.value(forHTTPHeaderField: "Content-Range"), let size = range.split(separator: "/").last.flatMap({ Int($0) }) {
-                    total = size
-                } else {
-                    total = data.count   // the server ignored Range and sent everything
-                }
-            }
-            try handle.write(contentsOf: data)
-            offset += data.count
-            if data.isEmpty { break }
-            progress(min(1, Double(offset) / Double(max(total ?? offset, 1))))
         }
-        if let total, offset < total { throw InnerTubeError.noPlayableStream }
+        running[videoId] = (token, task)
+        save()
     }
 
-    /// Lays the picture and the sound on one timeline and saves them as one MP4, copying
-    /// the streams as they are (no re-encoding, so it takes seconds).
-    private nonisolated static func join(video videoFile: URL, audio audioFile: URL, into target: URL, length: TimeInterval?) async throws {
-        let videoAsset = AVURLAsset(url: videoFile)
-        let audioAsset = AVURLAsset(url: audioFile)
-        guard let videoTrack = try await videoAsset.loadTracks(withMediaType: .video).first,
-              let audioTrack = try await audioAsset.loadTracks(withMediaType: .audio).first else {
-            throw InnerTubeError.noPlayableStream
+    private func isCurrent(_ videoId: String, _ token: UUID) -> Bool { running[videoId]?.token == token }
+
+    private func progressed(_ videoId: String, _ token: UUID, _ fraction: Double) {
+        guard isCurrent(videoId, token) else { return }
+        started.insert(videoId)
+        waits.clear(videoId)
+        update(videoId) { $0.fraction = fraction }
+    }
+
+    private func joining(_ videoId: String, _ token: UUID) {
+        if isCurrent(videoId, token) { finishing.insert(videoId) }
+    }
+
+    private func finished(_ job: Job, _ token: UUID, _ files: DownloadedFiles) {
+        guard isCurrent(job.id, token) else {
+            // Cancelled while the last bytes were being written.
+            for url in [files.file, files.subtitle].compactMap({ $0 }) { try? FileManager.default.removeItem(at: url) }
+            return
         }
-        // AVFoundation reads these fragmented files' picture length as double the real one, so
-        // cap both tracks at the sound's length (accurate) and at the length YouTube gave.
-        var duration = try await audioAsset.load(.duration)
-        if let length, length > 0 { duration = min(duration, CMTime(seconds: length, preferredTimescale: 600)) }
-        let range = CMTimeRange(start: .zero, duration: duration)
-        let composition = AVMutableComposition()
-        try composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid)?
-            .insertTimeRange(range, of: videoTrack, at: .zero)
-        try composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)?
-            .insertTimeRange(range, of: audioTrack, at: .zero)
-        guard let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
-            throw InnerTubeError.noPlayableStream
+        forget(job.id)
+        jobs.removeAll { $0.id == job.id }
+        items.removeAll { $0.id == job.id }
+        let video = job.video
+        items.insert(Item(id: video.id, title: video.title, channelName: video.channelName, path: files.file.path,
+                          date: Date(), audioOnly: job.request.audioOnly, quality: files.quality,
+                          duration: video.duration, thumbnail: video.thumbnailURL,
+                          subtitlePath: files.subtitle?.path), at: 0)
+        save()
+        notify(video.title, "Download complete", path: files.file.path)
+        pump()
+    }
+
+    private func failed(_ videoId: String, _ token: UUID, _ error: Error) {
+        // A pause or cancel has already set the state.
+        guard isCurrent(videoId, token) else { return }
+        forget(videoId)
+        let full = (error as? CocoaError)?.code == .fileWriteOutOfSpace
+        if (full || error is URLError) && waits.hold(videoId, forStorage: full) {
+            update(videoId) { $0.status = "PENDING" }
+        } else {
+            let message = full ? "Not enough free space" : error.localizedDescription
+            update(videoId) { $0.status = "FAILED"; $0.error = message }
+            notify(jobs.first { $0.id == videoId }?.video.title ?? "Video", message, path: nil)
         }
-        try await session.export(to: target, as: .mp4)
+        save()
+        pump()
+    }
+
+    private func networkChanged(online: Bool, metered: Bool) {
+        let cameBack = online && !self.online
+        self.online = online
+        self.metered = metered
+        if cameBack { jobs.forEach { waits.clear($0.id) } }
+        if wifiOnly && metered {
+            for id in Array(running.keys) {
+                update(id) { $0.status = "PENDING" }
+                stop(id)
+            }
+        }
+        pump()
+    }
+
+    private func forget(_ videoId: String) {
+        running[videoId] = nil
+        started.remove(videoId)
+        finishing.remove(videoId)
+    }
+
+    private func stop(_ videoId: String) {
+        guard let task = running[videoId]?.task else { return }
+        task.cancel()
+        stopping[videoId] = task
+        forget(videoId)
+    }
+
+    /// Drops a job and its half-finished files.
+    private func discard(_ videoId: String) {
+        stop(videoId)
+        waits.clear(videoId)
+        waitingText[videoId] = nil
+        jobs.removeAll { $0.id == videoId }
+        let task = stopping.removeValue(forKey: videoId)
+        let scratch = Self.scratch(videoId)
+        if let task {
+            stopping[videoId] = Task {
+                await task.value
+                try? FileManager.default.removeItem(at: scratch)
+            }
+        } else {
+            try? FileManager.default.removeItem(at: scratch)
+        }
+    }
+
+    /// Half-finished files live here, so they survive quitting the app.
+    private static func scratch(_ videoId: String) -> URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Flow/partial-downloads/\(videoId)", isDirectory: true)
+    }
+
+    private func update(_ videoId: String, _ change: (inout Job) -> Void) {
+        if let index = jobs.firstIndex(where: { $0.id == videoId }) { change(&jobs[index]) }
+    }
+
+    private func save() { try? store.save(Saved(items: items, jobs: jobs)) }
+
+    // MARK: Notifications
+
+    private var notificationsOn: Bool { UserDefaults.standard.object(forKey: "notifDownloadsEnabled") as? Bool ?? true }
+
+    private func askToNotify() {
+        guard notificationsOn else { return }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    private func notify(_ title: String, _ body: String, path: String?) {
+        guard notificationsOn else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        if let path { content.userInfo = ["path": path] }
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+}
+
+private final class DownloadNotificationClicks: NSObject, UNUserNotificationCenterDelegate {
+    // Show the banner even while Flow is in front.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .list]
+    }
+
+    // Clicking it shows the file.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let path = response.notification.request.content.userInfo["path"] as? String else { return }
+        await MainActor.run { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
     }
 }
