@@ -86,6 +86,7 @@ internal fun sharedPlayer(response: PlayerResponse): SharedPlayer {
                 SharedCaptionTrack(code, track.name?.text ?: code, url, track.kind == "asr", track.isTranslatable == true)
             },
         captionTranslationLanguages = captions?.translationLanguages.orEmpty().mapNotNull { it.languageCode },
+        storyboardSpec = response.storyboards?.playerStoryboardSpecRenderer?.spec,
     )
 }
 
@@ -122,6 +123,7 @@ class SharedPlayer(
     val adaptiveFormats: List<SharedStream>,
     val captionTracks: List<SharedCaptionTrack>,
     val captionTranslationLanguages: List<String>,
+    val storyboardSpec: String? = null,
 )
 
 /** [width] and [height] are 0 for audio. */

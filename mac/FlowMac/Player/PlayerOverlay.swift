@@ -20,6 +20,7 @@ struct PlayerOverlay: View {
     @AppStorage("overlaySpeedIndicatorEnabled") private var speedIndicator = false
     @AppStorage("overlayCommentsEnabled") private var commentsButton = true
     @AppStorage("overlaySleepTimerEnabled") private var sleepTimerButton = true
+    @AppStorage("scrubPreviewStyle") private var previewStyle = "STRIP"
     @State private var showsSpeed = false
     @State private var showsSleepTimer = false
     @State private var showsQueue = false
@@ -224,6 +225,13 @@ struct PlayerOverlay: View {
                 .frame(width: 360, height: 420)
                 .environment(\.colorScheme, .dark)
         }
+    }
+
+    private var previewHeight: CGFloat { previewStyle == "FRAME" ? 90 : 64 }
+
+    private var storyboard: Storyboard? {
+        guard let info = controller.info, !info.isLive, let spec = info.storyboardSpec else { return nil }
+        return Storyboard(spec: spec, duration: controller.duration)
     }
 
     private var seekBarMarks: [SlimSlider.Mark] {
@@ -432,13 +440,20 @@ struct PlayerOverlay: View {
             )
             .overlay(alignment: .top) {
                 if isScrubbing {
+                    let fraction = controller.currentTime / max(controller.duration, 1)
+                    // Android's order from the bar up: the preview pictures, then the time and chapter.
                     ScrubReadout(
                         time: controller.currentTime,
                         chapter: controller.currentChapter?.title,
                         segment: segmentAt(controller.currentTime),
-                        fraction: controller.currentTime / max(controller.duration, 1)
+                        fraction: fraction
                     )
-                    .offset(y: -36)
+                    .offset(y: storyboard == nil ? -36 : -(previewHeight + 44))
+                    if let storyboard {
+                        ScrubPreview(storyboard: storyboard, time: controller.currentTime,
+                                     fraction: fraction, style: previewStyle)
+                            .offset(y: -(previewHeight + 12))
+                    }
                 }
             }
             Text("-" + (Video.format(seconds: max(controller.duration - controller.currentTime, 0)) ?? "0:00"))

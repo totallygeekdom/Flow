@@ -85,7 +85,7 @@ enum SharedEngine {
             viewCount: answer.viewCount >= 0 ? Int(answer.viewCount) : nil,
             thumbnailURL: answer.thumbnailUrl.flatMap(URL.init(string:))
         )
-        return CorePlayerInfo(
+        var info = CorePlayerInfo(
             video: video,
             description: answer.description_,
             isLive: answer.isLive,
@@ -101,6 +101,8 @@ enum SharedEngine {
             },
             captionTranslationLanguages: answer.captionTranslationLanguages
         )
+        info.storyboardSpec = answer.storyboardSpec
+        return info
     }
 
     private static func format(from stream: SharedStream) -> CoreStreamFormat? {

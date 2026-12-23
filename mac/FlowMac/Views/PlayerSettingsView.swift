@@ -3,6 +3,7 @@ import SwiftUI
 /// Settings > Player: Android's playback, speed and player button options, with its defaults.
 struct PlayerSettingsView: View {
     @Environment(PlayerController.self) private var controller
+    @AppStorage("scrubPreviewStyle") private var previewStyle = "STRIP"
     @AppStorage("startVideosPaused") private var startPaused = false
     @AppStorage("openVideosFullscreen") private var openFullscreen = false
     @AppStorage("pauseVideoWhenMuted") private var pauseWhenMuted = false
@@ -54,6 +55,16 @@ struct PlayerSettingsView: View {
                 }
                 .help("Count down before the next video starts")
                 Toggle("Close app when the sleep timer ends", isOn: $sleepCloses)
+            }
+
+            Section("Seek bar") {
+                Picker(selection: $previewStyle) {
+                    Text("Filmstrip").tag("STRIP")
+                    Text("Single frame").tag("FRAME")
+                } label: {
+                    Text("Scrub Preview")
+                    Text("What the seekbar shows while you drag it")
+                }
             }
 
             Section("Speed") {

@@ -57,6 +57,8 @@ public struct PlayerInfo: Sendable {
     /// Subtitle tracks, when the video has any and the response lists them.
     public var captionTracks: [CaptionTrack] = []
     public var captionTranslationLanguages: [String] = []
+    /// YouTube's description of the preview pictures shown while seeking.
+    public var storyboardSpec: String?
 
     public init(video: Video, description: String, isLive: Bool, hlsManifestURL: URL?,
                 muxedFormats: [StreamFormat], adaptiveFormats: [StreamFormat],
