@@ -59,7 +59,8 @@ enum SharedEngine {
             commentsToken: next.commentsToken,
             chapters: next.chapters.map {
                 CoreChapter(title: $0.title, start: Double($0.startSeconds), thumbnailURL: $0.thumbnailUrl.flatMap(URL.init(string:)))
-            }
+            },
+            likeCount: next.likeCount.map { Int($0.int64Value) }
         )
     }
 

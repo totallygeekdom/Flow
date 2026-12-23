@@ -154,7 +154,9 @@ struct VideoDetailView: View {
     private var likeDislike: some View {
         let liked = library.isLiked(shown)
         let disliked = library.isDisliked(shown)
-        let likes = showVoteCounts ? votes?.likes ?? 0 : 0
+        // YouTube's own count always shows; Return YouTube Dislike only fills in when there is none.
+        let watchPageLikes = playerController.info?.video.id == shown.id ? playerController.likeCount ?? 0 : 0
+        let likes = watchPageLikes > 0 ? watchPageLikes : (showVoteCounts ? votes?.likes ?? 0 : 0)
         let dislikes = showVoteCounts ? votes?.dislikes ?? 0 : 0
         return ControlGroup {
             Button {
