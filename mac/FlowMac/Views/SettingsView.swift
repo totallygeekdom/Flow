@@ -1,4 +1,5 @@
 import SwiftUI
+import FlowCore
 
 /// The Settings window (Flow > Settings…, or ⌘,).
 ///
@@ -27,6 +28,9 @@ struct SettingsView: View {
     @AppStorage("shortsPlaybackMode") private var shortsPlaybackMode = "loop"
     @AppStorage("shortsAutoScrollSeconds") private var shortsAutoScrollSeconds = 10
     @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
+    @AppStorage("commentsEnabled") private var commentsEnabled = true
+    @AppStorage("commentsPreviewEnabled") private var commentsPreview = true
+    @AppStorage("homeFeedColumns") private var feedColumns = FeedColumns.auto.rawValue
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
     @State private var confirmingReset = false
@@ -115,6 +119,16 @@ struct SettingsView: View {
                     .help("Show step-back and step-forward arrows while paused")
                 Toggle("Show related videos", isOn: $showRelatedVideos)
                     .help("The Up next list under a video")
+                Toggle("Comments", isOn: $commentsEnabled)
+                Toggle("Comments preview", isOn: $commentsPreview)
+                    .help("Show the newest comment on the video page")
+                    .disabled(!commentsEnabled)
+                Picker("Cards per row", selection: $feedColumns) {
+                    ForEach(FeedColumns.allCases, id: \.rawValue) { columns in
+                        Text(columns.fixedCount.map(String.init) ?? "Auto").tag(columns.rawValue)
+                    }
+                }
+                .help("Auto fits the window. Pick a number to fix it.")
                 Picker("Mini player size", selection: $miniPlayerScale) {
                     Text("Small").tag(0.35)
                     Text("Normal").tag(0.45)

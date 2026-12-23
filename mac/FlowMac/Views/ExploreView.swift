@@ -152,20 +152,26 @@ struct ExploreSeeAllView: View {
 
     @State private var content: ExploreContent?
     @State private var errorMessage: String?
+    @State private var attempt = 0
 
     var body: some View {
         Group {
             if let content {
                 ScrollView { ExploreGrid(content: content) }
             } else if let errorMessage {
-                ContentUnavailableView("Couldn't Load \(seeAll.title)", systemImage: "wifi.exclamationmark", description: Text(errorMessage))
+                LoadFailed(title: "Couldn't Load \(seeAll.title)", message: errorMessage) {
+                    self.errorMessage = nil
+                    attempt += 1
+                }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .navigationTitle(seeAll.title)
-        .task {
+        .task(id: attempt) {
+            guard content == nil else { return }
             do { content = try await SharedExplore.seeAll(seeAll.category, moreParams: seeAll.moreParams) } catch {
+                if Task.isCancelled { return }
                 errorMessage = error.localizedDescription
             }
         }

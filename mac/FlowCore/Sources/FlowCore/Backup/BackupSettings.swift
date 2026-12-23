@@ -35,6 +35,8 @@ public enum BackupSettings {
 
     static let rules: [Rule] = [
         .toggle("sponsorBlockEnabled", "sponsor_block_enabled"),
+        .toggle("commentsEnabled", "comments_enabled"),
+        .toggle("commentsPreviewEnabled", "comments_preview_enabled"),
         .toggle("dearrowEnabled", "dearrow_enabled"),
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
         .toggle("returnYouTubeDislike", "rytd_enabled"),
@@ -53,6 +55,7 @@ public enum BackupSettings {
         .toggle("videoNotesEnabled", "video_notes_enabled"),
         .toggle("combineShareActions", "combine_share_actions"),
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),
+        Rule(mac: "homeFeedColumns") { $0.strings?["home_feed_columns"].map(Value.string) },
         Rule(mac: "watchActionOrder") { $0.strings?["watch_action_order"].map(Value.string) },
         // Small, Normal or Large in both apps.
         Rule(mac: "miniPlayerScale") { settings in

@@ -1,52 +1,34 @@
 import SwiftUI
 import FlowCore
 
-/// Comments under a video, a page at a time.
+/// A video's comments, loaded a page at a time.
 ///
 /// YouTube doesn't send comments with the video page; it sends a token, and
 /// posting that token back returns the first page. Each page ends with the
 /// token for the next one, which `LoadMoreRow` fetches as you scroll down.
-struct CommentsSection: View {
-    let videoId: String
-    let token: String?
-    /// A Short's own comment panel loads through different requests than a watch page's.
+@Observable @MainActor
+final class CommentsStore {
+    var comments: [Comment] = []
+    var countText: String?
+    var nextToken: String?
+    var failed = false
     var isShort = false
+    private var loadedToken: String?
 
-    @State private var comments: [Comment] = []
-    @State private var countText: String?
-    @State private var nextToken: String?
-    @State private var failed = false
-    @State private var isExpanded = true
-
-    var body: some View {
-        if let token {
-            DisclosureGroup(isExpanded: $isExpanded) {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(comments) { CommentRow(comment: $0, isShort: isShort) }
-                    if let nextToken {
-                        LoadMoreRow { await load(nextToken, first: false) }
-                            .id(nextToken)
-                    } else if failed {
-                        Text("Couldn't load comments.").foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.top, 8)
-            } label: {
-                Text(countText ?? "Comments").font(.title3.bold())
-            }
-            // Start over when the video changes (autoplay reuses this view).
-            .task(id: token) {
-                comments = []
-                countText = nil
-                failed = false
-                nextToken = nil
-                await load(token, first: true)
-            }
-            .padding(.top, 8)
-        }
+    /// Loads the first page, or keeps what's here when the token hasn't changed.
+    func start(_ token: String?) async {
+        guard loadedToken != token || token == nil else { return }
+        comments = []
+        countText = nil
+        failed = false
+        nextToken = nil
+        loadedToken = nil
+        guard let token else { return }
+        await load(token, first: true)
+        if !Task.isCancelled && !failed { loadedToken = token }
     }
 
-    private func load(_ token: String, first: Bool) async {
+    func load(_ token: String, first: Bool) async {
         do {
             let page = isShort ? try await SharedEngine.shortComments(token) : try await SharedEngine.comments(token)
             var seen = Set(comments.map(\.id))
@@ -58,6 +40,50 @@ struct CommentsSection: View {
         } catch {
             failed = true
             nextToken = nil
+        }
+    }
+}
+
+/// The comments themselves, for a panel or a section.
+struct CommentsList: View {
+    let store: CommentsStore
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 14) {
+            ForEach(store.comments) { CommentRow(comment: $0, isShort: store.isShort) }
+            if let nextToken = store.nextToken {
+                LoadMoreRow { await store.load(nextToken, first: false) }
+                    .id(nextToken)
+            } else if store.failed {
+                Text("Couldn't load comments.").foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// Comments as a section that folds away, used by the Shorts panel.
+struct CommentsSection: View {
+    let videoId: String
+    let token: String?
+    /// A Short's own comment panel loads through different requests than a watch page's.
+    var isShort = false
+
+    @State private var store = CommentsStore()
+    @State private var isExpanded = true
+
+    var body: some View {
+        if let token {
+            DisclosureGroup(isExpanded: $isExpanded) {
+                CommentsList(store: store)
+                    .padding(.top, 8)
+            } label: {
+                Text(store.countText ?? "Comments").font(.title3.bold())
+            }
+            .task(id: token) {
+                store.isShort = isShort
+                await store.start(token)
+            }
+            .padding(.top, 8)
         }
     }
 }
