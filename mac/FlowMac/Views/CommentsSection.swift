@@ -66,10 +66,14 @@ struct CommentsSection: View {
     }
 }
 
-private struct CommentRow: View {
+struct CommentRow: View {
     let comment: Comment
     let isShort: Bool
+    /// A community post's comments have replies of their own kind.
+    var isPost = false
 
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
     @State private var showsReplies = false
     @State private var replies: [Comment] = []
     @State private var nextRepliesToken: String?
@@ -129,7 +133,7 @@ private struct CommentRow: View {
     /// Replies sit under the comment, indented by the avatar column, and load a page at a time.
     private func repliesList(firstToken: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(replies) { CommentRow(comment: $0, isShort: isShort) }
+            ForEach(replies) { CommentRow(comment: $0, isShort: isShort, isPost: isPost) }
             if repliesFailed {
                 Button("Couldn't load replies. Try Again") { repliesFailed = false }
                     .buttonStyle(.link)
@@ -147,9 +151,11 @@ private struct CommentRow: View {
 
     private func loadReplies(_ token: String) async {
         do {
-            let page = isShort
-                ? try await SharedEngine.shortCommentReplies(token)
-                : try await SharedEngine.commentReplies(token)
+            let page = isPost
+                ? try await SharedEngine.postCommentsContinuation(token)
+                : isShort
+                    ? try await SharedEngine.shortCommentReplies(token)
+                    : try await SharedEngine.commentReplies(token)
             var seen = Set(replies.map(\.id))
             replies += page.comments.filter { seen.insert($0.id).inserted }
             nextRepliesToken = page.comments.isEmpty ? nil : page.continuation
@@ -165,11 +171,20 @@ private struct CommentRow: View {
     private var authorName: some View {
         let name = Text(comment.author).fontWeight(.semibold)
         if let channelId = comment.authorChannelId {
-            NavigationLink(value: Channel(id: channelId, name: comment.author.hasPrefix("@") ? String(comment.author.dropFirst()) : comment.author)) {
-                name
+            let channel = Channel(id: channelId, name: comment.author.hasPrefix("@") ? String(comment.author.dropFirst()) : comment.author)
+            if isPost {
+                // Post comments are in a sheet, which has nowhere to push a page: close it first.
+                Button {
+                    dismiss()
+                    appState.path.append(channel)
+                } label: { name }
+                .buttonStyle(.plain)
+                .clickable()
+            } else {
+                NavigationLink(value: channel) { name }
+                    .buttonStyle(.plain)
+                    .clickable()
             }
-            .buttonStyle(.plain)
-            .clickable()
         } else {
             name
         }

@@ -22,6 +22,7 @@ import io.github.aedev.flow.data.shorts.spreadChannels
 import io.github.aedev.flow.data.subscriptions.ChannelCollabIndex
 import io.github.aedev.flow.data.subscriptions.ChannelRssClient
 import io.github.aedev.flow.data.subscriptions.ChannelUploadsClient
+import io.github.aedev.flow.data.subscriptions.PostsChannel
 import io.github.aedev.flow.data.subscriptions.SubscriptionFeedRepository
 import io.github.aedev.flow.data.subscriptions.SubscriptionLengthTopUp
 import io.github.aedev.flow.data.subscriptions.SubscriptionPostsRepository
@@ -51,6 +52,9 @@ import kotlinx.coroutines.launch
 
 /** Android keeps fifteen channels in Quick access (SubscriptionsFeedEffects.kt). */
 private const val QUICK_ACCESS_LIMIT = 15
+
+/** SubscriptionPostsPagingSource.CHANNELS_PER_PAGE. */
+private const val POSTS_CHANNELS_PER_ROUND = 8
 
 class SharedSubscription(val id: String, val name: String, val thumbnailUrl: String)
 
@@ -121,6 +125,17 @@ class SharedSubscriptionsState(
     val failedChannelNames: List<String>,
     val hasHeldVideos: Boolean,
     val refreshesWhenOpened: Boolean,
+    /** The channels the Posts view reads under the selected chip; null for every one. */
+    val postsScope: List<String>?,
+)
+
+/** One round of the Posts view: eight channels' recent posts, newest first. */
+class SharedPostsRound(
+    val posts: List<SharedPost>,
+    /** The round to ask for next, or -1 after the last. */
+    val nextRound: Int,
+    /** True when none of the round's channels could be read. */
+    val allFailed: Boolean,
 )
 
 class SharedSubscriptionsObserver internal constructor(private val job: Job) {
@@ -157,6 +172,7 @@ object FlowSubscriptions {
             )
         val posts = SubscriptionPostsRepository(repository, feed)
         val blocked = MutableStateFlow(emptySet<String>())
+        var postsChannels = emptyList<PostsChannel>()
         val watched = SubscriptionWatchedVideos(WatchProgressStore(history), preferences, database)
 
         suspend fun exclusions(): FeedExclusions {
@@ -264,6 +280,28 @@ object FlowSubscriptions {
                 }.sortedByDescending { it.timestamp }
         return spreadChannels(reels, Video::channelId).map(::feedVideo)
     }
+
+    /**
+     * Android's SubscriptionPostsPagingSource: the subscribed channels in [scope], most active
+     * first, eight to a round. Start at round 0.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun postsRound(scope: List<String>?, round: Int): SharedPostsRound {
+        val engine = engine
+        if (round == 0) engine.postsChannels = engine.posts.channels(scope?.toSet(), engine.exclusions())
+        val batch = engine.postsChannels.drop(round * POSTS_CHANNELS_PER_ROUND).take(POSTS_CHANNELS_PER_ROUND)
+        if (batch.isEmpty()) return SharedPostsRound(emptyList(), nextRound = -1, allFailed = false)
+        val result = engine.posts.recentPosts(batch)
+        val more = (round + 1) * POSTS_CHANNELS_PER_ROUND < engine.postsChannels.size
+        return SharedPostsRound(
+            posts = result.posts.map { sharedPost(it.post.copy(authorChannelId = it.channelId)) },
+            nextRound = if (more) round + 1 else -1,
+            allFailed = result.allFailed,
+        )
+    }
+
+    /** So the next round 0 fetches every channel again. */
+    fun forgetCachedPosts() = engine.posts.invalidate()
 
     /** Call after the app changed one of the settings in UserDefaults. */
     fun settingsChanged() = PlayerPreferences.settingsChanged()
@@ -448,6 +486,7 @@ object FlowSubscriptions {
                 failedChannelNames = state.failedChannelNames,
                 hasHeldVideos = state.hasHeldVideos,
                 refreshesWhenOpened = state.refreshWhenOpened,
+                postsScope = state.selectedGroupScope()?.toList(),
             ).also { last = key to it }
         }
     }

@@ -83,21 +83,32 @@ enum SharedEngine {
             avatarUrl: channel.thumbnailURL?.absoluteString ?? "",
             continuation: continuation
         )
-        let posts = page.posts.map { post in
-            ChannelPost(
-                id: post.id,
-                authorName: post.authorName,
-                avatarURL: URL(string: post.authorAvatarUrl),
-                text: post.text,
-                imageURLs: post.imageUrls.compactMap(URL.init(string:)),
-                video: post.video.map(video(from:)),
-                pollChoices: post.pollChoices,
-                likeText: post.likeCountText,
-                commentText: post.commentCountText,
-                publishedText: post.publishedTimeText
-            )
-        }
-        return (posts, page.continuation)
+        return (page.posts.map(post(from:)), page.continuation)
+    }
+
+    static func post(from post: SharedPost) -> ChannelPost {
+        ChannelPost(
+            id: post.id,
+            authorName: post.authorName,
+            authorChannelId: post.authorChannelId,
+            avatarURL: URL(string: post.authorAvatarUrl),
+            text: post.text,
+            imageURLs: post.imageUrls.compactMap(URL.init(string:)),
+            video: post.video.map(video(from:)),
+            pollChoices: post.pollChoices,
+            likeText: post.likeCountText,
+            commentText: post.commentCountText,
+            publishedText: post.publishedTimeText,
+            commentsParams: post.commentsParams
+        )
+    }
+
+    static func postComments(_ post: ChannelPost) async throws -> CoreCommentsPage {
+        commentsPage(from: try await FlowYouTube.shared.postComments(postId: post.id, params: post.commentsParams))
+    }
+
+    static func postCommentsContinuation(_ token: String) async throws -> CoreCommentsPage {
+        commentsPage(from: try await FlowYouTube.shared.postCommentsContinuation(token: token))
     }
 
     /// Everything about one Short that the feed leaves out; nil when YouTube won't say.

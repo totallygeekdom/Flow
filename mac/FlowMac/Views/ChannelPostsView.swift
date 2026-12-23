@@ -5,6 +5,7 @@ import FlowCore
 struct ChannelPost: Identifiable {
     let id: String
     let authorName: String
+    let authorChannelId: String
     let avatarURL: URL?
     let text: String
     let imageURLs: [URL]
@@ -13,6 +14,7 @@ struct ChannelPost: Identifiable {
     let likeText: String
     let commentText: String
     let publishedText: String
+    let commentsParams: String
 }
 
 /// Opens a channel's community posts, pushed like a video or playlist.
@@ -87,8 +89,11 @@ struct ChannelPostsView: View {
     }
 }
 
-private struct PostCard: View {
+struct PostCard: View {
     let post: ChannelPost
+    /// Set where the author isn't the page you're on.
+    var opensAuthor = false
+    @State private var showsComments = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -101,7 +106,15 @@ private struct PostCard: View {
                 .frame(width: 36, height: 36)
                 .clipShape(Circle())
                 VStack(alignment: .leading) {
-                    Text(post.authorName).fontWeight(.semibold)
+                    if opensAuthor && !post.authorChannelId.isEmpty {
+                        NavigationLink(value: Channel(id: post.authorChannelId, name: post.authorName, thumbnailURL: post.avatarURL)) {
+                            Text(post.authorName).fontWeight(.semibold)
+                        }
+                        .buttonStyle(.plain)
+                        .clickable()
+                    } else {
+                        Text(post.authorName).fontWeight(.semibold)
+                    }
                     Text(post.publishedText).font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -136,12 +149,86 @@ private struct PostCard: View {
             }
             HStack(spacing: 14) {
                 if !post.likeText.isEmpty { Label(post.likeText, systemImage: "hand.thumbsup") }
-                if !post.commentText.isEmpty { Label(post.commentText, systemImage: "bubble.left") }
+                Button { showsComments = true } label: {
+                    Label(post.commentText.isEmpty ? "Comments" : post.commentText, systemImage: "bubble.left")
+                }
+                .buttonStyle(.plain)
+                .clickable()
+                .tooltip("Comments")
+                if let link = URL(string: "https://www.youtube.com/post/\(post.id)") {
+                    ShareLink(item: link) { Image(systemName: "square.and.arrow.up") }
+                        .buttonStyle(.plain)
+                        .tooltip("Share")
+                }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
         }
         .padding()
         .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+        .sheet(isPresented: $showsComments) { PostCommentsSheet(post: post) }
+    }
+}
+
+/// The comments under a community post, a page at a time.
+private struct PostCommentsSheet: View {
+    let post: ChannelPost
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var comments: [Comment] = []
+    @State private var nextToken: String?
+    @State private var isLoading = true
+    @State private var failed = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Comments").font(.title3.bold())
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(comments) { CommentRow(comment: $0, isShort: false, isPost: true) }
+                    if isLoading {
+                        ProgressView().frame(maxWidth: .infinity).padding()
+                    } else if failed {
+                        Text("Couldn't load comments.").foregroundStyle(.secondary)
+                    } else if let nextToken {
+                        LoadMoreRow { await more(nextToken) }.id(nextToken)
+                    } else if comments.isEmpty {
+                        Text("No comments").foregroundStyle(.secondary)
+                    }
+                }
+                .padding()
+            }
+        }
+        .frame(width: 560, height: 560)
+        .task {
+            do {
+                let page = try await SharedEngine.postComments(post)
+                comments = page.comments
+                nextToken = page.continuation
+            } catch {
+                if Task.isCancelled { return }
+                failed = true
+            }
+            isLoading = false
+        }
+    }
+
+    private func more(_ token: String) async {
+        do {
+            let page = try await SharedEngine.postCommentsContinuation(token)
+            var seen = Set(comments.map(\.id))
+            comments += page.comments.filter { seen.insert($0.id).inserted }
+            nextToken = page.comments.isEmpty ? nil : page.continuation
+        } catch is CancellationError {
+        } catch {
+            nextToken = nil
+            failed = true
+        }
     }
 }

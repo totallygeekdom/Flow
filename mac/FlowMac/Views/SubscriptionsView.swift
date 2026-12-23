@@ -11,6 +11,9 @@ struct SubscriptionsView: View {
     @Environment(DownloadManager.self) private var downloads
     @AppStorage("subsSearchOpensGlobal") private var searchOpensGlobal = false
     @State private var isManaging = false
+    @State private var showsPosts = false
+    /// Raised by Refresh in the Posts view, to fetch them again.
+    @State private var postsReload = 0
 
     private var model: SubscriptionsModel { library.subscriptions }
     private var state: SubscriptionsModel.State { library.subscriptions.state }
@@ -25,6 +28,8 @@ struct SubscriptionsView: View {
                 )
             } else if isManaging {
                 SubscriptionsManageView { isManaging = false }
+            } else if showsPosts && state.showsPostsChip {
+                SubscriptionPostsView(scope: state.postsScope, reload: postsReload) { header }
             } else {
                 feed
             }
@@ -38,7 +43,12 @@ struct SubscriptionsView: View {
                 if searchOpensGlobal { appState.selectedSection = .search } else { isManaging = true }
             }
             IconButton("Refresh", systemImage: "arrow.clockwise", shortcut: "⌘R") {
-                model.refreshEverything()
+                if showsPosts && state.showsPostsChip {
+                    model.forgetCachedPosts()
+                    postsReload += 1
+                } else {
+                    model.refreshEverything()
+                }
             }
             .keyboardShortcut("r", modifiers: .command)
             .disabled(state.isLoading)
@@ -110,6 +120,10 @@ struct SubscriptionsView: View {
             Divider()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    if state.showsPostsChip {
+                        chip("Posts", isSelected: showsPosts) { showsPosts.toggle() }
+                        Divider().frame(height: 18)
+                    }
                     if state.showsAllChip {
                         chip("All", isSelected: state.selectedChip == nil) { model.selectGroup(nil) }
                     }

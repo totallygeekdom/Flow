@@ -215,6 +215,20 @@ object FlowYouTube {
         return SharedPostPage(page.posts.map(::sharedPost), page.continuation)
     }
 
+    /** A community post's first page of comments, from [SharedPost.id] and [SharedPost.commentsParams]. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun postComments(postId: String, params: String): SharedCommentPage {
+        val page = YouTube.communityPostComments(postId, params.ifEmpty { null }).getOrThrow()
+        return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, null)
+    }
+
+    /** The next page of a post's comments, or the replies under one of them. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun postCommentsContinuation(token: String): SharedCommentPage {
+        val page = YouTube.communityPostCommentsContinuation(token).getOrThrow()
+        return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, null)
+    }
+
     /** Replies under a comment, from [SharedComment.repliesToken], or their next page. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun commentReplies(token: String): SharedCommentPage {
@@ -373,6 +387,8 @@ class SharedPost(
     val likeCountText: String,
     val commentCountText: String,
     val publishedTimeText: String,
+    /** What [FlowYouTube.postComments] needs besides the id. */
+    val commentsParams: String,
 )
 
 internal fun sharedPost(post: CommunityPost): SharedPost {
@@ -389,6 +405,7 @@ internal fun sharedPost(post: CommunityPost): SharedPost {
         likeCountText = post.likeCountText,
         commentCountText = post.commentCountText,
         publishedTimeText = post.publishedTimeText,
+        commentsParams = post.commentEndpointParams.orEmpty(),
     )
 }
 

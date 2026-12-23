@@ -53,6 +53,8 @@ final class SubscriptionsModel {
         var failedChannelNames: [String] = []
         var hasHeldVideos = false
         var refreshesWhenOpened = true
+        /// The channels Posts reads under the selected chip; nil for every one.
+        var postsScope: [String]?
     }
 
     private(set) var state = State()
@@ -199,6 +201,17 @@ final class SubscriptionsModel {
         return (queue ?? []).map(Self.video)
     }
 
+    // MARK: Posts
+
+    /// Eight channels' recent posts; `next` is nil after the last round.
+    func posts(scope: [String]?, round: Int) async throws -> (posts: [ChannelPost], next: Int?, allFailed: Bool) {
+        let result = try await engine.postsRound(scope: scope, round: Int32(round))
+        let next = result.nextRound < 0 ? nil : Int(result.nextRound)
+        return (result.posts.map(SharedEngine.post(from:)), next, result.allFailed)
+    }
+
+    func forgetCachedPosts() { engine.forgetCachedPosts() }
+
     // MARK: From the shared code
 
     private static func video(_ shared: SharedFeedVideo) -> CoreVideo {
@@ -255,6 +268,7 @@ final class SubscriptionsModel {
         next.failedChannelNames = shared.failedChannelNames
         next.hasHeldVideos = shared.hasHeldVideos
         next.refreshesWhenOpened = shared.refreshesWhenOpened
+        next.postsScope = shared.postsScope
         state = next
     }
 }
