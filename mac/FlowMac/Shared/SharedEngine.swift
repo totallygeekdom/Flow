@@ -198,12 +198,6 @@ enum SharedEngine {
         return channelPage(page, channel: CoreChannel(id: id, name: knownName))
     }
 
-    /// The next page of a channel tab.
-    static func channelMore(_ channel: CoreChannel, tab: ChannelTab, token: String) async throws -> CoreChannelPage {
-        let page = try await FlowYouTube.shared.channelTab(channelId: channel.id, channelName: channel.name, tab: sharedTab(tab), continuation: token)
-        return channelPage(page, channel: channel)
-    }
-
     private static func sharedTab(_ tab: ChannelTab) -> SharedChannelTab {
         switch tab {
         case .videos: .videos

@@ -17,3 +17,8 @@ abstract class PagingSource<Key : Any, Value : Any> {
 }
 
 class PagingState<Key : Any, Value : Any>
+
+/** A loaded stretch of a feed; only what Android's watched filter does to one. */
+class PagingData<T : Any>(val items: List<T>)
+
+fun <T : Any> PagingData<T>.filter(predicate: (T) -> Boolean): PagingData<T> = PagingData(items.filter(predicate))

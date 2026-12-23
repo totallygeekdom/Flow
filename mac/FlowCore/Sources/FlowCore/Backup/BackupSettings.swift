@@ -73,6 +73,12 @@ public enum BackupSettings {
         .toggle("searchIsGridMode", "search_is_grid_mode"),
         .toggle("shortsContentEnabled", "shorts_content_enabled"),
         .toggle("searchShortsWhenHidden", "search_shorts_when_hidden"),
+        // Channel pages.
+        .toggle("channelIsGridView", "channel_is_grid_view"),
+        .toggle("channelOpensOnVideos", "channel_opens_on_videos"),
+        .toggle("channelShortsTabWhenHidden", "channel_shorts_tab_when_hidden"),
+        Rule(mac: "channelWatchFilter") { $0.strings?["channel_watch_filter"].map(Value.string) },
+        .toggle("hideMembersOnly", "hide_members_only"),
         Rule(mac: "watchedThreshold") { $0.strings?["watched_threshold"].map(Value.string) },
         Rule(mac: "homeFeedColumns") { $0.strings?["home_feed_columns"].map(Value.string) },
         Rule(mac: "watchActionOrder") { $0.strings?["watch_action_order"].map(Value.string) },

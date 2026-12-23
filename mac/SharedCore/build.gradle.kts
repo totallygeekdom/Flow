@@ -68,6 +68,13 @@ val storyboardFiles = listOf(
     "io/github/aedev/flow/ui/components/videoplayer/controls/SeekStripFrame.kt",
 )
 
+/** Android's channel page: which tabs show, how one pages and what the watched filter keeps. */
+val channelFiles = listOf(
+    "io/github/aedev/flow/data/paging/FeedTabPagingSource.kt",
+    "io/github/aedev/flow/data/paging/FeedWatchState.kt",
+    "io/github/aedev/flow/ui/screens/channel/ChannelScreenTab.kt",
+    "io/github/aedev/flow/ui/screens/channel/SectionTarget.kt",
+)
 /** Android's search: its filters, one page's rules and the history entries. FlowSearch is the Swift side. */
 val searchFiles = listOf(
     "io/github/aedev/flow/data/local/SearchFilter.kt",
@@ -153,7 +160,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles
 
 
 /**
@@ -178,6 +185,8 @@ val twinned = listOf(
 
 /** Java and Android imports, and the Mac stand-ins they're pointed at. */
 val compatImports = mapOf(
+    "androidx.paging.PagingData" to "io.github.aedev.flow.shared.compat.PagingData",
+    "androidx.paging.filter" to "io.github.aedev.flow.shared.compat.filter",
     "androidx.paging.PagingSource" to "io.github.aedev.flow.shared.compat.PagingSource",
     "androidx.paging.PagingState" to "io.github.aedev.flow.shared.compat.PagingState",
     "androidx.lifecycle.SavedStateHandle" to "io.github.aedev.flow.shared.compat.SavedStateHandle",

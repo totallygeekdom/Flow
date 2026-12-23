@@ -25,6 +25,19 @@ struct ChannelPosts: Hashable {
 struct ChannelPostsView: View {
     let channel: Channel
 
+    var body: some View {
+        ScrollView {
+            ChannelPostsList(channel: channel)
+        }
+        .pageSelection()
+        .navigationTitle("\(channel.name) Posts")
+    }
+}
+
+/// The posts themselves, for pages that scroll them along with something else.
+struct ChannelPostsList: View {
+    let channel: Channel
+
     @State private var posts: [ChannelPost] = []
     @State private var continuation: String?
     @State private var isLoading = true
@@ -33,7 +46,6 @@ struct ChannelPostsView: View {
     @State private var attempt = 0
 
     var body: some View {
-        ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 ForEach(posts) { PostCard(post: $0) }
                 if isLoading {
@@ -54,9 +66,6 @@ struct ChannelPostsView: View {
             .padding()
             .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
-        }
-        .pageSelection()
-        .navigationTitle("\(channel.name) Posts")
         .task(id: attempt) {
             guard posts.isEmpty else { return }
             errorMessage = nil
