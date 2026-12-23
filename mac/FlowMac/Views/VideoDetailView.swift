@@ -20,7 +20,8 @@ struct VideoDetailView: View {
     // Android's "Ambient glow" and "Ambient mode", both off by default.
     @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
     @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
-    @State private var showsChapters = false
+    /// The side panel that's open, if any.
+    @State private var panel: VideoPanel?
     @State private var descriptionOpen = false
     /// The one-column page folds comments to their latest one until you open them.
     @State private var commentsOpen = false
@@ -45,7 +46,7 @@ struct VideoDetailView: View {
     var body: some View {
         GeometryReader { geometry in
             if appState.isTheaterMode, isFullScreen {
-                player(openChapters: nil, openComments: nil)
+                player(openPanel: nil, openComments: nil)
             } else {
                 page(size: geometry.size)
             }
@@ -54,7 +55,7 @@ struct VideoDetailView: View {
         .navigationTitle(shown.title)
         // `.task(id:)` runs when the view appears and again if the id changes.
         .onChange(of: video.id) {
-            showsChapters = false
+            panel = nil
             descriptionOpen = false
             commentsOpen = false
         }
@@ -109,8 +110,8 @@ struct VideoDetailView: View {
     private func page(size: CGSize) -> some View {
         let wide = size.width >= 840
         let theater = appState.isTheaterMode
-        let chaptersOpen = showsChapters && hasChapters
-        let hasSide = wide && (showRelated || playerController.queue.isVisible || chaptersOpen)
+        let opened = openedPanel
+        let hasSide = wide && (showRelated || playerController.queue.isVisible || opened != nil)
         let sideWidth = min(max(size.width * 0.3, 320), 420)
         let mainWidth = size.width - 40 - (hasSide ? sideWidth + 20 : 0)
         // The player fills its column, but leaves the title in view.
@@ -120,17 +121,18 @@ struct VideoDetailView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     if theater {
-                        watchPlayer(proxy: proxy, folds: !wide).frame(height: height)
+                        watchPlayer(proxy: proxy, side: wide, theater: true).frame(height: height)
                     }
                     HStack(alignment: .top, spacing: 20) {
                         mainColumn(proxy: proxy, wide: wide, width: size.width, mainWidth: mainWidth,
                                    playerHeight: theater ? nil : height)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if hasSide {
-                            // As on the website, the queue and chapter list are about as tall as the video.
-                            let panel = max(min(mainWidth * 9 / 16, size.height - 150), 400)
-                            VStack(spacing: 12) { sideContent(asGrid: false, panelHeight: panel) }
+                            // As on the website, the queue and panels are about as tall as the video.
+                            let panelHeight = max(min(mainWidth * 9 / 16, size.height - 150), 400)
+                            VStack(spacing: 12) { sideContent(asGrid: false, panelHeight: panelHeight) }
                                 .frame(width: sideWidth)
+                                .id("panel")
                         }
                     }
                     .padding(20)
@@ -145,7 +147,7 @@ struct VideoDetailView: View {
                             playerHeight: CGFloat?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             if let playerHeight {
-                watchPlayer(proxy: proxy, folds: !wide)
+                watchPlayer(proxy: proxy, side: wide, theater: false)
                     .frame(height: playerHeight)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .background {
@@ -154,7 +156,7 @@ struct VideoDetailView: View {
                         }
                     }
             }
-            titleAndActions(width: mainWidth)
+            titleAndActions(width: mainWidth, openSave: wide ? { panel = .save } : nil)
             descriptionBox
             if !wide {
                 sideContent(asGrid: width >= 600, panelHeight: nil)
@@ -172,13 +174,20 @@ struct VideoDetailView: View {
         }
     }
 
-    private func watchPlayer(proxy: ScrollViewProxy, folds: Bool) -> some View {
-        player(
-            openChapters: {
-                showsChapters = true
-                // In one column the list is further down the page.
-                if folds { Task { withAnimation { proxy.scrollTo("chapters") } } }
-            },
+    /// [side] is whether there's a column for panels; without one the player opens popovers.
+    private func watchPlayer(proxy: ScrollViewProxy, side: Bool, theater: Bool) -> some View {
+        let open: (VideoPanel) -> Void = { wanted in
+            if wanted == .queue {
+                panel = nil
+                queueOpen = true
+            } else {
+                panel = wanted
+            }
+            // In theater mode the column is below the player, so bring it into view.
+            if theater { Task { withAnimation { proxy.scrollTo("panel", anchor: .top) } } }
+        }
+        return player(
+            openPanel: side ? open : nil,
             openComments: showsComments ? {
                 commentsOpen = true
                 withAnimation { proxy.scrollTo("comments", anchor: .top) }
@@ -186,13 +195,13 @@ struct VideoDetailView: View {
         )
     }
 
-    private func player(openChapters: (() -> Void)?, openComments: (() -> Void)?) -> some View {
+    private func player(openPanel: ((VideoPanel) -> Void)?, openComments: (() -> Void)?) -> some View {
         ZStack {
             if ambientMode {
                 AmbientPicture().clipped()
             }
             PlayerSurface(playerController: playerController, clearBackground: ambientMode)
-            PlayerOverlay(title: shown.title, openChapters: openChapters, openComments: openComments)
+            PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments)
             if playerController.isLoading {
                 ProgressView().controlSize(.large)
             } else if let message = playerController.errorMessage {
@@ -203,17 +212,36 @@ struct VideoDetailView: View {
         .background(.black)
     }
 
-    /// The queue, then chapters when open, then related videos.
+    /// The open panel, unless it's a chapter list this video doesn't have.
+    private var openedPanel: VideoPanel? {
+        panel == .chapters && !hasChapters ? nil : panel
+    }
+
+    /// The open panel, or the queue when none is, with related videos below. In one column
+    /// ([panelHeight] nil) the queue stays where it is.
     @ViewBuilder
     private func sideContent(asGrid: Bool, panelHeight: CGFloat?) -> some View {
-        QueueColumn(height: panelHeight ?? 400)
-        if showsChapters, hasChapters {
-            ChaptersPanel { showsChapters = false }
+        if openedPanel == nil || panelHeight == nil {
+            QueueColumn(height: panelHeight ?? 400)
+        }
+        if let opened = openedPanel {
+            panelView(opened)
                 .frame(height: panelHeight ?? 440)
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
-                .id("chapters")
         }
         upNext(asGrid: asGrid)
+    }
+
+    @ViewBuilder
+    private func panelView(_ opened: VideoPanel) -> some View {
+        switch opened {
+        case .queue: EmptyView()
+        case .chapters: ChaptersPanel { panel = nil }
+        case .save: SavePanel(video: shown) { panel = nil }
+        case .sleepTimer: SleepTimerSidePanel { panel = nil }
+        case .settings(let page):
+            PlayerSettingsPanel(page: page, open: { panel = .settings($0) }, onClose: { panel = nil })
+        }
     }
 
     private var descriptionText: String? {
@@ -230,18 +258,18 @@ struct VideoDetailView: View {
 
     /// The title, then the channel on the left and the buttons on the right.
     @ViewBuilder
-    private func titleAndActions(width: CGFloat) -> some View {
+    private func titleAndActions(width: CGFloat, openSave: (() -> Void)?) -> some View {
         Text(shown.title)
             .font(.title2.bold())
             .selectableText()
         if width >= 640 {
             HStack(spacing: 16) {
                 channelRow
-                actions.frame(maxWidth: .infinity, alignment: .trailing)
+                actions(openSave: openSave).frame(maxWidth: .infinity, alignment: .trailing)
             }
         } else {
             channelRow
-            actions.frame(maxWidth: .infinity, alignment: .leading)
+            actions(openSave: openSave).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -297,7 +325,7 @@ struct VideoDetailView: View {
             HStack {
                 Text("Chapters").font(.headline)
                 Spacer()
-                Button("View all") { showsChapters = true }
+                Button("View all") { panel = .chapters }
                     .buttonStyle(.link)
                     .clickable()
             }
@@ -413,11 +441,12 @@ struct VideoDetailView: View {
 
     private func compact(_ count: Int) -> String { count.formatted(.number.notation(.compactName)) }
 
-    private var actions: some View {
+    private func actions(openSave: (() -> Void)?) -> some View {
         WatchActionRow(
             video: shown,
             isLive: playerController.info?.video.id == shown.id && playerController.info?.isLive == true,
-            likeDislike: likeDislike
+            likeDislike: likeDislike,
+            openSave: openSave
         )
     }
 

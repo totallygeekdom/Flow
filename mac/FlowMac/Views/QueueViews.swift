@@ -101,7 +101,7 @@ struct QueuePanel: View {
                 }
                 .foregroundStyle(controller.repeatMode == .off ? Color.primary : .accentColor)
                 if let onCollapse {
-                    IconButton("Hide queue", systemImage: "chevron.up", action: onCollapse)
+                    IconButton("Close queue", systemImage: "xmark", action: onCollapse)
                 }
             }
             .buttonStyle(.borderless)

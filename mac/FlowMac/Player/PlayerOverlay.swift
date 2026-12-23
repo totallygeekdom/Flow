@@ -28,8 +28,8 @@ struct PlayerOverlay: View {
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     let title: String
-    /// Opens the chapter list beside the video. Nil when there's no room, so it opens over the player.
-    var openChapters: (() -> Void)?
+    /// Opens a panel beside the video. Nil when there's no side column, so it opens over the player.
+    var openPanel: ((VideoPanel) -> Void)?
     /// Opens the comments beside (or under) the video. Nil when the video has none to open.
     var openComments: (() -> Void)?
 
@@ -228,7 +228,7 @@ struct PlayerOverlay: View {
     /// The current chapter's name; click it for the list of chapters.
     private func chapterPill(_ chapter: Chapter) -> some View {
         Button {
-            if let openChapters { openChapters() } else { showsChapters = true }
+            if let openPanel { openPanel(.chapters) } else { showsChapters = true }
         } label: {
             HStack(spacing: 4) {
                 Text(chapter.title).lineLimit(1)
@@ -312,12 +312,26 @@ struct PlayerOverlay: View {
         HStack(spacing: 14) {
             // The way to the queue in full screen and theater mode, where the page's card is hidden.
             if controller.queue.isVisible {
-                IconButton("Playlist queue", systemImage: "list.triangle") { showsQueue = true }
+                IconButton("Playlist queue", systemImage: "list.triangle") {
+                    if let openPanel { openPanel(.queue) } else { showsQueue = true }
+                }
                     .popover(isPresented: $showsQueue) { QueuePanel().environment(\.colorScheme, .dark) }
             }
-            playerMenu
+            if let openPanel {
+                Button { openPanel(.settings(.main)) } label: {
+                    Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
+                }
+                .tooltip("Player Settings")
+            } else {
+                playerMenu
+            }
 
-            if captionsButton, !controller.captionTracks.isEmpty {
+            if captionsButton, !controller.captionTracks.isEmpty, let openPanel {
+                Button { openPanel(.settings(.captions)) } label: {
+                    Image(systemName: controller.selectedCaption == nil ? "captions.bubble" : "captions.bubble.fill")
+                }
+                .tooltip("Captions")
+            } else if captionsButton, !controller.captionTracks.isEmpty {
                 Menu {
                     captionChoices
                 } label: {
@@ -343,7 +357,9 @@ struct PlayerOverlay: View {
             }
 
             if sleepTimerButton {
-                Button { showsSleepTimer = true } label: {
+                Button {
+                    if let openPanel { openPanel(.sleepTimer) } else { showsSleepTimer = true }
+                } label: {
                     Image(systemName: controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
                 }
                 .tooltip("Sleep Timer")
@@ -429,7 +445,10 @@ struct PlayerOverlay: View {
                 Text("\(controller.rate.formatted())×").font(.caption.weight(.semibold))
             }
         }
-        if speedSlider {
+        if let openPanel {
+            Button { openPanel(.settings(.speed)) } label: { label }
+                .tooltip("Playback Speed")
+        } else if speedSlider {
             Button { showsSpeed = true } label: { label }
                 .tooltip("Playback Speed")
                 .popover(isPresented: $showsSpeed) { SpeedSliderPanel() }
