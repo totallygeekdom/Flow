@@ -74,7 +74,10 @@ struct SearchSuggestionsPanel: View {
                 .frame(maxWidth: .infinity)
             }
             .confirmationDialog("Clear Search History?", isPresented: $confirmingClear) {
-                Button("Clear", role: .destructive) { stored = "" }
+                Button("Clear", role: .destructive) {
+                    stored = ""
+                    Recap.searchHistoryCleared()
+                }
             } message: {
                 Text("Permanently delete all search history.")
             }

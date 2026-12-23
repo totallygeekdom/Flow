@@ -42,6 +42,9 @@ enum Recap {
 
     static func searched(_ query: String?) { shared.searched(query: query) }
 
+    /// The recap forgets the words you searched for, keeping only how many searches.
+    static func searchHistoryCleared() { shared.searchHistoryCleared() }
+
     static func months() async -> [String] { (try? await shared.months()) ?? [] }
 
     static func summary(_ period: String) async -> SharedRecap? { try? await shared.summary(period: period) }
