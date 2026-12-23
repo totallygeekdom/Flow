@@ -99,7 +99,8 @@ enum SharedRecommendations {
             viewCount: Int64(video.viewCount ?? 0),
             uploadDate: video.publishedText ?? "",
             isShort: video.isShort,
-            isLive: false
+            isLive: false,
+            channelThumbnailUrl: video.channelThumbnailURL?.absoluteString ?? ""
         )
     }
 }

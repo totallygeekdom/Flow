@@ -234,8 +234,9 @@ final class LibraryModel {
     func isInWatchLater(_ video: Video) -> Bool { data.isInWatchLater(video.id) }
     func isSaved(_ playlist: Playlist) -> Bool { data.isSaved(playlist.id) }
 
-    func toggleLike(_ video: Video, description: String? = nil) {
-        if data.toggleLike(video) {
+    /// `learns` is false for Shorts: Android records no recommendation signal for a Short's like.
+    func toggleLike(_ video: Video, description: String? = nil, learns: Bool = true) {
+        if data.toggleLike(video), learns {
             learn(.liked, video: video, description: description)
             homeIsStale = true
         }

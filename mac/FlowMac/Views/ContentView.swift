@@ -54,37 +54,30 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .navigationDestination(for: Video.self) { video in
-                    VideoDetailView(video: video)
+                    VideoDetailView(video: video).modifier(SwipeBackPage())
                 }
                 .navigationDestination(for: Channel.self) { channel in
-                    ChannelView(channel: channel)
+                    ChannelView(channel: channel).modifier(SwipeBackPage())
                 }
                 .navigationDestination(for: Playlist.self) { playlist in
-                    PlaylistView(playlist: playlist)
+                    PlaylistView(playlist: playlist).modifier(SwipeBackPage())
                 }
                 .navigationDestination(for: UserPlaylist.self) { playlist in
-                    UserPlaylistView(playlistId: playlist.id)
+                    UserPlaylistView(playlistId: playlist.id).modifier(SwipeBackPage())
                 }
                 .navigationDestination(for: ChannelPosts.self) { posts in
-                    ChannelPostsView(channel: posts.channel)
+                    ChannelPostsView(channel: posts.channel).modifier(SwipeBackPage())
                 }
                 .navigationDestination(for: ExploreSeeAll.self) { seeAll in
-                    ExploreSeeAllView(seeAll: seeAll)
+                    ExploreSeeAllView(seeAll: seeAll).modifier(SwipeBackPage())
                 }
                 .navigationDestination(for: ShortsSelection.self) { selection in
-                    ShortsPlayerView(selection: selection)
+                    ShortsPlayerView(selection: selection).modifier(SwipeBackPage())
                 }
             }
             // Pages with little on them (empty or loading) must still fill the window, or the
             // stack shrinks to fit them and takes the mini player along.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The page follows a back swipe (see BackGesture), with the page before it underneath.
-            // It only needs to be opaque while it's sliding.
-            .background(appState.swipeOffset > 0 ? Color(nsColor: .windowBackgroundColor) : .clear)
-            .shadow(color: .black.opacity(appState.swipeOffset > 0 ? 0.25 : 0), radius: 12)
-            .offset(x: appState.swipeOffset)
-            .background { pageUnderneath }
-            .clipped()
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)
             .onChange(of: appState.selectedSection) { appState.path = NavigationPath() }
@@ -131,12 +124,32 @@ struct ContentView: View {
     }
 }
 
-extension ContentView {
-    /// What shows while a back swipe slides the current page away: the section's own page
-    /// when you're one level in, which is the usual Home → video case. Deeper (or in
-    /// Search, whose results would start blank) it's just the window background.
-    @ViewBuilder
-    fileprivate var pageUnderneath: some View {
+/// Slides a pushed page with a back swipe, with the page before it showing underneath.
+///
+/// This has to sit on each page itself: on macOS the navigation stack's pages are hosted
+/// by AppKit, and an `.offset` around the whole stack changes nothing you can see.
+private struct SwipeBackPage: ViewModifier {
+    @Environment(AppState.self) private var appState
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Opaque only while sliding, so the page looks as usual otherwise.
+            .background(appState.swipeOffset > 0 ? Color(nsColor: .windowBackgroundColor) : .clear)
+            .shadow(color: .black.opacity(appState.swipeOffset > 0 ? 0.25 : 0), radius: 12)
+            .offset(x: appState.swipeOffset)
+            .background { PageUnderneath() }
+            .clipped()
+    }
+}
+
+/// What shows while a back swipe slides the current page away: the section's own page
+/// when you're one level in, which is the usual Home → video case. Deeper (or in
+/// Search, whose results would start blank) it's just the window background.
+private struct PageUnderneath: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
         if appState.swipeOffset > 0 {
             ZStack {
                 Color(nsColor: .windowBackgroundColor)
