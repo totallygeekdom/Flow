@@ -128,23 +128,22 @@ struct NotesView: View {
                 }
             }
             ForEach(notes) { note in
-                Button {
+                HStack(spacing: 8) {
+                    if selecting {
+                        Image(systemName: selection.contains(note.id) ? "checkmark.circle.fill" : "circle")
+                    }
+                    row(note)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
                     if selecting {
                         if selection.remove(note.id) == nil { selection.insert(note.id) }
                     } else {
                         openKey = note.id
                     }
-                } label: {
-                    HStack(spacing: 8) {
-                        if selecting {
-                            Image(systemName: selection.contains(note.id) ? "checkmark.circle.fill" : "circle")
-                        }
-                        row(note)
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isButton)
                 .clickable()
                 .listRowBackground(note.id == open ? Color.accentColor.opacity(0.18) : nil)
                 .contextMenu {
@@ -162,9 +161,24 @@ struct NotesView: View {
         HStack(alignment: .top, spacing: 8) {
             thumbnail(note, width: note.kind == .video ? 80 : 45)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title(note)).font(.headline).lineLimit(1)
-                Text(note.text).foregroundStyle(.secondary).lineLimit(2)
+                Text(title(note)).font(.headline).lineLimit(2)
+                if let byline = note.kind == .video ? note.info.channelName : "Channel note", !byline.isEmpty {
+                    Text(byline).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
                 Text(edited(note)).font(.caption).foregroundStyle(.tertiary)
+                let times = selecting || reordering ? [] : Array(NoteTime.all(in: note).prefix(3))
+                if !times.isEmpty {
+                    HStack {
+                        ForEach(times) { time in
+                            Button(clock(time.seconds), systemImage: "play.fill") { play(note, at: time.seconds) }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .help("Play from \(clock(time.seconds))")
+                                .clickable()
+                        }
+                    }
+                }
+                Text(note.text).foregroundStyle(.secondary).lineLimit(2)
             }
         }
     }
@@ -197,12 +211,33 @@ struct NotesView: View {
                     Button("All notes", systemImage: "chevron.left") { openKey = nil }
                         .buttonStyle(.link)
                 }
+                if note.kind == .video {
+                    Button { play(note, at: nil) } label: {
+                        AsyncImage(url: note.info.thumbnailURL) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            Color.secondary.opacity(0.2)
+                        }
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .frame(maxWidth: 420)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Play")
+                    .clickable()
+                }
                 HStack(alignment: .top, spacing: 12) {
-                    thumbnail(note, width: note.kind == .video ? 80 : 45)
+                    if note.kind == .channel { thumbnail(note, width: 45) }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title(note)).font(.title3.bold())
-                        if let line = note.kind == .video ? note.info.channelName : note.info.subscriberText {
-                            Text(line).foregroundStyle(.secondary)
+                        if note.kind == .video, let name = note.info.channelName, !name.isEmpty {
+                            Button(name) { openChannel(note) }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.secondary)
+                                .disabled(note.info.channelId == nil)
+                                .clickable()
+                        } else if let subscribers = note.info.subscriberText {
+                            Text(subscribers).foregroundStyle(.secondary)
                         }
                         Text(edited(note)).font(.caption).foregroundStyle(.tertiary)
                     }
@@ -218,7 +253,7 @@ struct NotesView: View {
                 }
                 HStack {
                     if note.kind == .video {
-                        Button("Play", systemImage: "play.fill") { play(note, at: nil) }
+                        Button("Resume", systemImage: "play.fill") { play(note, at: nil) }
                             .buttonStyle(.borderedProminent)
                     } else {
                         Button("Open Channel", systemImage: "person.crop.circle") { openChannel(note) }
@@ -248,7 +283,22 @@ struct NotesView: View {
                     }
                 }
                 Text("Note").font(.headline)
-                Text(note.text).textSelection(.enabled)
+                if note.kind == .video {
+                    // Times in the text play from there, as on Android.
+                    Text(LinkedText.attributed(note.text))
+                        .textSelection(.enabled)
+                        .environment(\.openURL, OpenURLAction { url in
+                            guard url.scheme == LinkedText.seekScheme, let seconds = Double(url.host() ?? "")
+                            else { return .systemAction }
+                            play(note, at: seconds)
+                            return .handled
+                        })
+                } else {
+                    Text(LinkedText.attributed(note.text)).textSelection(.enabled)
+                        .environment(\.openURL, OpenURLAction { url in
+                            url.scheme == LinkedText.seekScheme ? .discarded : .systemAction
+                        })
+                }
             }
             .padding()
             .frame(maxWidth: 720, alignment: .leading)
@@ -259,7 +309,7 @@ struct NotesView: View {
     @ViewBuilder
     private func menuItems(_ note: Note) -> some View {
         Button("Copy Note") { copy(note.text) }
-        if note.info.channelId != nil {
+        if note.kind == .video && note.info.channelId != nil {
             Button("Go to Channel") { openChannel(note) }
         }
         ShareLink("Share…", item: Note.shareText([note]))

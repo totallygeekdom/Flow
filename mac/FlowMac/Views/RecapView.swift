@@ -101,15 +101,26 @@ struct RecapView: View {
             clockCard(recap)
             if span == .month { calendarCard(recap) }
             weekdayCard(recap)
-            ranked("Top channels", recap.topChannels, unit: "view")
-            ranked("Most watched videos", recap.topVideos, unit: "time")
+            ranked("Top channels", Array(recap.topChannels.prefix(5)), unit: "view")
+            ranked("Most watched videos", Array(recap.topVideos.prefix(5)), unit: "time")
             if !recap.topTopics.isEmpty { topics(recap) }
             formats(recap)
-            discoveries(recap)
-            passedOn(recap)
+            if !recap.discoveredChannels.isEmpty { discoveries(recap) }
+            if recap.dislikes > 0 || recap.notInterested > 0 || recap.blocked > 0 || !recap.skippedVideos.isEmpty {
+                passedOn(recap)
+            }
             libraryCard(recap)
             if recap.sponsorSavedMs > 0 {
-                card("Time SponsorBlock saved you") { number(spent(recap.sponsorSavedMs), "Skipped for you") }
+                card("Time SponsorBlock saved you") {
+                    number(spent(recap.sponsorSavedMs), "Skipped for you")
+                    ForEach(recap.sponsorByCategory, id: \.id) { category in
+                        HStack {
+                            Text(SponsorCategory.title(category.id))
+                            Spacer()
+                            Text(spent(category.durationMs)).foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
             if span == .all { historyCard }
         }
@@ -199,7 +210,8 @@ struct RecapView: View {
             bars = (1...daysInMonth(month)).map { Bar(id: $0, label: "\($0)", value: Double(byDay[$0] ?? 0) / 60_000) }
         } else {
             let byMonth = Dictionary(recap.days.map { (String($0.date.prefix(7)), $0.watchedMs) }, uniquingKeysWith: +)
-            let keys = span == .year ? (1...12).map { "\(year)-\(String(format: "%02d", $0))" } : byMonth.keys.sorted()
+            let keys = span == .year ? (1...12).map { "\(year)-\(String(format: "%02d", $0))" }
+                                     : lastTwelveMonths(to: byMonth.keys.max() ?? month)
             bars = keys.enumerated().map { Bar(id: $0.offset, label: monthName($0.element, year: span == .all),
                                                value: Double(byMonth[$0.element] ?? 0) / 3_600_000) }
         }
@@ -236,7 +248,7 @@ struct RecapView: View {
         let most = Double(max(byDay.values.max() ?? 1, 1))
         // How many blank squares come before the 1st, in a week that starts on Monday.
         let lead = day(month + "-01").map { (Calendar.current.component(.weekday, from: $0) + 5) % 7 } ?? 0
-        return card("Your calendar") {
+        return card("Your calendar", subtitle: counted(byDay.values.filter { $0 > 0 }.count, "day")) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
                 ForEach(0..<(lead + daysInMonth(month)), id: \.self) { index in
                     let number = index - lead + 1
@@ -324,39 +336,43 @@ struct RecapView: View {
     }
 
     private func formats(_ recap: SharedRecap) -> some View {
-        card("How you watch") {
-            HStack(spacing: 32) {
-                number("\(recap.longViews)", "Videos")
-                number("\(recap.shortViews)", "Shorts")
-                number("\(recap.liveViews)", "Live")
+        let shares = [Bar(id: 0, label: "Videos", value: Double(recap.longMs)),
+                      Bar(id: 1, label: "Shorts", value: Double(recap.shortMs)),
+                      Bar(id: 2, label: "Live", value: Double(recap.liveMs))].filter { $0.value > 0 }
+        return card("How you watch") {
+            HStack(spacing: 16) {
+                Chart(shares) { share in
+                    SectorMark(angle: .value("Time", share.value), innerRadius: .ratio(0.6))
+                        .foregroundStyle(by: .value("Kind", share.label))
+                }
+                .chartLegend(.hidden)
+                .frame(width: 100, height: 100)
+                VStack(alignment: .leading) {
+                    ForEach(shares) { share in
+                        Text("\(share.label) · \(spent(Int64(share.value)))")
+                    }
+                }
             }
         }
     }
 
     private func discoveries(_ recap: SharedRecap) -> some View {
         card("New to you") {
-            if recap.discoveredChannels.isEmpty {
-                Text("No new channels this time").foregroundStyle(.secondary)
-            } else {
-                Text(counted(recap.discoveredChannels.count, "new channel")).foregroundStyle(.secondary)
-                rankedRows(Array(recap.discoveredChannels.prefix(10)), unit: "view")
-            }
+            Text(counted(recap.discoveredChannels.count, "new channel")).font(.subheadline.bold())
+            Text(recap.discoveredChannels.prefix(8).map(\.name).joined(separator: ", ")).foregroundStyle(.secondary)
         }
     }
 
     private func passedOn(_ recap: SharedRecap) -> some View {
         card("What you passed on", subtitle: "Skipped early, disliked or hidden") {
             HStack(spacing: 32) {
+                number("\(recap.dislikes)", "Dislikes")
                 number("\(recap.notInterested)", "Not interested")
                 number("\(recap.blocked)", "Blocked")
             }
             if !recap.skippedVideos.isEmpty {
                 Text("Videos you skipped").font(.subheadline.bold())
-                rankedRows(Array(recap.skippedVideos.prefix(5)), unit: "time")
-            }
-            if !recap.skippedChannels.isEmpty {
-                Text("Channels you skipped most").font(.subheadline.bold())
-                rankedRows(Array(recap.skippedChannels.prefix(5)), unit: "time")
+                rankedRows(Array(recap.skippedVideos.prefix(3)), unit: "time")
             }
         }
     }
@@ -366,11 +382,12 @@ struct RecapView: View {
             HStack(spacing: 32) {
                 number("\(recap.likes)", "Likes")
                 number("\(recap.saves)", "Saved")
+                number("\(recap.downloads)", "Downloads")
                 number("\(recap.searches)", "Searches")
             }
             if !recap.topQueries.isEmpty {
                 Text("Top searches").font(.subheadline.bold())
-                ForEach(recap.topQueries, id: \.id) { query in
+                ForEach(Array(recap.topQueries.prefix(3)), id: \.id) { query in
                     HStack {
                         Text(query.name)
                         Spacer()
@@ -388,7 +405,7 @@ struct RecapView: View {
                                 by: \.channelName)
             .map { (name: $0.key, count: $0.value.count) }
             .sorted { ($0.count, $1.name) > ($1.count, $0.name) }
-            .prefix(10)
+            .prefix(5)
         if !counts.isEmpty {
             card("From your watch history",
                  subtitle: "Approximate: videos per channel in your history from before the recap started counting") {
@@ -417,6 +434,15 @@ struct RecapView: View {
         let parts = text.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    private func lastTwelveMonths(to key: String) -> [String] {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 2 else { return [key] }
+        return (0..<12).reversed().map { back in
+            let total = parts[0] * 12 + parts[1] - 1 - back
+            return "\(total / 12)-\(String(format: "%02d", total % 12 + 1))"
+        }
     }
 
     private func daysInMonth(_ key: String) -> Int {
