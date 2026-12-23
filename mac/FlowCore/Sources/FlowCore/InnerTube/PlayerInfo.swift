@@ -105,6 +105,13 @@ public struct PlayerInfo: Sendable {
         return bestMuxed.map(PlaybackSource.muxed)
     }
 
+    /// The dub to start with for Android's "Preferred audio language" (a code such as "de", or
+    /// "original"); nil leaves the video's own.
+    public func preferredAudioTrack(language: String) -> String? {
+        guard language != "original", !language.isEmpty else { return nil }
+        return audioTracks.first { $0.id.hasPrefix("\(language).") || $0.id.hasPrefix("\(language)-") }?.id
+    }
+
     /// The languages a dubbed video can be heard in, the original first. Empty when there's only
     /// one, or when the stream can't be switched (HLS and single files).
     public var audioTracks: [AudioTrackChoice] {

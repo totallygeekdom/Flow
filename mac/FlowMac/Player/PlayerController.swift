@@ -53,8 +53,19 @@ final class PlayerController {
     /// Maximum video height, e.g. 1080. Changing it applies to the current video right away.
     var maxHeight: Int = PlayerController.preferredMaxHeight {
         didSet {
-            UserDefaults.standard.set("\(maxHeight)p", forKey: "preferredQuality")
+            // Android's "Remember quality", off by default: a pick in the player is for this video.
+            if UserDefaults.standard.bool(forKey: "rememberVideoQuality") {
+                UserDefaults.standard.set("\(maxHeight)p", forKey: "preferredQuality")
+            }
             applyQualityCap(to: player.currentItem)
+        }
+    }
+
+    /// The Settings window's quality, which every video starts at.
+    var defaultMaxHeight: Int = PlayerController.preferredMaxHeight {
+        didSet {
+            UserDefaults.standard.set("\(defaultMaxHeight)p", forKey: "preferredQuality")
+            maxHeight = defaultMaxHeight
         }
     }
 
@@ -196,7 +207,11 @@ final class PlayerController {
         didSet {
             pipObserver = pictureInPicture?.observe(\.isPictureInPictureActive, options: [.initial, .new]) { [weak self] pip, _ in
                 let active = pip.isPictureInPictureActive
-                Task { @MainActor in self?.isPictureInPictureActive = active }
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.isPictureInPictureActive = active
+                    self.applyQualityCap(to: self.player.currentItem)
+                }
             }
         }
     }
@@ -385,6 +400,8 @@ final class PlayerController {
         commentsTurnedOff = false
         collaborators = []
         audioTrackID = nil
+        // Without "Remember quality", the next video starts at the Settings quality again.
+        if maxHeight != Self.preferredMaxHeight { maxHeight = Self.preferredMaxHeight }
         likeCount = nil
         subscriberText = nil
         liveChatToken = nil
@@ -420,11 +437,14 @@ final class PlayerController {
                     ? LocalMediaStore.shared.playerInfo(for: video)
                     : playerInfo(for: video.id)
                 guard ticket == request else { return }
-                guard let best = info.bestSource(maxHeight: heightCap) else {
+                let language = UserDefaults.standard.string(forKey: "preferredAudioLanguage") ?? "original"
+                audioTrackID = info.preferredAudioTrack(language: language)
+                guard let best = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID) else {
                     throw InnerTubeError.noPlayableStream
                 }
                 source = best
                 item = try await Self.makeItem(for: best, fallback: info)
+                if case .hls = best { await Self.preferAudio(language, on: item) }
                 guard ticket == request else { return }
                 applyQualityCap(to: item)
             }
@@ -622,6 +642,7 @@ final class PlayerController {
     func setPage(_ page: UUID, visible: Bool) {
         if visible { visiblePages.insert(page) } else { visiblePages.remove(page) }
         if visible { restorePicture() }
+        applyQualityCap(to: player.currentItem)
     }
 
     /// The Background button: carry on as sound only, with the mini player tucked away.
@@ -771,7 +792,11 @@ final class PlayerController {
 
     /// HLS picks its own quality as bandwidth allows; this caps it.
     private func applyQualityCap(to item: AVPlayerItem?) {
-        let height = Double(heightCap)
+        // Android's "Lower quality when small", on by default: the mini player and Picture in
+        // Picture don't need the full picture.
+        let lower = UserDefaults.standard.object(forKey: "lowerQualityWhenSmall") as? Bool ?? true
+        let small = !loopsCurrentVideo && (!isOnVideoPage || pictureInPicture?.isPictureInPictureActive == true)
+        let height = Double(lower && small ? min(heightCap, 360) : heightCap)
         item?.preferredMaximumResolution = CGSize(width: height * 16 / 9, height: height)
     }
 
@@ -844,6 +869,15 @@ final class PlayerController {
         AVURLAsset(url: url, options: [
             "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": userAgent],
         ])
+    }
+
+    /// An HLS stream carries its dubs inside: pick the preferred one there.
+    private static func preferAudio(_ language: String, on item: AVPlayerItem) async {
+        guard language != "original",
+              let group = try? await item.asset.loadMediaSelectionGroup(for: .audible) else { return }
+        let matches = AVMediaSelectionGroup.mediaSelectionOptions(
+            from: group.options, filteredAndSortedAccordingToPreferredLanguages: [language])
+        if let option = matches.first { item.select(option, in: group) }
     }
 
     private static func makeItem(for source: PlaybackSource, fallback info: PlayerInfo) async throws -> AVPlayerItem {

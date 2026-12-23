@@ -3,21 +3,27 @@ import SwiftUI
 extension SettingsPage {
     static let quality = SettingsPage(
         id: "quality", title: "Quality", symbol: "4k.tv",
-        settings: [QualitySettings.video, QualitySettings.shorts]
+        settings: [QualitySettings.video, QualitySettings.remember, QualitySettings.lowerWhenSmall, QualitySettings.shorts]
     ) { QualitySettings() }
 }
 
 struct QualitySettings: View {
     static let video = SettingInfo("Video quality", keywords: ["resolution", "1080p", "preferred quality"])
+    static let remember = SettingInfo("Remember Quality", "The next video starts at the quality you last picked in the player")
+    static let lowerWhenSmall = SettingInfo("Lower Quality When Small", "Use less data in the mini player and Picture in Picture")
     static let shorts = SettingInfo("Shorts quality", keywords: ["resolution"])
 
     @Environment(PlayerController.self) private var player
+    @AppStorage("rememberVideoQuality") private var rememberQuality = false
+    @AppStorage("lowerQualityWhenSmall") private var lowerWhenSmall = true
 
     var body: some View {
         @Bindable var player = player
         Form {
             Section("Video") {
-                SettingPicker(Self.video, selection: $player.maxHeight) { options }
+                SettingPicker(Self.video, selection: $player.defaultMaxHeight) { options }
+                SettingToggle(Self.remember, isOn: $rememberQuality)
+                SettingToggle(Self.lowerWhenSmall, isOn: $lowerWhenSmall)
             }
             Section("Shorts") {
                 SettingPicker(Self.shorts, selection: $player.shortsMaxHeight) { options }

@@ -12,7 +12,7 @@ extension SettingsPage {
             PlaybackSettings.customSpeeds, PlaybackSettings.speedSlider, PlaybackSettings.holdSpeed,
             PlaybackSettings.autoPip, PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage,
             PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
-            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.liveChat, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
+            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.audioLanguage, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
             PlaybackSettings.shortsPictureInPicture,
             PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.airPlayButton, PlaybackSettings.soundOnlyButton,
             PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
@@ -43,6 +43,8 @@ struct PlaybackSettings: View {
     static let autoPip = SettingInfo("Auto Picture-in-Picture", "Switch to picture-in-picture when you leave the app", keywords: ["pip"])
     static let autoCaptions = SettingInfo("Turn Captions On Automatically", "Turn on captions in your preferred language", keywords: ["subtitles"])
     static let subtitleLanguage = SettingInfo("Preferred Subtitle Language", "Captions open in this language when available. Otherwise Flow translates an existing track.", keywords: ["captions"])
+    static let audioLanguage = SettingInfo("Preferred Audio Language", "Dubbed videos start in this language when they have it", keywords: ["dub", "track"])
+    static let titleLines = SettingInfo("Video Title Lines", "Maximum number of lines for the title under a video")
     static let subtitleStyle = SettingInfo("Subtitle Customization", "How captions look", keywords: ["font size", "color", "captions", "bold"])
     static let relatedVideos = SettingInfo("Show related videos", "Display related videos below the video player", keywords: ["up next"])
     static let actionButtons = SettingInfo("Action buttons", "Choose and order the buttons under a video", keywords: ["share", "like", "download", "save", "copy link", "note", "icon-only"])
@@ -103,6 +105,8 @@ struct PlaybackSettings: View {
     @AppStorage("overlayCastEnabled") private var airPlayButton = true
     @AppStorage("overlayCcEnabled") private var captionsButton = false
     @AppStorage("overlayPipEnabled") private var pipButton = false
+    @AppStorage("preferredAudioLanguage") private var preferredAudioLanguage = "original"
+    @AppStorage("videoTitleMaxLines") private var titleLines = 1
     @AppStorage("overlayAudioOnlyEnabled") private var soundOnlyButton = true
     @AppStorage("overlayAutoplayEnabled") private var autoplayButton = false
     @AppStorage("overlaySleepTimerEnabled") private var sleepTimerButton = true
@@ -205,6 +209,10 @@ struct PlaybackSettings: View {
 
     private var captionsSection: some View {
         Section("Language and captions") {
+            SettingPicker(Self.audioLanguage, selection: $preferredAudioLanguage) {
+                Text("Original").tag("original")
+                ForEach(Self.languages, id: \.code) { Text($0.name).tag($0.code) }
+            }
             SettingToggle(Self.autoCaptions, isOn: $autoEnableSubtitles)
             SettingPicker(Self.subtitleLanguage, selection: $preferredSubtitleLanguage) {
                 Text("No preference").tag("none")
@@ -221,6 +229,12 @@ struct PlaybackSettings: View {
 
     private var watchPageSection: some View {
         Section("Watch page") {
+            SettingPicker(Self.titleLines, selection: $titleLines) {
+                Text("1").tag(1)
+                Text("2").tag(2)
+                Text("3").tag(3)
+                Text("Unlimited").tag(0)
+            }
             SettingToggle(Self.relatedVideos, isOn: $showRelatedVideos)
             LabeledContent {
                 Button("Choose…") { editingButtons = true }

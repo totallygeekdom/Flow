@@ -36,6 +36,7 @@ struct VideoDetailView: View {
     @State private var isFullScreen = false
     /// Android's fit, fill and zoom for a video that fills the window.
     @State private var resizeMode = 0
+    @AppStorage("videoTitleMaxLines") private var titleLines = 1
     /// Whether the page is wide enough for a side column, where the download choices go.
     @State private var hasRoomBeside = false
     @State private var comments = CommentsStore()
@@ -390,7 +391,9 @@ struct VideoDetailView: View {
     private func titleAndActions(width: CGFloat, openSave: (() -> Void)?) -> some View {
         Text(displayTitle)
             .font(.title2.bold())
+            .lineLimit(titleLines == 0 ? nil : titleLines)
             .selectableText()
+            .help(displayTitle)
         if width >= 640 {
             HStack(spacing: 16) {
                 channelRow(openList: openSave == nil ? nil : { panel = .collaborators })
