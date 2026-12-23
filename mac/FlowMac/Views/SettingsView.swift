@@ -16,6 +16,11 @@ struct SettingsView: View {
     @AppStorage("miniPlayerShowSkipControls") private var miniPlayerShowSkipControls = false
     @AppStorage("frameStepButtons") private var frameStepButtons = false
     @AppStorage("queueAutoplayEnabled") private var queueAutoplayEnabled = true
+    @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
+    @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
+    @AppStorage("videoAmbientResponsive") private var ambientResponsive = false
+    @AppStorage("breakReminder") private var breakReminder = false
+    @AppStorage("breakFrequency") private var breakFrequency = 30
     @AppStorage("doubleTapSeekSeconds") private var doubleTapSeekSeconds = 10
     @AppStorage("doubleTapSeekZone") private var doubleTapSeekZone = "NORMAL"
     @AppStorage("seekIndicatorStyle") private var seekIndicatorStyle = "DOME"
@@ -112,6 +117,28 @@ struct SettingsView: View {
                     Text("Pill").tag("PILL")
                 }
                 .help("How double-click seeking shows on the video")
+                Toggle(isOn: $ambientMode) {
+                    Text("Ambient mode")
+                    Text("Fills black bars with the video's colors")
+                }
+                Toggle(isOn: $ambientGlow) {
+                    Text("Ambient glow")
+                    Text("The video's colors glow around the player")
+                }
+                Picker("Ambient motion", selection: $ambientResponsive) {
+                    Text("Smooth").tag(false)
+                    Text("Responsive").tag(true)
+                }
+                .disabled(!ambientMode && !ambientGlow)
+                .help("How quickly the colors follow the video")
+                Toggle(isOn: $breakReminder) {
+                    Text("Break Reminder")
+                    Text("Take regular breaks while watching")
+                }
+                Picker("Break frequency", selection: $breakFrequency) {
+                    ForEach([5, 10, 15, 20, 30, 45, 60, 90, 120], id: \.self) { Text("Every \($0) minutes").tag($0) }
+                }
+                .disabled(!breakReminder)
                 Picker("Skip length", selection: $skipSeconds) {
                     ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
                 }

@@ -16,6 +16,9 @@ struct VideoDetailView: View {
     @AppStorage("commentsEnabled") private var commentsEnabled = true
     @AppStorage("commentsPreviewEnabled") private var commentsPreview = true
     /// The panel you opened: in the side column when the window is wide, else over the lower page.
+    // Android's "Ambient glow" and "Ambient mode", both off by default.
+    @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
+    @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
     @State private var panel: VideoPanel?
     /// Closing the comments the side column shows by itself leaves the description there.
     @State private var closedComments = false
@@ -51,6 +54,11 @@ struct VideoDetailView: View {
                                 player(openChapters: { panel = .chapters })
                                     .aspectRatio(16 / 9, contentMode: .fit)
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .background {
+                                        if ambientGlow {
+                                            AmbientPicture().scaleEffect(1.06).opacity(0.7)
+                                        }
+                                    }
                                 details
                                 if !wide {
                                     QueueCard()
@@ -117,7 +125,10 @@ struct VideoDetailView: View {
 
     private func player(openChapters: (() -> Void)?) -> some View {
         ZStack {
-            PlayerSurface(playerController: playerController)
+            if ambientMode {
+                AmbientPicture().clipped()
+            }
+            PlayerSurface(playerController: playerController, clearBackground: ambientMode)
             PlayerOverlay(title: shown.title, openChapters: openChapters)
             if playerController.isLoading {
                 ProgressView().controlSize(.large)

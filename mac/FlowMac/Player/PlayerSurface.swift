@@ -10,6 +10,8 @@ struct PlayerSurface: NSViewRepresentable {
     let playerController: PlayerController
     /// Only the main video page owns Picture in Picture; the mini player doesn't.
     var ownsPictureInPicture = true
+    /// Lets whatever is behind show where the video leaves black bars.
+    var clearBackground = false
 
     func makeNSView(context: Context) -> PlayerLayerView {
         let view = PlayerLayerView()
@@ -24,7 +26,9 @@ struct PlayerSurface: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ view: PlayerLayerView, context: Context) {}
+    func updateNSView(_ view: PlayerLayerView, context: Context) {
+        view.layer?.backgroundColor = clearBackground ? NSColor.clear.cgColor : NSColor.black.cgColor
+    }
 }
 
 final class PlayerLayerView: NSView {
