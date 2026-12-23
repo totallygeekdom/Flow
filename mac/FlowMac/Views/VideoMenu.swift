@@ -11,6 +11,8 @@ struct VideoMenuItems<Extra: View>: View {
     @Environment(LibraryModel.self) private var library
     /// Settings > Integrations > Report from the video menu (Android's default: off).
     @AppStorage("aiListReportEnabled") private var reportsAI = false
+    @AppStorage("notesEnabled") private var personalNotes = true
+    @AppStorage("channelNotesEnabled") private var channelNotes = true
 
     init(video: Video, @ViewBuilder extra: () -> Extra) {
         self.video = video
@@ -103,6 +105,13 @@ struct VideoMenuItems<Extra: View>: View {
             library.menuToggleSubscription(channel)
         }
         if subscribed {
+            // Android's channel row has the bell, note and group entries of its subscribe button.
+            ChannelAlertItems(channelId: channel.id)
+            if personalNotes && channelNotes {
+                Button(library.data.channelNotes[channel.id] == nil ? "Add Note" : "Edit Note",
+                       systemImage: "note.text") { library.noteChannel = channel }
+            }
+            ChannelGroupMenu(channelId: channel.id) { library.newGroupChannel = channel.id }
             let hidden = library.data.hidesShorts(from: channel.id)
             Button(hidden ? "Show Shorts from This Channel" : "Hide Shorts from This Channel") {
                 library.setShortsHidden(!hidden, for: channel)

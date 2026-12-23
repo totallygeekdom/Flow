@@ -272,6 +272,8 @@ private fun sharedStream(format: PlayerResponse.StreamingData.Format): SharedStr
         fps = format.fps ?: 0,
         audioTrackId = format.audioTrack?.id.orEmpty(),
         audioTrackName = format.audioTrack?.displayName.orEmpty(),
+        sampleRate = format.audioSampleRate ?: 0,
+        contentLength = format.contentLength ?: 0,
     )
 }
 
@@ -319,4 +321,7 @@ class SharedStream(
     /** Set on dubbed videos, which carry one audio stream per language. */
     val audioTrackId: String = "",
     val audioTrackName: String = "",
+    /** 0 when YouTube didn't say. */
+    val sampleRate: Int = 0,
+    val contentLength: Long = 0,
 )

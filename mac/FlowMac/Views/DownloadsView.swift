@@ -19,6 +19,7 @@ struct DownloadsView: View {
     @State private var deleting: Set<String> = []
     @State private var confirmingCancelAll = false
     @State private var cancelling: DownloadManager.Job?
+    @AppStorage(DownloadFolder.pathKey) private var chosenFolder = ""
     /// The downloaded playlist the list is narrowed to.
     @State private var collection: String?
     @State private var removing: DownloadManager.Collection?
@@ -43,8 +44,45 @@ struct DownloadsView: View {
         }
     }
 
+    static func found(_ count: Int) -> String {
+        "Found \(count) download\(count == 1 ? "" : "s") from an earlier install"
+    }
+
+    /// The folder you picked can't be written to any more, as after a reinstall.
+    private var folderIsLost: Bool {
+        !chosenFolder.isEmpty && DownloadFolder.current.path != chosenFolder
+    }
+
+    private var lostFolder: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Choose your download folder again", systemImage: "folder.badge.questionmark").font(.headline)
+            Text("Flow lost access to the folder you picked for downloads. Choose it again to find your earlier downloads and keep saving there.")
+                .foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                Button("Not Now") { chosenFolder = "" }.clickable()
+                Button("Choose Folder…") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseDirectories = true
+                    panel.canChooseFiles = false
+                    guard panel.runModal() == .OK, let url = panel.url else { return }
+                    DownloadFolder.choose(url)
+                    chosenFolder = url.path
+                    Task {
+                        let found = await downloads.findEarlier()
+                        if found > 0 { library.announce(DownloadsView.found(found)) }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .clickable()
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
     var body: some View {
         List(selection: $selection) {
+            if folderIsLost { lostFolder }
             if showsStorage { storage }
             if !downloads.collections.isEmpty { playlists }
             if !downloads.jobs.isEmpty {
@@ -88,6 +126,10 @@ struct DownloadsView: View {
             }
         } primaryAction: { ids in
             if let item = shown.first(where: { ids.contains($0.id) }) { play(item) }
+        }
+        .task {
+            let found = await downloads.findEarlierOnce()
+            if found > 0 { library.announce(DownloadsView.found(found)) }
         }
         .onDeleteCommand { delete(selection) }
         .searchable(text: $search, prompt: "Search downloads")

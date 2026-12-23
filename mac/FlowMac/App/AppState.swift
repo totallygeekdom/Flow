@@ -22,16 +22,36 @@ final class AppState {
     var canGoBack: Bool { !path.isEmpty }
 
     /// How far the current page has been dragged to the right by a back swipe (points).
-    var swipeOffset: CGFloat = 0
-    /// Width of the window, so a finished swipe knows how far to slide the page.
+    private(set) var swipeOffset: CGFloat = 0
+    /// True from the first move of a back swipe until the page has come to rest, so what's
+    /// underneath stays there while the page springs back.
+    private(set) var isSliding = false
+    /// True while a page is sliding away, when another "back" would skip a page.
+    private(set) var isFinishingBack = false
+    /// Width of the page, so a finished swipe knows how far to slide it.
     var pageWidth: CGFloat = 900
+
+    /// The fingers moved during a back swipe.
+    func dragPage(to offset: CGFloat) {
+        guard !isFinishingBack else { return }
+        if offset > 0 { isSliding = true }
+        swipeOffset = offset
+    }
 
     /// Slides the page off to the right, then goes back. Used when a swipe is let go past
     /// the halfway-ish point, and by the mouse back button and the menu. Theater mode
     /// has nothing to slide, so it just leaves.
     func completeBack() {
-        guard canGoBack, !isTheaterMode else { goBack(); swipeOffset = 0; return }
-        withAnimation(.easeOut(duration: 0.22)) {
+        guard !isFinishingBack else { return }
+        guard canGoBack, !isTheaterMode else {
+            goBack()
+            swipeOffset = 0
+            isSliding = false
+            return
+        }
+        isFinishingBack = true
+        isSliding = true
+        withAnimation(.easeOut(duration: 0.22), completionCriteria: .removed) {
             swipeOffset = pageWidth
         } completion: {
             // The page is already gone, so pop without a second animation.
@@ -40,13 +60,21 @@ final class AppState {
             withTransaction(transaction) {
                 self.goBack()
                 self.swipeOffset = 0
+                self.isSliding = false
+                self.isFinishingBack = false
             }
         }
     }
 
     /// A swipe let go too early: the page springs back.
     func cancelBack() {
-        withAnimation(.spring(duration: 0.3, bounce: 0.15)) { swipeOffset = 0 }
+        guard !isFinishingBack else { return }
+        withAnimation(.spring(duration: 0.3, bounce: 0.15), completionCriteria: .removed) {
+            swipeOffset = 0
+        } completion: {
+            // Unless another swipe has started meanwhile.
+            if self.swipeOffset == 0 { self.isSliding = false }
+        }
     }
 
     /// The section you're in was chosen again: back to its first page, or tell Home.

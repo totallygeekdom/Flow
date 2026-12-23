@@ -436,7 +436,8 @@ final class PlayerController {
 
         do {
             // A downloaded video plays from its file, as on Android, with or without a network.
-            let copy = isLocal ? nil : downloadedCopy(video.id)
+            // A recovered file counts as local too, and is only known to the downloads.
+            let copy = downloadedCopy(video.id)
             var info: PlayerInfo
             var source: PlaybackSource?
             let item: AVPlayerItem
