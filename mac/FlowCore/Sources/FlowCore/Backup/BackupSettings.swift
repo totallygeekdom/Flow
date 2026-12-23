@@ -80,6 +80,10 @@ public enum BackupSettings {
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
         "settingsPage",      // the Settings page you were last on
+        // Device-only on Android, never in its backups.
+        "stream_client",
+        "translation_use_server", "translation_server_type", "translation_server_url",
+        "translation_api_key", "translation_target",
         "lastSubscriptionCheck", // when new uploads were last looked for
         "searchHistory",     // past searches, which the import doesn't bring over yet
         "playlistSort.\\(playlistId)", // one per playlist: `values(from:)` sets these
@@ -132,8 +136,6 @@ public enum BackupSettings {
         // Home
         .toggle("homeSubscriptionsEnabled", "home_subscriptions_enabled"),
         .toggle("homeShortsShelfEnabled", "home_shorts_shelf_enabled"),
-        .choice("stream_client", "stream_client",
-                ["automatic", "visionos", "visionos_experimental", "tv_simply", "android_vr"]),
         .choice("feedAutoplay", "feed_autoplay", ["OFF", "WIFI_ONLY", "ALWAYS"]),
         .toggle("refreshHomeOnReselect", "refresh_home_on_reselect"),
         .text("trendingRegion", "trending_region"),

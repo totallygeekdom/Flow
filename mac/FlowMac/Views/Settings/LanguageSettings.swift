@@ -4,7 +4,8 @@ import FlowCore
 extension SettingsPage {
     static let language = SettingsPage(
         id: "language", title: "Language & region", symbol: "globe",
-        settings: [LanguageSettings.contentLanguage, LanguageSettings.originalTitles]
+        settings: [LanguageSettings.contentLanguage, LanguageSettings.originalTitles, LanguageSettings.translateWith,
+                   LanguageSettings.translateInto]
     ) { LanguageSettings() }
 }
 
@@ -14,6 +15,15 @@ struct LanguageSettings: View {
     static let contentLanguage = SettingInfo("Content language", "Language of titles, trending and recommendations")
     static let originalTitles = SettingInfo("Original titles", "Show titles in the video's own language")
 
+    static let translateWith = SettingInfo("Translate with", "Comments and descriptions",
+                                           keywords: ["translation", "libretranslate", "lingva", "server"])
+    static let translateInto = SettingInfo("Translate into", keywords: ["translation language"])
+
+    @AppStorage("translation_use_server") private var useServer = false
+    @AppStorage("translation_server_type") private var serverType = "libretranslate"
+    @AppStorage("translation_server_url") private var serverURL = ""
+    @AppStorage("translation_api_key") private var apiKey = ""
+    @AppStorage("translation_target") private var target = ""
     @AppStorage("contentLanguage") private var language = "app"
     @AppStorage("originalTitles") private var original = false
     @Environment(LibraryModel.self) private var library
@@ -29,6 +39,33 @@ struct LanguageSettings: View {
                 library.home.refresh()
             }
             SettingToggle(Self.originalTitles, isOn: $original)
+            translation
+        }
+    }
+
+    private var translation: some View {
+        Section("Translation") {
+            SettingPicker(Self.translateWith, selection: $useServer) {
+                Text("Apple Translation").tag(false)
+                Text("Your own server").tag(true)
+            }
+            if useServer {
+                Picker("Server type", selection: $serverType) {
+                    Text("LibreTranslate").tag("libretranslate")
+                    Text("Lingva").tag("lingva")
+                }
+                TextField("Server address", text: $serverURL, prompt: Text("translate.example.com"))
+                if !serverURL.isEmpty && !Translator.isValidAddress(serverURL) {
+                    Text("Use https, or http only for a server on your own network.").foregroundStyle(.red)
+                }
+                if serverType == "libretranslate" {
+                    SecureField("API key (optional)", text: $apiKey)
+                }
+                SettingPicker(Self.translateInto, selection: $target) {
+                    Text("Follow content language").tag("")
+                    ForEach(Language.contentLanguages, id: \.tag) { Text($0.name).tag($0.tag) }
+                }
+            }
         }
     }
 }

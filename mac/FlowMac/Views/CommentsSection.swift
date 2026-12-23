@@ -143,8 +143,7 @@ struct CommentRow: View {
                 }
                 .font(.subheadline)
 
-                LinkedText(text: comment.text)
-                    .fixedSize(horizontal: false, vertical: true)
+                TranslatableText(text: comment.text)
 
                 HStack(spacing: 12) {
                     if let likes = comment.likeText {
