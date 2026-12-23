@@ -12,15 +12,27 @@ struct FlowMacApp: App {
     @State private var appState = AppState()
     @State private var library: LibraryModel
     @State private var playerController: PlayerController
-    @State private var downloads = DownloadManager()
+    @State private var downloads: DownloadManager
     @State private var notifications: NotificationsModel
 
     init() {
         // The player tells the library what you watched, so both share one instance.
         let library = LibraryModel()
         _library = State(initialValue: library)
-        _notifications = State(initialValue: NotificationsModel(subscriptions: library.subscriptions))
-        _playerController = State(initialValue: PlayerController(library: library))
+        let downloads = DownloadManager()
+        _downloads = State(initialValue: downloads)
+        let notifications = NotificationsModel(subscriptions: library.subscriptions)
+        // Channels set to "Download new uploads" hand their finds to the downloads.
+        notifications.onNewDownloads = { [weak downloads] videos in downloads?.deliver(newUploads: videos) }
+        _notifications = State(initialValue: notifications)
+        let player = PlayerController(library: library)
+        player.downloadedCopy = { [weak downloads] id in downloads?.copy(of: id) }
+        player.openedVideo = { [weak downloads, weak player] video in
+            if downloads?.autoDownloadOpened(video) == true {
+                player?.announce("Saving for offline") { downloads?.decline(video.id) }
+            }
+        }
+        _playerController = State(initialValue: player)
     }
 
     var body: some Scene {
@@ -53,6 +65,7 @@ struct FlowMacApp: App {
             SettingsView()
                 .environment(library)
                 .environment(playerController)
+                .environment(downloads)
                 .environment(notifications)
         }
         // The window can be dragged larger than its smallest layout.

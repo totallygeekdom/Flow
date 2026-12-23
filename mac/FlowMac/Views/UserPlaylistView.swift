@@ -131,7 +131,7 @@ struct UserPlaylistView: View {
             }
             HStack(spacing: 10) {
                 if !videos.isEmpty {
-                    DownloadAllButton { videos }
+                    PlaylistDownloadButton(id: playlist.id, title: playlist.name, videos: playlist.videos, iconOnly: true)
                     AddAllMenu(videos: videos)
                     let export = PlaylistExport(name: playlist.name, videos: playlist.videos)
                     ShareLink(item: export, preview: SharePreview(export.fileName)) {
