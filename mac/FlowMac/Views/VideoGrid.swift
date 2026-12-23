@@ -21,6 +21,7 @@ struct VideoGrid: View {
                     CardFeedback(video: video)
                 }
                 .contextMenu {
+                    QueueMenuItems(video: video)
                     if let channelId = video.channelId {
                         NavigationLink("Go to Channel", value: Channel(id: channelId, name: video.channelName))
                     }
@@ -82,6 +83,7 @@ private struct CardFeedback: View {
             }
             .controlSize(.small)
             .lineLimit(1)
+            .clickable()
         }
     }
 }
@@ -134,6 +136,7 @@ struct VideoCard: View {
             }
         }
         .contentShape(Rectangle())
+        .clickable()
         .task(id: video.id) {
             guard dearrowEnabled, !video.isShort else { return }
             branding = await DeArrow.branding(for: video.id)

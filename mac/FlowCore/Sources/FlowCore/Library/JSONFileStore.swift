@@ -14,10 +14,19 @@ public struct JSONFileStore<Value: Codable>: Sendable {
         self.url = base.appendingPathComponent(filename)
     }
 
-    /// Returns nil if the file doesn't exist yet or can't be read.
+    /// Returns nil if the file doesn't exist yet or can't be read. A file that's there but
+    /// can't be decoded is moved aside, so the next save doesn't overwrite what was in it.
     public func load() -> Value? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? Self.decoder.decode(Value.self, from: data)
+        do {
+            return try Self.decoder.decode(Value.self, from: data)
+        } catch {
+            let stamp = Int(Date().timeIntervalSince1970)
+            let aside = url.deletingLastPathComponent()
+                .appendingPathComponent("\(url.lastPathComponent).unreadable-\(stamp)")
+            try? FileManager.default.moveItem(at: url, to: aside)
+            return nil
+        }
     }
 
     public func save(_ value: Value) throws {

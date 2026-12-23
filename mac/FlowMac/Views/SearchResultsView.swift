@@ -41,6 +41,10 @@ struct SearchResultsView: View {
                         ForEach(results.videos) { video in
                             NavigationLink(value: video) { VideoRow(video: video) }
                                 .buttonStyle(.plain)
+                                .contextMenu {
+                                    QueueMenuItems(video: video)
+                                    AddToPlaylistMenu(video: video)
+                                }
                         }
                     }
                 }
@@ -108,6 +112,7 @@ struct ChannelRow: View {
                     Spacer()
                 }
                 .contentShape(Rectangle())
+                .clickable()
             }
             .buttonStyle(.plain)
             SubscribeButton(channel: channel)
@@ -141,6 +146,7 @@ struct ShortCard: View {
             }
         }
         .contentShape(Rectangle())
+        .clickable()
     }
 }
 
@@ -178,5 +184,6 @@ struct PlaylistCard: View {
             }
         }
         .contentShape(Rectangle())
+        .clickable()
     }
 }

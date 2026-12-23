@@ -10,7 +10,7 @@ struct LinkedText: View {
 
     var body: some View {
         Text(Self.attributed(text))
-            .textSelection(.enabled)
+            .selectableText()
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == Self.seekScheme, let seconds = Double(url.host() ?? "") else { return .systemAction }
                 controller.seek(to: seconds)

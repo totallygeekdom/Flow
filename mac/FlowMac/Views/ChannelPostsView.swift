@@ -54,6 +54,7 @@ struct ChannelPostsView: View {
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
         }
+        .pageSelection()
         .navigationTitle("\(channel.name) Posts")
         .task {
             do {
@@ -100,7 +101,7 @@ private struct PostCard: View {
                 }
             }
             if !post.text.isEmpty {
-                Text(post.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(post.text).selectableText().fixedSize(horizontal: false, vertical: true)
             }
             if !post.imageURLs.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
