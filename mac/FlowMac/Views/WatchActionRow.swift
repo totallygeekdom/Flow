@@ -2,7 +2,7 @@ import SwiftUI
 import FlowCore
 
 /// The buttons under a video: Android's row, in its order, with its labels. It scrolls sideways
-/// when the window is too narrow. Order and visibility are in Settings > Buttons.
+/// when the window is too narrow. Order and visibility are in Settings > Player & playback.
 struct WatchActionRow<LikeDislike: View>: View {
     let video: Video
     let isLive: Bool

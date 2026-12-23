@@ -61,6 +61,8 @@ struct DownloadSheet: View {
             Label("\(folder.path(percentEncoded: false)) · \(free) free", systemImage: "folder")
                 .lineLimit(1).truncationMode(.middle)
             SettingsLink { Text("Change") }.buttonStyle(.link)
+                // The Settings window opens on the page named here.
+                .simultaneousGesture(TapGesture().onEnded { UserDefaults.standard.set("downloads", forKey: "settingsPage") })
         }
         .font(.callout)
         .foregroundStyle(.secondary)

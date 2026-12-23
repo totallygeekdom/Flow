@@ -1,8 +1,35 @@
 import AppKit
 import SwiftUI
 
+extension SettingsPage {
+    static let downloads = SettingsPage(
+        id: "downloads", title: "Downloads", symbol: "arrow.down.circle",
+        settings: [
+            DownloadSettings.locationInfo, DownloadSettings.qualityInfo, DownloadSettings.askInfo,
+            DownloadSettings.wifiInfo, DownloadSettings.subtitleInfo, DownloadSettings.notificationsInfo,
+            DownloadSettings.additionsInfo, DownloadSettings.openedInfo, DownloadSettings.channelsInfo,
+            DownloadSettings.storageInfo, DownloadSettings.confirmInfo, DownloadSettings.concurrentInfo,
+            DownloadSettings.threadsInfo,
+        ]
+    ) { DownloadSettings() }
+}
+
 /// Settings > Downloads, with Android's options and starting values.
-struct DownloadSettingsView: View {
+struct DownloadSettings: View {
+    static let qualityInfo = SettingInfo("Download quality", "Selected first when you download")
+    static let askInfo = SettingInfo("Ask every time", "When off, Download uses your download quality")
+    static let wifiInfo = SettingInfo("Download over Wi-Fi only", "Holds downloads on an iPhone hotspot or another metered network")
+    static let subtitleInfo = SettingInfo("Subtitle file", "Save captions in your subtitle language beside videos downloaded without the menu")
+    static let notificationsInfo = SettingInfo("Download notifications")
+    static let additionsInfo = SettingInfo("Download new items in downloaded playlists", "Videos you add are saved for offline too")
+    static let openedInfo = SettingInfo("Download videos you open", "Uses your default quality")
+    static let channelsInfo = SettingInfo("Download new uploads", "From the channels below, as they appear")
+    static let storageInfo = SettingInfo("Storage summary", "Show the space used and free at the top of Downloads")
+    static let confirmInfo = SettingInfo("Ask before deleting", "Swipe to delete skips this")
+    static let concurrentInfo = SettingInfo("Downloads at once")
+    static let threadsInfo = SettingInfo("Connections per download")
+    static let locationInfo = SettingInfo("Download location")
+
     @Environment(DownloadManager.self) private var downloads
     @Environment(LibraryModel.self) private var library
     @AppStorage("autoDownloadPlaylistAdditions") private var playlistAdditions = false
@@ -26,10 +53,13 @@ struct DownloadSettingsView: View {
     var body: some View {
         Form {
             Section("Storage") {
-                LabeledContent("Download location") {
-                    Text((chosenPath.isEmpty ? DownloadFolder.standard.path : chosenPath))
+                LabeledContent {
+                    Text(chosenPath.isEmpty ? DownloadFolder.standard.path : chosenPath)
                         .lineLimit(1).truncationMode(.middle)
+                } label: {
+                    SettingLabel(Self.locationInfo)
                 }
+                .id(Self.locationInfo.title)
                 HStack {
                     Button("Choose Folder…") { choose() }
                     Button("Downloads Folder") { chosenPath = DownloadFolder.downloads.path }
@@ -38,43 +68,24 @@ struct DownloadSettingsView: View {
                 }
             }
             Section("Download defaults") {
-                Picker(selection: $quality) {
+                SettingPicker(Self.qualityInfo, selection: $quality) {
                     ForEach([2160, 1440, 1080, 720, 480, 360, 240, 144], id: \.self) { Text(verbatim: "\($0)p").tag("\($0)p") }
-                } label: {
-                    Text("Download quality")
-                    Text("Selected first when you download")
                 }
-                Toggle(isOn: $askEveryTime) {
-                    Text("Ask every time")
-                    Text("When off, Download uses your download quality")
-                }
-                Toggle("Download over Wi-Fi only", isOn: $wifiOnly)
-                    .help("On a Mac this holds downloads on an iPhone hotspot or another metered network")
-                Toggle(isOn: $subtitleFile) {
-                    Text("Subtitle file")
-                    Text("Save captions in your subtitle language beside videos downloaded without the menu")
-                }
-                Toggle("Download notifications", isOn: $notifications)
+                SettingToggle(Self.askInfo, isOn: $askEveryTime)
+                SettingToggle(Self.wifiInfo, isOn: $wifiOnly)
+                SettingToggle(Self.subtitleInfo, isOn: $subtitleFile)
+                SettingToggle(Self.notificationsInfo, isOn: $notifications)
             }
             Section("Automatic downloads") {
-                Toggle(isOn: $playlistAdditions) {
-                    Text("Download new items in downloaded playlists")
-                    Text("Videos you add are saved for offline too")
-                }
-                Picker(selection: $opened) {
+                SettingToggle(Self.additionsInfo, isOn: $playlistAdditions)
+                SettingPicker(Self.openedInfo, selection: $opened) {
                     Text("Off").tag("OFF")
                     Text("On Wi-Fi").tag("WIFI")
                     Text("Always").tag("ALWAYS")
-                } label: {
-                    Text("Download videos you open")
-                    Text("Uses your default quality")
                 }
             }
             Section("New uploads from channels") {
-                Toggle(isOn: $channelsOn) {
-                    Text("Download new uploads")
-                    Text("From the channels below, as they appear")
-                }
+                SettingToggle(Self.channelsInfo, isOn: $channelsOn)
                 if channelsOn {
                     Picker("Quality", selection: $channelQuality) {
                         ForEach(DownloadBatchQuality.allCases) {
@@ -105,21 +116,22 @@ struct DownloadSettingsView: View {
                 }
             }
             Section("Downloads screen") {
-                Toggle(isOn: $storageCard) {
-                    Text("Storage summary")
-                    Text("Show the space used and free at the top of Downloads")
-                }
-                Toggle(isOn: $confirmDelete) {
-                    Text("Ask before deleting")
-                    Text("Swipe to delete skips this")
-                }
+                SettingToggle(Self.storageInfo, isOn: $storageCard)
+                SettingToggle(Self.confirmInfo, isOn: $confirmDelete)
             }
             Section("Performance") {
-                Stepper("Downloads at once: \(concurrent)", value: $concurrent, in: 1...5)
-                Stepper("Connections per download: \(threads)", value: $threads, in: 1...8)
+                Stepper(value: $concurrent, in: 1...5) {
+                    SettingLabel(Self.concurrentInfo)
+                    Text("\(concurrent)")
+                }
+                .id(Self.concurrentInfo.title)
+                Stepper(value: $threads, in: 1...8) {
+                    SettingLabel(Self.threadsInfo)
+                    Text("\(threads)")
+                }
+                .id(Self.threadsInfo.title)
             }
         }
-        .formStyle(.grouped)
         .onChange(of: concurrent) { downloads.pump() }
         .onChange(of: wifiOnly) { downloads.pump() }
     }

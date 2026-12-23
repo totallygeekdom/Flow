@@ -332,7 +332,7 @@ final class PlayerController {
             self.info = info
             streamURL = source.flatMap { Self.url(of: $0) }
             library.markPlayable(video.id)
-            // Settings > Subtitles, as on Android. A track you pick yourself lasts for this video.
+            // Settings > Player & playback, as on Android. A track you pick yourself lasts for this video.
             let preferred = UserDefaults.standard.string(forKey: "preferredSubtitleLanguage") ?? "none"
             var tracks = CaptionParser.ordered(
                 info.captionTracks,
@@ -657,7 +657,7 @@ final class PlayerController {
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
-    /// Settings > Playback > Skip length (Android's default: 10).
+    /// Settings > Player & playback > Seek Duration (Android's default: 10).
     static var skipSeconds: Int {
         let stored = UserDefaults.standard.integer(forKey: "skipSeconds")
         return stored > 0 ? stored : 10
