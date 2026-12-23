@@ -51,7 +51,11 @@ public struct WatchNext: Sendable {
     /// Only the shared engine reads chapters; FlowCore's own parser leaves this empty.
     public var chapters: [Chapter]
 
-    public init(related: [Video], commentsToken: String?, chapters: [Chapter] = []) {
+    /// The watch page's like count (shared engine only); nil when YouTube sends none.
+    public var likeCount: Int?
+
+    public init(related: [Video], commentsToken: String?, chapters: [Chapter] = [], likeCount: Int? = nil) {
+        self.likeCount = likeCount
         self.related = related
         self.commentsToken = commentsToken
         self.chapters = chapters

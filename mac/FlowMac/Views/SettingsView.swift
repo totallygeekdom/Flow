@@ -47,7 +47,10 @@ struct SettingsView: View {
                     Text("Large").tag(0.55)
                 }
                 Toggle("Skip buttons on the mini player", isOn: $miniPlayerShowSkipControls)
-                Toggle("Show like and dislike counts", isOn: $returnYouTubeDislike)
+                Toggle(isOn: $returnYouTubeDislike) {
+                    Text("Return YouTube Dislike")
+                    Text("Show dislike counts from Return YouTube Dislike")
+                }
                     .help("Counts from Return YouTube Dislike")
                 Toggle("DeArrow", isOn: $dearrowEnabled)
                     .help("Replace clickbait thumbnails and titles with community-made ones (dearrow.ajay.app)")

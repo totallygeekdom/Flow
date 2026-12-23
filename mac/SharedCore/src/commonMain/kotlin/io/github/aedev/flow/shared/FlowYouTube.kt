@@ -20,6 +20,9 @@ import io.github.aedev.flow.innertube.pages.renderer.videoOrNull
 import io.github.aedev.flow.innertube.pages.search.SearchSection
 import io.github.aedev.flow.innertube.pages.search.resultVideos
 import io.github.aedev.flow.innertube.pages.watchRelatedResults
+import io.github.aedev.flow.innertube.pages.YouTubeCountParser
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import io.github.aedev.flow.utils.ThumbnailUrlResolver
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -86,8 +89,18 @@ object FlowYouTube {
             commentsToken = (section as? VideoCommentsSection.Open)?.token,
             commentsTurnedOff = section is VideoCommentsSection.TurnedOff,
             chapters = VideoChaptersParser.parse(json).map { SharedChapter(it.title, it.startTimeSeconds, it.thumbnailUrl) },
+            likeCount = watchPageLikeCount(json),
         )
     }
+
+    /** The like count the watch page shows, or null: YouTube often sends none. */
+    private fun watchPageLikeCount(json: JsonElement): Long? =
+        runCatching {
+            val page = watchPageJson.decodeFromJsonElement(WatchMetadataResponse.serializer(), json)
+            YouTubeCountParser.parse(page.likeCountText(), YouTube.locale.hl)
+        }.getOrNull()
+
+    private val watchPageJson = Json { ignoreUnknownKeys = true }
 
     /** More of the related lane, from [SharedWatchNext.relatedContinuation]. */
     @Throws(Throwable::class, CancellationException::class)
@@ -261,6 +274,7 @@ class SharedWatchNext(
     val commentsTurnedOff: Boolean,
     /** The uploader's chapters, or YouTube's generated ones; empty when there are none. */
     val chapters: List<SharedChapter> = emptyList(),
+    val likeCount: Long? = null,
 )
 
 class SharedChapter(val title: String, val startSeconds: Int, val thumbnailUrl: String?)
