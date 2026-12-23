@@ -102,7 +102,9 @@ private val ANDROID_VR =
         YouTubeClient.ANDROID_VR_NO_AUTH,
         YouTubeClient.ANDROID_VR_1_43_32,
     )
-private val LAST_RESORT = listOf(YouTubeClient.MOBILE)
+// Android goes on to its SABR and TV paths, which aren't here. These two still answer for some
+// videos YouTube walls off from every client above.
+private val LAST_RESORT = listOf(YouTubeClient.MOBILE, YouTubeClient.VISIONOS_1_06, YouTubeClient.IPADOS)
 private val LIVE_CLIENTS = listOf(YouTubeClient.VISIONOS, YouTubeClient.ANDROID_VR_1_65_10)
 
 internal class LadderOutcome(
