@@ -80,6 +80,10 @@ public enum BackupSettings {
         "lastSubscriptionCheck", // when new uploads were last looked for
         "searchHistory",     // past searches, which the import doesn't bring over yet
         "playlistSort.\\(playlistId)", // one per playlist: `values(from:)` sets these
+        // Local media: Android keeps these in a per-device store its backup leaves out.
+        "localSort", "localFoldersView", "localLengthFilter", "localQualityFilter",
+        "localPortraitOnly", "localUnwatchedOnly", "localVideosAsGrid",
+        "localHiddenFolders", // and these name folders, which differ from one device to the next
     ]
 
     static let rules: [Rule] = [
