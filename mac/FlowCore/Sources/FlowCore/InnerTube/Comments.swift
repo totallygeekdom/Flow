@@ -67,6 +67,9 @@ public struct WatchNext: Sendable {
     public var likeCount: Int?
     /// "248K subscribers", as the watch page words it.
     public var subscriberText: String?
+    /// Where a stream's chat starts, live or replayed.
+    public var liveChatToken: String?
+    public var chatReplayToken: String?
 
     public init(related: [Video], commentsToken: String?, chapters: [Chapter] = [], likeCount: Int? = nil) {
         self.likeCount = likeCount

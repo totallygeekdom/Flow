@@ -94,6 +94,7 @@ public enum BackupSettings {
     static let rules: [Rule] = [
         .toggle("sponsorBlockEnabled", "sponsor_block_enabled"),
         .toggle("commentsEnabled", "comments_enabled"),
+        .toggle("liveChatEnabled", "live_chat_enabled"),
         .toggle("commentsPreviewEnabled", "comments_preview_enabled"),
         .toggle("dearrowEnabled", "dearrow_enabled"),
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
@@ -218,6 +219,7 @@ public enum BackupSettings {
         // Captions
         .toggle("autoEnableSubtitles", "auto_enable_subtitles"),
         .text("preferredSubtitleLanguage", "preferred_subtitle_language"),
+        .text("transcriptLanguage", "transcript_language"),
         .number("subtitleFontSize", "subtitle_font_size"),
         .toggle("subtitleBold", "subtitle_bold"),
         .colour("subtitleTextColor", "subtitle_text_color"),

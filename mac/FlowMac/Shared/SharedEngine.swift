@@ -24,6 +24,8 @@ enum SharedEngine {
             likeCount: next.likeCount.map { Int($0.int64Value) }
         )
         found.subscriberText = next.subscriberText
+        found.liveChatToken = next.liveChatToken
+        found.chatReplayToken = next.chatReplayToken
         return found
     }
 

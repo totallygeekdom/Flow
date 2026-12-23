@@ -1,0 +1,8 @@
+The Mac only needs the language matching; it resolves its own caption tracks from the same response.
+
+<<<<<<< CUT FROM
+    /**
+     * @param format timedtext format
+======= UP TO
+    fun <T> bestMatch(
+>>>>>>>
