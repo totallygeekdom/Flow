@@ -132,12 +132,12 @@ final class DownloadManager {
             let videoFile = scratch.appendingPathComponent("video.mp4")
             let audioFile = scratch.appendingPathComponent("audio.m4a")
             // Video is most of the bytes, so it gets most of the progress bar.
-            try await fetch(bestVideo.url, to: videoFile) { progress($0 * 0.9) }
-            try await fetch(bestAudio.url, to: audioFile) { progress(0.9 + $0 * 0.1) }
+            try await fetch(bestVideo, of: video.id, to: videoFile) { progress($0 * 0.9) }
+            try await fetch(bestAudio, of: video.id, to: audioFile) { progress(0.9 + $0 * 0.1) }
             finishing()
             try await join(video: videoFile, audio: audioFile, into: target, length: info.video.duration)
         } else if let muxed = info.bestMuxed {
-            try await fetch(muxed.url, to: target, progress: progress)
+            try await fetch(muxed, of: video.id, to: target, progress: progress)
         } else {
             throw InnerTubeError.noPlayableStream
         }
@@ -159,24 +159,48 @@ final class DownloadManager {
         return String((cleaned.isEmpty ? "Video" : cleaned).prefix(120))
     }
 
-    /// Downloads `url` to `file`, one 8 MB range at a time.
-    private nonisolated static func fetch(_ url: URL, to file: URL, progress: @Sendable (Double) -> Void) async throws {
+    /// Downloads `format` to `file`, one 8 MB range at a time. YouTube sometimes refuses a
+    /// URL partway through (403), so a failed range gets fresh URLs and carries on from there.
+    private nonisolated static func fetch(
+        _ format: StreamFormat, of videoId: String, to file: URL, progress: @Sendable (Double) -> Void
+    ) async throws {
         let chunk = 8 * 1024 * 1024
         FileManager.default.createFile(atPath: file.path, contents: nil)
         let handle = try FileHandle(forWritingTo: file)
         defer { try? handle.close() }
 
+        var url = format.url
         var offset = 0
         var total: Int?
+        var failures = 0
         while total == nil || offset < total! {
             try Task.checkCancellation()
-            var request = URLRequest(url: url)
+            var request = URLRequest(url: url, timeoutInterval: 30)
             request.setValue(ClientProfile.visionOS.userAgent, forHTTPHeaderField: "User-Agent")
             request.setValue("bytes=\(offset)-\(offset + chunk - 1)", forHTTPHeaderField: "Range")
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 206 || http.statusCode == 200 else {
-                throw InnerTubeError.http(status: (response as? HTTPURLResponse)?.statusCode ?? 0)
+            let data: Data
+            let http: HTTPURLResponse
+            do {
+                let (body, response) = try await URLSession.shared.data(for: request)
+                guard let answer = response as? HTTPURLResponse, answer.statusCode == 206 || answer.statusCode == 200 else {
+                    throw InnerTubeError.http(status: (response as? HTTPURLResponse)?.statusCode ?? 0)
+                }
+                (data, http) = (body, answer)
+            } catch {
+                try Task.checkCancellation()
+                failures += 1
+                guard failures <= 4 else { throw error }
+                try await Task.sleep(for: .seconds(failures))
+                if failures > 1 { await InnerTube.shared.resetVisitor() }
+                // The same itag is the same file, so the bytes already saved still fit.
+                if let info = try? await InnerTube.shared.player(videoId: videoId),
+                   let fresh = (info.adaptiveFormats + [info.bestMuxed].compactMap { $0 })
+                       .first(where: { $0.itag == format.itag && $0.isDefaultAudioTrack == format.isDefaultAudioTrack }) {
+                    url = fresh.url
+                }
+                continue
             }
+            failures = 0
             if total == nil {
                 // "Content-Range: bytes 0-8388607/123456789"
                 if let range = http.value(forHTTPHeaderField: "Content-Range"), let size = range.split(separator: "/").last.flatMap({ Int($0) }) {
@@ -190,6 +214,7 @@ final class DownloadManager {
             if data.isEmpty { break }
             progress(min(1, Double(offset) / Double(max(total ?? offset, 1))))
         }
+        if let total, offset < total { throw InnerTubeError.noPlayableStream }
     }
 
     /// Lays the picture and the sound on one timeline and saves them as one MP4, copying
