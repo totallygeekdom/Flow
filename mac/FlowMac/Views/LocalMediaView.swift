@@ -238,7 +238,7 @@ struct LocalMediaView: View {
                     }
                     .padding(8)
                     .background(folder.id == openFolderId ? Color.accentColor.opacity(0.2) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 8))
+                                in: .rect(cornerRadius: Design.rowThumbnailRadius, style: .continuous))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

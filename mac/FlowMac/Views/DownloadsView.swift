@@ -183,7 +183,7 @@ struct DownloadsView: View {
                             .padding(8)
                             .frame(width: 180, alignment: .leading)
                             .background(collection == list.id ? Color.accentColor.opacity(0.25) : Color.primary.opacity(0.06),
-                                        in: RoundedRectangle(cornerRadius: 10))
+                                        in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .contextMenu { Button("Remove Downloads…", role: .destructive) { removing = list } }
@@ -217,7 +217,7 @@ struct DownloadsView: View {
             }
             .frame(width: 96, height: 54)
             .overlay(alignment: .bottom) { WatchedBar(videoId: item.id) }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .thumbnailShape(Design.rowThumbnailRadius)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).lineLimit(2)
                 Text(item.channelName).font(.caption).foregroundStyle(.secondary)
