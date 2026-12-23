@@ -83,7 +83,7 @@ public enum BackupSettings {
         "miniPlayerCorner",  // where you last dragged the mini player
         "settingsPage",      // the Settings page you were last on
         // Device-only on Android, never in its backups.
-        "stream_client",
+        "stream_client", "app_lock_enabled", "app_lock_delay_minutes",
         "translation_use_server", "translation_server_type", "translation_server_url",
         "translation_api_key", "translation_target",
         "lastSubscriptionCheck", // when new uploads were last looked for
