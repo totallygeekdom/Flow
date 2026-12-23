@@ -2,10 +2,10 @@ import Foundation
 import FlowCore
 import FlowShared
 
-/// Android's FlowNeuro (from mac/SharedCore), used for Home when the shared engine is on.
+/// Android's FlowNeuro (from mac/SharedCore): the Mac tells it what you do, and reads your
+/// interests back. Home runs it through FlowHome.
 ///
-/// The Swift FlowNeuro keeps learning too, so switching the setting off still leaves you
-/// with a trained Home. The Kotlin engine keeps its own brain in
+/// The Swift FlowNeuro keeps learning the same events. The Kotlin engine keeps its own brain in
 /// ~/Library/Application Support/Flow/SharedNeuro, in the Android app's format.
 ///
 /// Swift sees every Kotlin `suspend fun` as `async throws`. The Kotlin side runs one call
@@ -22,18 +22,6 @@ enum SharedRecommendations {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try await SharedNeuro.shared.start(directory: directory.path)
         return SharedNeuro.shared
-    }
-
-    /// The ids of `candidates`, best first.
-    static func rank(_ candidates: [CoreVideo], subscribedChannels: Set<String>) async throws -> [CoreVideo] {
-        let neuro = try await started()
-        let ids = try await neuro.rank(candidates: candidates.map(sharedVideo), subscribedChannelIds: Array(subscribedChannels))
-        let byId = Dictionary(candidates.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return ids.compactMap { byId[$0] }
-    }
-
-    static func discoveryQueries(limit: Int) async throws -> [String] {
-        Array(try await started().discoveryQueries().prefix(limit))
     }
 
     static func interests(limit: Int) async throws -> [String] {
