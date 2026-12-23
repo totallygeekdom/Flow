@@ -3,13 +3,15 @@ import FlowCore
 
 /// Android's sleep timer: its presets, a custom time, or the end of the video.
 struct SleepTimerPanel: View {
+    /// In a side panel the heading and width come from the panel.
+    var inSidePanel = false
     @Environment(PlayerController.self) private var controller
     @AppStorage("sleepTimerCloseAppOnExpiry") private var closeApp = false
     @State private var minutes = 30.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Sleep Timer").font(.headline)
+            if !inSidePanel { Text("Sleep Timer").font(.headline) }
             if let timer = controller.sleepTimer {
                 if let fireAt = timer.fireAt {
                     HStack(spacing: 6) {
@@ -45,12 +47,13 @@ struct SleepTimerPanel: View {
             }
         }
         .padding()
-        .frame(width: 320)
+        .frame(width: inSidePanel ? nil : 320)
     }
 }
 
 /// Android's speed slider: 0.1× to 4×, finer around normal speed, with preset buttons.
 struct SpeedSliderPanel: View {
+    var inSidePanel = false
     @Environment(PlayerController.self) private var controller
     @AppStorage("customSpeedsEnabled") private var customSpeeds = false
 
@@ -73,7 +76,7 @@ struct SpeedSliderPanel: View {
             }
         }
         .padding()
-        .frame(width: 320)
+        .frame(width: inSidePanel ? nil : 320)
     }
 
     /// The middle of the slider is 1×, and each half is squared so small changes are easy near it.

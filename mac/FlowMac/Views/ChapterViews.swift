@@ -19,17 +19,7 @@ struct ChaptersPanel: View {
         let chapters = controller.chapters
         let current = controller.currentChapter
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Chapters").font(.headline)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                IconButton("Close", systemImage: "xmark", action: onClose)
-                    .buttonStyle(.plain)
-                    .clickable()
-            }
-            .padding(12)
+            PanelHeader(title: "Chapters", subtitle: subtitle, onClose: onClose)
             Divider()
             ScrollViewReader { proxy in
                 ScrollView {

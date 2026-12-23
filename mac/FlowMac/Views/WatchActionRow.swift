@@ -7,6 +7,8 @@ struct WatchActionRow<LikeDislike: View>: View {
     let video: Video
     let isLive: Bool
     let likeDislike: LikeDislike
+    /// Opens "Save to" beside the video. Nil with no side column, so Save is a menu.
+    var openSave: (() -> Void)?
 
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
@@ -70,7 +72,11 @@ struct WatchActionRow<LikeDislike: View>: View {
                 library.toggleDislike(video, description: playerController.info?.description)
             }
         case .save:
-            Menu("Save") { saveItems }
+            if let openSave {
+                Button("Save…", action: openSave)
+            } else {
+                Menu("Save") { saveItems }
+            }
         case .download:
             if downloads.isDownloaded(video.id) {
                 Button("Show Downloaded File") { downloads.reveal(video.id) }
@@ -104,7 +110,12 @@ struct WatchActionRow<LikeDislike: View>: View {
         case .likeDislike:
             likeDislike
         case .save:
-            saveMenu
+            if let openSave {
+                Button(action: openSave) { saveLabel }
+                    .help("Save to Watch Later or a playlist")
+            } else {
+                saveMenu
+            }
         case .download:
             downloadButton
         case .watched:
@@ -148,12 +159,16 @@ struct WatchActionRow<LikeDislike: View>: View {
         Button("New Playlist…") { library.nameRequest = PlaylistNameRequest(adding: video) }
     }
 
-    private var saveMenu: some View {
+    private var saveLabel: some View {
         let saved = library.data.isVideoSaved(video.id)
-        return Menu {
+        return label(saved ? "Saved" : "Save", saved ? "bookmark.fill" : "bookmark")
+    }
+
+    private var saveMenu: some View {
+        Menu {
             saveItems
         } label: {
-            label(saved ? "Saved" : "Save", saved ? "bookmark.fill" : "bookmark")
+            saveLabel
         }
         .menuIndicator(.hidden)
         .fixedSize()
