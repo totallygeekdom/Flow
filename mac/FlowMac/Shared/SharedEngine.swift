@@ -255,7 +255,7 @@ enum SharedEngine {
     }
 
     static func video(from shared: SharedVideo) -> CoreVideo {
-        CoreVideo(
+        var video = CoreVideo(
             id: shared.id,
             title: shared.title,
             channelName: shared.channelName,
@@ -267,5 +267,7 @@ enum SharedEngine {
             publishedText: shared.uploadDate.isEmpty ? nil : shared.uploadDate,
             isShort: shared.isShort
         )
+        video.isLiveOrUpcoming = shared.isLive || shared.isUpcoming
+        return video
     }
 }

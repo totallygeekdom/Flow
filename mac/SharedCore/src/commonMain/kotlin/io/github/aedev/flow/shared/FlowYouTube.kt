@@ -494,7 +494,11 @@ class SharedVideo(
     val isLive: Boolean,
     /** The channel's round picture, or "" when the list didn't include it. */
     val channelThumbnailUrl: String = "",
-)
+) {
+    /** A premiere or scheduled stream that hasn't started. */
+    var isUpcoming: Boolean = false
+        internal set
+}
 
 internal fun sharedVideo(video: Video) = SharedVideo(
     id = video.id,
@@ -508,7 +512,7 @@ internal fun sharedVideo(video: Video) = SharedVideo(
     isShort = video.isShort,
     isLive = video.isLive,
     channelThumbnailUrl = video.channelThumbnailUrl,
-)
+).apply { isUpcoming = video.isUpcoming }
 
 internal fun sharedComment(comment: Comment) = SharedComment(
     id = comment.id,
