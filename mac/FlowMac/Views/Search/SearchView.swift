@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import FlowCore
 
@@ -44,6 +45,12 @@ struct SearchView: View {
         }
         .navigationTitle(search.query.isEmpty ? "Search" : search.query)
         .toolbar {
+            ToolbarItem {
+                Button(action: dictate) {
+                    Label("Voice Search", systemImage: "mic")
+                }
+                .tooltip("Voice search: speak with macOS Dictation, then press Return")
+            }
             if !isTyping {
                 ToolbarItemGroup {
                     Button {
@@ -84,6 +91,15 @@ struct SearchView: View {
         .alert(search.notice ?? "", isPresented: Binding(get: { search.notice != nil }, set: { if !$0 { search.notice = nil } })) {
             Button("OK", role: .cancel) {}
         }
+    }
+
+    /// Android opens the system's speech recogniser; on the Mac that is Dictation, typing into the
+    /// search field.
+    private func dictate() {
+        let field = NSApp.keyWindow?.toolbar?.items.compactMap { $0 as? NSSearchToolbarItem }.first
+        field?.beginSearchInteraction()
+        // The field has to be editing before Dictation has somewhere to type.
+        DispatchQueue.main.async { NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil) }
     }
 
     /// Runs typed text as a search, or opens it when it's a YouTube link.
