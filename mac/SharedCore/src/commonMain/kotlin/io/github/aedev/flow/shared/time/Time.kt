@@ -5,6 +5,8 @@ package io.github.aedev.flow.shared.time
 class Instant private constructor(val epochMillis: Long) {
     companion object {
         fun now(): Instant = Instant(kotlin.time.Clock.System.now().toEpochMilliseconds())
+
+        fun ofEpochMilli(millis: Long): Instant = Instant(millis)
     }
 }
 

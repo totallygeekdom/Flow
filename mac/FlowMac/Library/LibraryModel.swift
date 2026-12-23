@@ -193,8 +193,9 @@ final class LibraryModel {
 
     /// `learns` is false for Shorts: Android records no recommendation signal for a Short's like.
     func toggleLike(_ video: Video, description: String? = nil, learns: Bool = true) {
-        if data.toggleLike(video), learns {
-            learn(.liked, video: video, description: description)
+        if data.toggleLike(video) {
+            Recap.action("LIKE")
+            if learns { learn(.liked, video: video, description: description) }
         }
         save()
     }
@@ -203,6 +204,7 @@ final class LibraryModel {
 
     func toggleDislike(_ video: Video, description: String? = nil) {
         if data.toggleDislike(video.id) {
+            Recap.disliked(video)
             learn(.disliked, video: video, description: description)
         }
         save()
@@ -250,7 +252,7 @@ final class LibraryModel {
     }
 
     func toggleWatchLater(_ video: Video) {
-        data.toggleWatchLater(video)
+        if data.toggleWatchLater(video) { Recap.action("SAVE") }
         save()
     }
 
@@ -308,6 +310,7 @@ final class LibraryModel {
 
     func notInterested(_ video: Video) {
         learn(.notInterested, video: video)
+        Recap.action("NOT_INTERESTED")
         home.notInterested(video)
         save()
     }
@@ -315,6 +318,7 @@ final class LibraryModel {
     /// Hides a channel everywhere: Home, Subscriptions and related lists.
     func blockChannel(_ channel: Channel) {
         data.blockChannel(channel)
+        Recap.action("BLOCK_CHANNEL")
         home.dropChannel(channel.id)
         subscriptionFeed.removeAll { $0.channelId == channel.id }
         save()

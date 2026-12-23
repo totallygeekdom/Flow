@@ -44,7 +44,16 @@ class SharedSponsorBlock {
     private val buttonsUsed = mutableSetOf<String>()
 
     init {
-        scope.launch { handler.skipEvent.collect { skipped = it.segment.category } }
+        scope.launch {
+            handler.skipEvent.collect {
+                val segment = it.segment
+                skipped = segment.category
+                // As on Android, the recap counts a segment once per video.
+                if (it.firstInVideo) {
+                    FlowRecap.sponsorSkipped(segment.category, ((segment.endTime - segment.startTime) * 1000).toLong())
+                }
+            }
+        }
         scope.launch { handler.toastEvent.collect { notice = it.category } }
         scope.launch { handler.muteEvent.collect { mute = if (it) 1 else 0 } }
     }

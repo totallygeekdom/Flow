@@ -106,7 +106,9 @@ final class SearchModel {
 
     private func remember() {
         let defaults = UserDefaults.standard
-        guard defaults.object(forKey: "searchHistoryEnabled") as? Bool ?? true else { return }
+        let keepsHistory = defaults.object(forKey: "searchHistoryEnabled") as? Bool ?? true
+        Recap.searched(keepsHistory ? query : nil)
+        guard keepsHistory else { return }
         let stored = SharedEngine.rememberingSearch(
             defaults.string(forKey: "searchHistory") ?? "",
             query: query,

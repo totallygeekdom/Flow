@@ -116,6 +116,19 @@ val playlistFiles =
 val noteFiles =
     listOf("data/notes/NoteMoments.kt", "utils/Timestamps.kt").map { "io/github/aedev/flow/$it" }
 
+// Recap: Android's video ledger, what writes it and how it is added up.
+val recapFiles =
+    listOf(
+        "data/stats/LedgerTime.kt",
+        "data/stats/MonthlyLedgerStore.kt",
+        "data/stats/RecapAggregates.kt",
+        "data/stats/RecapModels.kt",
+        "data/stats/VideoStatsLedgerOps.kt",
+        "data/stats/VideoStatsModels.kt",
+        "data/stats/VideoStatsRecorder.kt",
+        "ui/screens/player/WatchSessionTracker.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
 val channelFiles = listOf(
     "io/github/aedev/flow/data/paging/FeedTabPagingSource.kt",
     "io/github/aedev/flow/data/paging/FeedWatchState.kt",
@@ -212,7 +225,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + frameStepFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + frameStepFiles + subscriptionFiles
 
 
 /**
@@ -299,6 +312,15 @@ val compatImports = mapOf(
     "androidx.room.Entity" to "io.github.aedev.flow.shared.compat.Entity",
     "androidx.room.PrimaryKey" to "io.github.aedev.flow.shared.compat.PrimaryKey",
     "androidx.room.ColumnInfo" to "io.github.aedev.flow.shared.compat.ColumnInfo",
+    "java.time.Instant" to "io.github.aedev.flow.shared.time.Instant",
+    "java.time.ZoneId" to "io.github.aedev.flow.shared.time.ZoneId",
+    "java.time.ZonedDateTime" to "io.github.aedev.flow.shared.compat.ZonedDateTime",
+    "java.time.LocalDate" to "io.github.aedev.flow.shared.compat.LocalDate",
+    "java.time.YearMonth" to "io.github.aedev.flow.shared.compat.YearMonth",
+    "java.time.DayOfWeek" to "io.github.aedev.flow.shared.compat.DayOfWeek",
+    "androidx.datastore.core.CorruptionException" to "io.github.aedev.flow.shared.compat.CorruptionException",
+    "androidx.datastore.core.handlers.ReplaceFileCorruptionHandler" to
+        "io.github.aedev.flow.shared.compat.ReplaceFileCorruptionHandler",
     "java.time.Duration" to "io.github.aedev.flow.shared.compat.Duration",
     "java.time.OffsetDateTime" to "io.github.aedev.flow.shared.compat.OffsetDateTime",
     "java.time.format.DateTimeParseException" to "io.github.aedev.flow.shared.compat.DateTimeParseException",

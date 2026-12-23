@@ -195,6 +195,7 @@ final class PlayerController {
                 self.currentTime = time.seconds.isFinite ? time.seconds : 0
                 self.furthestTime = max(self.furthestTime, self.currentTime)
                 if !self.isScrubbing { self.sponsorBlockTick() }
+                self.reportToRecap()
                 if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 { self.hasShownFrames = true }
                 if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
                     self.duration = itemDuration
@@ -461,6 +462,13 @@ final class PlayerController {
                                   position: currentTime, description: info.description)
         self.info = nil
         furthestTime = 0
+        Recap.finish()
+    }
+
+    /// Watching time for the recap. Only the video that's actually loaded and playing counts.
+    private func reportToRecap() {
+        guard let info, info.video.id == requestedID, player.rate != 0 else { return }
+        Recap.progress(info.video, isLive: info.isLive, position: currentTime, duration: duration)
     }
 
     /// HLS picks its own quality as bandwidth allows; this caps it.
