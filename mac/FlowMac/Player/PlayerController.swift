@@ -3,6 +3,12 @@ import AVKit
 import MediaPlayer
 import FlowCore
 
+/// The files of a downloaded video.
+struct DownloadedCopy {
+    var file: URL
+    var subtitle: URL?
+}
+
 /// Owns the one `AVPlayer` the app uses and everything about what's playing.
 ///
 /// `@MainActor` means all of this runs on the main thread, which SwiftUI and
@@ -172,6 +178,10 @@ final class PlayerController {
     }
 
     private let library: LibraryModel
+    /// The saved file of a video, when you've downloaded it. Set by the app.
+    @ObservationIgnored var downloadedCopy: (String) -> DownloadedCopy? = { _ in nil }
+    /// A video you chose to open, for "Download videos you open". Set by the app.
+    @ObservationIgnored var openedVideo: (Video) -> Void = { _ in }
     /// The furthest point reached in the current video, for watch history.
     private var furthestTime: Double = 0
     /// Where the last frame step is still seeking to.
@@ -305,16 +315,27 @@ final class PlayerController {
         defer { if ticket == request { isLoading = false } }
 
         do {
-            var info = try await isLocal
-                ? LocalMediaStore.shared.playerInfo(for: video)
-                : SharedEngine.player(videoId: video.id)
-            guard ticket == request else { return }
-            guard let source = info.bestSource(maxHeight: heightCap) else {
-                throw InnerTubeError.noPlayableStream
+            // A downloaded video plays from its file, as on Android, with or without a network.
+            let copy = isLocal ? nil : downloadedCopy(video.id)
+            var info: PlayerInfo
+            var source: PlaybackSource?
+            let item: AVPlayerItem
+            if let copy {
+                info = Self.info(for: video, copy: copy)
+                item = AVPlayerItem(url: copy.file)
+            } else {
+                info = try await isLocal
+                    ? LocalMediaStore.shared.playerInfo(for: video)
+                    : SharedEngine.player(videoId: video.id)
+                guard ticket == request else { return }
+                guard let best = info.bestSource(maxHeight: heightCap) else {
+                    throw InnerTubeError.noPlayableStream
+                }
+                source = best
+                item = try await Self.makeItem(for: best, fallback: info)
+                guard ticket == request else { return }
+                applyQualityCap(to: item)
             }
-            let item = try await Self.makeItem(for: source, fallback: info)
-            guard ticket == request else { return }
-            applyQualityCap(to: item)
             // The list's copy may have details the player response lacks.
             info.video.thumbnailURL = info.video.thumbnailURL ?? video.thumbnailURL
             info.video.channelId = info.video.channelId ?? video.channelId
@@ -324,7 +345,7 @@ final class PlayerController {
             info.video.publishedAt = info.video.publishedAt ?? video.publishedAt
             info.video.publishedText = info.video.publishedText ?? video.publishedText
             self.info = info
-            streamURL = Self.url(of: source)
+            streamURL = source.flatMap { Self.url(of: $0) }
             library.markPlayable(video.id)
             // Settings > Player & playback, as on Android. A track you pick yourself lasts for this video.
             let preferred = UserDefaults.standard.string(forKey: "preferredSubtitleLanguage") ?? "none"
@@ -343,12 +364,20 @@ final class PlayerController {
                 Task { await self.selectCaption(track) }
             }
             library.didStartWatching(info.video)
+            if openedByYou && copy == nil && !info.isLive && !info.video.isShort { openedVideo(info.video) }
             currentTime = 0
             furthestTime = 0
             duration = info.video.duration ?? 0
             player.replaceCurrentItem(with: item)
             stepGoal = nil
             fileFrameRate = nil
+            if let copy {
+                Task {
+                    let tracks = try? await AVURLAsset(url: copy.file).loadTracks(withMediaType: .video)
+                    let rate = try? await tracks?.first?.load(.nominalFrameRate)
+                    if self.info?.video.id == video.id { self.fileFrameRate = rate }
+                }
+            }
             // Pick up where you left off, like Flow on Android. Shorts always start over,
             // and so does a video the queue moved to.
             // A time picked in a note wins over where you left off, then where Home's preview got to.
@@ -367,6 +396,7 @@ final class PlayerController {
             pausedAt = nil
             if !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
             updateNowPlayingInfo()
+            if copy != nil { Task { await self.fillDetails(for: info.video.id) } }
             if !isLocal { await loadWatchNext(for: info.video.id) }
         } catch {
             // A newer request replaced this one, or you left before it finished: nothing to report.
@@ -384,6 +414,26 @@ final class PlayerController {
         }
     }
 
+    private static func info(for video: Video, copy: DownloadedCopy) -> PlayerInfo {
+        var info = PlayerInfo(video: video, description: "", isLive: false, hlsManifestURL: nil,
+                              muxedFormats: [], adaptiveFormats: [])
+        if let subtitle = copy.subtitle {
+            // "Title.en.srt" names its language.
+            let code = subtitle.deletingPathExtension().pathExtension
+            let name = Locale.current.localizedString(forLanguageCode: code) ?? code
+            info.captionTracks = [CaptionTrack(languageCode: code, name: "\(name) (downloaded)", baseURL: subtitle)]
+        }
+        return info
+    }
+
+    /// The description and the like still come from YouTube when there's a network.
+    private func fillDetails(for videoId: String) async {
+        guard let online = try? await SharedEngine.player(videoId: videoId), info?.video.id == videoId else { return }
+        info?.description = online.description
+        info?.video.viewCount = online.video.viewCount
+        info?.video.channelId = info?.video.channelId ?? online.video.channelId
+    }
+
     /// Turns subtitles on with `track`, or off with nil.
     func selectCaption(_ track: CaptionTrack?) async {
         guard let track else {
@@ -393,9 +443,13 @@ final class PlayerController {
         }
         let videoId = info?.video.id
         do {
-            let (data, _) = try await URLSession.shared.data(from: track.jsonURL)
-            guard info?.video.id == videoId else { return }
-            captionCues = CaptionParser.cues(from: data, automatic: track.isAutomatic)
+            if track.baseURL.isFileURL {
+                captionCues = CaptionParser.cues(srt: try String(contentsOf: track.baseURL, encoding: .utf8))
+            } else {
+                let (data, _) = try await URLSession.shared.data(from: track.jsonURL)
+                guard info?.video.id == videoId else { return }
+                captionCues = CaptionParser.cues(from: data, automatic: track.isAutomatic)
+            }
             selectedCaption = track
         } catch {
             print("Captions: couldn't load \(track.name): \(error)")

@@ -191,3 +191,6 @@ enum class InboxSource {
     ALL,
     BELLED,
 }
+
+/** Android's music quality, which its audio picking takes. Downloads always ask for HIGH. */
+enum class MusicAudioQuality { AUTO, HIGH, MEDIUM, LOW }

@@ -278,6 +278,25 @@ public enum BackupSettings {
         Rule(mac: "preferredQuality") { settings in
             Rule.height(of: settings.strings?["default_quality_wifi"]).map { .string("\($0)p") }
         },
+        // Downloads. The download folder is a place on the phone, so it isn't imported.
+        .toggle("downloadAskEveryTime", "download_ask_every_time"),
+        .toggle("downloadOverWifiOnly", "download_over_wifi_only"),
+        .toggle("downloadSubtitleFile", "download_subtitle_file"),
+        .toggle("downloadsStorageCard", "downloads_storage_card"),
+        .toggle("downloadsConfirmDelete", "downloads_confirm_delete"),
+        .toggle("notifDownloadsEnabled", "notif_downloads_enabled"),
+        .toggle("autoDownloadPlaylistAdditions", "auto_download_playlist_additions"),
+        .toggle("channelAutoDownloadShorts", "channel_auto_download_shorts"),
+        .toggle("channelAutoDownloadWifiOnly", "channel_auto_download_wifi_only"),
+        Rule(mac: "channelAutoDownloadQuality") { $0.strings?["channel_auto_download_quality"].map(Value.string) },
+        Rule(mac: "autoDownloadOpenedVideos") { $0.strings?["auto_download_opened_videos"].map(Value.string) },
+        Rule(mac: "concurrentDownloads") { $0.ints?["concurrent_downloads"].map(Value.int) },
+        Rule(mac: "downloadThreads") { $0.ints?["download_threads"].map(Value.int) },
+        Rule(mac: "defaultDownloadCodec") { $0.strings?["default_download_codec"].map(Value.string) },
+        Rule(mac: "defaultDownloadQuality") { settings in
+            guard let label = settings.strings?["default_download_quality"], label.hasSuffix("p"), let height = Int(label.dropLast()) else { return nil }
+            return closest(to: height, in: [2160, 1440, 1080, 720, 480, 360, 240, 144]).map { .string("\($0)p") }
+        },
         // A caption language on the Mac also turns captions on, so only when Android does that too.
         Rule(mac: "captionLanguage") { settings in
             guard settings.booleans?["auto_enable_subtitles"] == true,

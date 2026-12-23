@@ -10,6 +10,7 @@ struct VideoDetailView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
+    @Environment(DownloadManager.self) private var downloads
     @AppStorage("showRelatedVideos") private var showRelated = true
     /// Android's "Return YouTube Dislike" setting (on by default).
     @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
@@ -30,6 +31,8 @@ struct VideoDetailView: View {
     /// The one-column page folds comments to their latest one until you open them.
     @State private var commentsOpen = false
     @State private var isFullScreen = false
+    /// Whether the page is wide enough for a side column, where the download choices go.
+    @State private var hasRoomBeside = false
     @State private var comments = CommentsStore()
     /// How deep this page sits in the navigation stack, to tell when it's been popped.
     @State private var pageDepth = Int.max
@@ -49,10 +52,31 @@ struct VideoDetailView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            if appState.isTheaterMode, isFullScreen {
-                player(openPanel: nil, openComments: nil)
-            } else {
-                page(size: geometry.size)
+            Group {
+                if appState.isTheaterMode, isFullScreen {
+                    player(openPanel: nil, openComments: nil)
+                } else {
+                    page(size: geometry.size)
+                }
+            }
+            .onChange(of: geometry.size.width >= 840 && !(appState.isTheaterMode && isFullScreen), initial: true) { _, room in
+                hasRoomBeside = room
+                hostDownloads()
+            }
+        }
+        // Download, from this page's buttons, opens beside the video. Opening another panel or
+        // closing this one puts the choices away.
+        .onChange(of: downloads.sheetVideo?.id) { _, id in
+            if id == video.id, downloads.panelHost == video.id {
+                panel = .download
+            } else if panel == .download {
+                panel = nil
+            }
+        }
+        .onChange(of: panel) { old, new in
+            if old == .download, new != .download, downloads.panelHost == video.id,
+               downloads.sheetVideo?.id == video.id {
+                downloads.sheetVideo = nil
             }
         }
         .pageSelection()
@@ -67,7 +91,9 @@ struct VideoDetailView: View {
         .onChange(of: Int(playerController.currentTime)) {
             chat.report(isPlaying: playerController.isPlaying, position: playerController.currentTime)
         }
-        .onChange(of: video.id) {
+        .onChange(of: video.id) { old, _ in
+            if downloads.sheetVideo?.id == old { downloads.sheetVideo = nil }
+            hostDownloads()
             panel = nil
             descriptionOpen = false
             commentsOpen = false
@@ -99,18 +125,41 @@ struct VideoDetailView: View {
             startChat()
             playerController.setPage(pageID, visible: true)
             pageDepth = appState.path.count
+            hostDownloads()
         }
         // `onDisappear` only fires once the pop animation has finished, which left the mini
         // player missing for a moment after leaving. Notice the pop as soon as it starts.
         .onChange(of: appState.path.count) { _, count in
             if count < pageDepth { playerController.setPage(pageID, visible: false) }
+            // Covered or popped, the panel closes rather than turning into a sheet.
+            if count == pageDepth { hostDownloads() } else { leaveDownloads() }
         }
         .onDisappear {
             chat.stop()
             appState.isTheaterMode = false
+            leaveDownloads()
             // Keeps playing in the mini player.
             playerController.setPage(pageID, visible: false)
         }
+    }
+
+    /// Takes the download choices for this video while there's a column to put them in. A
+    /// window made narrow gets the sheet back.
+    private func hostDownloads() {
+        if hasRoomBeside {
+            downloads.panelHost = video.id
+            if downloads.sheetVideo?.id == video.id { panel = .download }
+        } else if downloads.panelHost == video.id {
+            downloads.panelHost = nil
+            if panel == .download { panel = nil }
+        }
+    }
+
+    private func leaveDownloads() {
+        if panel == .download { panel = nil }
+        guard downloads.panelHost == video.id else { return }
+        if downloads.sheetVideo?.id == video.id { downloads.sheetVideo = nil }
+        downloads.panelHost = nil
     }
 
     /// The chapters belong to this page's video once it's the one loaded.
@@ -280,6 +329,7 @@ struct VideoDetailView: View {
         case .transcript: TranscriptPanel(video: shown) { panel = nil }
         case .liveChat: LiveChatPanel(chat: chat, isReplay: chatSource?.isReplay == true) { panel = nil }
         case .save: SavePanel(video: shown) { panel = nil }
+        case .download: DownloadSheet(video: shown) { panel = nil }.id(video.id)
         case .sleepTimer: SleepTimerSidePanel { panel = nil }
         case .settings(let page):
             PlayerSettingsPanel(page: page, open: { panel = .settings($0) }, onClose: { panel = nil })

@@ -4,6 +4,7 @@
 package io.github.aedev.flow.shared.compat
 
 import io.github.aedev.flow.shared.platformCountry
+import io.github.aedev.flow.shared.platformLanguageName
 import io.github.aedev.flow.shared.platformLanguageTag
 import kotlin.io.encoding.Base64 as KotlinBase64
 
@@ -78,6 +79,9 @@ class Locale(val language: String, val country: String = "", val script: String 
     fun toLanguageTag(): String = listOf(language.ifEmpty { "und" }, script, country).filter { it.isNotEmpty() }.joinToString("-")
 
     override fun toString(): String = listOf(language, country).filter { it.isNotEmpty() }.joinToString("_")
+
+    /** The language's name in the system's language, or "" when unknown. */
+    val displayLanguage: String get() = platformLanguageName(language)
 
     override fun equals(other: Any?): Boolean =
         other is Locale && other.language == language && other.country == country && other.script == script

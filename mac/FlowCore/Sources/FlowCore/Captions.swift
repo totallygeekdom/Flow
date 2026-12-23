@@ -114,6 +114,23 @@ public enum CaptionParser {
         return cues
     }
 
+    /// Cues from the text of an SRT file, such as the one saved beside a download.
+    public static func cues(srt: String) -> [CaptionCue] {
+        func seconds(_ stamp: Substring) -> Double? {
+            let parts = stamp.trimmingCharacters(in: .whitespaces)
+                .replacingOccurrences(of: ",", with: ".").split(separator: ":").compactMap { Double($0) }
+            return parts.count == 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : nil
+        }
+        return srt.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n").compactMap { block in
+            let lines = block.split(separator: "\n")
+            guard let timing = lines.firstIndex(where: { $0.contains("-->") }) else { return nil }
+            let stamps = lines[timing].components(separatedBy: "-->")
+            guard stamps.count == 2, let start = seconds(Substring(stamps[0])), let end = seconds(Substring(stamps[1])) else { return nil }
+            let text = lines[(timing + 1)...].joined(separator: "\n")
+            return text.isEmpty ? nil : CaptionCue(start: start, end: end, text: text)
+        }
+    }
+
     /// Tracks in the order a menu should list them: your language, then English, then the rest,
     /// with human-made before automatic.
     public static func ordered(_ tracks: [CaptionTrack], preferredLanguage: String) -> [CaptionTrack] {
