@@ -119,7 +119,8 @@ class SharedLanSync(
         return Session.openForLan(db, GroupStore(local, null), device)
     }
 
-    private suspend fun syncNow() = syncing.withLock { sync.run() }
+    /** One sync on what this device holds, never two at once. */
+    suspend fun syncHere(): SyncRunResult? = syncing.withLock { sync.run() }
 
     private suspend fun dial(
         host: String,
@@ -130,7 +131,7 @@ class SharedLanSync(
         var link: LanLink? = null
         try {
             guard.withLock { dialed[address] = System.currentTimeMillis() }
-            syncNow()
+            syncHere()
             val session = session() ?: return
             link = dialLink(session, port) { connect(address) } ?: return
             converse(link, session)
@@ -157,7 +158,7 @@ class SharedLanSync(
     ) {
         try {
             // What changed here is written first, so this meeting carries it.
-            syncNow()
+            syncHere()
             val (link, session) = greeter.greet(connection) ?: return
             converse(link, session)
             // A device this one removed only takes the roster that says so.
@@ -190,7 +191,7 @@ class SharedLanSync(
 
     /** Merges what arrived, and forgets the addresses of devices no longer in the group. */
     private suspend fun afterMeeting() {
-        val result = syncNow()
+        val result = syncHere()
         db.lan().keepOnly(replayRoster(db.groups().roster().toEntries()).members.keys.toList())
         // Changes written only now need one more meeting to travel.
         if (result != null && result.sent > 0) scope.launch { reach() }

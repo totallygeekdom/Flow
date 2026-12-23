@@ -1,6 +1,12 @@
 package facade
 
 import io.github.aedev.flow.shared.LibraryHost
+import io.github.aedev.flow.shared.PairingScreen
+import io.github.aedev.flow.shared.SharedSync
+import io.github.aedev.flow.sync2.device.SecretSlot
+import kotlinx.coroutines.CompletableDeferred
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import io.github.aedev.flow.shared.SharedLanSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -188,6 +194,61 @@ class SharedSyncRunTests {
                     first.stop()
                     second.stop()
                     served.cancel()
+                }
+            }
+        }
+
+    @Test
+    fun the_app_facade_pairs_by_showing_a_code_and_then_syncs() =
+        runTest {
+            val phone = Device(this)
+            createLanGroup(phone.db, phone.local, phone.keys, DeviceMeta("app", "Phone", "android"), LINK)
+            phone.db.profiles().choose("phone", LINK, caughtUp = true)
+            phone.library.watch("fromPhone", 1_000)
+            val macLibrary = Library().apply { watch("fromMac", 2_000) }
+            withContext(Dispatchers.Default) {
+                val slot =
+                    object : SecretSlot {
+                        var value: String? = null
+
+                        override suspend fun read() = value
+
+                        override suspend fun write(value: String) {
+                            this.value = value
+                        }
+                    }
+                val mac = SharedSync("build/test-libraries/${Random.nextLong()}", slot, macLibrary)
+                val served = CoroutineScope(SupervisorJob())
+                val phoneLan = SharedLanSync(phone.db, phone.local, phone.keys, phone.run, served)
+                try {
+                    val code = CompletableDeferred<String>()
+                    val screen =
+                        object : PairingScreen {
+                            override fun showCode(qr: String) {
+                                code.complete(qr)
+                            }
+
+                            override suspend fun confirm(digits: String) = true
+                        }
+                    assertFalse(mac.isLinked())
+                    coroutineScope {
+                        val pairing = async { mac.pair("Mac", screen, listOf("127.0.0.1")) }
+                        addScanned(phone.session(), readCode(code.await()) as Code.New, phone.keys, LINK) { true }
+                        pairing.await()
+                    }
+                    assertTrue(mac.isLinked())
+                    assertEquals(1, mac.otherDevices().size)
+
+                    phoneLan.start()
+                    val service = mac.start()!!
+                    phoneLan.found(service.name, "127.0.0.1", service.port, service.tag)
+                    withTimeout(20_000) {
+                        while (macLibrary.ids().size < 2 || phone.library.ids().size < 2) delay(100)
+                    }
+                } finally {
+                    phoneLan.stop()
+                    served.cancel()
+                    mac.close()
                 }
             }
         }
