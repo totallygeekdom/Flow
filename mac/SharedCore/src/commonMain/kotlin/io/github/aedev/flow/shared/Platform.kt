@@ -8,3 +8,6 @@ internal expect fun platformCountry(): String
 
 /** "Spanish" for "es", in the system's language. */
 internal expect fun platformLanguageName(language: String): String
+
+/** Writes to the system log, which keeps it even when the app isn't run from a terminal. */
+internal expect fun platformLog(message: String)

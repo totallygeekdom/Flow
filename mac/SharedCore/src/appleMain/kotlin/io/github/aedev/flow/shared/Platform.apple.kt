@@ -1,6 +1,7 @@
 package io.github.aedev.flow.shared
 
 import platform.Foundation.NSLocale
+import platform.Foundation.NSLog
 import platform.Foundation.countryCode
 import platform.Foundation.currentLocale
 import platform.Foundation.localeIdentifier
@@ -14,3 +15,6 @@ internal actual fun platformCountry(): String = NSLocale.currentLocale.countryCo
 
 internal actual fun platformLanguageName(language: String): String =
     NSLocale.currentLocale.localizedStringForLanguageCode(language) ?: ""
+
+// NSLog reads its argument as a format string.
+internal actual fun platformLog(message: String) = NSLog(message.replace("%", "%%"))
