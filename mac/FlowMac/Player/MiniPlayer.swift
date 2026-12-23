@@ -151,7 +151,7 @@ struct MiniPlayer: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Show the mini player")
+        .tooltip("Show the mini player")
     }
 
     // MARK: The card
@@ -216,6 +216,6 @@ struct MiniPlayer: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help(help)
+        .tooltip(help)
     }
 }

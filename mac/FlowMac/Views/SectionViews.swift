@@ -50,6 +50,7 @@ struct HomeView: View {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }
             .keyboardShortcut("r", modifiers: .command)
+            .help("Refresh (⌘R)")
             .disabled(library.isLoadingHome)
         }
         .task {
@@ -94,6 +95,7 @@ struct SubscriptionsView: View {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }
             .keyboardShortcut("r", modifiers: .command)
+            .help("Refresh (⌘R)")
             .disabled(library.isLoadingSubscriptions)
         }
         .task {
@@ -299,9 +301,8 @@ struct LibraryView: View {
                             default:
                                 ProgressView().controlSize(.small)
                             }
-                            Button { downloads.cancel(id) } label: { Image(systemName: "xmark.circle") }
+                            IconButton("Cancel", systemImage: "xmark.circle") { downloads.cancel(id) }
                                 .buttonStyle(.plain)
-                                .help("Cancel")
                         }
                     }
                     ForEach(downloads.items) { item in
@@ -354,6 +355,7 @@ struct LibraryView: View {
         .searchable(text: $filter, prompt: "Search Watch Later, Liked and History")
         .toolbar {
             Button("Clear History", systemImage: "trash") { confirmingClear = true }
+                .help("Clear History")
                 .disabled(library.data.history.isEmpty)
         }
         .confirmationDialog("Clear your watch history?", isPresented: $confirmingClear) {

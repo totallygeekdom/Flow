@@ -91,6 +91,7 @@ struct UserPlaylistView: View {
                     Button("Rename…") { library.nameRequest = PlaylistNameRequest(renaming: playlist) }
                     Button("Delete Playlist", role: .destructive) { confirmingDelete = true }
                 }
+                .help("More Options")
             }
             .confirmationDialog("Delete \"\(playlist.name)\"?", isPresented: $confirmingDelete) {
                 Button("Delete", role: .destructive) {

@@ -137,8 +137,10 @@ struct VideoDetailView: View {
     private var downloadButton: some View {
         if downloads.isDownloaded(shown.id) {
             Label("Downloaded", systemImage: "checkmark.circle.fill").foregroundStyle(.secondary)
+                .help("Downloaded")
         } else if case .downloading(let fraction)? = downloads.states[shown.id] {
             Label("\(Int(fraction * 100))%", systemImage: "arrow.down.circle")
+                .help("Downloading, \(Int(fraction * 100))%")
         } else if downloads.states[shown.id] != nil {
             ProgressView().controlSize(.small)
         } else {
@@ -198,10 +200,12 @@ struct VideoDetailView: View {
             AddToPlaylistMenu(video: shown, label: Label("Add to Playlist", systemImage: "text.badge.plus"))
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .help("Add to Playlist")
 
             ShareLink(item: URL(string: "https://youtu.be/\(video.id)")!) {
                 Label("Share", systemImage: "square.and.arrow.up")
             }
+            .help("Share")
         }
         .labelStyle(.iconOnly)
         .controlSize(.large)
