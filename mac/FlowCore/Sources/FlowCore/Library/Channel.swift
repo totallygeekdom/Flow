@@ -138,8 +138,26 @@ public struct LibraryData: Codable, Sendable, Equatable {
     public var userPlaylists: [UserPlaylist] = []
     /// Channels you blocked: their videos are hidden from Home, Subscriptions and related lists.
     public var blockedChannels: [Channel] = []
+    /// Videos YouTube said can't be played (removed, private, region-locked).
+    public var unplayableVideoIds: [String] = []
+    /// Channels whose Shorts you don't want in the Subscriptions feed.
+    public var shortsHiddenChannels: [Channel] = []
 
     public init() {}
+
+    public mutating func markUnplayable(_ videoId: String) {
+        if !unplayableVideoIds.contains(videoId) { unplayableVideoIds.append(videoId) }
+    }
+
+    public func hidesShorts(from channelId: String?) -> Bool {
+        guard let channelId else { return false }
+        return shortsHiddenChannels.contains { $0.id == channelId }
+    }
+
+    public mutating func setShortsHidden(_ hidden: Bool, for channel: Channel) {
+        shortsHiddenChannels.removeAll { $0.id == channel.id }
+        if hidden { shortsHiddenChannels.append(channel) }
+    }
 
     public func isBlocked(_ channelId: String?) -> Bool {
         guard let channelId else { return false }
@@ -165,6 +183,8 @@ public struct LibraryData: Codable, Sendable, Equatable {
         savedPlaylists = try container.decodeIfPresent([Playlist].self, forKey: .savedPlaylists) ?? []
         userPlaylists = try container.decodeIfPresent([UserPlaylist].self, forKey: .userPlaylists) ?? []
         blockedChannels = try container.decodeIfPresent([Channel].self, forKey: .blockedChannels) ?? []
+        unplayableVideoIds = try container.decodeIfPresent([String].self, forKey: .unplayableVideoIds) ?? []
+        shortsHiddenChannels = try container.decodeIfPresent([Channel].self, forKey: .shortsHiddenChannels) ?? []
     }
 
     /// Makes an empty playlist and returns its id.

@@ -24,6 +24,13 @@ struct VideoGrid: View {
                     if let channelId = video.channelId {
                         Button("Block Channel") { library.blockChannel(Channel(id: channelId, name: video.channelName)) }
                     }
+                    if let channelId = video.channelId, library.isSubscribed(channelId) {
+                        let channel = Channel(id: channelId, name: video.channelName)
+                        let hidden = library.data.hidesShorts(from: channelId)
+                        Button(hidden ? "Show Shorts from This Channel" : "Hide Shorts from This Channel") {
+                            library.setShortsHidden(!hidden, for: channel)
+                        }
+                    }
                     if showsNotInterested {
                         Button("Not Interested") { library.notInterested(video) }
                     }

@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage("frameStepButtons") private var frameStepButtons = false
     @AppStorage("showRelatedVideos") private var showRelatedVideos = true
     @AppStorage("hideWatchedSubscriptions") private var hideWatchedSubscriptions = false
+    @AppStorage("hideUnplayableSubscriptions") private var hideUnplayableSubscriptions = false
     @AppStorage("refreshSubscriptionsOnLaunch") private var refreshSubscriptionsOnLaunch = false
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
@@ -54,8 +55,19 @@ struct SettingsView: View {
 
             Form {
                 Toggle("Hide watched videos", isOn: $hideWatchedSubscriptions)
+                Toggle("Hide unplayable videos", isOn: $hideUnplayableSubscriptions)
+                    .help("Hide videos YouTube wouldn't play for you (removed, private or region-locked)")
                 Toggle("Refresh on launch", isOn: $refreshSubscriptionsOnLaunch)
                     .help("Otherwise subscriptions load the first time you open them")
+                if !library.data.shortsHiddenChannels.isEmpty {
+                    Section("Shorts hidden from") {
+                        ForEach(library.data.shortsHiddenChannels) { channel in
+                            LabeledContent(channel.name) {
+                                Button("Show") { library.setShortsHidden(false, for: channel) }
+                            }
+                        }
+                    }
+                }
             }
             .tabItem { Label("Subscriptions", systemImage: "play.square.stack") }
 

@@ -291,6 +291,25 @@ final class LibraryModel {
         save()
     }
 
+    func markUnplayable(_ videoId: String) {
+        data.markUnplayable(videoId)
+        save()
+    }
+
+    func setShortsHidden(_ hidden: Bool, for channel: Channel) {
+        data.setShortsHidden(hidden, for: channel)
+        save()
+    }
+
+    /// The Subscriptions feed with your settings applied (Settings > Subscriptions).
+    var filteredSubscriptionFeed: [Video] {
+        let defaults = UserDefaults.standard
+        let unplayable = defaults.bool(forKey: "hideUnplayableSubscriptions") ? Set(data.unplayableVideoIds) : []
+        return visible(subscriptionFeed, hideWatched: defaults.bool(forKey: "hideWatchedSubscriptions")).filter {
+            !unplayable.contains($0.id) && !($0.isShort && data.hidesShorts(from: $0.channelId))
+        }
+    }
+
     func unblockChannel(_ id: String) {
         data.unblockChannel(id)
         save()

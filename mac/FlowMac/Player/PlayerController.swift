@@ -186,6 +186,12 @@ final class PlayerController {
             // The user navigated away before loading finished. Nothing to report.
         } catch {
             errorMessage = error.localizedDescription
+            // Remember videos that are really gone, so the feed can hide them. A "sign in to
+            // confirm you're not a bot" answer says nothing about the video.
+            if case InnerTubeError.unplayable(let reason) = error,
+               !reason.localizedCaseInsensitiveContains("sign in"), !reason.localizedCaseInsensitiveContains("bot") {
+                library.markUnplayable(video.id)
+            }
         }
     }
 

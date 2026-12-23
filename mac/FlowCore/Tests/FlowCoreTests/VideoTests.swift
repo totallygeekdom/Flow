@@ -47,6 +47,20 @@ final class VideoTests: XCTestCase {
                        "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=abc&time=4.0")
     }
 
+    func testUnplayableAndHiddenShorts() throws {
+        var data = LibraryData()
+        data.markUnplayable("a"); data.markUnplayable("a")
+        XCTAssertEqual(data.unplayableVideoIds, ["a"])
+        let channel = Channel(id: "UC1", name: "One")
+        data.setShortsHidden(true, for: channel)
+        XCTAssertTrue(data.hidesShorts(from: "UC1"))
+        let reloaded = try JSONDecoder().decode(LibraryData.self, from: JSONEncoder().encode(data))
+        XCTAssertTrue(reloaded.hidesShorts(from: "UC1"))
+        XCTAssertEqual(reloaded.unplayableVideoIds, ["a"])
+        data.setShortsHidden(false, for: channel)
+        XCTAssertFalse(data.hidesShorts(from: "UC1"))
+    }
+
     func testBlockedChannels() throws {
         var data = LibraryData()
         data.blockChannel(Channel(id: "UC1", name: "One"))
