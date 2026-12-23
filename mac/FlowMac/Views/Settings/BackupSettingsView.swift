@@ -29,10 +29,6 @@ struct BackupSettingsView: View {
                 } label: {
                     SettingLabel(Self.importBackup)
                 }
-                        .disabled(importer.isWorking)
-                } label: {
-                    SettingLabel(Self.importBackup)
-                }
                 .id(Self.importBackup.title)
             } footer: {
                 Text("On your phone, make a master backup in Flow's settings and copy it to this Mac. Choose the zip or its unpacked folder, or drop either here. You choose what to import before anything changes.")
