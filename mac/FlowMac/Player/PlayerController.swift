@@ -421,20 +421,9 @@ final class PlayerController {
             self.info = info
             streamURL = source.flatMap { Self.url(of: $0) }
             library.markPlayable(video.id)
-            // Settings > Player & playback, as on Android. A track you pick yourself lasts for this video.
-            let preferred = UserDefaults.standard.string(forKey: "preferredSubtitleLanguage") ?? "none"
-            var tracks = CaptionParser.ordered(
-                info.captionTracks,
-                preferredLanguage: preferred != "none" ? preferred : Locale.current.language.languageCode?.identifier ?? "en"
-            )
-            if let translated = CaptionParser.translation(
-                of: info.captionTracks, offered: info.captionTranslationLanguages, into: preferred
-            ) {
-                tracks.append(translated)
-            }
-            captionTracks = tracks
-            if UserDefaults.standard.bool(forKey: "autoEnableSubtitles"),
-               let track = CaptionParser.automaticChoice(tracks, language: preferred) {
+            // Android's list and its choice. A track you pick yourself lasts for this video.
+            captionTracks = info.captionTracks
+            if let track = info.captionTracks.first(where: { $0.baseURL == info.automaticCaption }) {
                 Task { await self.selectCaption(track) }
             }
             library.didStartWatching(info.video)
@@ -498,6 +487,8 @@ final class PlayerController {
             let code = subtitle.deletingPathExtension().pathExtension
             let name = Locale.current.localizedString(forLanguageCode: code) ?? code
             info.captionTracks = [CaptionTrack(languageCode: code, name: "\(name) (downloaded)", baseURL: subtitle)]
+            // Android turns a subtitle file kept with the video on by itself.
+            info.automaticCaption = subtitle
         }
         return info
     }
@@ -518,18 +509,13 @@ final class PlayerController {
             return
         }
         let videoId = info?.video.id
-        do {
-            if track.baseURL.isFileURL {
-                captionCues = CaptionParser.cues(srt: try String(contentsOf: track.baseURL, encoding: .utf8))
-            } else {
-                let (data, _) = try await URLSession.shared.data(from: track.jsonURL)
-                guard info?.video.id == videoId else { return }
-                captionCues = CaptionParser.cues(from: data, automatic: track.isAutomatic)
-            }
-            selectedCaption = track
-        } catch {
-            print("Captions: couldn't load \(track.name): \(error)")
+        guard let cues = await SharedCaptions.cues(of: track, userAgent: info?.userAgent ?? "") else {
+            print("Captions: couldn't load \(track.name)")
+            return
         }
+        guard info?.video.id == videoId else { return }
+        captionCues = cues
+        selectedCaption = track
     }
 
     /// Up next and the comments token. Kept here rather than on the video page
@@ -856,6 +842,8 @@ final class PlayerController {
     }
 
     // MARK: Controls
+
+    func pause() { player.pause() }
 
     func togglePlayPause() {
         // `info` is nil while the next video loads, when the player still holds the last one.

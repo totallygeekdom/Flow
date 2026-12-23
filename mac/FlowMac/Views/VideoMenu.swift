@@ -65,7 +65,9 @@ struct VideoMenuItems<Extra: View>: View {
         }
         Section {
             if !isLocal, let link = URL(string: "https://www.youtube.com/watch?v=\(video.id)") {
-                ShareLink(item: link) { Label("Share…", systemImage: "square.and.arrow.up") }
+                ShareLink(item: VideoShare.text(for: video, link: link)) {
+                    Label("Share…", systemImage: "square.and.arrow.up")
+                }
                 Button("Copy Video Link", systemImage: "doc.on.doc") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(link.absoluteString, forType: .string)
@@ -112,5 +114,13 @@ struct VideoMenuItems<Extra: View>: View {
 extension VideoMenuItems where Extra == EmptyView {
     init(video: Video) {
         self.init(video: video) { EmptyView() }
+    }
+}
+
+/// What Share sends: Android's message with the link, or the link alone with "Share links without text".
+enum VideoShare {
+    static func text(for video: Video, link: URL) -> String {
+        if UserDefaults.standard.bool(forKey: "shareWithoutText") { return link.absoluteString }
+        return "Check out this video: \(video.title)\n\(link.absoluteString)"
     }
 }

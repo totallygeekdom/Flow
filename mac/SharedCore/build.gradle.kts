@@ -178,6 +178,17 @@ val frameStepFiles = listOf(
     "io/github/aedev/flow/player/FrameStepPolicy.kt",
 )
 
+// Captions: which tracks Android offers, which it opens on and what it shows from them. FlowCaptions is the facade.
+val captionFiles =
+    listOf(
+        "player/stream/ResolvedCaption.kt",
+        "player/stream/CaptionUrlFallback.kt",
+        "player/subtitle/SubtitleChoice.kt",
+        "player/subtitle/AudioCaptions.kt",
+        "player/subtitle/RollingCaptionText.kt",
+        "data/video/downloader/subtitle/SrtText.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
 // DeArrow: what Android asks, how it reads the answer and what a card then shows. FlowDeArrow is the facade.
 val deArrowFiles =
     listOf(
@@ -291,7 +302,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + captionFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles
 
 
 /**
@@ -323,6 +334,8 @@ val compatImports = mapOf(
     "androidx.lifecycle.SavedStateHandle" to "io.github.aedev.flow.shared.compat.SavedStateHandle",
     "com.google.gson.annotations.SerializedName" to "io.github.aedev.flow.shared.compat.SerializedName",
     "android.util.Log" to "io.github.aedev.flow.shared.compat.Log",
+    "androidx.media3.common.text.Cue" to "io.github.aedev.flow.shared.compat.Cue",
+    "androidx.media3.extractor.text.CuesWithTiming" to "io.github.aedev.flow.shared.compat.CuesWithTiming",
     "java.util.ArrayDeque" to "io.github.aedev.flow.shared.compat.ArrayDeque",
     "java.util.Base64" to "io.github.aedev.flow.shared.compat.Base64",
     "java.util.Locale" to "io.github.aedev.flow.shared.compat.Locale",

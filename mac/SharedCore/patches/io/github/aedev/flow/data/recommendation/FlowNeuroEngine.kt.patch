@@ -10,3 +10,8 @@ A fully qualified Java atomic split over two lines, which the import rewrite can
 =======
     private val saveScope = io.github.aedev.flow.shared.engineScope("FlowNeuro", Dispatchers.IO)
 >>>>>>>
+<<<<<<< FIND
+    var hidesMembersOnly: () -> Boolean = { false }
+=======
+    var hidesMembersOnly: () -> Boolean = { io.github.aedev.flow.shared.KeyValueStore.boolean("hideMembersOnly") }
+>>>>>>> 
