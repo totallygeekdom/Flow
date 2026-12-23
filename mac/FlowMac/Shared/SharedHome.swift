@@ -62,6 +62,7 @@ struct HomePreferences: Equatable, Sendable {
     var continueWatching = true
     var hideWatchedShorts = true
     var chipsEnabled = true
+    var region = "US"
 
     static var current: HomePreferences {
         let defaults = UserDefaults.standard
@@ -73,7 +74,8 @@ struct HomePreferences: Equatable, Sendable {
             watchedThreshold: defaults.string(forKey: "watchedThreshold") ?? "ALMOST_FINISHED",
             continueWatching: flag("continueWatchingEnabled", true),
             hideWatchedShorts: flag("hideWatchedShorts", true),
-            chipsEnabled: flag("homeChipsEnabled", true)
+            chipsEnabled: flag("homeChipsEnabled", true),
+            region: defaults.string(forKey: "trendingRegion") ?? "US"
         )
     }
 }
@@ -117,7 +119,7 @@ enum SharedHome {
             blockedChannelIds: data.blockedChannels.map(\.id)
         )
         let settings = SharedHomeSettings(
-            region: "US",
+            region: preferences.region,
             subscriptionsOnHome: preferences.subscriptionsOnHome,
             shortsShelf: preferences.shortsShelf,
             hideWatched: preferences.hideWatched,
@@ -165,6 +167,8 @@ enum SharedHome {
     static func viewportChanged(_ index: Int) async throws { try await shared.viewportChanged(lastVisibleIndex: Int32(index)) }
     static func cardsSeen(_ ids: [String]) async throws { try await shared.cardsSeen(ids: ids) }
     static func shortsSeen(_ ids: [String]) async throws { try await shared.shortsSeen(ids: ids) }
+    static func viewed(_ id: String) async throws { try await shared.viewed(videoId: id) }
+    static var regionCodes: [String] { shared.regionCodes() }
     static func selectChip(_ key: String) async throws { try await shared.selectChip(key: key) }
     static func refreshChip() async throws { try await shared.refreshChip() }
     static func chipCardShown(_ id: String) async throws { try await shared.chipCardShown(videoId: id) }

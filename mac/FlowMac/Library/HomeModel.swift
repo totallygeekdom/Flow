@@ -9,6 +9,8 @@ final class HomeModel {
     private(set) var snapshot = HomeSnapshot()
     private var queue: Task<Void, Never>?
     private var listener: Task<Void, Never>?
+    /// The card each chip's list was left at. Not observed: scrolling shouldn't redraw Home.
+    @ObservationIgnored var scrollPositions: [String: String] = [:]
 
     /// Home is on screen: hand over the library, then load (the first time) or resume paging.
     func show(data: LibraryData, feed: [Video]) {
@@ -47,6 +49,12 @@ final class HomeModel {
     func notInterested(_ video: Video) {
         let channelId = video.channelId ?? ""
         send("not interested") { try await SharedHome.notInterested(video.id, channelId: channelId) }
+    }
+
+    /// A view that counted, for the Watched chip's order.
+    func viewed(_ id: String) {
+        start()
+        send("viewed") { try await SharedHome.viewed(id) }
     }
 
     func markedWatched(_ id: String) { send("watched") { try await SharedHome.markedWatched(id) } }

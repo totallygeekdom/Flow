@@ -165,7 +165,9 @@ final class LibraryModel {
             ? WatchRules.shortSignal(furthest: furthest, duration: duration)
             : WatchRules.videoSignal(furthest: furthest, duration: duration)
         switch signal {
-        case .watched(let fraction): learn(.watched(progress: fraction), video: video, description: description)
+        case .watched(let fraction):
+            learn(.watched(progress: fraction), video: video, description: description)
+            if !video.isShort { home.viewed(video.id) }
         case .skipped: learn(.skipped, video: video)
         case nil: break
         }

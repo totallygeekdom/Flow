@@ -21,6 +21,7 @@ import io.github.aedev.flow.data.recommendation.NeuroNeighbourStore
 import io.github.aedev.flow.data.recommendation.featuresAnyChannel
 import io.github.aedev.flow.data.repository.YouTubeRepository
 import io.github.aedev.flow.data.stats.VideoStatsRecorder
+import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.data.subscriptions.ChannelUploadsClient
 import io.github.aedev.flow.data.subscriptions.HomeSubscriptionUploads
 import io.github.aedev.flow.data.subscriptions.SubscriptionFeedRepository
@@ -60,6 +61,7 @@ import io.github.aedev.flow.ui.screens.home.filterWatched
 import io.github.aedev.flow.ui.screens.home.nearsEndOfFeed
 import io.github.aedev.flow.ui.screens.home.saveLastFeed
 import io.github.aedev.flow.utils.PerformanceDispatcher
+import io.github.aedev.flow.utils.RegionCatalog
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -134,6 +136,13 @@ object FlowHome {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun markedWatched(videoId: String): Unit = onHome { it.markedWatched(videoId) }
 
+    /** A view that counted towards the watch stats. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun viewed(videoId: String): Unit = onHome { it.videoStats.recordView(videoId) }
+
+    /** The country codes of Android's "Content region" picker. */
+    fun regionCodes(): List<String> = RegionCatalog.codes
+
     /** A channel was blocked or unsubscribed. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun dropChannel(channelId: String): Unit = onHome { it.dropChannel(channelId) }
@@ -202,6 +211,7 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
             persistentHomeFeedCache = cache,
         )
     private var refreshFailures = 0
+    val videoStats = VideoStatsRecorder(context)
     val chipFeeds =
         HomeChipFeeds(
             repository = repository,
@@ -211,7 +221,7 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
             channelMemory = channelMemory,
             viewHistory = viewHistory,
             likedVideos = likedVideos,
-            videoStats = VideoStatsRecorder(),
+            videoStats = videoStats,
             homeFeedCache = cache,
             videoDao = VideoDao(),
         )
@@ -292,6 +302,8 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
         val old = settings
         settings = new
         MacHomeData.settings.value = new.toMac()
+        // Android asks YouTube for the chosen region's content, everywhere.
+        YouTube.locale = YouTube.locale.copy(gl = new.region)
         MacHomeData.subscriptions.value =
             library.subscriptions.map { ChannelSubscription(it.id, it.name, it.thumbnailUrl) }
         MacHomeData.rssFeed.value = library.feed.map { it.androidVideo() }

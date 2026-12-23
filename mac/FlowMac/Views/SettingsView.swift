@@ -256,9 +256,23 @@ private struct HomeSettings: View {
     @AppStorage("homeNewVideosButtonEnabled") private var newVideosButton = true
     @AppStorage("hideWatchedVideosFromHome") private var hideWatched = false
     @AppStorage("watchedThreshold") private var watchedThreshold = "ALMOST_FINISHED"
+    @AppStorage("refreshHomeOnReselect") private var refreshOnReselect = true
+    @AppStorage("trendingRegion") private var region = "US"
+    @Environment(LibraryModel.self) private var library
+
+    private var regions: [(code: String, name: String)] {
+        SharedHome.regionCodes
+            .map { (code: $0, name: Locale.current.localizedString(forRegionCode: $0) ?? $0) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
 
     var body: some View {
         Form {
+            Picker("Content region", selection: $region) {
+                ForEach(regions, id: \.code) { Text($0.name).tag($0.code) }
+            }
+            .onChange(of: region) { library.updateHome() }
+            Toggle("Refresh Home when you choose it again", isOn: $refreshOnReselect)
             Toggle(isOn: $feedEnabled) {
                 Text("Enable Home feed")
                 Text("Show recommendations on Home")
