@@ -129,6 +129,10 @@ final class PlayerController {
     /// Where the next page of related videos loads from; nil at the end.
     private(set) var relatedContinuation: String?
     private(set) var relatedLoadFailed = false
+    /// Playlists, Mixes and Shorts shelves listed among the related videos.
+    private(set) var relatedShelves: [RelatedShelf] = []
+    /// The "#tags" above the current video's title.
+    private(set) var hashtags: [String] = []
     @ObservationIgnored private var isLoadingRelated = false
     /// Set by the Background button, for the mini player to start tucked away.
     @ObservationIgnored var tucksMiniPlayer = false
@@ -395,6 +399,8 @@ final class PlayerController {
         refreshSponsorState()
         related = []
         relatedContinuation = nil
+        relatedShelves = []
+        hashtags = []
         relatedLoadFailed = false
         commentsToken = nil
         commentsTurnedOff = false
@@ -577,6 +583,8 @@ final class PlayerController {
               info?.video.id == videoId else { return }
         related = withoutWatched(suggestable(next.related, to: videoId))
         relatedContinuation = next.relatedContinuation
+        relatedShelves = next.shelves
+        hashtags = next.hashtags
         commentsToken = next.commentsToken
         commentsTurnedOff = next.commentsTurnedOff
         chapters = next.chapters
@@ -604,6 +612,9 @@ final class PlayerController {
             // The video may have changed while YouTube answered.
             guard relatedContinuation == token, info?.video.id == videoId else { return }
             var shown = Set(related.map(\.id))
+            let known = Set(relatedShelves.map(\.id))
+            relatedShelves += page.shelves.filter { !known.contains($0.id) }
+                .map { RelatedShelf(after: related.count + $0.after, content: $0.content) }
             // A later page drops watched videos outright: the list already has others.
             related += suggestable(page.videos, to: videoId)
                 .filter { !isHiddenAsWatched($0) && shown.insert($0.id).inserted }
@@ -695,6 +706,8 @@ final class PlayerController {
         hasEnded = false
         related = []
         relatedContinuation = nil
+        relatedShelves = []
+        hashtags = []
         relatedLoadFailed = false
         commentsToken = nil
         commentsTurnedOff = false

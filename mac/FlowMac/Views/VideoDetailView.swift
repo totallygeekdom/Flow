@@ -37,6 +37,9 @@ struct VideoDetailView: View {
     /// Android's fit, fill and zoom for a video that fills the window.
     @State private var resizeMode = 0
     @AppStorage("videoTitleMaxLines") private var titleLines = 1
+    @AppStorage("hashtagsAboveTitle") private var hashtagsAboveTitle = true
+    @AppStorage("showRelatedCollections") private var showCollections = true
+    @AppStorage("shortsContentEnabled") private var shortsEnabled = true
     /// Whether the page is wide enough for a side column, where the download choices go.
     @State private var hasRoomBeside = false
     @State private var comments = CommentsStore()
@@ -389,6 +392,19 @@ struct VideoDetailView: View {
     /// The title, then the channel on the left and the buttons on the right.
     @ViewBuilder
     private func titleAndActions(width: CGFloat, openSave: (() -> Void)?) -> some View {
+        if hashtagsAboveTitle, playerController.info?.video.id == video.id, !playerController.hashtags.isEmpty {
+            HStack(spacing: 6) {
+                ForEach(playerController.hashtags, id: \.self) { tag in
+                    Button("#\(tag)") { searchHashtag(tag) }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.tint)
+                        .help("Search #\(tag)")
+                        .clickable()
+                }
+            }
+            .font(.callout)
+            .lineLimit(1)
+        }
         Text(displayTitle)
             .font(.title2.bold())
             .lineLimit(titleLines == 0 ? nil : titleLines)
@@ -608,6 +624,81 @@ struct VideoDetailView: View {
         )
     }
 
+    private func searchHashtag(_ tag: String) {
+        appState.pendingSearch = "#\(tag)"
+        appState.path = NavigationPath()
+        appState.selectedSection = .search
+    }
+
+    /// The related videos cut where a playlist or Shorts shelf sits, as YouTube orders them.
+    private var relatedSegments: [(videos: [Video], shelf: RelatedShelf?)] {
+        let videos = related
+        let shelves = showCollections ? playerController.relatedShelves.sorted { $0.after < $1.after } : []
+        var segments: [(videos: [Video], shelf: RelatedShelf?)] = []
+        var start = 0
+        for shelf in shelves {
+            let end = min(max(shelf.after, start), videos.count)
+            segments.append((Array(videos[start..<end]), shelf))
+            start = end
+        }
+        segments.append((Array(videos[start...]), nil))
+        return segments
+    }
+
+    @ViewBuilder
+    private func shelfView(_ shelf: RelatedShelf) -> some View {
+        switch shelf.content {
+        case .playlist(let playlist, let byline):
+            NavigationLink(value: playlist) {
+                HStack(spacing: 10) {
+                    AsyncImage(url: playlist.thumbnailURL) { image in
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        Color.secondary.opacity(0.2)
+                    }
+                    .frame(width: 168, height: 94)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: playlist.id.hasPrefix("RD") ? "dot.radiowaves.left.and.right" : "list.triangle")
+                            .font(.caption)
+                            .padding(5)
+                            .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 4))
+                            .foregroundStyle(.white)
+                            .padding(4)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(playlist.title).font(.headline).lineLimit(2)
+                        if !byline.isEmpty {
+                            Text(byline).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .clickable()
+        case .shorts(let title, let found):
+            let shorts = library.visible(found)
+            if shortsEnabled, !shorts.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title.isEmpty ? "Shorts" : title).font(.headline)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 12) {
+                            ForEach(Array(shorts.enumerated()), id: \.element.id) { index, short in
+                                NavigationLink(value: ShortsSelection(shorts: shorts, index: index)) {
+                                    ShortCard(video: short)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private func upNext(asGrid: Bool) -> some View {
         if !related.isEmpty {
@@ -623,16 +714,19 @@ struct VideoDetailView: View {
                     .controlSize(.mini)
                     .disabled(playerController.isLooping)
                 }
-                if asGrid {
-                    VideoGrid(videos: related, isInset: false)
-                } else {
-                    ForEach(related) { video in
-                        NavigationLink(value: video) { VideoRow(video: video) }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                VideoMenuItems(video: video)
-                            }
+                ForEach(Array(relatedSegments.enumerated()), id: \.offset) { _, segment in
+                    if asGrid {
+                        VideoGrid(videos: segment.videos, isInset: false)
+                    } else {
+                        ForEach(segment.videos) { video in
+                            NavigationLink(value: video) { VideoRow(video: video) }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    VideoMenuItems(video: video)
+                                }
+                        }
                     }
+                    if let shelf = segment.shelf { shelfView(shelf) }
                 }
                 if playerController.relatedLoadFailed {
                     Button("Couldn't load more. Try Again") { Task { await playerController.loadMoreRelated() } }

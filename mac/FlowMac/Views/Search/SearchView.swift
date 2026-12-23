@@ -70,6 +70,11 @@ struct SearchView: View {
         }
         .searchable(text: $appState.searchText, placement: .toolbar)
         .onSubmit(of: .search) { submit(appState.searchText) }
+        .onChange(of: appState.pendingSearch, initial: true) {
+            guard let query = appState.pendingSearch else { return }
+            appState.pendingSearch = nil
+            submit(query)
+        }
         // Waits for a pause in typing, and drops the request for text you've since changed.
         .task(id: typed) {
             guard suggestionsEnabled, typed.count >= 2, typed != search.query else {

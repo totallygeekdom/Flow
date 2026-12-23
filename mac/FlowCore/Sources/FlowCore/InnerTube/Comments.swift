@@ -15,6 +15,10 @@ public struct Comment: Identifiable, Hashable, Sendable {
     public var repliesToken: String?
     /// Set on the pinned comment: who pinned it, as YouTube words it.
     public var pinnedText: String?
+    /// The GIF or picture under the text.
+    public var imageURL: URL?
+    public var imageWidth = 0
+    public var imageHeight = 0
 
     public init(id: String, author: String, authorChannelId: String? = nil, avatarURL: URL? = nil,
                 text: String, publishedText: String? = nil, likeText: String? = nil, replyCount: Int = 0,
@@ -89,6 +93,10 @@ public struct WatchNext: Sendable {
     public var chatReplayToken: String?
     /// The "most replayed" curve over the seek bar.
     public var heatmap: Heatmap?
+    /// Playlists, Mixes and Shorts shelves listed among the related videos.
+    public var shelves: [RelatedShelf] = []
+    /// The "#tags" above the title, without the "#".
+    public var hashtags: [String] = []
     /// Where the next page of [related] loads from.
     public var relatedContinuation: String?
     public var commentsTurnedOff = false
@@ -143,5 +151,28 @@ public struct Heatmap: Equatable, Sendable {
         self.points = points
         self.peak = peak
         self.peakLabel = peakLabel
+    }
+}
+
+/// A playlist card or a Shorts shelf among the related videos, placed after `after` of them.
+public struct RelatedShelf: Identifiable, Sendable {
+    public enum Content: Sendable {
+        case playlist(Playlist, byline: String)
+        case shorts(title: String, [Video])
+    }
+
+    public var after: Int
+    public var content: Content
+
+    public var id: String {
+        switch content {
+        case .playlist(let playlist, _): playlist.id
+        case .shorts(_, let shorts): "shorts-\(after)-\(shorts.first?.id ?? "")"
+        }
+    }
+
+    public init(after: Int, content: Content) {
+        self.after = after
+        self.content = content
     }
 }

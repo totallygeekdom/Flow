@@ -37,6 +37,8 @@ enum SharedEngine {
         found.relatedContinuation = next.relatedContinuation
         found.commentsTurnedOff = next.commentsTurnedOff
         found.subscriberText = next.subscriberText
+        found.shelves = next.shelves.map(shelf(from:))
+        found.hashtags = next.hashtags
         found.liveChatToken = next.liveChatToken
         found.chatReplayToken = next.chatReplayToken
         found.heatmap = next.heatmap.map { map in
@@ -50,9 +52,21 @@ enum SharedEngine {
     }
 
     /// YouTube refused to serve this stream, so the next player request asks a different client.
-    static func moreRelated(_ continuation: String) async throws -> (videos: [CoreVideo], continuation: String?) {
+    static func moreRelated(_ continuation: String) async throws -> (videos: [CoreVideo], continuation: String?, shelves: [RelatedShelf]) {
         let page = try await FlowYouTube.shared.moreRelated(continuation: continuation)
-        return (page.videos.map(video(from:)), page.continuation)
+        return (page.videos.map(video(from:)), page.continuation, page.shelves.map(shelf(from:)))
+    }
+
+    private static func shelf(from shared: SharedRelatedShelf) -> RelatedShelf {
+        let content: RelatedShelf.Content = shared.playlist.map { list in
+            .playlist(CorePlaylist(
+                id: list.id,
+                title: list.title,
+                videoCount: list.videoCount > 0 ? Int(list.videoCount) : nil,
+                thumbnailURL: URL(string: list.thumbnailUrl)
+            ), byline: shared.byline)
+        } ?? .shorts(title: shared.shortsTitle, shared.shorts.map(video(from:)))
+        return RelatedShelf(after: Int(shared.after), content: content)
     }
 
     static func collaborators(videoId: String) async -> [Collaborator] {
@@ -238,6 +252,11 @@ enum SharedEngine {
                     replyCount: Int(shared.replyCount),
                     repliesToken: shared.repliesToken
                 )
+                if !shared.imageUrl.isEmpty {
+                    comment.imageURL = URL(string: shared.imageUrl)
+                    comment.imageWidth = Int(shared.imageWidth)
+                    comment.imageHeight = Int(shared.imageHeight)
+                }
                 if shared.isPinned {
                     comment.pinnedText = shared.pinnedByText.isEmpty ? "Pinned by creator" : shared.pinnedByText
                 }

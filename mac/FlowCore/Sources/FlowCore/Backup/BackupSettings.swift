@@ -195,6 +195,8 @@ public enum BackupSettings {
         .toggle("lowerQualityWhenSmall", "lower_quality_when_small"),
         .text("preferredAudioLanguage", "preferred_audio_language"),
         .int("videoTitleMaxLines", "video_title_max_lines"),
+        .toggle("hashtagsAboveTitle", "video_hashtags_above_title"),
+        .toggle("showRelatedCollections", "show_related_collections"),
         .toggle("fullscreenZoomToFill", "fullscreen_zoom_to_fill"),
         .choice("portraitIdleProgressBar", "portrait_idle_progress_bar", ["ON_VIDEO", "BELOW_VIDEO", "OFF"]),
         .toggle("overlayAutoplayEnabled", "overlay_autoplay_enabled"),

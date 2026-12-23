@@ -11,6 +11,8 @@ import io.github.aedev.flow.innertube.models.response.WatchMetadataResponse
 import io.github.aedev.flow.innertube.pages.VideoCommentsSection
 import io.github.aedev.flow.innertube.pages.WatchRelatedEntry
 import io.github.aedev.flow.innertube.pages.WatchRelatedResults
+import io.github.aedev.flow.innertube.pages.toWatchPageHeader
+import io.github.aedev.flow.data.model.RichTextTarget
 import io.github.aedev.flow.innertube.pages.parseYouTubeViewCount
 import io.github.aedev.flow.innertube.pages.relatedContinuationResults
 import io.github.aedev.flow.innertube.pages.channel.ChannelTabContent
@@ -90,7 +92,9 @@ object FlowYouTube {
         val related = json.watchRelatedResults(YouTube.locale.hl)
         val section = YouTube.commentsSection(json)
         return SharedWatchNext(
-            related = related.videos().filter { it.id != videoId }.map(::sharedVideo),
+            related = related.laneVideos().filter { it.id != videoId }.map(::sharedVideo),
+            shelves = related.shelves(videoId, offset = 0),
+            hashtags = hashtags(json, videoId),
             relatedContinuation = related.continuation,
             commentsToken = (section as? VideoCommentsSection.Open)?.token,
             commentsTurnedOff = section is VideoCommentsSection.TurnedOff,
@@ -129,7 +133,7 @@ object FlowYouTube {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun moreRelated(continuation: String): SharedVideoPage {
         val related = YouTube.relatedContinuationJson(continuation).getOrThrow().relatedContinuationResults(YouTube.locale.hl)
-        return SharedVideoPage(related.videos().map(::sharedVideo), related.continuation)
+        return SharedVideoPage(related.laneVideos().map(::sharedVideo), related.continuation, shelves = related.shelves("", offset = 0))
     }
 
     /** A page of comments, from a watch page's comments token or a page's continuation. */
@@ -385,6 +389,10 @@ class SharedWatchNext(
     val chatReplayToken: String? = null,
     /** The "most replayed" curve, or null when the video has none. */
     val heatmap: SharedHeatmap? = null,
+    /** The playlists, Mixes and Shorts shelves YouTube lists among the related videos. */
+    val shelves: List<SharedRelatedShelf> = emptyList(),
+    /** The "#tags" above the title, without the "#". */
+    val hashtags: List<String> = emptyList(),
 )
 
 class SharedHeatPoint(val seconds: Double, val intensity: Double)
@@ -451,6 +459,10 @@ class SharedComment(
     val pinnedByText: String = "",
     /** Loads this comment's replies through [FlowYouTube.commentReplies]; null when it has none. */
     val repliesToken: String? = null,
+    /** The GIF or picture under the text; "" when there's none. */
+    val imageUrl: String = "",
+    val imageWidth: Int = 0,
+    val imageHeight: Int = 0,
 )
 
 class SharedPlaylistPage(
@@ -470,6 +482,8 @@ class SharedVideoPage(
     val playlists: List<SharedPlaylist> = emptyList(),
     /** Search's filter menu (upload date, type, duration, sort), first page only. */
     val filterGroups: List<SharedFilterGroup> = emptyList(),
+    /** A related lane's playlists and Shorts shelves, on its further pages. */
+    val shelves: List<SharedRelatedShelf> = emptyList(),
 )
 
 class SharedPostPage(val posts: List<SharedPost>, val continuation: String?)
@@ -563,7 +577,54 @@ internal fun sharedComment(comment: Comment) = SharedComment(
     isPinned = comment.isPinned,
     pinnedByText = comment.pinnedByText.orEmpty(),
     repliesToken = comment.continuationToken,
+    imageUrl = comment.image?.url.orEmpty(),
+    imageWidth = comment.image?.width ?: 0,
+    imageHeight = comment.image?.height ?: 0,
 )
+
+/** A playlist card ([playlist] set) or a Shorts shelf, placed after [after] related videos. */
+class SharedRelatedShelf(
+    val after: Int,
+    val playlist: SharedPlaylist?,
+    /** A card's "Mix • Artist" line, or "". */
+    val byline: String,
+    val shortsTitle: String,
+    val shorts: List<SharedVideo>,
+)
+
+private fun WatchRelatedResults.laneVideos(): List<Video> =
+    entries.flatMap { entry -> (entry as? WatchRelatedEntry.Videos)?.videos?.mapNotNull(::relatedVideo).orEmpty() }
+
+private fun WatchRelatedResults.shelves(videoId: String, offset: Int): List<SharedRelatedShelf> {
+    var position = offset
+    return entries.mapNotNull { entry ->
+        when (entry) {
+            is WatchRelatedEntry.Videos -> {
+                position += entry.videos.mapNotNull(::relatedVideo).count { it.id != videoId }
+                null
+            }
+            is WatchRelatedEntry.PlaylistCard -> SharedRelatedShelf(
+                after = position,
+                playlist = entry.playlist.let { SharedPlaylist(it.id, it.name, it.thumbnailUrl, it.videoCount) },
+                byline = entry.labels.byline.orEmpty(),
+                shortsTitle = "",
+                shorts = emptyList(),
+            )
+            is WatchRelatedEntry.ShortsShelf -> SharedRelatedShelf(
+                after = position,
+                playlist = null,
+                byline = "",
+                shortsTitle = entry.title.orEmpty(),
+                shorts = entry.shorts.filter { it.id != videoId }.map(::sharedVideo),
+            )
+        }
+    }
+}
+
+private fun hashtags(json: JsonElement, videoId: String): List<String> =
+    json.toWatchPageHeader(videoId).superTitle?.spans
+        ?.mapNotNull { (it.target as? RichTextTarget.Hashtag)?.tag?.removePrefix("#") }
+        .orEmpty()
 
 /** The related lane's videos, Shorts shelves included, in YouTube's order. */
 private fun WatchRelatedResults.videos(): List<Video> =

@@ -12,7 +12,7 @@ extension SettingsPage {
             PlaybackSettings.customSpeeds, PlaybackSettings.speedSlider, PlaybackSettings.holdSpeed,
             PlaybackSettings.autoPip, PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage,
             PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
-            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.audioLanguage, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
+            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
             PlaybackSettings.shortsPictureInPicture,
             PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.airPlayButton, PlaybackSettings.soundOnlyButton,
             PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
@@ -44,6 +44,8 @@ struct PlaybackSettings: View {
     static let autoCaptions = SettingInfo("Turn Captions On Automatically", "Turn on captions in your preferred language", keywords: ["subtitles"])
     static let subtitleLanguage = SettingInfo("Preferred Subtitle Language", "Captions open in this language when available. Otherwise Flow translates an existing track.", keywords: ["captions"])
     static let audioLanguage = SettingInfo("Preferred Audio Language", "Dubbed videos start in this language when they have it", keywords: ["dub", "track"])
+    static let hashtags = SettingInfo("Hashtags Above Title", "Show a video's hashtags over its title")
+    static let relatedCollections = SettingInfo("Playlists and Shorts in Related", "Show playlists, Mixes and Shorts shelves among related videos")
     static let titleLines = SettingInfo("Video Title Lines", "Maximum number of lines for the title under a video")
     static let subtitleStyle = SettingInfo("Subtitle Customization", "How captions look", keywords: ["font size", "color", "captions", "bold"])
     static let relatedVideos = SettingInfo("Show related videos", "Display related videos below the video player", keywords: ["up next"])
@@ -107,6 +109,8 @@ struct PlaybackSettings: View {
     @AppStorage("overlayPipEnabled") private var pipButton = false
     @AppStorage("preferredAudioLanguage") private var preferredAudioLanguage = "original"
     @AppStorage("videoTitleMaxLines") private var titleLines = 1
+    @AppStorage("hashtagsAboveTitle") private var hashtagsAboveTitle = true
+    @AppStorage("showRelatedCollections") private var showRelatedCollections = true
     @AppStorage("overlayAudioOnlyEnabled") private var soundOnlyButton = true
     @AppStorage("overlayAutoplayEnabled") private var autoplayButton = false
     @AppStorage("overlaySleepTimerEnabled") private var sleepTimerButton = true
@@ -236,6 +240,9 @@ struct PlaybackSettings: View {
                 Text("Unlimited").tag(0)
             }
             SettingToggle(Self.relatedVideos, isOn: $showRelatedVideos)
+            SettingToggle(Self.relatedCollections, isOn: $showRelatedCollections)
+                .disabled(!showRelatedVideos)
+            SettingToggle(Self.hashtags, isOn: $hashtagsAboveTitle)
             LabeledContent {
                 Button("Choose…") { editingButtons = true }
             } label: {
