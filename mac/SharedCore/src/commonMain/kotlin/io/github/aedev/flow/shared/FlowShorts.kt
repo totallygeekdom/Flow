@@ -1,6 +1,5 @@
 package io.github.aedev.flow.shared
 
-import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
 import io.github.aedev.flow.data.local.HomeFeedCacheRepository
 import io.github.aedev.flow.data.local.LikedVideoInfo
 import io.github.aedev.flow.data.local.LikedVideosRepository
@@ -54,7 +53,7 @@ object FlowShorts {
                     PlaylistRepository(),
                     preferences,
                     HomeFeedCacheRepository.of(context),
-                    AiListRepository(),
+                    FlowAiList.repository,
                 )
         }
 

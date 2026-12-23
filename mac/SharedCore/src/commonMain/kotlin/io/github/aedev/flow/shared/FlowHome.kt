@@ -186,7 +186,7 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
     private val channelMemory = ChannelMemoryRepository(viewHistory, likedVideos, subscriptionRepository, uploadsClient)
     private val neighbourChannels = NeighbourChannelsRepository(neighbourStore, uploadsClient)
     private val laneYield = HomeLaneYieldRecorder(neighbourStore, preferences)
-    private val engine = FlowNeuroEngine.getInstance(context)
+    private val engine = FlowNeuroEngine.getInstance(context).also { it.aiListMatcher = FlowAiList::matcher }
 
     private val session =
         HomeFeedSession(

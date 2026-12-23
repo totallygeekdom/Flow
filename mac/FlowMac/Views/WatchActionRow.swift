@@ -7,8 +7,6 @@ struct WatchActionRow<LikeDislike: View>: View {
     let video: Video
     let isLive: Bool
     let likeDislike: LikeDislike
-    /// Opens "Save to" beside the video. Nil with no side column, so Save is a menu.
-    var openSave: (() -> Void)?
 
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
@@ -75,11 +73,7 @@ struct WatchActionRow<LikeDislike: View>: View {
                 library.toggleDislike(video, description: playerController.info?.description)
             }
         case .save:
-            if let openSave {
-                Button("Save…", action: openSave)
-            } else {
-                Menu("Save") { saveItems }
-            }
+            Menu("Save to Playlist") { SaveMenuItems(video: video) }
         case .download:
             if downloads.isDownloaded(video.id) {
                 Button("Show Downloaded File") { downloads.reveal(video.id) }
@@ -119,12 +113,7 @@ struct WatchActionRow<LikeDislike: View>: View {
         case .likeDislike:
             likeDislike
         case .save:
-            if let openSave {
-                Button(action: openSave) { saveLabel }
-                    .help("Save to Watch Later or a playlist")
-            } else {
-                saveMenu
-            }
+            saveMenu
         case .download:
             downloadButton
         case .watched:
@@ -167,22 +156,6 @@ struct WatchActionRow<LikeDislike: View>: View {
         ActionLabel(title: title, symbol: symbol, iconOnly: iconOnly)
     }
 
-    @ViewBuilder
-    private var saveItems: some View {
-        Toggle("Watch Later", isOn: Binding(
-            get: { library.isInWatchLater(video) },
-            set: { _ in library.toggleWatchLater(video) }
-        ))
-        ForEach(library.data.userPlaylists) { playlist in
-            Toggle(playlist.name, isOn: Binding(
-                get: { playlist.contains(video.id) },
-                set: { _ in library.togglePlaylistMembership(video, in: playlist.id) }
-            ))
-        }
-        Divider()
-        Button("New Playlist…") { library.nameRequest = PlaylistNameRequest(adding: video) }
-    }
-
     private var saveLabel: some View {
         let saved = library.data.isVideoSaved(video.id)
         return label(saved ? "Saved" : "Save", saved ? "bookmark.fill" : "bookmark")
@@ -190,7 +163,7 @@ struct WatchActionRow<LikeDislike: View>: View {
 
     private var saveMenu: some View {
         Menu {
-            saveItems
+            SaveMenuItems(video: video)
         } label: {
             saveLabel
         }
