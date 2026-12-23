@@ -195,6 +195,7 @@ enum SharedEngine {
             duration: shared.durationSeconds > 0 ? TimeInterval(shared.durationSeconds) : nil,
             viewCount: shared.viewCount > 0 ? Int(shared.viewCount) : nil,
             thumbnailURL: URL(string: shared.thumbnailUrl),
+            channelThumbnailURL: shared.channelThumbnailUrl.isEmpty ? nil : URL(string: shared.channelThumbnailUrl),
             publishedText: shared.uploadDate.isEmpty ? nil : shared.uploadDate,
             isShort: shared.isShort
         )

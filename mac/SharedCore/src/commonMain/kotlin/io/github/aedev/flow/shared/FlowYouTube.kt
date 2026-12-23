@@ -155,6 +155,7 @@ object FlowYouTube {
             uploadDate = overlay.relativeTimestamp.orEmpty(),
             isShort = true,
             isLive = false,
+            channelThumbnailUrl = overlay.channelAvatarUrl.orEmpty(),
         )
     }
 
@@ -353,6 +354,8 @@ class SharedVideo(
     val uploadDate: String,
     val isShort: Boolean,
     val isLive: Boolean,
+    /** The channel's round picture, or "" when the list didn't include it. */
+    val channelThumbnailUrl: String = "",
 )
 
 internal fun sharedVideo(video: Video) = SharedVideo(
@@ -366,6 +369,7 @@ internal fun sharedVideo(video: Video) = SharedVideo(
     uploadDate = video.uploadDate,
     isShort = video.isShort,
     isLive = video.isLive,
+    channelThumbnailUrl = video.channelThumbnailUrl,
 )
 
 internal fun sharedComment(comment: Comment) = SharedComment(

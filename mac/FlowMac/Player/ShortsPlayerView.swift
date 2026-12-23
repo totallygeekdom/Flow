@@ -184,7 +184,10 @@ private struct ShortPage: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 if !video.channelName.isEmpty {
-                    Text(video.channelName).font(.headline)
+                    HStack(spacing: 8) {
+                        VideoChannelAvatar(video: video, size: 28)
+                        Text(video.channelName).font(.headline)
+                    }
                 }
                 Text(video.title).font(.callout).lineLimit(3)
             }
