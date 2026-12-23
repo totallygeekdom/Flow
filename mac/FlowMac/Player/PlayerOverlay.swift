@@ -155,14 +155,24 @@ struct PlayerOverlay: View {
 
     private var centerButtons: some View {
         HStack(spacing: 36) {
-            if frameStepButtons { circleButton("backward.frame.fill", size: 32) { controller.stepFrame(forward: false) } }
+            if frameStepButtons { frameStepButton("backward.frame.fill", help: "Previous Frame", forward: false) }
             circleButton("gobackward.\(skipSeconds)", size: 40) { controller.skipBack() }
             circleButton(controller.isPlaying ? "pause.fill" : "play.fill", size: 60) {
                 controller.togglePlayPause()
             }
             circleButton("goforward.\(skipSeconds)", size: 40) { controller.skipForward() }
-            if frameStepButtons { circleButton("forward.frame.fill", size: 32) { controller.stepFrame(forward: true) } }
+            if frameStepButtons { frameStepButton("forward.frame.fill", help: "Next Frame", forward: true) }
         }
+    }
+
+    /// The arrows only make sense on a paused picture, as on Android. While the video plays they keep
+    /// their place but can't be seen or clicked, so the other buttons don't jump when you pause.
+    private func frameStepButton(_ symbol: String, help: String, forward: Bool) -> some View {
+        circleButton(symbol, size: 32) { controller.stepFrame(forward: forward) }
+            .help(help)
+            .opacity(controller.canStepFrames ? 1 : 0)
+            .allowsHitTesting(controller.canStepFrames)
+            .accessibilityHidden(!controller.canStepFrames)
     }
 
     private var optionsPill: some View {

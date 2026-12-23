@@ -35,8 +35,8 @@ struct SettingsView: View {
                 Picker("Skip length", selection: $skipSeconds) {
                     ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
                 }
-                Toggle("Show frame-step buttons", isOn: $frameStepButtons)
-                    .help("Adds previous and next frame buttons to the player")
+                Toggle("Frame step buttons", isOn: $frameStepButtons)
+                    .help("Show step-back and step-forward arrows while paused")
                 Toggle("Show related videos", isOn: $showRelatedVideos)
                     .help("The Up next list under a video")
                 Toggle("Show like and dislike counts", isOn: $returnYouTubeDislike)
