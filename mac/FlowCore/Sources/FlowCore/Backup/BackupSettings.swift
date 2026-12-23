@@ -79,6 +79,8 @@ public enum BackupSettings {
 
     static let rules: [Rule] = [
         .toggle("sponsorBlockEnabled", "sponsor_block_enabled"),
+        .toggle("commentsEnabled", "comments_enabled"),
+        .toggle("commentsPreviewEnabled", "comments_preview_enabled"),
         .toggle("dearrowEnabled", "dearrow_enabled"),
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
         .toggle("returnYouTubeDislike", "rytd_enabled"),
@@ -158,6 +160,7 @@ public enum BackupSettings {
         .toggle("speedPerChannel", "speed_per_channel"),
         .toggle("customSpeedsEnabled", "custom_speeds_enabled"),
         .toggle("speedSliderEnabled", "speed_slider_enabled"),
+        .choice("scrubPreviewStyle", "scrub_preview_style", ["STRIP", "FRAME"]),
         .toggle("sleepTimerCloseAppOnExpiry", "sleep_timer_close_app_on_expiry"),
         .toggle("pauseVideoWhenMuted", "pause_video_when_muted"),
         .toggle("overlayCastEnabled", "overlay_cast_enabled"),
