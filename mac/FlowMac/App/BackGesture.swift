@@ -57,12 +57,13 @@ struct BackGesture: ViewModifier {
 
     /// Returns true when the event was used (it's then not passed on to the page).
     private func handle(_ event: NSEvent) -> Bool {
-        // Every window has its own monitor; only the one that owns the event may act.
-        guard let window = box.window else {
-            if event.type == .scrollWheel, event.phase.contains(.began) { Self.logger.notice("scroll ignored: no window yet") }
+        // Every window has its own monitor; only the one that owns the event may act. If the
+        // window hasn't been found yet, don't drop the gesture over it: accept the event.
+        if let window = box.window {
+            guard event.window === window else { return false }
+        } else if event.window?.contentView == nil {
             return false
         }
-        guard event.window === window else { return false }
         switch event.type {
         case .otherMouseUp where event.buttonNumber == 3:
             // Button 4 on most mice ("back"); AppKit counts from 0.
@@ -71,7 +72,7 @@ struct BackGesture: ViewModifier {
             // Three-finger "swipe between pages", if the user set that.
             return back(event)
         case .scrollWheel:
-            appState.pageWidth = window.contentView?.bounds.width ?? appState.pageWidth
+            appState.pageWidth = event.window?.contentView?.bounds.width ?? appState.pageWidth
             // With natural scrolling the delta follows the fingers; otherwise it's flipped.
             let dx = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
             let sample = ScrollSample(
