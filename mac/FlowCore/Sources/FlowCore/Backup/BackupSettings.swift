@@ -100,6 +100,8 @@ public enum BackupSettings {
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
         .toggle("dearrowBadge", "dearrow_badge_enabled"),
         .toggle("returnYouTubeDislike", "rytd_enabled"),
+        .toggle("aiListReportEnabled", "ai_list_report_enabled"),
+        .text("aiListReportName", "ai_list_report_name"),
         .toggle("autoplay", "autoplay_enabled"),
         .toggle("showRelatedVideos", "show_related_videos"),
         .toggle("hideWatchedSubscriptions", "hide_watched_subscriptions"),

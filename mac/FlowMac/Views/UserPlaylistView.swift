@@ -187,7 +187,7 @@ struct UserPlaylistView: View {
                     Button("Move to Bottom", systemImage: "arrow.down.to.line") { move(video.id, toStart: false, in: playlist) }
                 }
                 Button("Remove from Playlist", systemImage: "text.badge.minus", role: .destructive) {
-                    library.removeFromPlaylist([video.id], from: playlist.id)
+                    library.removeWithUndo([video.id], from: playlist.id)
                 }
             }
         }
@@ -209,7 +209,7 @@ struct UserPlaylistView: View {
             .disabled(selected.isEmpty)
             .clickable()
             Button("Remove", systemImage: "trash", role: .destructive) {
-                library.removeFromPlaylist(selected, from: playlist.id)
+                library.removeWithUndo(selected, from: playlist.id)
                 selected = []
                 selecting = false
             }

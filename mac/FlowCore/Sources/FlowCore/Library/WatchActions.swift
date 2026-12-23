@@ -1,6 +1,5 @@
 /// A button under a video, ported from Android's `WatchAction`. Settings store the raw values,
-/// so a case is never renamed. Android's Background button (the Mac already keeps playing) and
-/// Report AI (needs the AI channel lists, not ported yet) are not here.
+/// so a case is never renamed.
 public enum WatchAction: String, CaseIterable, Sendable, Identifiable {
     case likeDislike = "LIKE_DISLIKE"
     case save = "SAVE"
@@ -10,6 +9,7 @@ public enum WatchAction: String, CaseIterable, Sendable, Identifiable {
     case share = "SHARE"
     case copyLink = "COPY_LINK"
     case copyAtTime = "COPY_AT_TIME"
+    case reportAI = "REPORT_AI"
     case watched = "WATCHED"
 
     public var id: String { rawValue }
@@ -37,7 +37,8 @@ public enum WatchAction: String, CaseIterable, Sendable, Identifiable {
     }
 
     /// The buttons one video shows. `combineShare` folds both copy buttons into Share.
-    public static func row(order: String, hidden: String, combineShare: Bool, notes: Bool, markWatched: Bool) -> [WatchAction] {
+    public static func row(order: String, hidden: String, combineShare: Bool, notes: Bool, markWatched: Bool,
+                           reportAI: Bool = false) -> [WatchAction] {
         let hiddenNames = Set(hidden.split(separator: ",").map(String.init))
         return ordered(order).filter { action in
             if hiddenNames.contains(action.rawValue) { return false }
@@ -45,6 +46,7 @@ public enum WatchAction: String, CaseIterable, Sendable, Identifiable {
             case .copyLink, .copyAtTime: return !combineShare
             case .note: return notes
             case .watched: return markWatched
+            case .reportAI: return reportAI
             default: return true
             }
         }

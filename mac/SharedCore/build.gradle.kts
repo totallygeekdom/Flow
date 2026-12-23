@@ -75,6 +75,7 @@ val subscriptionFiles = listOf(
     "io/github/aedev/flow/data/community/PostAge.kt",
     "io/github/aedev/flow/data/backup/NewPipeSubscriptionCodec.kt",
     "io/github/aedev/flow/data/engagement/FeedInvalidationBus.kt",
+    "io/github/aedev/flow/data/engagement/HiddenPositions.kt",
     "io/github/aedev/flow/data/local/WatchedThreshold.kt",
     "io/github/aedev/flow/data/local/entity/CacheEntities.kt",
     "io/github/aedev/flow/data/local/entity/SubscriptionGroupEntity.kt",
