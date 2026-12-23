@@ -13,6 +13,9 @@ final class CommentsStore {
     var nextToken: String?
     var failed = false
     var isShort = false
+    private(set) var sorts: [CommentSort] = []
+    /// Which of `sorts` is showing; YouTube starts on Top, its first.
+    private(set) var sortIndex = 0
     private var loadedToken: String?
 
     /// Loads the first page, or keeps what's here when the token hasn't changed.
@@ -23,9 +26,21 @@ final class CommentsStore {
         failed = false
         nextToken = nil
         loadedToken = nil
+        sorts = []
+        sortIndex = 0
         guard let token else { return }
         await load(token, first: true)
         if !Task.isCancelled && !failed { loadedToken = token }
+    }
+
+    /// Reads the comments again in another of the section's orders.
+    func choose(_ index: Int) async {
+        guard sorts.indices.contains(index), index != sortIndex else { return }
+        sortIndex = index
+        comments = []
+        nextToken = nil
+        failed = false
+        await load(sorts[index].token, first: true)
     }
 
     func load(_ token: String, first: Bool) async {
@@ -33,7 +48,10 @@ final class CommentsStore {
             let page = isShort ? try await SharedEngine.shortComments(token) : try await SharedEngine.comments(token)
             var seen = Set(comments.map(\.id))
             comments += page.comments.filter { seen.insert($0.id).inserted }
-            if first { countText = page.countText }
+            if first {
+                countText = page.countText ?? countText
+                if !page.sorts.isEmpty { sorts = page.sorts }
+            }
             // An empty page means the end, even if YouTube sent another token.
             nextToken = page.comments.isEmpty ? nil : page.continuation
         } catch is CancellationError {

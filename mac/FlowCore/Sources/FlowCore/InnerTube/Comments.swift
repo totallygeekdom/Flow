@@ -30,11 +30,24 @@ public struct Comment: Identifiable, Hashable, Sendable {
 }
 
 /// A page of comments.
+/// One order comments can be read in, and the token that reads them that way.
+public struct CommentSort: Sendable, Hashable {
+    public let title: String
+    public let token: String
+
+    public init(title: String, token: String) {
+        self.title = title
+        self.token = token
+    }
+}
+
 public struct CommentsPage: Sendable {
     public var comments: [Comment]
     /// "1,234 Comments", from the first page only.
     public var countText: String?
     public var continuation: String?
+    /// The section's sort menu (Top, then Newest), on its first page.
+    public var sorts: [CommentSort] = []
 
     public init(comments: [Comment], countText: String? = nil, continuation: String? = nil) {
         self.comments = comments
@@ -52,6 +65,8 @@ public struct WatchNext: Sendable {
 
     /// The watch page's like count; nil when YouTube sends none.
     public var likeCount: Int?
+    /// "248K subscribers", as the watch page words it.
+    public var subscriberText: String?
 
     public init(related: [Video], commentsToken: String?, chapters: [Chapter] = [], likeCount: Int? = nil) {
         self.likeCount = likeCount
