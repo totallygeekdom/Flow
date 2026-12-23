@@ -51,7 +51,7 @@ review and merge. `project.yml` is a short text file that describes the same thi
 | `ContentView.swift` | `@Environment`, `@Bindable` | Pass state down the view tree and bind controls to it |
 | `GoCommands.swift` | `Commands`, `keyboardShortcut` | The Go menu and ⌘1–⌘4 |
 | `SectionViews.swift` | `.searchable` | Native toolbar search field |
-| `Settings/` | `NavigationSplitView`, `.searchable`, `@AppStorage` | The Settings window, one file per page. To add a setting, follow the note in `SettingsIndex.swift` |
+| `Settings/` | `NavigationSplitView`, `.searchable`, `@AppStorage` | The Settings window, one file per page. To add a setting, follow the note in `SettingsIndex.swift`. Backup & restore there uses `NSOpenPanel` and `.sheet(item:)` |
 | `Video.swift` | `struct`, `Codable`, `Sendable` | Value types that can be saved and passed between threads safely |
 | `InnerTube.swift` | `actor`, `async`/`await`, `URLSession` | A network client whose state is safe to use from many tasks |
 | `JSON.swift` | `enum` with associated values | Reads YouTube's huge responses without a struct for every field |
