@@ -1,6 +1,6 @@
 import Foundation
 import FlowCore
-import SharedCore
+import FlowShared
 
 /// Android's recap ledger (mac/SharedCore's FlowRecap): what you watch and do, kept by month.
 @MainActor
@@ -37,7 +37,7 @@ enum Recap {
 
     static func disliked(_ video: FlowCore.Video) {
         shared.disliked(videoId: video.id, title: video.title, channelName: video.channelName,
-                        atMillis: Int64(Date.now.timeIntervalSince1970 * 1000))
+                        atMillis: Int64(Foundation.Date().timeIntervalSince1970 * 1000))
     }
 
     static func searched(_ query: String?) { shared.searched(query: query) }
@@ -47,7 +47,27 @@ enum Recap {
 
     static func months() async -> [String] { (try? await shared.months()) ?? [] }
 
-    static func summary(_ period: String) async -> SharedRecap? { try? await shared.summary(period: period) }
+    static func summary(_ period: String) async -> RecapData? {
+        guard let recap = try? await shared.summary(period: period) else { return nil }
+        return RecapData(
+            isEmpty: recap.isEmpty, totalMs: recap.totalMs, previousTotalMs: recap.previousTotalMs,
+            views: Int(recap.views), activeDays: Int(recap.activeDays), longestStreak: Int(recap.longestStreak),
+            days: recap.days.map { RecapData.Day(date: $0.date, watchedMs: $0.watchedMs) },
+            hourCounts: recap.hourCounts.map(\.intValue), weekdayCounts: recap.weekdayCounts.map(\.intValue),
+            longMs: recap.longMs, shortMs: recap.shortMs, liveMs: recap.liveMs, dislikes: Int(recap.dislikes),
+            sponsorByCategory: recap.sponsorByCategory.map(row), topChannels: recap.topChannels.map(row),
+            topVideos: recap.topVideos.map(row), topTopics: recap.topTopics.map(row), newTopics: recap.newTopics,
+            discoveredChannels: recap.discoveredChannels.map(row), skippedVideos: recap.skippedVideos.map(row),
+            likes: Int(recap.likes), saves: Int(recap.saves), downloads: Int(recap.downloads),
+            notInterested: Int(recap.notInterested), blocked: Int(recap.blocked), searches: Int(recap.searches),
+            topQueries: recap.topQueries.map(row), sponsorSavedMs: recap.sponsorSavedMs, insights: recap.insights
+        )
+    }
+
+    private static func row(_ row: SharedRecapRow) -> RecapData.Row {
+        RecapData.Row(id: row.id, name: row.name, count: Int(row.count), durationMs: row.durationMs,
+                      detail: row.detail, imageUrl: row.imageUrl, kind: row.kind)
+    }
 
     private static func milliseconds(_ seconds: Double) -> Int64 {
         seconds.isFinite ? Int64(seconds * 1000) : 0

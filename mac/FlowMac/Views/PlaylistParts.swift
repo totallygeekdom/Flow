@@ -1,6 +1,5 @@
 import SwiftUI
 import FlowCore
-import FlowShared
 import UniformTypeIdentifiers
 
 /// Android's playlist sort orders, in its menu's order. The raw value is what it stores.
@@ -40,24 +39,10 @@ enum PlaylistOrder: String, CaseIterable, Identifiable {
     /// Sorted by Android's own code.
     func sorted(_ videos: [Video]) -> [Video] {
         guard self != .manual else { return videos }
-        let ids = FlowPlaylist.shared.sortedIds(videos: videos.map(sharedPlaylistVideo), order: rawValue)
+        let ids = SharedEngine.sortedPlaylistIds(videos, order: rawValue)
         let byId = Dictionary(videos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return ids.compactMap { byId[$0] }
     }
-}
-
-private func sharedPlaylistVideo(_ video: Video) -> SharedPlaylistVideo {
-    SharedPlaylistVideo(
-        id: video.id,
-        title: video.title,
-        channelName: video.channelName,
-        channelId: video.channelId ?? "",
-        thumbnailUrl: video.thumbnailURL?.absoluteString ?? "",
-        channelThumbnailUrl: video.channelThumbnailURL?.absoluteString ?? "",
-        durationSeconds: Int32(video.duration ?? 0),
-        viewCount: Int64(video.viewCount ?? 0),
-        uploadDate: video.publishedText ?? ""
-    )
 }
 
 /// The playlist file Android exports, which Flow on a phone can import.
@@ -65,11 +50,10 @@ struct PlaylistExport: Transferable {
     let name: String
     let videos: [Video]
 
-    var fileName: String { FlowPlaylist.shared.fileName(playlistName: name) }
+    var fileName: String { SharedEngine.playlistFileName(name) }
 
     var text: String {
-        FlowPlaylist.shared.fileText(name: name, videos: videos.map(sharedPlaylistVideo),
-                                     nowMillis: Int64(Date().timeIntervalSince1970 * 1000))
+        SharedEngine.playlistFileText(name: name, videos: videos)
     }
 
     static var transferRepresentation: some TransferRepresentation {

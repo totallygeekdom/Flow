@@ -1,5 +1,5 @@
 import FlowCore
-import SharedCore
+import FlowShared
 
 /// A time written in a note, read by Android's `NoteMoments`.
 struct NoteTime: Identifiable {

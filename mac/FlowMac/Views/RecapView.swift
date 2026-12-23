@@ -1,7 +1,6 @@
 import Charts
 import SwiftUI
 import FlowCore
-import SharedCore
 
 struct RecapPage: Hashable {}
 
@@ -17,7 +16,7 @@ struct RecapView: View {
     @State private var span = Span.month
     @State private var month = ""
     @State private var year = ""
-    @State private var recap: SharedRecap?
+    @State private var recap: RecapData?
     @State private var loading = true
 
     /// "2026-12", "2026" or "" for all time.
@@ -92,7 +91,7 @@ struct RecapView: View {
     }
 
     @ViewBuilder
-    private func cards(_ recap: SharedRecap) -> some View {
+    private func cards(_ recap: RecapData) -> some View {
         overview(recap)
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 360), spacing: 12, alignment: .top)], alignment: .leading,
                   spacing: 12) {
@@ -147,7 +146,7 @@ struct RecapView: View {
         }
     }
 
-    private func overview(_ recap: SharedRecap) -> some View {
+    private func overview(_ recap: RecapData) -> some View {
         card("Time in Flow", subtitle: delta(recap)) {
             Text(spent(recap.totalMs)).font(.system(size: 40, weight: .bold))
             HStack(spacing: 32) {
@@ -158,7 +157,7 @@ struct RecapView: View {
         }
     }
 
-    private func delta(_ recap: SharedRecap) -> String? {
+    private func delta(_ recap: RecapData) -> String? {
         let previous = recap.previousTotalMs
         guard previous > 0 else { return nil }
         let difference = recap.totalMs - previous
@@ -203,7 +202,7 @@ struct RecapView: View {
     }
 
     /// Minutes per day for a month, hours per month for a year or for all time.
-    private func timeCard(_ recap: SharedRecap) -> some View {
+    private func timeCard(_ recap: RecapData) -> some View {
         var bars: [Bar] = []
         if span == .month {
             let byDay = Dictionary(recap.days.map { (Int($0.date.suffix(2)) ?? 0, $0.watchedMs) }, uniquingKeysWith: +)
@@ -225,25 +224,25 @@ struct RecapView: View {
         }
     }
 
-    private func clockCard(_ recap: SharedRecap) -> some View {
+    private func clockCard(_ recap: RecapData) -> some View {
         card("Your clock", subtitle: "When you watch, by hour of the day") {
             chart(recap.hourCounts.enumerated().map {
-                Bar(id: $0.offset, label: String(format: "%02d", $0.offset), value: $0.element.doubleValue)
+                Bar(id: $0.offset, label: String(format: "%02d", $0.offset), value: Double($0.element))
             }, unit: "Views")
         }
     }
 
-    private func weekdayCard(_ recap: SharedRecap) -> some View {
+    private func weekdayCard(_ recap: RecapData) -> some View {
         // Monday first, like the ledger's counts.
         let names = Calendar.current.shortStandaloneWeekdaySymbols
         return card("By day of the week") {
             chart(recap.weekdayCounts.enumerated().map {
-                Bar(id: $0.offset, label: names[($0.offset + 1) % 7], value: $0.element.doubleValue)
+                Bar(id: $0.offset, label: names[($0.offset + 1) % 7], value: Double($0.element))
             }, unit: "Views")
         }
     }
 
-    private func calendarCard(_ recap: SharedRecap) -> some View {
+    private func calendarCard(_ recap: RecapData) -> some View {
         let byDay = Dictionary(recap.days.map { (Int($0.date.suffix(2)) ?? 0, $0.watchedMs) }, uniquingKeysWith: +)
         let most = Double(max(byDay.values.max() ?? 1, 1))
         // How many blank squares come before the 1st, in a week that starts on Monday.
@@ -269,13 +268,13 @@ struct RecapView: View {
     }
 
     @ViewBuilder
-    private func ranked(_ title: String, _ rows: [SharedRecapRow], unit: String) -> some View {
+    private func ranked(_ title: String, _ rows: [RecapData.Row], unit: String) -> some View {
         if !rows.isEmpty {
             card(title) { rankedRows(rows, unit: unit) }
         }
     }
 
-    private func rankedRows(_ rows: [SharedRecapRow], unit: String) -> some View {
+    private func rankedRows(_ rows: [RecapData.Row], unit: String) -> some View {
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
             if row.kind == "CHANNEL" {
                 NavigationLink(value: Channel(id: row.id, name: row.name, thumbnailURL: URL(string: row.imageUrl))) {
@@ -294,7 +293,7 @@ struct RecapView: View {
         }
     }
 
-    private func rankedRow(_ index: Int, _ row: SharedRecapRow, unit: String) -> some View {
+    private func rankedRow(_ index: Int, _ row: RecapData.Row, unit: String) -> some View {
         HStack(spacing: 8) {
             Text("\(index + 1)").foregroundStyle(.secondary).frame(width: 22)
             AsyncImage(url: URL(string: row.imageUrl)) { image in
@@ -314,7 +313,7 @@ struct RecapView: View {
         .contentShape(Rectangle())
     }
 
-    private func topics(_ recap: SharedRecap) -> some View {
+    private func topics(_ recap: RecapData) -> some View {
         card("Topics you explored") {
             ForEach(recap.topTopics, id: \.id) { topic in
                 HStack {
@@ -335,7 +334,7 @@ struct RecapView: View {
         return spaced.prefix(1).uppercased() + spaced.dropFirst()
     }
 
-    private func formats(_ recap: SharedRecap) -> some View {
+    private func formats(_ recap: RecapData) -> some View {
         let shares = [Bar(id: 0, label: "Videos", value: Double(recap.longMs)),
                       Bar(id: 1, label: "Shorts", value: Double(recap.shortMs)),
                       Bar(id: 2, label: "Live", value: Double(recap.liveMs))].filter { $0.value > 0 }
@@ -356,14 +355,14 @@ struct RecapView: View {
         }
     }
 
-    private func discoveries(_ recap: SharedRecap) -> some View {
+    private func discoveries(_ recap: RecapData) -> some View {
         card("New to you") {
             Text(counted(recap.discoveredChannels.count, "new channel")).font(.subheadline.bold())
             Text(recap.discoveredChannels.prefix(8).map(\.name).joined(separator: ", ")).foregroundStyle(.secondary)
         }
     }
 
-    private func passedOn(_ recap: SharedRecap) -> some View {
+    private func passedOn(_ recap: RecapData) -> some View {
         card("What you passed on", subtitle: "Skipped early, disliked or hidden") {
             HStack(spacing: 32) {
                 number("\(recap.dislikes)", "Dislikes")
@@ -377,7 +376,7 @@ struct RecapView: View {
         }
     }
 
-    private func libraryCard(_ recap: SharedRecap) -> some View {
+    private func libraryCard(_ recap: RecapData) -> some View {
         card("Your library") {
             HStack(spacing: 32) {
                 number("\(recap.likes)", "Likes")

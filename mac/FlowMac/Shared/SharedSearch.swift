@@ -71,7 +71,7 @@ extension SharedEngine {
         FlowSearch.shared.removeSearch(stored: stored, id: id)
     }
 
-    private static var now: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+    private static var now: Int64 { Int64(Foundation.Date().timeIntervalSince1970 * 1000) }
 
     private static func shared(_ filter: QueryFilter) -> SharedSearchFilter {
         SharedSearchFilter(
