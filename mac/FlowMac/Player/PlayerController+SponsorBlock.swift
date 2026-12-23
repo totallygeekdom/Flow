@@ -2,7 +2,7 @@ import AVFoundation
 
 /// SponsorBlock: Android's rules (run by the shared engine) applied to the player.
 extension PlayerController {
-    /// Reads Settings > SponsorBlock. Android's defaults: off, and on for each video when enabled.
+    /// Reads Settings > Integrations. Android's defaults: off, and on for each video when enabled.
     func applySponsorBlockSettings() {
         let defaults = UserDefaults.standard
         var actions: [String: String] = [:]

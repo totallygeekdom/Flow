@@ -3,7 +3,7 @@ import FlowCore
 
 /// Queue playback, as Android's player does it (`EnhancedPlayerManager`'s queue section).
 extension PlayerController {
-    /// Settings > Playback > Autoplay queued videos (Android's default: on).
+    /// Settings > Player & playback > Autoplay queued videos (Android's default: on).
     static var queueAutoplay: Bool {
         UserDefaults.standard.object(forKey: "queueAutoplayEnabled") as? Bool ?? true
     }

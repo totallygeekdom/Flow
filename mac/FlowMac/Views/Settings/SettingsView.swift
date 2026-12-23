@@ -1,0 +1,104 @@
+import SwiftUI
+import FlowCore
+
+/// The Settings window (Flow > Settings…, or ⌘,): a sidebar with search beside the open page,
+/// like System Settings and like Flow's two-pane settings on an Android tablet.
+///
+/// The pages are listed in `SettingsIndex.swift`; each one has its own file.
+struct SettingsView: View {
+    /// The window reopens on the page you used last, as Apple's guidelines ask.
+    @AppStorage("settingsPage") private var pageID = SettingsPage.appearance.id
+    /// The sub-page open on top of the sidebar page, if any.
+    @State private var path: [String] = []
+    @State private var query = ""
+    @State private var choice: Choice?
+    @State private var highlighted: String?
+
+    private enum Choice: Hashable {
+        case page(String)
+        case result(SettingsSearch.Entry)
+    }
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $choice) {
+                if query.isEmpty {
+                    ForEach(SettingsPage.groups.indices, id: \.self) { index in
+                        let group = SettingsPage.groups[index]
+                        Section {
+                            ForEach(group.pages) { page in
+                                Label(page.title, systemImage: page.symbol).tag(Choice.page(page.id))
+                            }
+                        } header: {
+                            if let title = group.title { Text(title) }
+                        }
+                    }
+                } else {
+                    results
+                }
+            }
+            .searchable(text: $query, placement: .sidebar, prompt: "Search settings")
+            .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            NavigationStack(path: $path) {
+                // A new identity per page, so each one starts from the top.
+                detail(SettingsPage.named(pageID)).id(pageID)
+                    .navigationDestination(for: String.self) { detail(SettingsPage.named($0)) }
+            }
+        }
+        .frame(minWidth: 700, idealWidth: 780, maxWidth: .infinity,
+               minHeight: 460, idealHeight: 600, maxHeight: .infinity)
+        .onAppear { choice = .page(pageID) }
+        .onChange(of: choice) { _, choice in open(choice) }
+        .onChange(of: query) { _, query in
+            if query.isEmpty { choice = .page(pageID) }
+        }
+    }
+
+    @ViewBuilder private var results: some View {
+        let found = SettingsSearch.search(query, in: SettingsPage.searchEntries)
+        if found.isEmpty {
+            Text("No results").foregroundStyle(.secondary)
+        }
+        ForEach(found, id: \.self) { entry in
+            VStack(alignment: .leading) {
+                Text(entry.title)
+                Text(entry.pageTitle).font(.caption).foregroundStyle(.secondary)
+            }
+            .tag(Choice.result(entry))
+        }
+    }
+
+    private func open(_ choice: Choice?) {
+        let id: String
+        switch choice {
+        case .page(let page):
+            id = page
+            highlighted = nil
+        case .result(let entry):
+            id = entry.page
+            highlighted = entry.title
+        case nil:
+            return
+        }
+        let page = SettingsPage.named(id)
+        pageID = page.parent ?? page.id
+        path = page.parent == nil ? [] : [page.id]
+    }
+
+    private func detail(_ page: SettingsPage) -> some View {
+        ScrollViewReader { proxy in
+            page.content()
+                .formStyle(.grouped)
+                .navigationTitle(page.title)
+                .environment(\.highlightedSetting, highlighted)
+                .task(id: highlighted) {
+                    guard let highlighted else { return }
+                    // Give a page that has only just appeared time to lay out its rows.
+                    try? await Task.sleep(for: .milliseconds(100))
+                    withAnimation { proxy.scrollTo(highlighted, anchor: .center) }
+                }
+        }
+    }
+}
