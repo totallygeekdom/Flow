@@ -27,6 +27,13 @@ struct ChannelAvatar: View {
 /// A tall 9:16 card for a Short.
 struct ShortCard: View {
     let video: Video
+    /// Title only, as on Android: DeArrow's frames are landscape and this picture is portrait.
+    @AppStorage("dearrowEnabled") private var dearrowEnabled = false
+    @State private var deArrowTitle: (id: String, title: String?)?
+
+    private var title: String {
+        (dearrowEnabled && deArrowTitle?.id == video.id ? deArrowTitle?.title : nil) ?? video.title
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -40,7 +47,7 @@ struct ShortCard: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
-            Text(video.title)
+            Text(title)
                 .font(.callout.weight(.semibold))
                 .lineLimit(2)
                 .frame(width: 150, alignment: .leading)
@@ -51,6 +58,10 @@ struct ShortCard: View {
         }
         .contentShape(Rectangle())
         .clickable()
+        .task(id: "\(video.id) \(dearrowEnabled)") {
+            guard dearrowEnabled, !LocalMedia.isLocal(video.id) else { return }
+            deArrowTitle = (video.id, await SharedExtras.deArrowTitle(videoId: video.id))
+        }
     }
 }
 

@@ -6,7 +6,8 @@ extension SettingsPage {
         settings: [
             IntegrationsSettings.sponsorBlock, IntegrationsSettings.startOff, IntegrationsSettings.skipNotice,
             IntegrationsSettings.skipButtonStyle, IntegrationsSettings.segments, IntegrationsSettings.deArrow,
-            IntegrationsSettings.deArrowThumbnailsOnly, IntegrationsSettings.dislikes,
+            IntegrationsSettings.deArrowRandomFrame,
+            IntegrationsSettings.deArrowThumbnailsOnly, IntegrationsSettings.deArrowBadge, IntegrationsSettings.dislikes,
         ]
     ) { IntegrationsSettings() }
 }
@@ -20,6 +21,8 @@ struct IntegrationsSettings: View {
                                       keywords: ["colors", "categories"])
     static let deArrow = SettingInfo("DeArrow", "Swap clickbait titles and thumbnails for community ones")
     static let deArrowThumbnailsOnly = SettingInfo("DeArrow thumbnails only", "Never show the uploader's thumbnail")
+    static let deArrowRandomFrame = SettingInfo("Use a video frame", "When nothing is submitted, show a frame from the video", keywords: ["DeArrow"])
+    static let deArrowBadge = SettingInfo("Show DeArrow Badge", "Display a badge on thumbnails corrected by DeArrow", keywords: ["DeArrow"])
     static let dislikes = SettingInfo("Return YouTube Dislike", "Show dislike counts from Return YouTube Dislike")
 
     @Environment(PlayerController.self) private var player
@@ -28,7 +31,9 @@ struct IntegrationsSettings: View {
     @AppStorage("sbSkipNotice") private var sponsorBlockNotice = true
     @AppStorage("sbSkipButtonStyle") private var sponsorBlockButtonStyle = "FULL"
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
+    @AppStorage("dearrowRandomFrame") private var dearrowRandomFrame = true
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
+    @AppStorage("dearrowBadge") private var dearrowBadge = false
     @AppStorage("returnYouTubeDislike") private var returnYouTubeDislike = true
 
     var body: some View {
@@ -49,7 +54,13 @@ struct IntegrationsSettings: View {
             }
             Section {
                 SettingToggle(Self.deArrow, isOn: $dearrowEnabled)
+                // "Thumbnails only" needs the random frame, so it shows as on and locked, as on Android.
+                SettingToggle(Self.deArrowRandomFrame, isOn: Binding(
+                    get: { dearrowRandomFrame || dearrowThumbnailsOnly }, set: { dearrowRandomFrame = $0 }))
+                    .disabled(!dearrowEnabled || dearrowThumbnailsOnly)
                 SettingToggle(Self.deArrowThumbnailsOnly, isOn: $dearrowThumbnailsOnly)
+                    .disabled(!dearrowEnabled)
+                SettingToggle(Self.deArrowBadge, isOn: $dearrowBadge)
                     .disabled(!dearrowEnabled)
             }
             Section {

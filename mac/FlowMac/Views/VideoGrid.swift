@@ -161,30 +161,55 @@ struct VideoCard: View {
     let video: Video
     var badge: String?
     var reason: String?
-    /// Settings > Integrations. Same options and defaults as Android: off, and "thumbnails only" never shows the uploader's picture.
+    /// Settings > Integrations > DeArrow, with Android's defaults.
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
+    @AppStorage("dearrowRandomFrame") private var dearrowRandomFrame = true
     @AppStorage("dearrowThumbnailsOnly") private var dearrowThumbnailsOnly = false
-    @State private var branding: DeArrowBranding?
-    @State private var brandingAnswered = false
+    @AppStorage("dearrowBadge") private var dearrowBadge = false
+    /// DeArrow's answer, and the video and settings it was for.
+    @State private var fetched: (key: String, card: DeArrowCard)?
+    /// The URL that loaded, to badge a DeArrow frame only once it shows.
+    @State private var shownImage: URL?
     @Environment(HomePreviewModel.self) private var preview: HomePreviewModel?
 
     private var isPreviewing: Bool { preview?.activeID == video.id && preview?.showsVideo == true }
 
+    private var usesDeArrow: Bool { dearrowEnabled && !LocalMedia.isLocal(video.id) }
+
+    private var deArrowKey: String { "\(video.id) \(dearrowEnabled) \(dearrowRandomFrame) \(dearrowThumbnailsOnly)" }
+
+    private var deArrow: DeArrowCard? {
+        guard usesDeArrow else { return nil }
+        if let fetched, fetched.key == deArrowKey { return fetched.card }
+        return SharedExtras.deArrowCard(for: video, randomFrame: dearrowRandomFrame, thumbnailsOnly: dearrowThumbnailsOnly)
+    }
+
     var body: some View {
+        let deArrow = deArrow
+        let badged = dearrowBadge && (deArrow?.title != nil
+            || (deArrow?.isDeArrowImage == true && shownImage == deArrow?.imageURL))
         VStack(alignment: .leading, spacing: 8) {
             Color.clear
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay {
-                    AsyncImage(url: LocalMedia.isLocal(video.id) ? video.thumbnailURL : DeArrow.cardThumbnail(for: video, branding: branding, answered: brandingAnswered,
-                                                          enabled: dearrowEnabled, thumbnailsOnly: dearrowThumbnailsOnly)) { image in
-                        image.resizable().aspectRatio(contentMode: .fill)
-                    } placeholder: {
-                        Rectangle().fill(.quaternary)
-                    }
+                    CardImage(url: deArrow.map(\.imageURL) ?? video.thumbnailURL,
+                              fallback: deArrow?.fallbackURL,
+                              loaded: { shownImage = $0 })
                 }
                 .overlay { PreviewSurface(videoId: video.id) }
                 .overlay(alignment: .bottom) { if !isPreviewing { WatchedBar(videoId: video.id) } }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(alignment: .topTrailing) {
+                    if badged, !isPreviewing {
+                        Image(systemName: "wand.and.stars")
+                            .font(.caption2.weight(.semibold))
+                            .padding(4)
+                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
+                            .foregroundStyle(.white)
+                            .padding(6)
+                            .help("Changed by DeArrow")
+                    }
+                }
                 .overlay(alignment: .bottomTrailing) {
                     if let duration = badge ?? video.formattedDuration, !isPreviewing {
                         Text(duration)
@@ -200,7 +225,7 @@ struct VideoCard: View {
             HStack(alignment: .top, spacing: 10) {
                 VideoChannelAvatar(video: video, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text((dearrowEnabled ? branding?.title : nil) ?? video.title)
+                    Text(deArrow?.title ?? video.title)
                         .font(.headline)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
@@ -216,10 +241,12 @@ struct VideoCard: View {
         }
         .contentShape(Rectangle())
         .clickable()
-        .task(id: video.id) {
-            guard dearrowEnabled, !video.isShort, !LocalMedia.isLocal(video.id) else { return }
-            branding = await DeArrow.branding(for: video.id)
-            brandingAnswered = true
+        .task(id: deArrowKey) {
+            let key = deArrowKey
+            guard usesDeArrow, self.deArrow?.needsFetch == true else { return }
+            guard let card = await SharedExtras.fetchDeArrowCard(
+                for: video, randomFrame: dearrowRandomFrame, thumbnailsOnly: dearrowThumbnailsOnly) else { return }
+            fetched = (key, card)
         }
     }
 
@@ -228,6 +255,30 @@ struct VideoCard: View {
         if let views = video.viewCount { parts.append("\(views.formatted(.number.notation(.compactName))) views") }
         if let published = video.publishedText(relative: true) { parts.append(published) }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+/// A card's picture, with the one to try when it doesn't load.
+private struct CardImage: View {
+    let url: URL?
+    let fallback: URL?
+    let loaded: (URL?) -> Void
+
+    var body: some View {
+        AsyncImage(url: url) { phase in
+            if let image = phase.image {
+                image.resizable().aspectRatio(contentMode: .fill)
+                    .onAppear { loaded(url) }
+            } else if phase.error != nil, let fallback, fallback != url {
+                AsyncImage(url: fallback) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Rectangle().fill(.quaternary)
+                }
+            } else {
+                Rectangle().fill(.quaternary)
+            }
+        }
     }
 }
 

@@ -74,6 +74,9 @@ public enum BackupSettings {
 
     /// Keys the Mac app saves that have nothing to import.
     static let macOnly: Set<String> = [
+        "downloadsSort",     // Android's Downloads page has no saved sort
+        "lastBatchDownloadQuality",      // device-only on Android, never in its backups
+        "lastDownloadSubtitleLanguage",  // device-only on Android, never in its backups
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
         "settingsPage",      // the Settings page you were last on
@@ -81,6 +84,7 @@ public enum BackupSettings {
         "searchHistory",     // past searches, which the import doesn't bring over yet
         "playlistSort.\\(playlistId)", // one per playlist: `values(from:)` sets these
         "videoQueueOpen",    // whether the queue beside a video is folded
+        "downloadsSort",     // the Downloads page's sort order, which Android doesn't save
         // Local media: Android keeps these in a per-device store its backup leaves out.
         "localSort", "localFoldersView", "localLengthFilter", "localQualityFilter",
         "localPortraitOnly", "localUnwatchedOnly", "localVideosAsGrid",
@@ -93,7 +97,9 @@ public enum BackupSettings {
         .toggle("liveChatEnabled", "live_chat_enabled"),
         .toggle("commentsPreviewEnabled", "comments_preview_enabled"),
         .toggle("dearrowEnabled", "dearrow_enabled"),
+        .toggle("dearrowRandomFrame", "dearrow_random_frame"),
         .toggle("dearrowThumbnailsOnly", "dearrow_thumbnails_only"),
+        .toggle("dearrowBadge", "dearrow_badge_enabled"),
         .toggle("returnYouTubeDislike", "rytd_enabled"),
         .toggle("autoplay", "autoplay_enabled"),
         .toggle("showRelatedVideos", "show_related_videos"),

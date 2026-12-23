@@ -177,6 +177,16 @@ val frameStepFiles = listOf(
     "io/github/aedev/flow/player/FrameStepPolicy.kt",
 )
 
+// DeArrow: what Android asks, how it reads the answer and what a card then shows. FlowDeArrow is the facade.
+val deArrowFiles =
+    listOf(
+        "data/model/DeArrowContent.kt",
+        "data/repository/DeArrowBrandingPolicy.kt",
+        "data/repository/DeArrowRepository.kt",
+        "data/repository/SharedLookups.kt",
+        "ui/components/shared/card/CardThumbnailPolicy.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
 // The transcript: Android's reading of a caption track, its chapter headings and track choice.
 val transcriptFiles =
     listOf(
@@ -280,7 +290,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles
 
 
 /**
