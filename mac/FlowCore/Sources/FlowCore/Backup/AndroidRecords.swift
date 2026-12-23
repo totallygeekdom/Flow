@@ -1,0 +1,85 @@
+import Foundation
+
+/// Turns one Android record at a time into the Mac's own types.
+///
+/// Kept apart from reading the zip, so device sync can use the same translation.
+/// Android's times are milliseconds since 1970; the Mac uses `Date`, and seconds for durations.
+public enum AndroidRecords {
+    /// Android's fixed ids for its two built-in playlists.
+    public static let watchLaterId = "watch_later"
+    public static let savedShortsId = "saved_shorts"
+
+    public static func channel(_ item: AndroidBackup.Subscription) -> Channel {
+        Channel(id: item.channelId, name: item.channelName.nonEmpty ?? item.channelId, thumbnailURL: item.channelThumbnail.asURL)
+    }
+
+    public static func historyEntry(_ item: AndroidBackup.HistoryItem) -> HistoryEntry {
+        // Unlike other records, a history entry's duration is in milliseconds too.
+        let position = Double(item.position ?? 0) / 1000
+        let duration = Double(item.duration ?? 0) / 1000
+        let video = Video(
+            id: item.videoId,
+            title: item.title.nonEmpty ?? untitled,
+            channelName: item.channelName ?? "",
+            channelId: item.channelId.nonEmpty,
+            duration: duration > 0 ? duration : nil,
+            thumbnailURL: item.thumbnailUrl.asURL,
+            isShort: item.isShort ?? false
+        )
+        let progress = duration > 0 ? min(max(position / duration, 0), 1) : 0
+        var entry = HistoryEntry(video: video, watchedAt: date(item.timestamp), progress: progress)
+        entry.position = position
+        return entry
+    }
+
+    public static func video(_ item: AndroidBackup.LikedVideo) -> Video {
+        let seconds = Double(item.durationSeconds ?? 0)
+        return Video(
+            id: item.videoId,
+            title: item.title.nonEmpty ?? untitled,
+            channelName: item.channelName ?? "",
+            duration: seconds > 0 ? seconds : nil,
+            thumbnailURL: item.thumbnail.asURL
+        )
+    }
+
+    public static func video(_ item: AndroidBackup.VideoItem, isShort: Bool = false) -> Video {
+        let seconds = Double(item.duration ?? 0)
+        let views = Int(item.viewCount ?? 0)
+        return Video(
+            id: item.id,
+            title: item.title.nonEmpty ?? untitled,
+            channelName: item.channelName ?? "",
+            channelId: item.channelId.nonEmpty,
+            duration: seconds > 0 ? seconds : nil,
+            viewCount: views > 0 ? views : nil,
+            thumbnailURL: item.thumbnailUrl.asURL,
+            channelThumbnailURL: item.channelThumbnailUrl.asURL,
+            publishedText: item.uploadDate.nonEmpty,
+            isShort: isShort
+        )
+    }
+
+    /// A playlist made in Flow, keeping Android's id. `videos` come in playlist order.
+    public static func userPlaylist(_ item: AndroidBackup.PlaylistItem, videos: [Video]) -> UserPlaylist {
+        let name = item.id == savedShortsId ? LibraryData.savedShortsName : (item.name.nonEmpty ?? "Untitled playlist")
+        return UserPlaylist(id: item.id, name: name, videos: videos, createdAt: date(item.createdAt))
+    }
+
+    /// A YouTube playlist that was saved (`isUserCreated` is false). The Mac loads its videos from YouTube.
+    public static func savedPlaylist(_ item: AndroidBackup.PlaylistItem) -> Playlist {
+        Playlist(id: item.id, title: item.name.nonEmpty ?? "Untitled playlist", videoCount: item.videoCount, thumbnailURL: item.thumbnailUrl.asURL)
+    }
+
+    public static func date(_ milliseconds: Int64?) -> Date {
+        Date(timeIntervalSince1970: Double(milliseconds ?? 0) / 1000)
+    }
+
+    private static let untitled = "Untitled video"
+}
+
+extension Optional where Wrapped == String {
+    /// Android writes "" where it has nothing.
+    var nonEmpty: String? { self?.isEmpty == false ? self : nil }
+    var asURL: URL? { nonEmpty.flatMap { URL(string: $0) } }
+}
