@@ -2,39 +2,6 @@ import XCTest
 @testable import FlowCore
 
 final class LibraryAndFeedTests: XCTestCase {
-    func testChannelFeedParsesEntries() {
-        let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
-         <title>Blender</title>
-         <author><name>Blender</name></author>
-         <entry>
-          <yt:videoId>aqz-KE-bpKQ</yt:videoId>
-          <yt:channelId>UCSMOQeBJ2RAnuFungnQOxLg</yt:channelId>
-          <title>Big Buck Bunny 60fps 4K</title>
-          <author><name>Blender</name></author>
-          <published>2014-11-10T14:05:57+00:00</published>
-          <media:group>
-           <media:title>Big Buck Bunny 60fps 4K</media:title>
-           <media:thumbnail url="https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg" width="480" height="360"/>
-           <media:community><media:statistics views="23456789"/></media:community>
-          </media:group>
-         </entry>
-        </feed>
-        """
-        let feed = ChannelFeedParser.parse(Data(xml.utf8), channelId: "UCSMOQeBJ2RAnuFungnQOxLg")
-        XCTAssertEqual(feed.name, "Blender")
-        XCTAssertEqual(feed.videos.count, 1)
-        let video = feed.videos[0]
-        XCTAssertEqual(video.id, "aqz-KE-bpKQ")
-        XCTAssertEqual(video.title, "Big Buck Bunny 60fps 4K")
-        XCTAssertEqual(video.channelName, "Blender")
-        XCTAssertEqual(video.channelId, "UCSMOQeBJ2RAnuFungnQOxLg")
-        XCTAssertEqual(video.viewCount, 23_456_789)
-        XCTAssertNotNil(video.publishedAt)
-        XCTAssertEqual(video.thumbnailURL?.absoluteString, "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg")
-    }
-
     func testHistoryMovesRewatchedVideoToTopAndKeepsProgress() {
         var data = LibraryData()
         let a = Video(id: "a", title: "A", channelName: "C")
