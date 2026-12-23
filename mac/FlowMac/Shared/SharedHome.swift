@@ -175,7 +175,7 @@ enum SharedHome {
     static func markedWatched(_ id: String) async throws { try await shared.markedWatched(videoId: id) }
     static func dropChannel(_ id: String) async throws { try await shared.dropChannel(channelId: id) }
 
-    private static func millis(_ date: Date?) -> Int64 {
+    private static func millis(_ date: Foundation.Date?) -> Int64 {
         guard let date else { return 0 }
         return Int64(date.timeIntervalSince1970 * 1000)
     }
