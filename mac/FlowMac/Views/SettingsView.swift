@@ -119,6 +119,9 @@ struct SettingsView: View {
             }
             .tabItem { Label("Playback", systemImage: "play.rectangle") }
 
+            CaptionSettingsView()
+                .tabItem { Label("Subtitles", systemImage: "captions.bubble") }
+
             ActionButtonsSettings()
                 .tabItem { Label("Buttons", systemImage: "hand.thumbsup") }
 
