@@ -112,6 +112,10 @@ val playlistFiles =
         "ui/components/library/PlaylistSorting.kt",
     ).map { "io/github/aedev/flow/$it" }
 
+// Notes: the times a note mentions.
+val noteFiles =
+    listOf("data/notes/NoteMoments.kt", "utils/Timestamps.kt").map { "io/github/aedev/flow/$it" }
+
 val channelFiles = listOf(
     "io/github/aedev/flow/data/paging/FeedTabPagingSource.kt",
     "io/github/aedev/flow/data/paging/FeedWatchState.kt",
@@ -203,7 +207,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + subscriptionFiles
 
 
 /**
