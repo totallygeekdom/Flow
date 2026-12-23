@@ -9,6 +9,8 @@ struct PlaylistDownloadButton: View {
     let videos: [Video]
     /// The whole list, for a playlist whose later pages aren't loaded yet.
     var allVideos: (() async throws -> [Video])?
+    /// Icons with tooltips, for a playlist page's row of icon buttons.
+    var iconOnly = false
 
     @Environment(DownloadManager.self) private var downloads
     @AppStorage("downloadAskEveryTime") private var askEveryTime = true
@@ -24,19 +26,25 @@ struct PlaylistDownloadButton: View {
     }
 
     var body: some View {
-        Group {
+        HStack(spacing: 10) {
             if downloads.collection(id) == nil {
                 Button(loading ? "Loading…" : "Download", systemImage: "arrow.down.circle") { start(videos, whole: true) }
                     .disabled(videos.isEmpty || loading)
-                    .help("Save this playlist to watch offline")
+                    .tooltip("Save this playlist to watch offline")
+                    .clickable()
             } else {
                 let fresh = downloads.newVideos(in: id, from: videos)
                 if !fresh.isEmpty {
                     Button("Download \(fresh.count) New", systemImage: "arrow.down.circle") { start(fresh, whole: false) }
+                        .tooltip("Download \(fresh.count) new videos")
+                        .clickable()
                 }
                 Button("Remove Downloads…", systemImage: "checkmark.circle") { removing = true }
+                    .tooltip("Remove this playlist's downloads")
+                    .clickable()
             }
         }
+        .labelStyle(PlaylistDownloadLabelStyle(iconOnly: iconOnly))
         .confirmationDialog(
             "Download \(choosing?.count ?? 0) videos",
             isPresented: Binding(get: { choosing != nil }, set: { if !$0 { choosing = nil } })
@@ -68,6 +76,17 @@ struct PlaylistDownloadButton: View {
                 let quality = downloads.collection(id).flatMap { DownloadBatchQuality(rawValue: $0.quality) } ?? .SAME_AS_DOWNLOADS
                 downloads.downloadPlaylist(id: id, title: title, videos: list, quality: quality)
             }
+        }
+    }
+}
+
+private struct PlaylistDownloadLabelStyle: LabelStyle {
+    let iconOnly: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            if !iconOnly { configuration.title }
         }
     }
 }

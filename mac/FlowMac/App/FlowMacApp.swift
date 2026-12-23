@@ -13,6 +13,7 @@ struct FlowMacApp: App {
     @State private var library: LibraryModel
     @State private var playerController: PlayerController
     @State private var downloads: DownloadManager
+    @State private var notifications: NotificationsModel
 
     init() {
         // The player tells the library what you watched, so both share one instance.
@@ -20,6 +21,10 @@ struct FlowMacApp: App {
         _library = State(initialValue: library)
         let downloads = DownloadManager()
         _downloads = State(initialValue: downloads)
+        let notifications = NotificationsModel(subscriptions: library.subscriptions)
+        // Channels set to "Download new uploads" hand their finds to the downloads.
+        notifications.onNewDownloads = { [weak downloads] videos in downloads?.deliver(newUploads: videos) }
+        _notifications = State(initialValue: notifications)
         let player = PlayerController(library: library)
         player.downloadedCopy = { [weak downloads] id in downloads?.copy(of: id) }
         player.openedVideo = { [weak downloads, weak player] video in
@@ -37,10 +42,17 @@ struct FlowMacApp: App {
                 .environment(playerController)
                 .environment(library)
                 .environment(downloads)
+                .environment(notifications)
+                .task { await notifications.keepChecking() }
                 .frame(minWidth: 800, minHeight: 500)
                 .task { BreakReminder.shared.start() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     playerController.finishCurrentVideo()
+                    Recap.flush()
+                }
+                .task { Recap.start(library.data) }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+                    Recap.checkpoint()
                 }
         }
         .commands {
@@ -54,6 +66,7 @@ struct FlowMacApp: App {
                 .environment(library)
                 .environment(playerController)
                 .environment(downloads)
+                .environment(notifications)
         }
         // The window can be dragged larger than its smallest layout.
         .windowResizability(.contentMinSize)

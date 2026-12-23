@@ -4,6 +4,8 @@ import FlowCore
 /// One video in a list: thumbnail with duration, title, channel and views.
 struct VideoRow: View {
     let video: Video
+    var badge: String?
+    var showsDate = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -16,7 +18,7 @@ struct VideoRow: View {
             .overlay(alignment: .bottom) { WatchedBar(videoId: video.id) }
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(alignment: .bottomTrailing) {
-                if let duration = video.formattedDuration {
+                if let duration = badge ?? video.formattedDuration {
                     Text(duration)
                         .font(.caption2.monospacedDigit())
                         .padding(.horizontal, 4)
@@ -35,8 +37,8 @@ struct VideoRow: View {
                     Text(video.channelName)
                         .foregroundStyle(.secondary)
                 }
-                if let views = video.viewCount {
-                    Text("\(views.formatted(.number.notation(.compactName))) views")
+                if !details.isEmpty {
+                    Text(details)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -46,5 +48,12 @@ struct VideoRow: View {
         .padding(.vertical, 4)
         .contentShape(Rectangle())
         .clickable()
+    }
+
+    private var details: String {
+        var parts: [String] = []
+        if let views = video.viewCount { parts.append("\(views.formatted(.number.notation(.compactName))) views") }
+        if showsDate, let published = video.publishedText(relative: true) { parts.append(published) }
+        return parts.joined(separator: " · ")
     }
 }

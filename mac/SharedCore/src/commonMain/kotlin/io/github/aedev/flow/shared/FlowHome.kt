@@ -1,7 +1,6 @@
 package io.github.aedev.flow.shared
 
 import io.github.aedev.flow.data.feed.FeedPrefetchQueue
-import io.github.aedev.flow.data.local.ChannelSubscription
 import io.github.aedev.flow.data.local.HomeFeedCacheRepository
 import io.github.aedev.flow.data.local.LikedVideoInfo
 import io.github.aedev.flow.data.local.LikedVideosRepository
@@ -20,7 +19,6 @@ import io.github.aedev.flow.data.recommendation.NeighbourChannelsRepository
 import io.github.aedev.flow.data.recommendation.NeuroNeighbourStore
 import io.github.aedev.flow.data.recommendation.featuresAnyChannel
 import io.github.aedev.flow.data.repository.YouTubeRepository
-import io.github.aedev.flow.data.stats.VideoStatsRecorder
 import io.github.aedev.flow.data.subscriptions.ChannelUploadsClient
 import io.github.aedev.flow.data.subscriptions.HomeSubscriptionUploads
 import io.github.aedev.flow.data.subscriptions.SubscriptionFeedRepository
@@ -85,6 +83,8 @@ object FlowHome {
     suspend fun start(directory: String): Unit =
         withContext(dispatcher) {
             SharedNeuro.start(directory)
+            // Does nothing when the app has already started it with its own folder.
+            FlowSubscriptions.start(directory)
             if (home != null) return@withContext
             val context = Context(File(directory))
             MacHomeData.context = context
@@ -163,8 +163,9 @@ private const val LIVE_BACKFILL_ROWS = 800
 private class MacHome(context: Context, private val published: MutableStateFlow<SharedHomeState>) {
     private val scope = engineScope("Home", PerformanceDispatcher.networkIO)
     private val repository = YouTubeRepository()
-    private val subscriptionRepository = SubscriptionRepository()
-    private val subscriptionFeedRepository = SubscriptionFeedRepository(context)
+    // The Subscriptions screen's own list and stored feed, as on Android.
+    private val subscriptionRepository: SubscriptionRepository = FlowSubscriptions.repository
+    private val subscriptionFeedRepository: SubscriptionFeedRepository = FlowSubscriptions.feed
     private val preferences = PlayerPreferences(context)
     private val cache = HomeFeedCacheRepository(context)
     private val viewHistory = ViewHistory()
@@ -211,7 +212,7 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
             channelMemory = channelMemory,
             viewHistory = viewHistory,
             likedVideos = likedVideos,
-            videoStats = VideoStatsRecorder(),
+            videoStats = FlowRecap.recorder(context),
             homeFeedCache = cache,
             videoDao = VideoDao(),
         )
@@ -292,9 +293,9 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
         val old = settings
         settings = new
         MacHomeData.settings.value = new.toMac()
-        MacHomeData.subscriptions.value =
-            library.subscriptions.map { ChannelSubscription(it.id, it.name, it.thumbnailUrl) }
-        MacHomeData.rssFeed.value = library.feed.map { it.androidVideo() }
+        FlowSubscriptions.setSubscriptions(library.subscriptions.map { SharedSubscription(it.id, it.name, it.thumbnailUrl) })
+        // Normally stored already; this only adds uploads the store hasn't seen.
+        subscriptionFeedRepository.mergeChannelTabUploads(library.feed.map { it.androidVideo() })
         val history = library.history.map { it.androidEntry() }
         MacHomeData.history.value = history
         MacHomeData.liked.value =

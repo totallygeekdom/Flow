@@ -5,6 +5,11 @@ import FlowCore
 struct VideoGrid: View {
     let videos: [Video]
     var showsNotInterested = false
+    /// What a card says on its thumbnail instead of a length ("LIVE", "UPCOMING"), by video id.
+    var badges: [String: String] = [:]
+    /// Told when a card comes on screen and when it leaves.
+    var onVisibility: ((String, Bool) -> Void)?
+
     /// Off where the page around the grid is already padded.
     var isInset = true
 
@@ -23,7 +28,9 @@ struct VideoGrid: View {
     var body: some View {
         LazyVGrid(columns: columns, spacing: 20) {
             ForEach(videos) { video in
-                VideoGridCell(video: video, showsNotInterested: showsNotInterested)
+                VideoGridCell(video: video, showsNotInterested: showsNotInterested, badge: badges[video.id])
+                    .onAppear { onVisibility?(video.id, true) }
+                    .onDisappear { onVisibility?(video.id, false) }
             }
         }
         .frame(maxWidth: .infinity)
@@ -40,49 +47,21 @@ struct VideoGridCell: View {
     var reason: String?
     /// Home's list layout: a row instead of a card.
     var asRow = false
-
-    @Environment(DownloadManager.self) private var downloads
-    @Environment(LibraryModel.self) private var library
+    var badge: String?
 
     var body: some View {
         VStack(spacing: 6) {
             NavigationLink(value: video) {
                 if asRow {
-                    VideoRow(video: video).frame(maxWidth: .infinity, alignment: .leading)
+                    VideoRow(video: video, badge: badge).frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    VideoCard(video: video, reason: reason)
+                    VideoCard(video: video, badge: badge, reason: reason)
                 }
             }
             .buttonStyle(.plain)
             CardFeedback(video: video)
         }
-        .contextMenu {
-            QueueMenuItems(video: video)
-            if let channelId = video.channelId {
-                NavigationLink("Go to Channel", value: Channel(id: channelId, name: video.channelName))
-            }
-            AddToPlaylistMenu(video: video)
-            if !downloads.isDownloaded(video.id) {
-                Button("Download") { downloads.start(video) }
-            }
-            if let channelId = video.channelId {
-                Button("Block Channel") { library.blockChannel(Channel(id: channelId, name: video.channelName)) }
-            }
-            if let channelId = video.channelId, library.isSubscribed(channelId) {
-                let channel = Channel(id: channelId, name: video.channelName)
-                let hidden = library.data.hidesShorts(from: channelId)
-                Button(hidden ? "Show Shorts from This Channel" : "Hide Shorts from This Channel") {
-                    library.setShortsHidden(!hidden, for: channel)
-                }
-            }
-            if showsNotInterested {
-                Button("Not Interested") { library.notInterested(video) }
-            }
-            Button("Copy Link") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("https://youtu.be/\(video.id)", forType: .string)
-            }
-        }
+        .contextMenu { VideoMenuItems(video: video, showsNotInterested: showsNotInterested) }
     }
 }
 
@@ -124,6 +103,7 @@ private struct CardFeedback: View {
 /// One video in a grid: big thumbnail with duration, then title and channel.
 struct VideoCard: View {
     let video: Video
+    var badge: String?
     var reason: String?
     /// Settings > Integrations. Same options and defaults as Android: off, and "thumbnails only" never shows the uploader's picture.
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
@@ -136,7 +116,7 @@ struct VideoCard: View {
             Color.clear
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay {
-                    AsyncImage(url: DeArrow.cardThumbnail(for: video, branding: branding, answered: brandingAnswered,
+                    AsyncImage(url: LocalMedia.isLocal(video.id) ? video.thumbnailURL : DeArrow.cardThumbnail(for: video, branding: branding, answered: brandingAnswered,
                                                           enabled: dearrowEnabled, thumbnailsOnly: dearrowThumbnailsOnly)) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
                     } placeholder: {
@@ -146,7 +126,7 @@ struct VideoCard: View {
                 .overlay(alignment: .bottom) { WatchedBar(videoId: video.id) }
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay(alignment: .bottomTrailing) {
-                    if let duration = video.formattedDuration {
+                    if let duration = badge ?? video.formattedDuration {
                         Text(duration)
                             .font(.caption2.monospacedDigit().weight(.semibold))
                             .padding(.horizontal, 5)
@@ -177,7 +157,7 @@ struct VideoCard: View {
         .contentShape(Rectangle())
         .clickable()
         .task(id: video.id) {
-            guard dearrowEnabled, !video.isShort else { return }
+            guard dearrowEnabled, !video.isShort, !LocalMedia.isLocal(video.id) else { return }
             branding = await DeArrow.branding(for: video.id)
             brandingAnswered = true
         }
@@ -186,11 +166,16 @@ struct VideoCard: View {
     private var subtitle: String {
         var parts = [video.channelName]
         if let views = video.viewCount { parts.append("\(views.formatted(.number.notation(.compactName))) views") }
-        if let published = video.publishedAt {
-            parts.append(published.formatted(.relative(presentation: .named)))
-        } else if let text = video.publishedText {
-            parts.append(text)
-        }
+        if let published = video.publishedText(relative: true) { parts.append(published) }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+extension Video {
+    /// When it was published: "2 days ago", or "Streamed 2 days ago" for a past live stream.
+    func publishedText(relative: Bool) -> String? {
+        guard relative, let publishedAt else { return publishedText }
+        let ago = publishedAt.formatted(.relative(presentation: .named))
+        return publishedText?.hasPrefix("Streamed ") == true ? "Streamed \(ago)" : ago
     }
 }

@@ -91,7 +91,6 @@ final class DownloadManager {
     @ObservationIgnored private let waits = DownloadRetryWaits()
     @ObservationIgnored private let store = JSONFileStore<Saved>(filename: "downloads.json")
     @ObservationIgnored private let monitor = NWPathMonitor()
-    @ObservationIgnored private let notificationClicks = DownloadNotificationClicks()
 
     init() {
         DownloadFolder.openRemembered()
@@ -105,7 +104,6 @@ final class DownloadManager {
             if job.status == "DOWNLOADING" { job.status = "PENDING" }
             return job
         }
-        UNUserNotificationCenter.current().delegate = notificationClicks
         monitor.pathUpdateHandler = { [weak self] path in
             let online = path.status == .satisfied
             let metered = path.isExpensive
@@ -499,20 +497,5 @@ final class DownloadManager {
         content.body = body
         if let path { content.userInfo = ["path": path] }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
-    }
-}
-
-private final class DownloadNotificationClicks: NSObject, UNUserNotificationCenterDelegate {
-    // Show the banner even while Flow is in front.
-    nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .list]
-    }
-
-    // Clicking it shows the file.
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let path = response.notification.request.content.userInfo["path"] as? String else { return }
-        await MainActor.run { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
     }
 }

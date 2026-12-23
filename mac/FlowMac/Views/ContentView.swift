@@ -10,6 +10,7 @@ struct ContentView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
+    @Environment(NotificationsModel.self) private var notifications
     @State private var playlistName = ""
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
 
@@ -54,6 +55,10 @@ struct ContentView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .toolbar { NotificationsButton() }
+                .navigationDestination(for: NotificationsRoute.self) { _ in
+                    NotificationsView().modifier(SwipeBackPage())
+                }
                 .navigationDestination(for: Video.self) { video in
                     VideoDetailView(video: video).modifier(SwipeBackPage())
                 }
@@ -65,6 +70,21 @@ struct ContentView: View {
                 }
                 .navigationDestination(for: UserPlaylist.self) { playlist in
                     UserPlaylistView(playlistId: playlist.id).modifier(SwipeBackPage())
+                }
+                .navigationDestination(for: HistoryPage.self) { _ in
+                    HistoryView().modifier(SwipeBackPage())
+                }
+                .navigationDestination(for: LocalMediaPage.self) { _ in
+                    LocalMediaView().modifier(SwipeBackPage())
+                }
+                .navigationDestination(for: RecapPage.self) { _ in
+                    RecapView().modifier(SwipeBackPage())
+                }
+                .navigationDestination(for: NotesPage.self) { _ in
+                    NotesView().modifier(SwipeBackPage())
+                }
+                .navigationDestination(for: SavedShortsPage.self) { _ in
+                    SavedShortsView().modifier(SwipeBackPage())
                 }
                 .navigationDestination(for: ChannelPosts.self) { posts in
                     ChannelPostsView(channel: posts.channel).modifier(SwipeBackPage())
@@ -102,6 +122,12 @@ struct ContentView: View {
                 Task { await playerController.play(next) }
             }
         }
+        // A clicked macOS notification opens its video.
+        .onChange(of: notifications.videoToOpen) { _, video in
+            guard let video else { return }
+            notifications.videoToOpen = nil
+            appState.path.append(video)
+        }
         // "Download new items in downloaded playlists", for your own lists.
         .onChange(of: library.data.userPlaylists) { _, lists in
             for list in lists { downloads.playlistChanged(id: list.id, videos: list.videos) }
@@ -124,7 +150,8 @@ struct ContentView: View {
                     if let playlist = request.renaming {
                         library.renamePlaylist(playlist.id, to: name)
                     } else {
-                        library.createPlaylist(named: name, adding: request.adding)
+                        let id = library.createPlaylist(named: name, adding: request.adding)
+                        if !request.addingAll.isEmpty { library.addToPlaylist(request.addingAll, to: id) }
                     }
                 }
                 library.nameRequest = nil
@@ -188,5 +215,6 @@ private struct PageUnderneath: View {
     ContentView()
         .environment(AppState())
         .environment(LibraryModel())
+        .environment(NotificationsModel(subscriptions: LibraryModel().subscriptions))
         .environment(PlayerController(library: LibraryModel()))
 }

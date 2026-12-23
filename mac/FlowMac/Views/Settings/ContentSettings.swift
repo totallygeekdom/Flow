@@ -8,7 +8,7 @@ extension SettingsPage {
             ContentSettings.continueWatching, ContentSettings.shortsShelf, ContentSettings.subscriptionsOnHome,
             ContentSettings.hideWatchedHome, ContentSettings.watchedThreshold,
             ContentSettings.hideWatched, ContentSettings.hideUnplayable, ContentSettings.refreshOnLaunch,
-            ContentSettings.hideWatchedShorts, ContentSettings.videoNotes,
+            ContentSettings.hideWatchedShorts, ContentSettings.personalNotes, ContentSettings.videoNotes,
         ]
     ) { ContentSettings() }
 }
@@ -27,6 +27,7 @@ struct ContentSettings: View {
                                             "Hide private, removed and restricted videos that fail to play")
     static let refreshOnLaunch = SettingInfo("Refresh subscriptions at startup", "Check your subscription feed when the app opens")
     static let hideWatchedShorts = SettingInfo("Hide watched Shorts", "Keep Shorts you finished out of shelves and the Shorts feed")
+    static let personalNotes = SettingInfo("Personal notes", "Keep private notes on channels and videos")
     static let videoNotes = SettingInfo("Video notes", "Show a note in the video description", keywords: ["personal notes"])
 
     @AppStorage("homeFeedEnabled") private var homeFeedEnabled = true
@@ -42,6 +43,7 @@ struct ContentSettings: View {
     @AppStorage("refreshSubscriptionsOnLaunch") private var refreshSubscriptionsOnLaunch = false
     @AppStorage("hideWatchedShorts") private var hideWatchedShorts = true
     @AppStorage("videoNotesEnabled") private var videoNotesEnabled = true
+    @AppStorage("notesEnabled") private var notesEnabled = true
 
     var body: some View {
         Form {
@@ -71,7 +73,9 @@ struct ContentSettings: View {
                 }
             }
             Section("Personal notes") {
+                SettingToggle(Self.personalNotes, isOn: $notesEnabled)
                 SettingToggle(Self.videoNotes, isOn: $videoNotesEnabled)
+                    .disabled(!notesEnabled)
             }
         }
     }

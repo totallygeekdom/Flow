@@ -24,6 +24,8 @@ final class PlayerController {
     private(set) var requestedID: String?
     /// Counts requests to play or stop, so a slow, older one can't take over from a newer one.
     @ObservationIgnored private var request = 0
+    /// Where the next video you open should start, for a time written in a note.
+    @ObservationIgnored private var startAt: (videoId: String, seconds: Double)?
     private(set) var isLoading = false
     /// False from the moment a video is chosen until it has really started drawing frames, so the
     /// Shorts page can cover the player with the poster instead of showing the last video's frame.
@@ -203,6 +205,7 @@ final class PlayerController {
                 self.currentTime = time.seconds.isFinite ? time.seconds : 0
                 self.furthestTime = max(self.furthestTime, self.currentTime)
                 if !self.isScrubbing { self.sponsorBlockTick() }
+                self.reportToRecap()
                 if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 { self.hasShownFrames = true }
                 if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
                     self.duration = itemDuration
@@ -280,7 +283,9 @@ final class PlayerController {
         if openedByYou, UserDefaults.standard.bool(forKey: "openVideosFullscreen") { fullscreenRequests += 1 }
         finishCurrentVideo()
         applySponsorBlockSettings()
-        sponsorBlock.load(video.id)
+        // A file on this Mac: nothing online is asked about it.
+        let isLocal = LocalMedia.isLocal(video.id)
+        if !isLocal { sponsorBlock.load(video.id) }
         player.isMuted = false
         refreshSponsorState()
         related = []
@@ -303,7 +308,7 @@ final class PlayerController {
 
         do {
             // A downloaded video plays from its file, as on Android, with or without a network.
-            let copy = downloadedCopy(video.id)
+            let copy = isLocal ? nil : downloadedCopy(video.id)
             var info: PlayerInfo
             var source: PlaybackSource?
             let item: AVPlayerItem
@@ -311,7 +316,9 @@ final class PlayerController {
                 info = Self.info(for: video, copy: copy)
                 item = AVPlayerItem(url: copy.file)
             } else {
-                info = try await SharedEngine.player(videoId: video.id)
+                info = try await isLocal
+                    ? LocalMediaStore.shared.playerInfo(for: video)
+                    : SharedEngine.player(videoId: video.id)
                 guard ticket == request else { return }
                 guard let best = info.bestSource(maxHeight: heightCap) else {
                     throw InnerTubeError.noPlayableStream
@@ -365,7 +372,11 @@ final class PlayerController {
             }
             // Pick up where you left off, like Flow on Android. Shorts always start over,
             // and so does a video the queue moved to.
-            if !loopsCurrentVideo, !queue.isReachedByAdvance(info.video.id), let resume = library.resumePosition(for: info.video) {
+            // A time picked in a note wins over where you left off.
+            let asked = startAt?.videoId == info.video.id ? startAt?.seconds : nil
+            startAt = nil
+            if !loopsCurrentVideo, !queue.isReachedByAdvance(info.video.id) || asked != nil,
+               let resume = asked ?? library.resumePosition(for: info.video) {
                 await player.seek(to: CMTime(seconds: resume, preferredTimescale: 600))
                 guard ticket == request else { return }
                 currentTime = resume
@@ -376,7 +387,7 @@ final class PlayerController {
             if !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
             updateNowPlayingInfo()
             if copy != nil { Task { await self.fillDetails(for: info.video.id) } }
-            await loadWatchNext(for: info.video.id)
+            if !isLocal { await loadWatchNext(for: info.video.id) }
         } catch {
             // A newer request replaced this one, or you left before it finished: nothing to report.
             guard ticket == request, !Task.isCancelled, !(error is CancellationError),
@@ -502,6 +513,14 @@ final class PlayerController {
                                   position: currentTime, description: info.description)
         self.info = nil
         furthestTime = 0
+        Recap.finish()
+    }
+
+    /// Watching time for the recap. Only the video that's actually loaded and playing counts.
+    private func reportToRecap() {
+        guard let info, info.video.id == requestedID, player.rate != 0,
+              !LocalMedia.isLocal(info.video.id) else { return }
+        Recap.progress(info.video, isLive: info.isLive, position: currentTime, duration: duration)
     }
 
     /// HLS picks its own quality as bandwidth allows; this caps it.
@@ -640,6 +659,15 @@ final class PlayerController {
             pictureInPicture.stopPictureInPicture()
         } else {
             pictureInPicture.startPictureInPicture()
+        }
+    }
+
+    /// Moves `videoId` to `seconds`, now if it's loaded and when it loads if not.
+    func start(_ videoId: String, at seconds: Double) {
+        if info?.video.id == videoId, player.currentItem != nil {
+            seek(to: seconds)
+        } else {
+            startAt = (videoId, seconds)
         }
     }
 

@@ -8,6 +8,8 @@ struct PlaylistNameRequest: Identifiable {
     let id = UUID()
     var renaming: UserPlaylist?
     var adding: Video?
+    /// "Add all" from a playlist page into a new one.
+    var addingAll: [Video] = []
 }
 
 @MainActor
@@ -27,9 +29,13 @@ final class LibraryModel {
 
     private let dataStore = JSONFileStore<LibraryData>(filename: "library.json")
     private let brainStore = JSONFileStore<UserBrain>(filename: "brain.json")
+    /// The Subscriptions screen's data, from Android's code.
+    let subscriptions: SubscriptionsModel
 
     init() {
-        data = dataStore.load() ?? LibraryData()
+        let loaded = dataStore.load() ?? LibraryData()
+        data = loaded
+        subscriptions = SubscriptionsModel(library: loaded)
         neuro = FlowNeuro(brain: brainStore.load() ?? UserBrain())
         // Settings > Feeds & content > Refresh on launch (Android's default: off).
         if UserDefaults.standard.bool(forKey: "refreshSubscriptionsOnLaunch") {
@@ -52,35 +58,33 @@ final class LibraryModel {
             learn(.unsubscribed, video: probe)
             home.dropChannel(channel.id)
         } else {
-            data.subscriptions.append(channel)
-            data.subscriptions.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            // Newest first, as Android orders them; the screen has its own sort choices.
+            data.subscriptions.insert(channel, at: 0)
             learn(.subscribed, video: probe)
-            Task { await refreshSubscriptions() }
         }
         save()
     }
 
-    /// Fetches every subscribed channel's RSS feed, eight at a time, and
-    /// merges them newest first.
+    func setChannelNote(_ text: String, on channel: Channel) {
+        data.setNote(text, on: channel)
+        save()
+    }
+
+    /// Subscribes to the channels of an import that you don't follow yet, and says how many.
+    func addSubscriptions(_ channels: [Channel]) -> Int {
+        let new = channels.filter { !data.isSubscribed($0.id) }
+        guard !new.isEmpty else { return 0 }
+        data.subscriptions.insert(contentsOf: new, at: 0)
+        save()
+        return new.count
+    }
+
+    /// Fetches the channels that are due, as Android does, and reads the stored videos for Home.
     func refreshSubscriptions() async {
         guard !isLoadingSubscriptions else { return }
         isLoadingSubscriptions = true
         defer { isLoadingSubscriptions = false }
-        subscriptionFeed = await Self.fetchFeeds(for: data.subscriptions.map(\.id))
-            .sorted { ($0.publishedAt ?? .distantPast) > ($1.publishedAt ?? .distantPast) }
-    }
-
-    private nonisolated static func fetchFeeds(for channelIds: [String]) async -> [Video] {
-        var videos: [Video] = []
-        for batch in stride(from: 0, to: channelIds.count, by: 8).map({ Array(channelIds[$0..<min($0 + 8, channelIds.count)]) }) {
-            await withTaskGroup(of: [Video].self) { group in
-                for id in batch {
-                    group.addTask { (try? await InnerTube.shared.channelFeed(channelId: id).videos) ?? [] }
-                }
-                for await feed in group { videos += feed }
-            }
-        }
-        return videos
+        subscriptionFeed = await subscriptions.refresh()
     }
 
     // MARK: Home
@@ -117,6 +121,8 @@ final class LibraryModel {
     /// Teaches both engines. The Swift one always learns, so turning the shared engine
     /// off later still leaves a trained Home.
     private func learn(_ interaction: Interaction, video: Video, description: String? = nil) {
+        // A file on this Mac teaches the recommendations nothing, as on Android.
+        guard !LocalMedia.isLocal(video.id) else { return }
         neuro.record(interaction, video: video, description: description)
         sharedNeuro("record") { try await SharedRecommendations.record(interaction, video: video, description: description) }
     }
@@ -148,8 +154,10 @@ final class LibraryModel {
 
     func didStartWatching(_ video: Video) {
         data.recordWatch(video)
-        home.opened(video.id)
-        sharedNeuro("open") { try await SharedRecommendations.opened(video) }
+        if !LocalMedia.isLocal(video.id) {
+            home.opened(video.id)
+            sharedNeuro("open") { try await SharedRecommendations.opened(video) }
+        }
         save()
     }
 
@@ -189,8 +197,9 @@ final class LibraryModel {
 
     /// `learns` is false for Shorts: Android records no recommendation signal for a Short's like.
     func toggleLike(_ video: Video, description: String? = nil, learns: Bool = true) {
-        if data.toggleLike(video), learns {
-            learn(.liked, video: video, description: description)
+        if data.toggleLike(video) {
+            Recap.action("LIKE")
+            if learns { learn(.liked, video: video, description: description) }
         }
         save()
     }
@@ -199,6 +208,7 @@ final class LibraryModel {
 
     func toggleDislike(_ video: Video, description: String? = nil) {
         if data.toggleDislike(video.id) {
+            Recap.disliked(video)
             learn(.disliked, video: video, description: description)
         }
         save()
@@ -220,13 +230,33 @@ final class LibraryModel {
         save()
     }
 
-    func setNote(_ text: String, videoId: String) {
-        data.setNote(text, videoId: videoId)
+    func setNote(_ text: String, on video: Video) {
+        data.setNote(text, on: video)
+        save()
+    }
+
+    func editNote(_ note: Note, to text: String) {
+        data.editNote(note, to: text)
+        save()
+    }
+
+    func deleteNotes(_ notes: [Note]) {
+        data.deleteNotes(notes)
+        save()
+    }
+
+    func restoreNotes(_ notes: [Note]) {
+        data.restoreNotes(notes)
+        save()
+    }
+
+    func orderNotes(_ notes: [Note]) {
+        data.orderNotes(notes)
         save()
     }
 
     func toggleWatchLater(_ video: Video) {
-        data.toggleWatchLater(video)
+        if data.toggleWatchLater(video) { Recap.action("SAVE") }
         save()
     }
 
@@ -260,6 +290,23 @@ final class LibraryModel {
         save()
     }
 
+    /// Adds the videos a playlist doesn't have yet, in order.
+    func addToPlaylist(_ videos: [Video], to id: String) {
+        data.addToPlaylist(videos, id: id)
+        save()
+    }
+
+    func removeFromPlaylist(_ videoIds: Set<String>, from id: String) {
+        data.removeFromPlaylist(videoIds, id: id)
+        save()
+    }
+
+    /// Keeps your own order; `videoIds` is the whole playlist in its new order.
+    func reorderPlaylist(_ id: String, videoIds: [String]) {
+        data.reorderPlaylist(id, videoIds: videoIds)
+        save()
+    }
+
     func toggleSaved(_ playlist: Playlist) {
         data.toggleSaved(playlist)
         save()
@@ -267,6 +314,7 @@ final class LibraryModel {
 
     func notInterested(_ video: Video) {
         learn(.notInterested, video: video)
+        Recap.action("NOT_INTERESTED")
         home.notInterested(video)
         save()
     }
@@ -274,6 +322,7 @@ final class LibraryModel {
     /// Hides a channel everywhere: Home, Subscriptions and related lists.
     func blockChannel(_ channel: Channel) {
         data.blockChannel(channel)
+        Recap.action("BLOCK_CHANNEL")
         home.dropChannel(channel.id)
         subscriptionFeed.removeAll { $0.channelId == channel.id }
         save()
@@ -304,15 +353,6 @@ final class LibraryModel {
         save()
     }
 
-    /// The Subscriptions feed with your settings applied (Settings > Feeds & content).
-    var filteredSubscriptionFeed: [Video] {
-        let defaults = UserDefaults.standard
-        let unplayable = defaults.bool(forKey: "hideUnplayableSubscriptions") ? Set(data.unplayableVideoIds) : []
-        return visible(subscriptionFeed, hideWatched: defaults.bool(forKey: "hideWatchedSubscriptions")).filter {
-            !unplayable.contains($0.id) && !($0.isShort && data.hidesShorts(from: $0.channelId))
-        }
-    }
-
     func unblockChannel(_ id: String) {
         data.unblockChannel(id)
         save()
@@ -333,6 +373,16 @@ final class LibraryModel {
         save()
     }
 
+    func restoreHistory(_ entry: HistoryEntry) {
+        data.restoreHistory(entry)
+        save()
+    }
+
+    func clearShortsHistory() {
+        data.clearShortsHistory()
+        save()
+    }
+
     func clearHistory() {
         data.history.removeAll()
         save()
@@ -349,12 +399,14 @@ final class LibraryModel {
     func replaceLibrary(with newData: LibraryData) throws {
         try dataStore.save(newData)
         data = newData
+        subscriptions.sync(data)
         updateHome()
         home.refresh()
         Task { await refreshSubscriptions() }
     }
 
     private func save() {
+        subscriptions.sync(data)
         do {
             try dataStore.save(data)
             try brainStore.save(neuro.brain)
