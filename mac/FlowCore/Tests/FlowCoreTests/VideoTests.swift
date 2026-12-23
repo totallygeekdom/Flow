@@ -61,6 +61,17 @@ final class VideoTests: XCTestCase {
         XCTAssertFalse(data.hidesShorts(from: "UC1"))
     }
 
+    func testSavedShorts() {
+        var data = LibraryData()
+        let short = Video(id: "s1", title: "t", channelName: "c")
+        XCTAssertFalse(data.isSavedShort("s1"))
+        XCTAssertTrue(data.toggleSavedShort(short))
+        XCTAssertTrue(data.isSavedShort("s1"))
+        XCTAssertEqual(data.userPlaylists.count, 1)
+        XCTAssertFalse(data.toggleSavedShort(short))
+        XCTAssertEqual(data.userPlaylists.count, 1)
+    }
+
     func testBlockedChannels() throws {
         var data = LibraryData()
         data.blockChannel(Channel(id: "UC1", name: "One"))

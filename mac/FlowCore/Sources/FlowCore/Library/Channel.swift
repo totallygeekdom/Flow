@@ -217,6 +217,20 @@ public struct LibraryData: Codable, Sendable, Equatable {
         return true
     }
 
+    public static let savedShortsName = "Saved Shorts"
+
+    /// The "Saved Shorts" playlist, which Android Flow also keeps. Made on first use.
+    public var savedShortsPlaylist: UserPlaylist? { userPlaylists.first { $0.name == Self.savedShortsName } }
+
+    public func isSavedShort(_ videoId: String) -> Bool { savedShortsPlaylist?.contains(videoId) ?? false }
+
+    /// Saves or unsaves a Short. Returns true if it's now saved.
+    @discardableResult
+    public mutating func toggleSavedShort(_ video: Video) -> Bool {
+        let id = savedShortsPlaylist?.id ?? createPlaylist(named: Self.savedShortsName)
+        return togglePlaylistMembership(video, in: id)
+    }
+
     public func isLiked(_ videoId: String) -> Bool { liked.contains { $0.id == videoId } }
     public func isInWatchLater(_ videoId: String) -> Bool { watchLater.contains { $0.id == videoId } }
     public func isSaved(_ playlistId: String) -> Bool { savedPlaylists.contains { $0.id == playlistId } }

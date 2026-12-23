@@ -20,6 +20,7 @@ struct ShortsPlayerView: View {
     let selection: ShortsSelection
 
     @Environment(PlayerController.self) private var controller
+    @Environment(LibraryModel.self) private var library
     @State private var shorts: [Video]
     @State private var source: ShortsSource?
     @State private var isLoadingMore = false
@@ -58,6 +59,13 @@ struct ShortsPlayerView: View {
         .background(.black)
         .overlay(alignment: .trailing) {
             VStack(spacing: 12) {
+                if let short = currentShort {
+                    let liked = library.data.isLiked(short.id)
+                    let saved = library.data.isSavedShort(short.id)
+                    arrowButton(liked ? "hand.thumbsup.fill" : "hand.thumbsup", help: liked ? "Unlike" : "Like") { library.toggleLike(short) }
+                    arrowButton(saved ? "bookmark.fill" : "bookmark", help: saved ? "Remove from Saved Shorts" : "Save to Saved Shorts") { library.toggleSavedShort(short) }
+                    Spacer().frame(height: 8)
+                }
                 arrowButton("chevron.up", help: "Previous Short (↑)") { move(by: -1) }
                 arrowButton("chevron.down", help: "Next Short (↓)") { move(by: 1) }
             }
@@ -82,6 +90,11 @@ struct ShortsPlayerView: View {
             // Shorts don't continue in the mini player.
             controller.stop()
         }
+    }
+
+    private var currentShort: Video? {
+        guard let id = currentID else { return nil }
+        return details[id] ?? shorts.first { $0.id == id }
     }
 
     private func playCurrent() async {

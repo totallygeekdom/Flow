@@ -267,6 +267,11 @@ final class LibraryModel {
         save()
     }
 
+    func toggleSavedShort(_ video: Video) {
+        data.toggleSavedShort(video)
+        save()
+    }
+
     func togglePlaylistMembership(_ video: Video, in id: String) {
         data.togglePlaylistMembership(video, in: id)
         save()
