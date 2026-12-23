@@ -164,4 +164,30 @@ class SharedLibrarySyncTests {
             phone.receive(mac)
             assertEquals(listOf("both", "m", "p"), phone.historyIds())
         }
+
+    /** Lines copied from what FlowCore's LibraryRecords writes, so the two sides agree on the format. */
+    @Test
+    fun readsTheRecordsTheMacAppWrites() =
+        runTest {
+            val mac =
+                mapOf(
+                    "watch_history" to
+                        listOf(
+                            """{"channelId":"","channelName":"C","durationSeconds":100,"isShort":false,"progress":0,"thumbnailUrl":"","title":"A/B \"q\"","videoId":"h1","watchedAtMs":1000000}""",
+                        ),
+                    "likes" to
+                        listOf(
+                            """{"channelName":"C","id":"l1","kind":"video","state":"liked","thumbnailUrl":"","title":"L","updatedAtMs":2000}""",
+                        ),
+                    "playlists" to
+                        listOf(
+                            """{"isProtected":true,"isUserCreated":true,"items":[{"addedAtMs":0,"channelId":"","channelName":"C","durationSeconds":0,"position":0,"thumbnailUrl":"","title":"W","videoId":"w1"}],"origin":"local","syncId":"reserved:watch-later","title":"Watch Later"}""",
+                            """{"isUserCreated":false,"items":[],"origin":"youtube","syncId":"PL1","title":"Saved","youtubeId":"PL1"}""",
+                        ),
+                    "subscribed_channels" to listOf("""{"avatarUrl":"","channelId":"UCa","name":"A","subscribedAtMs":0}"""),
+                )
+            val merged = Device(Library()).sync.merge(mac, mac)
+            assertEquals(mac.mapValues { it.value.size }, merged.mapValues { it.value.size })
+            assertEquals("A/B \"q\"", SyncSerialization.decodeWatchHistory(merged.getValue("watch_history")).single().title)
+        }
 }

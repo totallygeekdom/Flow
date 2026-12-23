@@ -62,6 +62,7 @@ public struct BackupLibrary: Sendable {
         for item in app.subscriptions ?? [] {
             if item.isMusic == true { music += 1; continue }
             library.subscriptions.append(channel(item.channelId))
+            if let time = item.subscribedAt, time > 0 { library.subscribedDates[item.channelId] = AndroidRecords.date(time) }
         }
         library.subscriptions = Self.byName(Self.unique(library.subscriptions))
 
@@ -77,6 +78,7 @@ public struct BackupLibrary: Sendable {
         for item in (app.likedVideos ?? []).sorted(by: { ($0.likedAt ?? 0) > ($1.likedAt ?? 0) }) {
             if item.isMusic == true { music += 1; continue }
             library.liked.append(AndroidRecords.video(item))
+            if let time = item.likedAt, time > 0 { library.likedDates[item.videoId] = AndroidRecords.date(time) }
         }
         library.liked = Self.unique(library.liked)
 
@@ -148,6 +150,9 @@ public struct BackupLibrary: Sendable {
     }
 
     private func add(_ part: BackupPart, to data: inout LibraryData) {
+        // The Mac's own times win; the backup's fill the gaps.
+        data.subscribedDates.merge(library.subscribedDates) { mine, _ in mine }
+        data.likedDates.merge(library.likedDates) { mine, _ in mine }
         switch part {
         case .subscriptions:
             data.subscriptions = Self.byName(Self.unique(data.subscriptions + library.subscriptions))
@@ -221,7 +226,7 @@ public struct BackupLibrary: Sendable {
             byId[entry.id] = kept
         }
         let sorted = byId.values.sorted { ($0.watchedAt, $0.id) > ($1.watchedAt, $1.id) }
-        return Array(sorted.prefix(LibraryData.maxHistory))
+        return sorted
     }
 
     // MARK: Helpers

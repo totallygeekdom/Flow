@@ -146,8 +146,16 @@ public struct LibraryData: Codable, Sendable, Equatable {
     public var shortsHiddenChannels: [Channel] = []
     /// Videos you disliked. A video is liked, disliked or neither.
     public var dislikedVideoIds: [String] = []
+    /// When you liked each video, by video id. Android sync needs these times.
+    public var likedDates: [String: Date] = [:]
+    /// When each video was added to Watch Later or a playlist, by `addedKey`.
+    public var addedDates: [String: Date] = [:]
+    /// When you subscribed to each channel, by channel id.
+    public var subscribedDates: [String: Date] = [:]
 
     public init() {}
+
+    public static func addedKey(_ playlistId: String, _ videoId: String) -> String { "\(playlistId)|\(videoId)" }
 
     public mutating func markUnplayable(_ videoId: String) {
         if !unplayableVideoIds.contains(videoId) { unplayableVideoIds.append(videoId) }
@@ -196,6 +204,9 @@ public struct LibraryData: Codable, Sendable, Equatable {
         shortsHiddenChannels = try container.decodeIfPresent([Channel].self, forKey: .shortsHiddenChannels) ?? []
         dislikedVideoIds = try container.decodeIfPresent([String].self, forKey: .dislikedVideoIds) ?? []
         videoNotes = try container.decodeIfPresent([String: String].self, forKey: .videoNotes) ?? [:]
+        likedDates = try container.decodeIfPresent([String: Date].self, forKey: .likedDates) ?? [:]
+        addedDates = try container.decodeIfPresent([String: Date].self, forKey: .addedDates) ?? [:]
+        subscribedDates = try container.decodeIfPresent([String: Date].self, forKey: .subscribedDates) ?? [:]
     }
 
     /// Makes an empty playlist and returns its id.
@@ -225,6 +236,7 @@ public struct LibraryData: Codable, Sendable, Equatable {
             return false
         }
         userPlaylists[index].videos.append(video)
+        addedDates[Self.addedKey(id, video.id)] = .now
         return true
     }
 
@@ -279,6 +291,7 @@ public struct LibraryData: Codable, Sendable, Equatable {
         if isLiked(video.id) { liked.removeAll { $0.id == video.id }; return false }
         dislikedVideoIds.removeAll { $0 == video.id }
         liked.insert(video, at: 0)
+        likedDates[video.id] = .now
         return true
     }
 
@@ -297,14 +310,13 @@ public struct LibraryData: Codable, Sendable, Equatable {
     public mutating func toggleWatchLater(_ video: Video) -> Bool {
         if isInWatchLater(video.id) { watchLater.removeAll { $0.id == video.id }; return false }
         watchLater.insert(video, at: 0)
+        addedDates[Self.addedKey(AndroidRecords.watchLaterId, video.id)] = .now
         return true
     }
 
     public mutating func toggleSaved(_ playlist: Playlist) {
         if isSaved(playlist.id) { savedPlaylists.removeAll { $0.id == playlist.id } } else { savedPlaylists.insert(playlist, at: 0) }
     }
-
-    public static let maxHistory = 2_000
 
     public func isSubscribed(_ channelId: String) -> Bool {
         subscriptions.contains { $0.id == channelId }
@@ -317,7 +329,6 @@ public struct LibraryData: Codable, Sendable, Equatable {
         var entry = HistoryEntry(video: video, watchedAt: date, progress: previous?.progress ?? 0)
         entry.position = previous?.position
         history.insert(entry, at: 0)
-        if history.count > Self.maxHistory { history.removeLast(history.count - Self.maxHistory) }
     }
 
     public mutating func updateProgress(videoId: String, progress: Double, position: Double? = nil) {

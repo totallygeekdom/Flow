@@ -48,11 +48,13 @@ final class LibraryModel {
         let probe = Video(id: "", title: "", channelName: channel.name, channelId: channel.id)
         if data.isSubscribed(channel.id) {
             data.subscriptions.removeAll { $0.id == channel.id }
+            data.subscribedDates[channel.id] = nil
             subscriptionFeed.removeAll { $0.channelId == channel.id }
             learn(.unsubscribed, video: probe)
             home.dropChannel(channel.id)
         } else {
             data.subscriptions.append(channel)
+            data.subscribedDates[channel.id] = .now
             data.subscriptions.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
             learn(.subscribed, video: probe)
             Task { await refreshSubscriptions() }
