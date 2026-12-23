@@ -63,6 +63,7 @@ import io.github.aedev.flow.ui.screens.home.saveLastFeed
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import io.github.aedev.flow.utils.RegionCatalog
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -170,7 +171,13 @@ private const val LIVE_BACKFILL_ROWS = 800
 
 /** The body of HomeViewModel (ui/screens/home/HomeViewModel.kt); mirror upstream changes to it here. */
 private class MacHome(context: Context, private val published: MutableStateFlow<SharedHomeState>) {
-    private val scope = CoroutineScope(SupervisorJob() + PerformanceDispatcher.networkIO)
+    // On the Mac an exception nothing catches ends the app, so a failed load is printed instead.
+    private val scope =
+        CoroutineScope(
+            SupervisorJob() +
+                PerformanceDispatcher.networkIO +
+                CoroutineExceptionHandler { _, error -> println("FlowHome: ${error.stackTraceToString()}") },
+        )
     private val repository = YouTubeRepository()
     private val subscriptionRepository = SubscriptionRepository()
     private val subscriptionFeedRepository = SubscriptionFeedRepository(context)
