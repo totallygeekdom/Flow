@@ -15,6 +15,9 @@ struct SettingsView: View {
     @AppStorage("miniPlayerShowSkipControls") private var miniPlayerShowSkipControls = false
     @AppStorage("frameStepButtons") private var frameStepButtons = false
     @AppStorage("queueAutoplayEnabled") private var queueAutoplayEnabled = true
+    @AppStorage("doubleTapSeekSeconds") private var doubleTapSeekSeconds = 10
+    @AppStorage("doubleTapSeekZone") private var doubleTapSeekZone = "NORMAL"
+    @AppStorage("seekIndicatorStyle") private var seekIndicatorStyle = "DOME"
     @AppStorage("autoPipEnabled") private var autoPipEnabled = true
     @AppStorage("overlayNextPrevEnabled") private var overlayNextPrevEnabled = true
     @AppStorage("showRelatedVideos") private var showRelatedVideos = true
@@ -90,6 +93,21 @@ struct SettingsView: View {
                     Toggle("Hide watched Shorts", isOn: $hideWatchedShorts)
                         .help("Leave Shorts you finished out of the Shorts feed")
                 }
+                Picker("Double-click seek", selection: $doubleTapSeekSeconds) {
+                    ForEach([5, 10, 15, 20, 30], id: \.self) { Text("\($0) seconds").tag($0) }
+                    Text("Off").tag(0)
+                }
+                .help("How far a double click on either side of the video jumps")
+                Picker("Seek zone width", selection: $doubleTapSeekZone) {
+                    Text("Normal (thirds)").tag("NORMAL")
+                    Text("Narrow (quarters)").tag("NARROW")
+                }
+                .help("How much of each side a double click seeks on")
+                Picker("Seek indicator", selection: $seekIndicatorStyle) {
+                    Text("Classic").tag("DOME")
+                    Text("Pill").tag("PILL")
+                }
+                .help("How double-click seeking shows on the video")
                 Picker("Skip length", selection: $skipSeconds) {
                     ForEach([5, 10, 15, 30], id: \.self) { Text("\($0) seconds").tag($0) }
                 }

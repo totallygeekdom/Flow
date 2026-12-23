@@ -27,15 +27,8 @@ struct PlayerOverlay: View {
         ZStack {
             // Captions stay while the controls are hidden.
             CaptionLayer(controlsVisible: isVisible)
-            // A click on the video plays or pauses it and shows the controls.
-            // Double click goes full screen.
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { toggleFullScreen() }
-                .onTapGesture {
-                    controller.togglePlayPause()
-                    showControls()
-                }
+            // Play/pause, double-click seek and double-click full screen.
+            VideoClickLayer(onPlayPause: showControls)
 
             if isVisible {
                 scrim
