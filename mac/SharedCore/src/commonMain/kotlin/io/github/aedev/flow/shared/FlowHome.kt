@@ -96,6 +96,19 @@ object FlowHome {
             home = MacHome(context, published)
         }
 
+    /** Your taste's "Channels you keep watching": unfollowed channels whose uploads Home brings in. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun rememberedChannels(): List<SharedTasteChannel> =
+        withContext(dispatcher) {
+            home?.channelMemory?.remembered().orEmpty().map { SharedTasteChannel(it.channelId, it.name, it.score) }
+        }
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun forgetChannel(channelId: String): Unit = withContext(dispatcher) { home?.channelMemory?.forget(channelId); Unit }
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun clearChannelMemory(): Unit = withContext(dispatcher) { home?.channelMemory?.clear(); Unit }
+
     /** A fresh copy of what Android's Home reads from its databases and settings. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun update(library: SharedHomeLibrary, settings: SharedHomeSettings): Unit =
@@ -183,7 +196,7 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
     private val likedVideos = LikedVideosRepository()
     private val uploadsClient = ChannelUploadsClient()
     private val neighbourStore = NeuroNeighbourStore(context)
-    private val channelMemory = ChannelMemoryRepository(viewHistory, likedVideos, subscriptionRepository, uploadsClient)
+    val channelMemory = ChannelMemoryRepository(viewHistory, likedVideos, subscriptionRepository, uploadsClient)
     private val neighbourChannels = NeighbourChannelsRepository(neighbourStore, uploadsClient)
     private val laneYield = HomeLaneYieldRecorder(neighbourStore, preferences)
     private val engine = FlowNeuroEngine.getInstance(context)

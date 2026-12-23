@@ -26,6 +26,7 @@ import kotlinx.serialization.json.JsonObject
  */
 object SharedNeuro {
     private const val TASTE_MIN_SPECIFICITY = 0.3
+    private const val TASTE_CHANNEL_COUNT = 10
     private val lock = Mutex()
     private var context: Context? = null
 
@@ -131,6 +132,29 @@ object SharedNeuro {
             if (name.isNotEmpty()) FlowNeuroEngine.addBlockedTopic(requireContext(), name)
         }
 
+    /** Your taste's "Channels it favours" and "Engine details". */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun tasteDetails(): SharedTasteDetails =
+        lock.withLock {
+            val brain = FlowNeuroEngine.getBrainSnapshot()
+            SharedTasteDetails(
+                channelsFavoured =
+                    brain.channelScores.entries
+                        .filter { it.key !in brain.blockedChannels }
+                        .sortedByDescending { it.value }
+                        .take(TASTE_CHANNEL_COUNT)
+                        .map { SharedTasteChannel(it.key, "", it.value) },
+                interactions = brain.totalInteractions,
+                topics = brain.interests.topics.size,
+                channels = brain.channelScores.size,
+                history = brain.watchHistoryMap.size,
+                feedMemory = brain.feedHistory.size,
+                suppressed = brain.suppressedVideoIds.size + brain.suppressedChannels.size,
+                shortsSeen = brain.seenShortsHistory.size,
+                recentQueries = brain.recentQueryTokens.takeLast(5).reversed().map { it.joinToString(" ") },
+            )
+        }
+
     /** The categories of topics the Interests page offers. */
     val topicCatalog: List<SharedTopicCategory> =
         NeuroTopicCatalog.TOPIC_CATEGORIES.map { SharedTopicCategory(it.name, it.topics) }
@@ -196,6 +220,21 @@ object SharedNeuro {
 class SharedRevision internal constructor(
     internal val revision: BrainRevision?,
     val subject: String? = null,
+)
+
+/** A channel in Your taste; [name] is empty when only the id is known. [score] is from 0 to 1. */
+class SharedTasteChannel(val id: String, val name: String, val score: Double)
+
+class SharedTasteDetails(
+    val channelsFavoured: List<SharedTasteChannel>,
+    val interactions: Int,
+    val topics: Int,
+    val channels: Int,
+    val history: Int,
+    val feedMemory: Int,
+    val suppressed: Int,
+    val shortsSeen: Int,
+    val recentQueries: List<String>,
 )
 
 class SharedTopicPreferences(val interests: List<String>, val blocked: List<String>)
