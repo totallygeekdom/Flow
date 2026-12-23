@@ -74,6 +74,14 @@ val subscriptionFiles = listOf(
     "io/github/aedev/flow/player/stream/PlayabilityVerdict.kt",
 )
 
+/** The video queue: what plays next and what the queue panel shows. SharedQueue is its Swift-facing facade. */
+val queueFiles = listOf(
+    "io/github/aedev/flow/player/PlaybackQueueController.kt",
+    "io/github/aedev/flow/player/PlaylistQueueOrder.kt",
+    "io/github/aedev/flow/ui/screens/player/state/PlayerNavigationHistory.kt",
+    "io/github/aedev/flow/ui/screens/player/state/QueueDockState.kt",
+)
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -104,7 +112,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/HomeSearchPages.kt",
     "io/github/aedev/flow/ui/screens/home/HomeFirstRound.kt",
     "io/github/aedev/flow/ui/screens/home/HomeCardOrigin.kt",
-) + flowNeuroFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + subscriptionFiles
 
 
 /**

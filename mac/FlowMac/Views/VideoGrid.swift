@@ -8,10 +8,20 @@ struct VideoGrid: View {
 
     @Environment(DownloadManager.self) private var downloads
     @Environment(LibraryModel.self) private var library
+    @AppStorage("homeFeedColumns") private var feedColumns = FeedColumns.auto.rawValue
+    @State private var width: CGFloat = 0
+
+    private var columns: [GridItem] {
+        let preference = FeedColumns(rawValue: feedColumns) ?? .auto
+        // A single card stays the size an automatic column would be, rather than filling the window.
+        let widest: CGFloat = preference == .one && width > 0
+            ? width / CGFloat(FeedColumns.auto.count(width: width)) : .infinity
+        return Array(repeating: GridItem(.flexible(maximum: widest), spacing: 16, alignment: .top),
+                     count: preference.count(width: width))
+    }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 360), spacing: 16, alignment: .top)],
-                  spacing: 20) {
+        LazyVGrid(columns: columns, spacing: 20) {
             ForEach(videos) { video in
                 VStack(spacing: 6) {
                     NavigationLink(value: video) {
@@ -21,6 +31,7 @@ struct VideoGrid: View {
                     CardFeedback(video: video)
                 }
                 .contextMenu {
+                    QueueMenuItems(video: video)
                     if let channelId = video.channelId {
                         NavigationLink("Go to Channel", value: Channel(id: channelId, name: video.channelName))
                     }
@@ -48,6 +59,8 @@ struct VideoGrid: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding()
     }
 }
@@ -82,6 +95,7 @@ private struct CardFeedback: View {
             }
             .controlSize(.small)
             .lineLimit(1)
+            .clickable()
         }
     }
 }
@@ -134,6 +148,7 @@ struct VideoCard: View {
             }
         }
         .contentShape(Rectangle())
+        .clickable()
         .task(id: video.id) {
             guard dearrowEnabled, !video.isShort else { return }
             branding = await DeArrow.branding(for: video.id)

@@ -99,10 +99,13 @@ class SubscriptionsTests {
             assertEquals("videoamy001", grouped.videos.single().video.id)
             FlowSubscriptions.selectGroup(null)
 
+            // Forget when the channels were fetched, so they are due again and this time fail.
+            java.io.File(directory, "subscription_fetched.json").delete()
             FlowSubscriptions.restart(directory)
             FlowSubscriptions.fakeFeeds { 500 to "" }
             FlowSubscriptions.setSubscriptions(subscriptions)
-            val reopened = state { it.videos.size == 2 }
+            val reopened = state { it.failedChannelNames.size == 2 && !it.isLoading && it.processedChannels == 0 }
+            assertEquals(2, reopened.videos.size, "a channel that can't be reached keeps its stored videos")
             assertEquals("NAME_ASC", reopened.sortMode)
             assertEquals(listOf("Zed", "Amy"), reopened.quickAccess.map { it.name })
             assertEquals(listOf("Music"), reopened.chips.map { it.name })

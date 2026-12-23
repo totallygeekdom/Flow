@@ -153,6 +153,11 @@ public struct LibraryData: Codable, Sendable, Equatable {
         if !unplayableVideoIds.contains(videoId) { unplayableVideoIds.append(videoId) }
     }
 
+    /// A video that played after all (a premiere that has started, a region change).
+    public mutating func markPlayable(_ videoId: String) {
+        unplayableVideoIds.removeAll { $0 == videoId }
+    }
+
     public func hidesShorts(from channelId: String?) -> Bool {
         guard let channelId else { return false }
         return shortsHiddenChannels.contains { $0.id == channelId }
@@ -248,8 +253,8 @@ public struct LibraryData: Codable, Sendable, Equatable {
 
     /// Android's default "watched" rule: at least 90% and within the last minute.
     public func isWatched(_ videoId: String) -> Bool {
-        guard let entry = history.first(where: { $0.id == videoId }), entry.progress >= 0.9 else { return false }
-        return (1 - entry.progress) * (entry.video.duration ?? 0) <= 60
+        guard let entry = history.first(where: { $0.id == videoId }) else { return false }
+        return WatchRules.isWatched(fraction: entry.progress, duration: entry.video.duration)
     }
 
     /// Marks `video` watched to the end, or clears its progress.
@@ -321,10 +326,9 @@ public struct LibraryData: Codable, Sendable, Equatable {
         if let position { history[index].position = position }
     }
 
-    /// Where to resume `videoId`: nil if never watched, barely started, or nearly finished.
+    /// Where to resume `videoId`: nil if never watched, barely started, or finished.
     public func resumePosition(videoId: String, duration: Double) -> Double? {
-        guard let position = history.first(where: { $0.id == videoId })?.position,
-              position >= 10, duration <= 0 || position < duration - 15 else { return nil }
-        return position
+        guard let position = history.first(where: { $0.id == videoId })?.position else { return nil }
+        return WatchRules.resumePosition(saved: position, duration: duration)
     }
 }
