@@ -110,6 +110,7 @@ public enum BackupSettings {
         "miniPlayerCorner",  // where you last dragged the mini player
         "listeningWindowOnTop", "listeningWindowShowsQueue", // the Mac's own floating listening window
         "settingsPage",      // the Settings page you were last on
+        "keepPagesAlive",    // the Mac's trial of keeping covered pages loaded
         // Device-only on Android, never in its backups.
         "stream_client", "app_lock_enabled", "app_lock_delay_minutes",
         "translation_use_server", "translation_server_type", "translation_server_url",
