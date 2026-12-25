@@ -44,8 +44,9 @@ struct WidgetSnapshot: Codable, Equatable {
 
     static var file: URL { folder.appendingPathComponent("snapshot.json") }
 
-    static func read() -> WidgetSnapshot {
-        (try? JSONDecoder().decode(WidgetSnapshot.self, from: Data(contentsOf: file))) ?? WidgetSnapshot()
+    /// Nil when the app hasn't written one, or it can't be read.
+    static func read() -> WidgetSnapshot? {
+        try? JSONDecoder().decode(WidgetSnapshot.self, from: Data(contentsOf: file))
     }
 
     func write() throws {

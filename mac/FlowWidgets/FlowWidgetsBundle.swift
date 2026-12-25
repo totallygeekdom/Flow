@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import WidgetKit
 import AppIntents
+import ImageIO
 
 @main
 struct FlowWidgetsBundle: WidgetBundle {
@@ -24,6 +25,8 @@ private func link(_ path: String) -> URL {
 struct FlowEntry: TimelineEntry {
     let date: Date
     var snapshot = WidgetSnapshot()
+    /// False until the app has written its first snapshot.
+    var hasData = true
     var pictures: [URL: Data] = [:]
     var playlistID = WidgetSnapshot.watchLaterID
     var shortcuts = Shortcut.defaults
@@ -31,13 +34,33 @@ struct FlowEntry: TimelineEntry {
 
 /// A widget can't load pictures while it draws, so they're fetched with the entry.
 private func entry(_ shown: (WidgetSnapshot) -> [WidgetSnapshot.Item]) async -> FlowEntry {
-    var entry = FlowEntry(date: .now, snapshot: .read())
-    for url in shown(entry.snapshot).compactMap(\.thumbnail) {
-        if url.isFileURL { continue }
-        entry.pictures[url] = try? await URLSession.shared.data(from: url).0
+    let saved = WidgetSnapshot.read()
+    var entry = FlowEntry(date: .now, snapshot: saved ?? WidgetSnapshot(), hasData: saved != nil)
+    await withTaskGroup(of: (URL, Data?).self) { group in
+        for url in Set(shown(entry.snapshot).compactMap(\.thumbnail)) where !url.isFileURL {
+            group.addTask { (url, await picture(url)) }
+        }
+        for await (url, data) in group { entry.pictures[url] = data }
     }
     return entry
 }
+
+/// A thumbnail cut down to the size it's drawn at. macOS gives a widget very little memory and
+/// won't draw one whose pictures are large. It gives up on a slow picture, so the rest still show.
+private func picture(_ url: URL) async -> Data? {
+    let request = URLRequest(url: url, timeoutInterval: 10)
+    guard let data = try? await URLSession.shared.data(for: request).0,
+          let source = CGImageSourceCreateWithData(data as CFData, nil),
+          let small = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+              kCGImageSourceCreateThumbnailFromImageAlways: true,
+              kCGImageSourceThumbnailMaxPixelSize: 128,
+          ] as CFDictionary)
+    else { return nil }
+    return NSBitmapImageRep(cgImage: small).representation(using: .jpeg, properties: [:])
+}
+
+/// What a widget says before there is anything to draw it from.
+private let notYet = "Open Flow to fill this widget"
 
 /// The app reloads the widgets when something changes; this is for when it isn't open.
 private func timeline(_ entry: FlowEntry) -> Timeline<FlowEntry> {
@@ -78,7 +101,7 @@ private struct Picture: View {
 
 private struct Rows: View {
     let items: [WidgetSnapshot.Item]
-    let pictures: [URL: Data]
+    let entry: FlowEntry
     let empty: String
 
     @Environment(\.widgetFamily) private var family
@@ -87,13 +110,13 @@ private struct Rows: View {
 
     var body: some View {
         if items.isEmpty {
-            Text(empty).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text(entry.hasData ? empty : notYet).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 4) {
                 ForEach(items.prefix(limit)) { item in
                     Link(destination: link("video/\(item.id)")) {
                         HStack(spacing: 8) {
-                            Picture(data: item.thumbnail.flatMap { pictures[$0] })
+                            Picture(data: item.thumbnail.flatMap { entry.pictures[$0] })
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(item.title).font(.caption).lineLimit(1)
                                 if let left = item.minutesLeft, let progress = item.progress {
@@ -144,7 +167,7 @@ struct ContinueWatchingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "continue", provider: ListProvider { Array($0.continueWatching.prefix(7)) }) { entry in
             Titled(title: "Continue watching", symbol: "play.circle", url: link("history")) {
-                Rows(items: entry.snapshot.continueWatching, pictures: entry.pictures,
+                Rows(items: entry.snapshot.continueWatching, entry: entry,
                      empty: "Videos you watch will appear here")
             }
         }
@@ -160,7 +183,7 @@ struct DownloadsWidget: Widget {
             let running = entry.snapshot.downloading
             Titled(title: "Downloads", symbol: "arrow.down.circle", url: link("downloads"),
                    note: running > 0 ? "\(running) downloading" : nil) {
-                Rows(items: entry.snapshot.downloads, pictures: entry.pictures, empty: "Your downloads will appear here")
+                Rows(items: entry.snapshot.downloads, entry: entry, empty: "Your downloads will appear here")
             }
         }
         .configurationDisplayName("Downloads")
@@ -267,7 +290,7 @@ struct PlaylistChoice: AppEntity {
 
 struct PlaylistQuery: EntityQuery {
     private var all: [PlaylistChoice] {
-        WidgetSnapshot.read().playlists.map { PlaylistChoice(id: $0.id, name: $0.name) }
+        (WidgetSnapshot.read()?.playlists ?? []).map { PlaylistChoice(id: $0.id, name: $0.name) }
     }
 
     func entities(for identifiers: [String]) async throws -> [PlaylistChoice] {
@@ -311,7 +334,7 @@ struct PlaylistWidget: Widget {
                    symbol: entry.playlistID == WidgetSnapshot.watchLaterID ? "clock" : "music.note.list",
                    url: link("playlist/\(entry.playlistID)"),
                    note: playlist.map { "\($0.count) video\($0.count == 1 ? "" : "s")" }) {
-                Rows(items: playlist?.items ?? [], pictures: entry.pictures,
+                Rows(items: playlist?.items ?? [], entry: entry,
                      empty: playlist == nil ? "Choose a playlist" : "Nothing here yet")
             }
         }
@@ -332,8 +355,8 @@ struct WeekWidget: Widget {
             Link(destination: link("recap")) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Last 7 days").font(.caption).foregroundStyle(.secondary)
-                    Text(minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : "\(minutes) min")
-                        .font(.title2.bold()).foregroundStyle(.tint)
+                    Text(!entry.hasData ? notYet : minutes >= 60 ? "\(minutes / 60) h \(minutes % 60) min" : "\(minutes) min")
+                        .font(entry.hasData ? .title2.bold() : .caption).foregroundStyle(.tint)
                     Spacer(minLength: 0)
                     HStack(alignment: .bottom, spacing: 4) {
                         ForEach(days, id: \.date) { day in
