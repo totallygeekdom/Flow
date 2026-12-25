@@ -113,7 +113,7 @@ struct HomeView: View {
                     }
                 }
                 .padding(12)
-                .background(.regularMaterial, in: Capsule())
+                .glassEffect()
                 .padding()
             }
         }

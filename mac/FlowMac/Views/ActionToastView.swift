@@ -20,7 +20,7 @@ struct ActionToastView: View {
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 10)
-            .background(.regularMaterial, in: Capsule())
+            .glassEffect()
             .shadow(radius: 8, y: 2)
             .padding(.bottom, 20)
             // A newer message starts its own count.

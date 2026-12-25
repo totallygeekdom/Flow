@@ -112,7 +112,6 @@ struct SubscriptionsView: View {
                     refreshStatus
                     if state.showsShortsShelf && !state.shorts.isEmpty {
                         shortsShelf
-                        Divider()
                     }
                     videos
                 }
@@ -154,7 +153,6 @@ struct SubscriptionsView: View {
                 }
                 .padding(.horizontal)
             }
-            Divider()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     if state.showsPostsChip {

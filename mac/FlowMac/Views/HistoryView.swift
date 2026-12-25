@@ -284,7 +284,7 @@ struct HistoryView: View {
                 .clickable()
             }
             .padding(10)
-            .background(.regularMaterial, in: Capsule())
+            .glassEffect()
             .padding(.bottom, 8)
             .task(id: entry.id) {
                 try? await Task.sleep(for: .seconds(5))
