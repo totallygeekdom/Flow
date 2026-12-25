@@ -52,19 +52,22 @@ struct SubscriptionsView: View {
         .sheet(item: $notedChannel) { ChannelNoteSheet(channel: $0) }
         .newGroupPrompt(for: $newGroupChannel, model: library.subscriptions)
         .toolbar {
-            IconButton("Toggle View Mode", systemImage: state.isGrid ? "list.bullet" : "square.grid.2x2") {
-                model.toggleViewMode()
-            }
-            IconButton("Refresh", systemImage: "arrow.clockwise", shortcut: "⌘R") {
-                if showsPosts && state.showsPostsChip {
-                    model.forgetCachedPosts()
-                    postsReload += 1
-                } else {
-                    model.refreshEverything()
+            // The channel list brings its own buttons.
+            if !(isManaging && !library.data.subscriptions.isEmpty) {
+                IconButton("Toggle View Mode", systemImage: state.isGrid ? "list.bullet" : "square.grid.2x2") {
+                    model.toggleViewMode()
                 }
+                IconButton("Refresh", systemImage: "arrow.clockwise", shortcut: "⌘R") {
+                    if showsPosts && state.showsPostsChip {
+                        model.forgetCachedPosts()
+                        postsReload += 1
+                    } else {
+                        model.refreshEverything()
+                    }
+                }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(state.isLoading)
             }
-            .keyboardShortcut("r", modifiers: .command)
-            .disabled(state.isLoading)
         }
         // A full field while there's room; macOS folds it into a button in a narrow window.
         .searchable(text: $query, placement: .toolbar,
