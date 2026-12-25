@@ -12,6 +12,8 @@ struct ContentView: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(NotificationsModel.self) private var notifications
     @State private var playlistName = ""
+    /// A trial of `PageStack`, off unless set by hand.
+    @AppStorage("keepPagesAlive") private var keepsPagesAlive = false
     /// Settings > Appearance > Notifications button (Android's default: on).
     @AppStorage("showNotificationsInTopBar") private var showsBell = true
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
@@ -51,73 +53,13 @@ struct ContentView: View {
         } detail: {
             // Each section gets its own navigation stack, so clicking a video
             // pushes the video page and the back button returns to the list.
-            NavigationStack(path: $appState.path) {
-                Group {
-                    switch appState.selectedSection {
-                    case .home: HomeView()
-                    case .explore: ExploreView()
-                    case .shorts: ShortsFeedView()
-                    case .subscriptions: SubscriptionsView()
-                    case .search: SearchView()
-                    case .library: LibraryView()
-                    case nil: Text("Select a section")
+            Group {
+                if keepsPagesAlive {
+                    PageStack(navigation: appState, destinations: MainDestinations()) { sectionPage }
+                } else {
+                    NavigationStack(path: $appState.path) {
+                        sectionPage.modifier(MainDestinations())
                     }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // The spacer gives the bell its own capsule of glass, apart from the page's buttons.
-                .toolbar {
-                    if showsBell {
-                        ToolbarSpacer(.fixed)
-                        ToolbarItem { NotificationsButton() }
-                    }
-                }
-                .navigationDestination(for: Video.self) { video in
-                    VideoDetailView(video: video).modifier(SwipeBackPage(isVideo: true))
-                }
-                .navigationDestination(for: Channel.self) { channel in
-                    ChannelView(channel: channel).modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: Playlist.self) { playlist in
-                    PlaylistView(playlist: playlist).modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: UserPlaylist.self) { playlist in
-                    UserPlaylistView(list: .playlist(playlist.id)).modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: HistoryPage.self) { _ in
-                    HistoryView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: LocalMediaPage.self) { _ in
-                    LocalMediaView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: RecapPage.self) { _ in
-                    RecapView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: NotesPage.self) { _ in
-                    NotesView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: WatchLaterPage.self) { _ in
-                    UserPlaylistView(list: .watchLater).modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: LikedVideosPage.self) { _ in
-                    UserPlaylistView(list: .liked).modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: PlaylistsPage.self) { _ in
-                    PlaylistsView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: SavedShortsPage.self) { _ in
-                    SavedShortsView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: ChannelPosts.self) { posts in
-                    ChannelPostsView(channel: posts.channel).modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: ExploreSeeAll.self) { seeAll in
-                    ExploreSeeAllView(seeAll: seeAll).modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: DownloadsPage.self) { _ in
-                    DownloadsView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: ShortsSelection.self) { selection in
-                    ShortsPlayerView(selection: selection).modifier(SwipeBackPage())
                 }
             }
             // Pages with little on them (empty or loading) must still fill the window, or the
@@ -208,6 +150,86 @@ struct ContentView: View {
         .backGesture(appState)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in
             appState.windowLeftFullscreen()
+        }
+    }
+
+    /// The chosen section's first page.
+    private var sectionPage: some View {
+        Group {
+            switch appState.selectedSection {
+            case .home: HomeView()
+            case .explore: ExploreView()
+            case .shorts: ShortsFeedView()
+            case .subscriptions: SubscriptionsView()
+            case .search: SearchView()
+            case .library: LibraryView()
+            case nil: Text("Select a section")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The spacer gives the bell its own capsule of glass, apart from the page's buttons.
+        .pageChrome { page in
+            page.toolbar {
+                if showsBell {
+                    ToolbarSpacer(.fixed)
+                    ToolbarItem { NotificationsButton() }
+                }
+            }
+        }
+    }
+}
+
+/// Every kind of page that can be opened in the main window.
+private struct MainDestinations: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+        .navigationDestination(for: Video.self) { video in
+            VideoDetailView(video: video).modifier(SwipeBackPage(isVideo: true))
+        }
+        .navigationDestination(for: Channel.self) { channel in
+            ChannelView(channel: channel).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: Playlist.self) { playlist in
+            PlaylistView(playlist: playlist).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: UserPlaylist.self) { playlist in
+            UserPlaylistView(list: .playlist(playlist.id)).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: HistoryPage.self) { _ in
+            HistoryView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: LocalMediaPage.self) { _ in
+            LocalMediaView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: RecapPage.self) { _ in
+            RecapView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: NotesPage.self) { _ in
+            NotesView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: WatchLaterPage.self) { _ in
+            UserPlaylistView(list: .watchLater).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: LikedVideosPage.self) { _ in
+            UserPlaylistView(list: .liked).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: PlaylistsPage.self) { _ in
+            PlaylistsView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: SavedShortsPage.self) { _ in
+            SavedShortsView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: ChannelPosts.self) { posts in
+            ChannelPostsView(channel: posts.channel).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: ExploreSeeAll.self) { seeAll in
+            ExploreSeeAllView(seeAll: seeAll).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: DownloadsPage.self) { _ in
+            DownloadsView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: ShortsSelection.self) { selection in
+            ShortsPlayerView(selection: selection).modifier(SwipeBackPage())
         }
     }
 }
