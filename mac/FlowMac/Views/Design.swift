@@ -68,6 +68,13 @@ extension View {
             .scrollEdgeEffectStyle(.soft, for: .top)
     }
 
+    /// For a page with two columns. macOS blurs behind the title bar one scroll view at a time,
+    /// which cut the blur off with a hard edge where a column started, so this draws a single blur
+    /// across the whole page instead.
+    func oneTitleBarBlur() -> some View {
+        modifier(OneTitleBarBlur())
+    }
+
     /// The pill over a thumbnail: a length, "LIVE", or a count of videos.
     func thumbnailBadge() -> some View {
         font(.caption2.monospacedDigit().weight(.semibold))
@@ -148,6 +155,23 @@ struct FlowChip: View {
         .buttonBorderShape(.capsule)
         .clickable()
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct OneTitleBarBlur: ViewModifier {
+    func body(content: Content) -> some View {
+        GeometryReader { space in
+            content
+                .scrollEdgeEffectHidden(true, for: .top)
+                .overlay {
+                    // The safe area's top is the title bar, plus the page's own bar if it has one.
+                    TopBlur()
+                        .frame(height: space.safeAreaInsets.top + TopBlur.fade)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .ignoresSafeArea(.container, edges: .top)
+                }
+        }
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     }
 }
 
