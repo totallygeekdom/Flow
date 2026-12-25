@@ -961,7 +961,9 @@ private struct TitleBarBlur: View {
 }
 
 /// Takes the window's toolbar, and so the whole title bar strip in full screen, away while this
-/// is on the page, and puts it back when it goes, however full screen was left.
+/// is on the page, and makes the window dark, so that menus and pop-ups (windows of their own,
+/// which don't see SwiftUI's colour scheme) match the player even in a light app. Both are put
+/// back when it goes, however full screen was left.
 private struct HideWindowToolbar: NSViewRepresentable {
     func makeNSView(context: Context) -> Hider { Hider() }
     func updateNSView(_ view: Hider, context: Context) { view.hide() }
@@ -970,11 +972,19 @@ private struct HideWindowToolbar: NSViewRepresentable {
     final class Hider: NSView {
         private weak var hiddenIn: NSWindow?
         private var entered: NSObjectProtocol?
+        /// The window's own appearance from before, usually none: it follows the app's.
+        private var appearanceBefore: NSAppearance?
+        private var darkened = false
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
             hiddenIn = window
+            if !darkened {
+                darkened = true
+                appearanceBefore = window.appearance
+                window.appearance = NSAppearance(named: .darkAqua)
+            }
             hide()
             // AppKit shows the toolbar again as the window finishes going full screen.
             entered = NotificationCenter.default.addObserver(
@@ -988,6 +998,10 @@ private struct HideWindowToolbar: NSViewRepresentable {
 
         func restore() {
             if let entered { NotificationCenter.default.removeObserver(entered) }
+            if darkened {
+                darkened = false
+                hiddenIn?.appearance = appearanceBefore
+            }
             entered = nil
             hiddenIn?.toolbar?.isVisible = true
             hiddenIn = nil
