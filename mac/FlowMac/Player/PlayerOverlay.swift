@@ -422,7 +422,7 @@ struct PlayerOverlay: View {
             }
             .popover(isPresented: $showsSettings) {
                 PlayerSettingsPanel(page: settingsPage, open: { settingsPage = $0 }, onClose: { showsSettings = false })
-                    .frame(width: 340, height: 440)
+                    .frame(width: 320, height: 340)
                     .environment(\.colorScheme, .dark)
             }
 
