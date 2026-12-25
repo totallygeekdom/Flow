@@ -39,7 +39,7 @@ struct BackGesture: ViewModifier {
         let engine = box.engine
         let appState = appState
         engine.canGoBack = { appState.canGoBack && !appState.isFinishingBack }
-        engine.isTheaterMode = { appState.isTheaterMode }
+        engine.isTheaterMode = { appState.isTheaterMode || appState.isVideoFullscreen }
         engine.pageWidth = { Double(appState.pageWidth) }
         engine.setOffset = { appState.dragPage(to: CGFloat($0)) }
         engine.complete = { appState.completeBack() }
@@ -91,7 +91,7 @@ struct BackGesture: ViewModifier {
     }
 
     private func back(_ event: NSEvent) -> Bool {
-        guard appState.canGoBack || appState.isTheaterMode else { return false }
+        guard appState.canGoBack || appState.isTheaterMode || appState.isVideoFullscreen else { return false }
         appState.completeBack()
         return true
     }

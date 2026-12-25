@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import FlowCore
 
@@ -33,6 +34,32 @@ final class AppState {
     var pageBelow: NSImage? { pageImages[path.count - 1] }
     /// Theater mode hides the sidebar and video details so the player fills the window.
     var isTheaterMode = false
+    /// The video alone on the whole screen, Android's full screen. The window's green button is
+    /// not this: it makes the app full screen and leaves the page as it is.
+    private(set) var isVideoFullscreen = false
+    /// Whether going full screen for the video also took the window there, to be undone after.
+    @ObservationIgnored private var tookWindowFullscreen = false
+
+    /// Every way in and out of the video's full screen comes through here.
+    func setVideoFullscreen(_ on: Bool) {
+        guard on != isVideoFullscreen else { return }
+        isVideoFullscreen = on
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        let windowIsFull = window.styleMask.contains(.fullScreen)
+        if on {
+            tookWindowFullscreen = !windowIsFull
+            if !windowIsFull { window.toggleFullScreen(nil) }
+        } else {
+            if tookWindowFullscreen, windowIsFull { window.toggleFullScreen(nil) }
+            tookWindowFullscreen = false
+        }
+    }
+
+    /// The window left full screen by its own means (green button, menu), so the video does too.
+    func windowLeftFullscreen() {
+        tookWindowFullscreen = false
+        isVideoFullscreen = false
+    }
 
     var canGoBack: Bool { !path.isEmpty }
 
@@ -58,7 +85,7 @@ final class AppState {
     /// has nothing to slide, so it just leaves.
     func completeBack() {
         guard !isFinishingBack else { return }
-        guard canGoBack, !isTheaterMode else {
+        guard canGoBack, !isTheaterMode, !isVideoFullscreen else {
             goBack()
             swipeOffset = 0
             isSliding = false
@@ -103,7 +130,9 @@ final class AppState {
 
     /// Leaves the current page: theater mode first, then the page itself.
     func goBack() {
-        if isTheaterMode {
+        if isVideoFullscreen {
+            setVideoFullscreen(false)
+        } else if isTheaterMode {
             isTheaterMode = false
         } else if !path.isEmpty {
             path.removeLast()

@@ -86,8 +86,8 @@ struct PlayerKeys: NSViewRepresentable {
             case 126: controller.volume = min(1, controller.volume + 0.05)
             case 125: controller.volume = max(0, controller.volume - 0.05)
             case 53:  // Escape
-                if window.styleMask.contains(.fullScreen) {
-                    window.toggleFullScreen(nil)
+                if appState?.isVideoFullscreen == true {
+                    appState?.setVideoFullscreen(false)
                 } else if appState?.isTheaterMode == true {
                     appState?.isTheaterMode = false
                 } else {
@@ -107,7 +107,7 @@ struct PlayerKeys: NSViewRepresentable {
                     case "k": return hold(event)
                     case "j": controller.skipBack()
                     case "l": controller.skipForward()
-                    case "f": if !event.isARepeat { window.toggleFullScreen(nil) }
+                    case "f": if !event.isARepeat, let appState { appState.setVideoFullscreen(!appState.isVideoFullscreen) }
                     case "c": if !event.isARepeat { toggleCaptions() }
                     default:
                         guard let tenth = Int(typed), (0...9).contains(tenth), controller.duration > 0 else { return false }
