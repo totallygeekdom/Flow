@@ -130,7 +130,7 @@ struct OnboardingView: View {
                 Button(counted(imports, "import")) { step = .importData }
             }
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.glass)
         .buttonBorderShape(.capsule)
     }
 

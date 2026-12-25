@@ -22,6 +22,14 @@ extension View {
         background(.quaternary.opacity(0.5), in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
     }
 
+    /// A search box within a page, as a glass capsule.
+    func searchCapsule() -> some View {
+        textFieldStyle(.plain)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .glassEffect()
+    }
+
     /// The pill over a thumbnail: a length, "LIVE", or a count of videos.
     func thumbnailBadge() -> some View {
         font(.caption2.monospacedDigit().weight(.semibold))
