@@ -300,7 +300,7 @@ struct ListeningWindowView: View {
     private func likeButton(_ video: Video) -> some View {
         let liked = library.isLiked(video)
         return Button { library.toggleLike(video, description: controller.info?.description) } label: {
-            Image(systemName: liked ? "star.fill" : "star")
+            Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
                 .font(.system(size: 15, weight: .semibold))
                 .frame(width: 36, height: 36)
                 .contentShape(Circle())
