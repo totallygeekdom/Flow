@@ -35,8 +35,11 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     private var hidden: [NSWindow] = []
     /// The video whose page was showing when the panel opened.
     private var pageVideoID: String?
-    /// The animation from one size to the other, while it runs.
-    private var settling: Task<Void, Never>?
+    /// The animation from one size to the other, while it runs, and what steps it.
+    private var settle: (from: CGFloat, to: CGFloat, below: CGFloat, start: CFTimeInterval)?
+    private var link: CADisplayLink?
+    /// The window as it was when the edge being dragged was picked up.
+    private var drag: (size: NSSize, progress: CGFloat)?
     /// False until the window has taken its first size, which shouldn't be animated.
     private var hasFitted = false
 
@@ -72,8 +75,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     func close(player: PlayerController, appState: AppState) {
         guard isOpen else { return }
         isOpen = false
-        settling?.cancel()
-        settling = nil
+        stopSettling()
         player.setSoundOnly(false)
         let windows = hidden
         hidden = []
@@ -147,24 +149,28 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     /// While an edge is dragged the window follows it between the two sizes, the layouts fading
     /// into each other; letting go settles on the nearer one.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
-        settling?.cancel()
-        settling = nil
-        let size = sender.frame.size
-        // Whatever is open under the player keeps its height.
-        let below = size.height - Self.playerSize(at: state.progress).height
-        let wide = Self.smallWidth, tall = Self.smallHeight + below
-        let across = (frameSize.width - wide) / (Self.largeWidth - wide)
-        let down = (frameSize.height - tall) / (Self.largeHeight - Self.smallHeight)
-        // The pointer may be pulling a side, the bottom or a corner: go by whichever moved more.
-        let moved = abs(across - state.progress) > abs(down - state.progress) ? across : down
-        state.progress = min(max(moved, 0), 1)
+        guard let drag else { return sender.frame.size }
+        // Both measured from where the drag began, so the side that isn't being pulled reads as
+        // no movement. Measured from the current size, the two took turns and the window shook.
+        let across = (frameSize.width - drag.size.width) / (Self.largeWidth - Self.smallWidth)
+        let down = (frameSize.height - drag.size.height) / (Self.largeHeight - Self.smallHeight)
+        let moved = abs(across) > abs(down) ? across : down
+        state.progress = min(max(drag.progress + moved, 0), 1)
         let player = Self.playerSize(at: state.progress)
+        // Whatever is open under the player keeps its height.
+        let below = drag.size.height - Self.playerSize(at: drag.progress).height
         return NSSize(width: player.width, height: player.height + below)
     }
 
-    func windowWillStartLiveResize(_ notification: Notification) { state.isResizing = true }
+    func windowWillStartLiveResize(_ notification: Notification) {
+        guard let window else { return }
+        stopSettling()
+        drag = (window.frame.size, state.progress)
+        state.isResizing = true
+    }
 
     func windowDidEndLiveResize(_ notification: Notification) {
+        drag = nil
         state.isResizing = false
         setLarge(state.progress > 0.5)
     }
@@ -175,36 +181,41 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
                height: smallHeight + (largeHeight - smallHeight) * progress)
     }
 
-    /// Animates to one of the two sizes. Stepped here so the window and the layout move together.
+    /// Animates to one of the two sizes. Stepped here, once for each frame the screen draws, so
+    /// the window and the layout move together.
     func setLarge(_ large: Bool) {
         UserDefaults.standard.set(large, forKey: Self.largeKey)
-        settling?.cancel()
-        guard let window else { return }
+        stopSettling()
         let from = state.progress
         let to: CGFloat = large ? 1 : 0
+        guard from != to, let window, let view = window.contentView else { return }
         let below = window.frame.height - Self.playerSize(at: from).height
-        settling = Task {
-            let start = ContinuousClock.now
-            var done = from == to
-            while !done {
-                try? await Task.sleep(for: .milliseconds(8))
-                if Task.isCancelled { return }
-                let elapsed = (ContinuousClock.now - start) / .milliseconds(280)
-                let t = min(CGFloat(elapsed), 1)
-                done = t >= 1
-                // Ease out: quick off the mark, gentle into place.
-                state.progress = from + (to - from) * (1 - pow(1 - t, 3))
-                let player = Self.playerSize(at: state.progress)
-                setSize(NSSize(width: player.width, height: player.height + below))
-            }
-            settling = nil
-        }
+        settle = (from, to, below, CACurrentMediaTime())
+        let link = view.displayLink(target: self, selector: #selector(step(_:)))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        guard let settle else { return stopSettling() }
+        let t = CGFloat(min(max((link.targetTimestamp - settle.start) / 0.28, 0), 1))
+        // Ease out: quick off the mark, gentle into place.
+        state.progress = settle.from + (settle.to - settle.from) * (1 - pow(1 - t, 3))
+        let player = Self.playerSize(at: state.progress)
+        setSize(NSSize(width: player.width, height: player.height + settle.below))
+        if t >= 1 { stopSettling() }
+    }
+
+    private func stopSettling() {
+        link?.invalidate()
+        link = nil
+        settle = nil
     }
 
     /// Matches the window to its contents when something opens or closes under the player.
     func fit(_ size: CGSize) {
         // During a drag or an animation the window leads and the contents follow.
-        guard let window, settling == nil, !state.isResizing, size.height > 0,
+        guard let window, settle == nil, !state.isResizing, size.height > 0,
               abs(window.frame.width - size.width) > 0.5 || abs(window.frame.height - size.height) > 0.5 else { return }
         setSize(size, animated: hasFitted)
         hasFitted = true
@@ -238,8 +249,6 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         window.toolbar = NSToolbar()
         window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
-        window.isOpaque = false
-        window.backgroundColor = .clear
         window.appearance = NSAppearance(named: .darkAqua)
         // Close and minimise only.
         window.collectionBehavior = [.fullScreenNone]
