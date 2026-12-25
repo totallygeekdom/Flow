@@ -48,6 +48,9 @@ struct VideoDetailView: View {
     /// While the window's edge is dragged, the description, comments and Up next change width
     /// only in steps, as laying their text out at every width can't keep up.
     @State private var resizing = false
+    /// One column or two, kept as it was for the length of a drag: swapping them mid-drag
+    /// destroys the queue's List during a live resize, which crashes AppKit.
+    @State private var heldWide: Bool?
     /// For comparing only (`videoPageResize` = "hold"): the whole page's size, kept for a drag.
     @State private var heldSize: CGSize?
     @State private var lastSize = SizeBox()
@@ -81,7 +84,7 @@ struct VideoDetailView: View {
                     page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
                 }
             }
-            .onChange(of: geometry.size.width >= 840 && !appState.isVideoFullscreen, initial: true) { _, room in
+            .onChange(of: (heldWide ?? (geometry.size.width >= 840)) && !appState.isVideoFullscreen, initial: true) { _, room in
                 hasRoomBeside = room
                 hostDownloads()
             }
@@ -91,6 +94,7 @@ struct VideoDetailView: View {
         .background(LiveResize { dragging in
             let mode = UserDefaults.standard.string(forKey: "videoPageResize")
             resizing = dragging && mode != "live" && mode != "hold"
+            heldWide = dragging ? lastSize.value.width >= 840 : nil
             heldSize = dragging && mode == "hold" ? lastSize.value : nil
         })
         // Download, from this page's buttons, opens beside the video. Opening another panel or
@@ -232,7 +236,7 @@ struct VideoDetailView: View {
 
     /// One scrolling page, as on the website.
     private func page(size: CGSize, titleBar: CGFloat) -> some View {
-        let wide = size.width >= 840
+        let wide = heldWide ?? (size.width >= 840)
         let theater = appState.isTheaterMode
         let opened = openedPanel
         let hasSide = wide && (showRelated || playerController.queue.isVisible || opened != nil)
