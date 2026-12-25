@@ -124,8 +124,6 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)
-            // Photographs the page you're leaving, to show under a back swipe.
-            .background { PageCamera().ignoresSafeArea(.container, edges: .top) }
             .onChange(of: appState.selectedSection) { appState.path = NavigationPath() }
             .overlay {
                 MiniPlayer()
@@ -138,11 +136,8 @@ struct ContentView: View {
             guard let next else { return }
             playerController.autoplayRequest = nil
             if playerController.isOnVideoPage, !appState.path.isEmpty {
-                // In one step, so it doesn't count as leaving a page.
-                var pages = appState.path
-                pages.removeLast()
-                pages.append(next)
-                appState.path = pages
+                appState.path.removeLast()
+                appState.path.append(next)
             } else {
                 Task { await playerController.play(next) }
             }
