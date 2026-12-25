@@ -144,7 +144,7 @@ private final class AmbientView: NSView {
         let picture = CIImage(cvPixelBuffer: buffer)
         let soft = softEdges
             ? picture.applyingGaussianBlur(sigma: 1.2)
-            : picture.clampedToExtent().applyingGaussianBlur(sigma: 3)
+            : picture.clampedToExtent().applyingGaussianBlur(sigma: 1.5)
         let area = softEdges ? picture.extent.insetBy(dx: -Self.margin, dy: -Self.margin) : picture.extent
         guard let image = Self.context.createCGImage(soft, from: area) else { return }
 

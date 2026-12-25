@@ -20,6 +20,8 @@ struct ShortsSource {
 ///
 /// Keys: ↑ ↓ change Short, ← → skip, Space or K plays and pauses (hold for 2x), 0–9 jump.
 struct ShortsPlayerView: View {
+    /// Android's "Ambient mode", off by default.
+    @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
     let selection: ShortsSelection
 
     @Environment(PlayerController.self) private var controller
@@ -84,6 +86,8 @@ struct ShortsPlayerView: View {
             return .handled
         }
         .navigationTitle("Shorts")
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .toolbarColorScheme(.dark, for: .windowToolbar)
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }
         // In a view of its own: reading the time here would redraw the page four times a second,
@@ -140,8 +144,23 @@ struct ShortsPlayerView: View {
             .contentMargins(.vertical, 0, for: .scrollContent)
             .scrollPosition(id: $currentID)
             .scrollIndicators(.hidden)
+            // The Short you've scrolled past must not show behind the title bar.
+            .scrollEdgeEffectHidden(true, for: .top)
+            .clipped()
         }
-        .background(.black)
+        // One glow for the whole page, up behind the title bar, not one for each Short.
+        .background {
+            ZStack(alignment: .top) {
+                Color.black
+                if ambientMode {
+                    AmbientPicture().opacity(0.6)
+                    // Keeps the title readable over a bright picture.
+                    LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 90)
+                }
+            }
+            .ignoresSafeArea(.container, edges: .top)
+        }
     }
 
     @ViewBuilder
