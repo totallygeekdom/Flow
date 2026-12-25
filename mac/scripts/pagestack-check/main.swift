@@ -105,6 +105,23 @@ struct Harness: View {
         await pause()
         expect("back to the first page, round \(round)", page: nil, title: "First")
     }
+    // What a finished back swipe does: slide, then pop with animations off. Then open again.
+    for round in 1...3 {
+        Seen.pages = []
+        state.path.append(1)
+        await pause()
+        expect("open before swipe \(round)", page: 1, title: "Page 1")
+        state.isSliding = true
+        await pause()
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            state.path.removeLast()
+            state.isSliding = false
+        }
+        await pause()
+        expect("after swipe \(round)", page: nil, title: "First")
+    }
     // Settings does this: clear the path and add the sub-page in one go.
     Seen.pages = []
     state.path = NavigationPath()
