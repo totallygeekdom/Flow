@@ -61,18 +61,15 @@ struct ShortPage: View {
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .frame(width: size.width, height: size.height)
-        .background {
-            // Android's ambient mode: the Short's own colors around it.
-            if isActive && ambientMode {
-                AmbientPicture().opacity(0.6).clipped()
-            }
-        }
     }
 
     private var picture: some View {
         ZStack {
             if isActive {
-                PlayerSurface(playerController: controller, ownsPictureInPicture: shortsPip, watchesWindow: true)
+                // Ambient mode: what a square or wide Short leaves empty shows the glow behind,
+                // as on Android, instead of black bars.
+                PlayerSurface(playerController: controller, ownsPictureInPicture: shortsPip, watchesWindow: true,
+                              clearBackground: ambientMode)
                     .overlay { CaptionLayer(controlsVisible: false) }
                 // Black (the player's own background) stays over the player until frames are really
                 // playing, so there's no flash of the previous Short or of a differently framed picture.
