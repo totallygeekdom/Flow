@@ -9,7 +9,7 @@ extension SettingsPage {
             AppearanceSettings.playerAppearance, AppearanceSettings.homeViewMode, AppearanceSettings.cardsPerRow,
             AppearanceSettings.cardActions, AppearanceSettings.cardMarkWatched, AppearanceSettings.theme,
             AppearanceSettings.watchProgress, AppearanceSettings.dateTime, AppearanceSettings.palette, AppearanceSettings.libraryPreviews,
-            AppearanceSettings.playlistCards,
+            AppearanceSettings.playlistCards, AppearanceSettings.notificationsButton,
         ]
     ) { AppearanceSettings() }
 }
@@ -22,6 +22,8 @@ struct AppearanceSettings: View {
     static let palette = SettingInfo("Palettes", "The accent colour of one of Flow's themes", keywords: ["theme", "colour", "color"])
     static let libraryPreviews = SettingInfo("Library previews", "Show a row of items under each Library section")
     static let playlistCards = SettingInfo("Playlist cards", "Show compact playlists as cards")
+    static let notificationsButton = SettingInfo("Notifications button", "Show the bell in the top bar",
+                                                 keywords: ["notifications", "bell", "inbox", "top bar", "hide"])
     static let homeViewMode = SettingInfo("Home Display Mode", "Grid or list on Home")
     static let cardsPerRow = SettingInfo("Cards per row", "Auto fits the window. Pick a number to fix it.",
                                          keywords: ["columns", "grid", "layout"])
@@ -37,6 +39,7 @@ struct AppearanceSettings: View {
     @AppStorage("videoCardMarkWatchedEnabled") private var cardMarkWatched = false
     @AppStorage("libraryShelfPreviews") private var libraryPreviews = true
     @AppStorage("playlistCompactCards") private var playlistCards = false
+    @AppStorage("showNotificationsInTopBar") private var notificationsButton = true
 
     var body: some View {
         Form {
@@ -65,6 +68,7 @@ struct AppearanceSettings: View {
                 }
                 SettingToggle(Self.libraryPreviews, isOn: $libraryPreviews)
                 SettingToggle(Self.playlistCards, isOn: $playlistCards)
+                SettingToggle(Self.notificationsButton, isOn: $notificationsButton)
                 SettingPicker(Self.cardsPerRow, selection: $feedColumns) {
                     ForEach(FeedColumns.allCases, id: \.rawValue) { columns in
                         Text(columns.fixedCount.map(String.init) ?? "Auto").tag(columns.rawValue)
