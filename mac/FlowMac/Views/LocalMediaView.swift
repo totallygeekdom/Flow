@@ -188,6 +188,7 @@ struct LocalMediaView: View {
                                 }
                             }
                         }
+                        .pageRow(margin: twoPane ? 0 : 16)
                     }
                     if state.items.isEmpty {
                         if store.isScanning {
@@ -217,7 +218,7 @@ struct LocalMediaView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding()
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

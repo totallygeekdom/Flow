@@ -49,7 +49,7 @@ struct SearchResultsBody: View {
                     }
                     footer
                 }
-                .padding()
+                .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             }
@@ -280,6 +280,7 @@ private struct SearchStripView: View {
                 }
             }
         }
+        .pageRow()
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -306,6 +307,7 @@ private struct SearchStripView: View {
                 }
             }
         }
+        .pageRow()
         .fixedSize(horizontal: false, vertical: true)
     }
 }

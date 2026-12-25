@@ -15,6 +15,7 @@ struct VideoDetailView: View {
     @AppStorage("showRelatedVideos") private var showRelated = true
     /// Android's "Return YouTube Dislike" setting (on by default).
     @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
+    @State private var premiere: Premiere?
     @State private var votes: VoteCounts?
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @State private var deArrowTitle: (id: String, title: String?)?
@@ -90,6 +91,12 @@ struct VideoDetailView: View {
                downloads.sheetVideo?.id == video.id {
                 downloads.sheetVideo = nil
             }
+        }
+        // A video that wouldn't play may only be waiting to start.
+        .task(id: "\(video.id) \(playerController.errorMessage ?? "")") {
+            premiere = nil
+            guard playerController.errorMessage != nil, playerController.requestedID == video.id else { return }
+            premiere = await SharedUpcoming.premiere(videoId: video.id)
         }
         .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id))
         .pageSelection()
@@ -263,7 +270,7 @@ struct VideoDetailView: View {
                     }
             }
             if playerController.requestedID == video.id, !playerController.isLoading,
-               let message = playerController.errorMessage {
+               premiere == nil, let message = playerController.errorMessage {
                 PlayerErrorPanel(videoId: video.id, title: message)
             }
             titleAndActions(width: mainWidth, openCollaborators: wide ? { panel = .collaborators } : nil)
@@ -326,6 +333,8 @@ struct VideoDetailView: View {
             }
             if playerController.isLoading {
                 ProgressView().controlSize(.large)
+            } else if let premiere, playerController.requestedID == video.id {
+                PremiereView(premiere: premiere, videoID: video.id) { Task { await playerController.retry() } }
             } else if let message = playerController.errorMessage {
                 ContentUnavailableView("Can't Play This Video", systemImage: "exclamationmark.triangle", description: Text(message))
                     .foregroundStyle(.white)

@@ -263,6 +263,7 @@ val sharedFiles = listOf(
     // What FlowPlayer's fallbacks between clients decide with.
     "io/github/aedev/flow/player/stream/PlayabilityVerdict.kt",
     "io/github/aedev/flow/player/stream/LiveDetectionRules.kt",
+    "io/github/aedev/flow/player/stream/UpcomingPremiereProbe.kt",
     "io/github/aedev/flow/player/error/StreamDenialClassifier.kt",
     "io/github/aedev/flow/data/profile/StoreScope.kt",
     // Android's Home mixing: pure Kotlin, so the Mac builds the same page.

@@ -100,7 +100,7 @@ struct LibraryView: View {
                 let extra: [LibrarySection] = previews && isEmpty && content.contains(.downloads) ? [.downloads] : []
                 group("Settings & data", extra + settingsAndData)
             }
-            .padding()
+            .padding(16)
         }
         .navigationTitle("Library")
     }
@@ -251,6 +251,7 @@ struct LibraryView: View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 14) { content() }
         }
+        .pageRow()
     }
 
     private func cards(_ videos: [Video]) -> some View {

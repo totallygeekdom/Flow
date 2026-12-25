@@ -4,7 +4,6 @@ import FlowCore
 /// Android's Subscriptions screen as its tablet version lays it out: Quick access, the group
 /// chips, the refresh status, the Shorts shelf and the feed.
 struct SubscriptionsView: View {
-    @Environment(\.isSwipeUnderlay) private var isSwipeUnderlay
     @Environment(\.scenePhase) private var scenePhase
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
@@ -65,7 +64,7 @@ struct SubscriptionsView: View {
         }
         // Android checks for stale channels on opening, and every three minutes while you stay.
         .task(id: "\(state.refreshesWhenOpened) \(scenePhase == .active)") {
-            guard !isSwipeUnderlay, scenePhase == .active else { return }
+            guard scenePhase == .active else { return }
             await model.screenShown()
             while state.refreshesWhenOpened, !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(180))
@@ -73,7 +72,7 @@ struct SubscriptionsView: View {
             }
         }
         .onChange(of: downloads.items.map(\.id), initial: true) { _, ids in model.setDownloaded(ids) }
-        .onDisappear { if !isSwipeUnderlay { model.screenHidden() } }
+        .onDisappear { model.screenHidden() }
     }
 
     private var feed: some View {
@@ -307,8 +306,7 @@ struct SubscriptionsView: View {
                 .frame(maxWidth: .infinity)
                 .padding(40)
         } else if state.isGrid {
-            VideoGrid(videos: state.videos, badges: state.badges,
-                      onVisibility: { if !isSwipeUnderlay { model.setVisible($0, $1) } })
+            VideoGrid(videos: state.videos, badges: state.badges, onVisibility: { model.setVisible($0, $1) })
         } else {
             LazyVStack(alignment: .leading, spacing: 4) {
                 ForEach(state.videos) { video in
@@ -317,8 +315,8 @@ struct SubscriptionsView: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu { VideoMenuItems(video: video) }
-                    .onAppear { if !isSwipeUnderlay { model.setVisible(video.id, true) } }
-                    .onDisappear { if !isSwipeUnderlay { model.setVisible(video.id, false) } }
+                    .onAppear { model.setVisible(video.id, true) }
+                    .onDisappear { model.setVisible(video.id, false) }
                 }
             }
             .padding()
