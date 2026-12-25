@@ -46,6 +46,7 @@ struct FlowMacApp: App {
                 .environment(downloads)
                 .environment(notifications)
                 .task { await notifications.keepChecking() }
+                .task { await AutoBackup.keepRunning(library) }
                 .task { LinkOpener.shared.attach(appState) }
                 .dropDestination(for: URL.self) { urls, _ in
                     guard let url = urls.first(where: { !$0.isFileURL }) else { return false }
