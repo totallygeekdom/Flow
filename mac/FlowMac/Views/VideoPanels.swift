@@ -90,6 +90,8 @@ private struct PanelRow: View {
 /// Android's player settings sheet: quality, speed, captions and picture in picture.
 struct PlayerSettingsPanel: View {
     let page: PlayerSettingsPage
+    /// Where the pop-up started: the gear's first page, or the page a player button opened.
+    var root = PlayerSettingsPage.main
     var open: (PlayerSettingsPage) -> Void
     var onClose: () -> Void
     @Environment(PlayerController.self) private var controller
@@ -111,7 +113,7 @@ struct PlayerSettingsPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: title, onBack: page == .main ? nil : { open(page.parent) }, onClose: onClose)
+            PanelHeader(title: title, onBack: page == .main || page == root ? nil : { open(page.parent) }, onClose: onClose)
             Divider()
             ScrollView {
                 VStack(spacing: 0) { rows }
@@ -146,14 +148,11 @@ struct PlayerSettingsPanel: View {
         case .main:
             mainRows
         case .quality:
-            // These are limits: a video without that quality plays the best it has below it.
-            Text("Highest quality to play")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-            ForEach(PlayerController.qualityOptions, id: \.self) { height in
-                PanelRow(title: "\(height)p", isChosen: controller.maxHeight == height) { controller.maxHeight = height }
+            PanelRow(title: "Auto", isChosen: controller.chosenQuality == 0) { controller.chooseQuality(0) }
+            ForEach(controller.qualityChoices) { choice in
+                PanelRow(title: choice.label, isChosen: controller.chosenQuality == choice.height) {
+                    controller.chooseQuality(choice.height)
+                }
             }
         case .speed:
             if speedSlider {
@@ -197,6 +196,13 @@ struct PlayerSettingsPanel: View {
         }
     }
 
+    /// What's playing, marked when Auto picked it, as Android's row does.
+    private var qualitySummary: String {
+        let playing = controller.playingHeight > 0 ? "\(controller.playingHeight)p" : nil
+        if controller.maxHeight == 0 { return playing.map { "Auto (\($0))" } ?? "Auto" }
+        return playing ?? "\(controller.maxHeight)p"
+    }
+
     private var audioTracks: [AudioTrackChoice] { controller.info?.audioTracks ?? [] }
 
     private func isChosen(_ track: AudioTrackChoice) -> Bool {
@@ -206,8 +212,7 @@ struct PlayerSettingsPanel: View {
     /// The first page is what you change most; every other Android setting is one step behind it.
     @ViewBuilder
     private var mainRows: some View {
-        PanelRow(title: "Quality", value: controller.playingHeight > 0 ? "\(controller.playingHeight)p" : "Auto",
-                 opensPage: true) { open(.quality) }
+        PanelRow(title: "Quality", value: qualitySummary, opensPage: true) { open(.quality) }
         PanelRow(title: "Playback Speed", value: rateLabel(controller.rate), opensPage: true) { open(.speed) }
         if !controller.captionTracks.isEmpty {
             PanelRow(title: "Subtitles", value: controller.selectedCaption?.name ?? "Off", opensPage: true) {
