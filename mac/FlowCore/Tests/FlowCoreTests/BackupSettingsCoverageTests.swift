@@ -8,7 +8,8 @@ final class BackupSettingsCoverageTests: XCTestCase {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
     /// Each way the app names a `UserDefaults` key. `flag("…")` is a local helper around it.
-    private let patterns = [#"AppStorage\(\s*"([^"]+)""#, #"forKey:\s*"([^"]+)""#, #"\bflag\("([^"]+)""#]
+    /// A layer's `add(animation, forKey:)` names an animation, not a setting.
+    private let patterns = [#"AppStorage\(\s*"([^"]+)""#, #"(?<!add\(\w{1,40}, )forKey:\s*"([^"]+)""#, #"\bflag\("([^"]+)""#]
 
     private func keysInSource() throws -> [String: String] {
         var keys: [String: String] = [:]

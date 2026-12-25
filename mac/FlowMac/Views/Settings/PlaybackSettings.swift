@@ -222,6 +222,7 @@ struct PlaybackSettings: View {
     }
 
     private var captionsSection: some View {
+        Group {
         Section("Audio effects") {
             SettingToggle(Self.normalizeVolume, isOn: $normalizeVolume)
             SettingToggle(Self.stableVolume, isOn: $stableVolume)
@@ -259,6 +260,7 @@ struct PlaybackSettings: View {
                 SettingLabel(Self.subtitleStyle)
             }
             .id(Self.subtitleStyle.title)
+        }
         }
     }
 

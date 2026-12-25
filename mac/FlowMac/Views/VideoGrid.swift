@@ -183,7 +183,7 @@ struct VideoCard: View {
 
     var body: some View {
         let deArrow = deArrow
-        _ = (dateMode, dateFormat, listsDateMode)
+        let _ = (dateMode, dateFormat, listsDateMode)
         let badged = dearrowBadge && (deArrow?.title != nil
             || (deArrow?.isDeArrowImage == true && shownImage == deArrow?.imageURL))
         VStack(alignment: .leading, spacing: 8) {
