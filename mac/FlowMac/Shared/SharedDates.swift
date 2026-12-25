@@ -16,6 +16,27 @@ enum DateContext: String {
     }
 }
 
+/// Android's "2 weeks ago": the largest whole unit, with a month as 30 days and a year as 365.
+enum RelativeAge {
+    static func text(seconds: Int) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        let days = seconds / 86_400
+        var age = DateComponents()
+        if days >= 365 { age.year = -(days / 365) }
+        else if days >= 30 { age.month = -(days / 30) }
+        else if days >= 7 { age.weekOfMonth = -(days / 7) }
+        else if days > 0 { age.day = -days }
+        else if seconds >= 3600 { age.hour = -(seconds / 3600) }
+        else if seconds >= 60 { age.minute = -(seconds / 60) }
+        else {
+            formatter.dateTimeStyle = .named
+            age.second = 0
+        }
+        return formatter.localizedString(from: age)
+    }
+}
+
 /// Android's exact date formats.
 enum DateFormatChoice: String, CaseIterable {
     case system = "SYSTEM"
@@ -44,6 +65,21 @@ enum DateFormatChoice: String, CaseIterable {
 }
 
 extension FlowCore.Video {
+    /// When it was published, worded as Android words it: "2 weeks ago", or "Streamed 2 days ago"
+    /// for a past live stream. YouTube sends some ages short ("2w ago"), so they are rewritten.
+    func publishedText(relative: Bool) -> String? {
+        guard relative else { return publishedText }
+        let millis = FlowDates.shared.displayMillis(
+            publishedText: publishedText,
+            publishedAtMillis: publishedAt.map { Int64($0.timeIntervalSince1970 * 1000) } ?? 0)
+        let seconds = Int(Date().timeIntervalSince1970 - Double(millis) / 1000)
+        // A date still ahead, or text the engine can't read, stays as YouTube wrote it.
+        guard millis > 0, seconds >= 0 else { return publishedText }
+        let ago = RelativeAge.text(seconds: seconds)
+        let prefix = ["Streamed", "Premiered"].first { publishedText?.hasPrefix($0 + " ") == true }
+        return prefix.map { "\($0) \(ago)" } ?? ago
+    }
+
     /// The upload date as Settings > Appearance > Date & Time Display asks for it.
     func dateText(_ context: DateContext) -> String? {
         let relative = publishedText(relative: true)
