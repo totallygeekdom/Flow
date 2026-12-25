@@ -57,10 +57,30 @@ struct ShortsPlayerView: View {
             reel
                 .overlay(alignment: .trailing) { rail }
             if let panel, let short = currentShort {
-                ShortsPanel(kind: panel, short: short, info: details[short.id]) { self.panel = nil }
-                    .frame(width: 360)
-                    .id(short.id)
+                // The id is inside, so the next Short swaps the contents without sliding the panel.
+                ZStack {
+                    ShortsPanel(kind: panel, short: short, info: details[short.id]) { self.panel = nil }
+                        .id("\(short.id) \(panel.rawValue)")
+                }
+                .frame(width: 360)
+                .padding([.vertical, .trailing], 12)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
             }
+        }
+        .animation(.snappy, value: panel)
+        // One glow for the whole page, not one for each Short: up behind the title bar, and
+        // behind the side panel so it shows around it.
+        .background {
+            ZStack(alignment: .top) {
+                Color.black
+                if ambientMode {
+                    AmbientPicture().opacity(0.6)
+                    // Keeps the title readable over a bright picture.
+                    LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 90)
+                }
+            }
+            .ignoresSafeArea(.container, edges: .top)
         }
         .focusable()
         .focused($isFocused)
@@ -147,19 +167,6 @@ struct ShortsPlayerView: View {
             // The Short you've scrolled past must not show behind the title bar.
             .scrollEdgeEffectHidden(true, for: .top)
             .clipped()
-        }
-        // One glow for the whole page, up behind the title bar, not one for each Short.
-        .background {
-            ZStack(alignment: .top) {
-                Color.black
-                if ambientMode {
-                    AmbientPicture().opacity(0.6)
-                    // Keeps the title readable over a bright picture.
-                    LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 90)
-                }
-            }
-            .ignoresSafeArea(.container, edges: .top)
         }
     }
 

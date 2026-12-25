@@ -23,13 +23,16 @@ final class CommentsStore {
     /// Which of `sorts` is showing; YouTube starts on Top, its first.
     private(set) var sortIndex = 0
     private var loadedToken: String?
+    var hasLoaded: Bool { loadedToken != nil }
+    /// True while the first page of an order is on its way.
+    private(set) var isLoading = false
     /// Set when Oldest stopped before reaching the oldest comment.
     private(set) var cappedNote: String?
     var isTimed: Bool { sorts.count > 1 && sortIndex == sorts.count + 1 }
     /// Android's four orders: YouTube's Top and Newest, then Oldest and Timed, built from them.
     var sortTitles: [String] {
         let own = sorts.map(\.title)
-        return sorts.count > 1 && !isShort ? own + ["Oldest", "Timed"] : own
+        return sorts.count > 1 ? own + ["Oldest", "Timed"] : own
     }
 
     /// Loads the first page, or keeps what's here when the token hasn't changed.
@@ -60,15 +63,17 @@ final class CommentsStore {
             await load(sorts[index].token, first: true)
             return
         }
+        isLoading = true
+        defer { isLoading = false }
         do {
             let top = sorts[0].token, newest = sorts[1].token
             if index == sorts.count {
-                let read = try await SharedEngine.oldestComments(newestToken: newest)
+                let read = try await SharedEngine.oldestComments(newestToken: newest, reel: isShort)
                 guard sortIndex == index else { return }
                 comments = read.comments
                 if read.capped { cappedNote = "Showing the oldest of the latest \(read.comments.count) comments" }
             } else {
-                let found = try await SharedEngine.timedComments(newestToken: newest, topToken: top)
+                let found = try await SharedEngine.timedComments(newestToken: newest, topToken: top, reel: isShort)
                 guard sortIndex == index else { return }
                 comments = found
             }
@@ -79,6 +84,8 @@ final class CommentsStore {
     }
 
     func load(_ token: String, first: Bool) async {
+        if first { isLoading = true }
+        defer { if first { isLoading = false } }
         do {
             let page = isShort ? try await SharedEngine.shortComments(token) : try await SharedEngine.comments(token)
             var seen = Set(comments.map(\.id))
@@ -97,7 +104,7 @@ final class CommentsStore {
     }
 }
 
-/// The comments themselves, for a panel or a section.
+/// The comments themselves, for the video page or the Shorts panel.
 struct CommentsList: View {
     let store: CommentsStore
 
@@ -113,33 +120,6 @@ struct CommentsList: View {
             } else if store.failed {
                 Text("Couldn't load comments.").foregroundStyle(.secondary)
             }
-        }
-    }
-}
-
-/// Comments as a section that folds away, used by the Shorts panel.
-struct CommentsSection: View {
-    let videoId: String
-    let token: String?
-    /// A Short's own comment panel loads through different requests than a watch page's.
-    var isShort = false
-
-    @State private var store = CommentsStore()
-    @State private var isExpanded = true
-
-    var body: some View {
-        if let token {
-            DisclosureGroup(isExpanded: $isExpanded) {
-                CommentsList(store: store)
-                    .padding(.top, 8)
-            } label: {
-                Text(store.title).font(.title3.bold())
-            }
-            .task(id: token) {
-                store.isShort = isShort
-                await store.start(token)
-            }
-            .padding(.top, 8)
         }
     }
 }
@@ -181,7 +161,7 @@ struct CommentRow: View {
                 }
                 .font(.subheadline)
 
-                TranslatableText(text: comment.text)
+                TranslatableText(text: comment.text, onlyIfForeign: true)
 
                 if let image = comment.imageURL, comment.imageWidth > 0, comment.imageHeight > 0 {
                     CommentImageView(url: image, ratio: Double(comment.imageWidth) / Double(comment.imageHeight))

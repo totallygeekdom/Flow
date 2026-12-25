@@ -1,3 +1,4 @@
+import NaturalLanguage
 import SwiftUI
 import Translation
 
@@ -5,6 +6,8 @@ import Translation
 /// translation popover when no server is set.
 struct TranslatableText: View {
     let text: String
+    /// Android shows Translate on a comment only when it's in another language.
+    var onlyIfForeign = false
 
     @State private var translated: String?
     @State private var note: String?
@@ -15,19 +18,25 @@ struct TranslatableText: View {
         VStack(alignment: .leading, spacing: 4) {
             LinkedText(text: translated ?? text)
                 .fixedSize(horizontal: false, vertical: true)
-            if Translator.usesServer {
-                control
-            } else if #available(macOS 14.4, *) {
-                Button("Translate") { popover = true }
-                    .modifier(ApplePopover(isPresented: $popover, text: text))
-                    .buttonStyle(.link)
-                    .font(.caption)
+            if offersTranslate {
+                if Translator.usesServer {
+                    control
+                } else if #available(macOS 14.4, *) {
+                    Button("Translate") { popover = true }
+                        .modifier(ApplePopover(isPresented: $popover, text: text))
+                        .buttonStyle(.link)
+                        .font(.caption)
+                }
             }
         }
         .onChange(of: text) {
             translated = nil
             note = nil
         }
+    }
+
+    private var offersTranslate: Bool {
+        !onlyIfForeign || working || translated != nil || note != nil || ForeignLanguage.isForeign(text)
     }
 
     private var control: some View {
@@ -68,5 +77,32 @@ private struct ApplePopover: ViewModifier {
 
     func body(content: Content) -> some View {
         content.translationPresentation(isPresented: $isPresented, text: text)
+    }
+}
+
+/// Android's ForeignLanguage: a text is foreign when the detector is at least half sure of a
+/// language that isn't one of yours.
+@MainActor
+private enum ForeignLanguage {
+    /// Kept so that scrolling back over a comment doesn't read it again.
+    private static var cache: [String: Bool] = [:]
+
+    static func isForeign(_ text: String) -> Bool {
+        if let known = cache[text] { return known }
+        let recognizer = NLLanguageRecognizer()
+        recognizer.processString(text)
+        var foreign = false
+        if let guess = recognizer.languageHypotheses(withMaximum: 1).first,
+           guess.value >= 0.5, guess.key != .undetermined {
+            let yours = Set(Locale.preferredLanguages.map(base))
+            foreign = !yours.contains(base(guess.key.rawValue))
+        }
+        cache[text] = foreign
+        return foreign
+    }
+
+    /// "pt-BR" and "pt" are one language here.
+    private static func base(_ tag: String) -> String {
+        String(tag.prefix { $0 != "-" && $0 != "_" }).lowercased()
     }
 }
