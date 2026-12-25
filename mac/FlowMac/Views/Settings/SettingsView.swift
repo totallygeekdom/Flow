@@ -44,11 +44,12 @@ struct SettingsView: View {
             NavigationStack(path: $path) {
                 // A new identity per page, so each one starts from the top.
                 detail(SettingsPage.named(pageID)).id(pageID)
-                    .navigationDestination(for: String.self) { detail(SettingsPage.named($0)) }
+                    .navigationDestination(for: String.self) { subpage(SettingsPage.named($0)) }
             }
         }
         .frame(minWidth: 700, idealWidth: 780, maxWidth: .infinity,
                minHeight: 460, idealHeight: 600, maxHeight: .infinity)
+        .background(SettingsToolbarStyle())
         .onAppear { choice = .page(pageID) }
         .onChange(of: choice) { _, choice in open(choice) }
         .onChange(of: query) { _, query in
@@ -85,6 +86,21 @@ struct SettingsView: View {
         let page = SettingsPage.named(id)
         pageID = page.parent ?? page.id
         path = page.parent == nil ? [] : [page.id]
+    }
+
+    /// A page opened from a row on another page. Its Back button is ours rather than the stack's,
+    /// so that it has a tooltip and answers ⌘[.
+    private func subpage(_ page: SettingsPage) -> some View {
+        detail(page)
+            .navigationBarBackButtonHidden()
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
+                        if !path.isEmpty { path.removeLast() }
+                    }
+                    .keyboardShortcut("[", modifiers: .command)
+                }
+            }
     }
 
     private func detail(_ page: SettingsPage) -> some View {
