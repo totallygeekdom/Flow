@@ -170,11 +170,8 @@ struct LocalMediaView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let folder = state.folders.first(where: { $0.id == openFolderId }), !twoPane {
-                    Button { openFolderId = nil } label: { Label(folder.name, systemImage: "chevron.left") }
-                        .buttonStyle(.borderless)
-                        .font(.headline)
-                        .help("Back to all folders")
-                        .clickable()
+                    // Back is in the title bar.
+                    Text(folder.name).font(.title2.bold())
                 }
                 if showsFolders {
                     folderList(state)
@@ -220,6 +217,13 @@ struct LocalMediaView: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toolbar {
+            if openFolderId != nil && !twoPane {
+                ToolbarItem(placement: .navigation) {
+                    IconButton("Back to all folders", systemImage: "chevron.left") { openFolderId = nil }
+                }
+            }
         }
     }
 
@@ -323,8 +327,10 @@ struct LocalMediaView: View {
             .disabled(picked.isEmpty)
         }
         .clickable()
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .glassEffect()
         .padding()
-        .background(.regularMaterial)
     }
 
     private func play(_ files: [LocalFile], from index: Int, shuffle: Bool = false) {

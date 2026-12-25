@@ -139,6 +139,12 @@ struct PlayerSettingsPanel: View {
         case .main:
             mainRows
         case .quality:
+            // These are limits: a video without that quality plays the best it has below it.
+            Text("Highest quality to play")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
             ForEach(PlayerController.qualityOptions, id: \.self) { height in
                 PanelRow(title: "\(height)p", isChosen: controller.maxHeight == height) { controller.maxHeight = height }
             }
@@ -193,7 +199,8 @@ struct PlayerSettingsPanel: View {
     /// The first page is what you change most; every other Android setting is one step behind it.
     @ViewBuilder
     private var mainRows: some View {
-        PanelRow(title: "Quality", value: "\(controller.maxHeight)p", opensPage: true) { open(.quality) }
+        PanelRow(title: "Quality", value: controller.playingHeight > 0 ? "\(controller.playingHeight)p" : "Auto",
+                 opensPage: true) { open(.quality) }
         PanelRow(title: "Playback Speed", value: rateLabel(controller.rate), opensPage: true) { open(.speed) }
         if !controller.captionTracks.isEmpty {
             PanelRow(title: "Subtitles", value: controller.selectedCaption?.name ?? "Off", opensPage: true) {
