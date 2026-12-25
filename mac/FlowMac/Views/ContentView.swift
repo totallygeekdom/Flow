@@ -67,9 +67,6 @@ struct ContentView: View {
                     ToolbarSpacer(.fixed)
                     ToolbarItem { NotificationsButton() }
                 }
-                .navigationDestination(for: NotificationsRoute.self) { _ in
-                    NotificationsView().modifier(SwipeBackPage())
-                }
                 .navigationDestination(for: Video.self) { video in
                     VideoDetailView(video: video).modifier(SwipeBackPage(isVideo: true))
                 }
