@@ -12,6 +12,7 @@ extension SettingsPage {
             ContentSettings.hideWatchedShorts, ContentSettings.personalNotes, ContentSettings.videoNotes,
             ContentSettings.hideMembersOnly, ContentSettings.channelVideosTab, ContentSettings.showShorts,
             ContentSettings.channelShortsTab, ContentSettings.searchShorts, ContentSettings.shareWithoutText,
+            ContentSettings.sharedLinks,
             ContentSettings.exploreStart, ContentSettings.removeWatched,
         ] + LibrarySection.allCases.map(ContentSettings.shows)
     ) { ContentSettings() }
@@ -48,6 +49,8 @@ struct ContentSettings: View {
     static let showShorts = SettingInfo("Show Shorts", "Hide Shorts everywhere. Saved Shorts and history are kept.")
     static let channelShortsTab = SettingInfo("Shorts tab on channels", "Keep a channel's Shorts tab while Shorts are hidden")
     static let searchShorts = SettingInfo("Shorts in search", "Keep the Shorts chip in search while Shorts are hidden")
+    static let sharedLinks = SettingInfo("Shared links", "A video sent to Flow by a service, drop or the clipboard",
+                                         keywords: ["open link", "queue"])
     static let shareWithoutText = SettingInfo("Share links without text",
                                               "Share just the video link, without the “Check out this video” message")
     static let exploreStart = SettingInfo("Open Explore on", "The category Explore shows first")
@@ -73,6 +76,7 @@ struct ContentSettings: View {
     @AppStorage("channelShortsTabWhenHidden") private var channelShortsTab = false
     @AppStorage("searchShortsWhenHidden") private var searchShorts = false
     @AppStorage("shareWithoutText") private var shareWithoutText = false
+    @AppStorage("sharedLinkAction") private var sharedLinkAction = "ASK_WHILE_PLAYING"
     @AppStorage("exploreStartCategory") private var exploreStart = "LAST"
     @AppStorage("hideWatchedSuggestions") private var hideWatchedSuggestions = false
     @AppStorage("videoNotesEnabled") private var videoNotesEnabled = true
@@ -161,6 +165,11 @@ struct ContentSettings: View {
             }
             Section("Sharing") {
                 SettingToggle(Self.shareWithoutText, isOn: $shareWithoutText)
+                SettingPicker(Self.sharedLinks, selection: $sharedLinkAction) {
+                    Text("Play it").tag("PLAY")
+                    Text("Ask while something plays").tag("ASK_WHILE_PLAYING")
+                    Text("Always ask").tag("ALWAYS_ASK")
+                }
             }
             Section("Explore") {
                 SettingPicker(Self.exploreStart, selection: $exploreStart) {
