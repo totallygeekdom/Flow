@@ -58,9 +58,9 @@ struct SettingsView: View {
         }
         .environment(navigation)
         .backGesture(navigation)
-        .frame(minWidth: 700, idealWidth: 780, maxWidth: .infinity,
-               minHeight: 460, idealHeight: 600, maxHeight: .infinity)
-        .background(SettingsToolbarStyle())
+        .frame(minWidth: SettingsWindowStyle.minimumSize.width, idealWidth: 780, maxWidth: .infinity,
+               minHeight: SettingsWindowStyle.minimumSize.height, idealHeight: 600, maxHeight: .infinity)
+        .background(SettingsWindowStyle())
         .onAppear { choice = .page(pageID) }
         .onChange(of: choice) { _, choice in open(choice) }
         .onChange(of: query) { _, query in
@@ -121,6 +121,7 @@ struct SettingsView: View {
         ScrollViewReader { proxy in
             page.content()
                 .formStyle(.grouped)
+                .modifier(ReadableSettingsWidth())
                 .navigationTitle(page.title)
                 .environment(\.highlightedSetting, highlighted)
                 .task(id: highlighted) {
