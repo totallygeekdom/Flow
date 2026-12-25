@@ -400,22 +400,20 @@ struct PlaylistsView: View {
                 }
             }
         }
-        .pageChrome { page in
-            page.navigationTitle("Playlists")
-                .toolbar {
-                    IconButton("Import playlists", systemImage: "square.and.arrow.down") {
-                        let chosen = PlaylistFiles.choose()
-                        if !chosen.isEmpty { library.importPlaylists(chosen) }
-                    }
-                    IconButton("Export all playlists", systemImage: "square.and.arrow.up") {
-                        let files = library.exportablePlaylists
-                        guard let count = PlaylistFiles.saveAll(files) else { return }
-                        library.announce("Exported \(count) playlist\(count == 1 ? "" : "s")")
-                    }
-                    IconButton("New playlist", systemImage: "plus") { library.nameRequest = PlaylistNameRequest() }
-                    IconButton(compact ? "Show as grid" : "Show as list",
-                               systemImage: compact ? "square.grid.2x2" : "list.bullet") { compact.toggle() }
-                }
+        .navigationTitle("Playlists")
+        .toolbar {
+            IconButton("Import playlists", systemImage: "square.and.arrow.down") {
+                let chosen = PlaylistFiles.choose()
+                if !chosen.isEmpty { library.importPlaylists(chosen) }
+            }
+            IconButton("Export all playlists", systemImage: "square.and.arrow.up") {
+                let files = library.exportablePlaylists
+                guard let count = PlaylistFiles.saveAll(files) else { return }
+                library.announce("Exported \(count) playlist\(count == 1 ? "" : "s")")
+            }
+            IconButton("New playlist", systemImage: "plus") { library.nameRequest = PlaylistNameRequest() }
+            IconButton(compact ? "Show as grid" : "Show as list",
+                       systemImage: compact ? "square.grid.2x2" : "list.bullet") { compact.toggle() }
         }
         .confirmationDialog("Delete \"\(deleting?.name ?? "")\"?",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),

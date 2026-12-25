@@ -55,8 +55,6 @@ struct VideoDetailView: View {
     /// How deep this page sits in the navigation stack, to tell when it's been popped.
     @State private var pageDepth = Int.max
     @State private var pageID = UUID()
-    /// Set while another page is over this one and it's kept alive (see `PageStack`).
-    @Environment(\.isCovered) private var isCovered
     /// Up next loads with the video, so it only shows once this page's video is playing.
     private var related: [Video] {
         showRelated && playerController.info?.video.id == video.id ? library.visible(playerController.related) : []
@@ -116,18 +114,14 @@ struct VideoDetailView: View {
             guard playerController.errorMessage != nil, playerController.requestedID == video.id else { return }
             premiere = await SharedUpcoming.premiere(videoId: video.id)
         }
-        .background {
-            if !isCovered {
-                PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
-                           closePanel: { closeFullScreenPanel() })
-            }
-        }
+        .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
+                               closePanel: { closeFullScreenPanel() }))
         // Back on the page, comments and the description are under the video again.
         .onChange(of: appState.isVideoFullscreen) { _, full in
             if !full, panel == .comments || panel == .description || panel == .queue { panel = nil }
         }
         .pageSelection()
-        .pageChrome { $0.navigationTitle(displayTitle) }
+        .navigationTitle(displayTitle)
         // `.task(id:)` runs when the view appears and again if the id changes.
         .onChange(of: chatSource?.token, initial: true) { startChat() }
         .onChange(of: openedPanel == .liveChat) { _, open in chat.setVisible(open) }
@@ -171,17 +165,6 @@ struct VideoDetailView: View {
             pageDepth = appState.path.count
             hostDownloads()
         }
-        // A page kept alive doesn't disappear when covered, or appear again when uncovered.
-        .onChange(of: isCovered) { _, covered in
-            if covered {
-                leavePage()
-            } else {
-                startChat()
-                playerController.setPage(pageID, visible: true)
-                hostDownloads()
-                Task { await playerController.play(video) }
-            }
-        }
         // `onDisappear` only fires once the pop animation has finished, which left the mini
         // player missing for a moment after leaving. Notice the pop as soon as it starts.
         .onChange(of: appState.path.count) { _, count in
@@ -189,16 +172,14 @@ struct VideoDetailView: View {
             // Covered or popped, the panel closes rather than turning into a sheet.
             if count == pageDepth { hostDownloads() } else { leaveDownloads() }
         }
-        .onDisappear { leavePage() }
-    }
-
-    private func leavePage() {
-        chat.stop()
-        appState.setVideoFullscreen(false)
-        appState.isTheaterMode = false
-        leaveDownloads()
-        // Keeps playing in the mini player.
-        playerController.setPage(pageID, visible: false)
+        .onDisappear {
+            chat.stop()
+            appState.setVideoFullscreen(false)
+            appState.isTheaterMode = false
+            leaveDownloads()
+            // Keeps playing in the mini player.
+            playerController.setPage(pageID, visible: false)
+        }
     }
 
     /// Takes the download choices for this video while there's a column to put them in. A

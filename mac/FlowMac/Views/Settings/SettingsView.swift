@@ -115,14 +115,12 @@ struct SettingsView: View {
         detail(page)
             .modifier(SwipeBackPage())
             .navigationBarBackButtonHidden()
-            .pageChrome { page in
-                page.toolbar {
-                    ToolbarItem(placement: .navigation) {
-                        IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
-                            navigation.completeBack()
-                        }
-                        .keyboardShortcut("[", modifiers: .command)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
+                        navigation.completeBack()
                     }
+                    .keyboardShortcut("[", modifiers: .command)
                 }
             }
     }

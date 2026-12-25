@@ -56,7 +56,7 @@ struct SavedShortsView: View {
                 .padding()
             }
         }
-        .pageChrome { $0.navigationTitle(LibraryData.savedShortsName) }
+        .navigationTitle(LibraryData.savedShortsName)
     }
 }
 
@@ -195,22 +195,20 @@ struct HistoryView: View {
             .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .bottom) { undoBar }
-        .pageChrome { page in
-            page.navigationTitle("History")
-                .searchable(text: $query, prompt: "Search watch history")
-                .toolbar {
-                    Menu {
-                        if shortsEnabled {
-                            Button("Delete Shorts from History") { confirmingShorts = true }
-                                .disabled(!library.data.history.contains { $0.video.isShort == true })
-                        }
-                        Button("Clear All", role: .destructive) { confirmingClear = true }
-                            .disabled(library.data.history.isEmpty)
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .tooltip("More options")
+        .navigationTitle("History")
+        .searchable(text: $query, prompt: "Search watch history")
+        .toolbar {
+            Menu {
+                if shortsEnabled {
+                    Button("Delete Shorts from History") { confirmingShorts = true }
+                        .disabled(!library.data.history.contains { $0.video.isShort == true })
                 }
+                Button("Clear All", role: .destructive) { confirmingClear = true }
+                    .disabled(library.data.history.isEmpty)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .tooltip("More options")
         }
         .confirmationDialog("Clear watch history?", isPresented: $confirmingClear) {
             Button("Clear", role: .destructive) {
