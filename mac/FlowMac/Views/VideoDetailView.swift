@@ -1,6 +1,7 @@
 import AVFoundation
 import SwiftUI
 import FlowCore
+import os
 
 /// The video page, laid out like YouTube's website: the player, title, channel, buttons,
 /// description and comments in a wide column, and the queue, chapters and related videos beside
@@ -406,6 +407,10 @@ struct VideoDetailView: View {
     }
 
     private func togglePanel(_ wanted: VideoPanel) {
+        // For a first press of Comments that showed nothing: was the click lost, or was the
+        // panel already set? `log show --predicate 'category == "panels"' --last 1h`
+        Logger(subsystem: "io.github.aedev.flow.mac", category: "panels").notice(
+            "toggle \(String(describing: wanted), privacy: .public), was \(String(describing: panel), privacy: .public), showing \(String(describing: openedPanel), privacy: .public), full \(appState.isVideoFullscreen)")
         panel = panel == wanted ? nil : wanted
     }
 

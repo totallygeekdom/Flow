@@ -250,7 +250,7 @@ struct PlayerOverlay: View {
 
     /// Panels and settings. Android's other top bar buttons are in the More menu.
     private var fullScreenButtons: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 4) {
             if captionsButton, !controller.captionTracks.isEmpty { captionsToggle }
             if commentsButton, let openComments {
                 IconButton("Comments", systemImage: "text.bubble", action: openComments)
@@ -279,6 +279,8 @@ struct PlayerOverlay: View {
             IconButton("Player Settings", systemImage: "gearshape") { openSettings(.main) }
             fullScreenMoreMenu
         }
+        // A click just beside a small symbol used to go to the video behind the bar.
+        .buttonStyle(BarSymbolStyle())
         .popover(isPresented: $showsSettings) { settingsPopover }
     }
 
@@ -882,6 +884,16 @@ extension View {
         } else {
             background(.ultraThinMaterial, in: shape)
         }
+    }
+}
+
+/// A symbol in the full screen bar, clickable over a square as big as the transport buttons'.
+private struct BarSymbolStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(minWidth: 28, minHeight: 32)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
