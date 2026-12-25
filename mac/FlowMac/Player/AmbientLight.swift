@@ -92,6 +92,10 @@ private final class AmbientView: NSView {
         }
     }
 
+    // Names of the animations, not settings.
+    private static let fade = "contents"
+    private static let appearance = "appear"
+
     func stop() {
         task?.cancel()
         task = nil
@@ -120,13 +124,13 @@ private final class AmbientView: NSView {
             fade.fromValue = old
             fade.toValue = image
             fade.duration = interval
-            layer.add(fade, forKey: "contents")
+            layer.add(fade, forKey: Self.fade)
         } else {
             // The first picture fades in where it will stay.
             let appear = CABasicAnimation(keyPath: "opacity")
             appear.fromValue = 0
             appear.duration = 0.3
-            layer.add(appear, forKey: "appear")
+            layer.add(appear, forKey: Self.appearance)
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
