@@ -249,7 +249,9 @@ struct LibraryView: View {
 
     private func row<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: 14) { content() }
+            // Not lazy: a lazy row takes its height from its first cards, and a later card with a
+            // longer title would have its picture shrunk to fit. A shelf holds 20 at most.
+            HStack(alignment: .top, spacing: 14) { content() }
         }
         .pageRow()
     }
