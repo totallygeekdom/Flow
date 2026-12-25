@@ -17,7 +17,22 @@ final class AppState {
     var homeReselects = 0
     let search = SearchModel()
     /// The pages pushed on top of the current section (videos, channels).
-    var path = NavigationPath()
+    var path = NavigationPath() {
+        // Before the screen changes, so the page being left is still the one showing.
+        willSet {
+            if newValue.count > path.count { pageImages[path.count] = capturePage?() }
+        }
+        // Only the pages still behind you, and not so many that they fill memory.
+        didSet {
+            pageImages = pageImages.filter { $0.key < path.count && $0.key >= path.count - 8 }
+        }
+    }
+    /// Pictures of the pages behind the current one, by how deep each was.
+    @ObservationIgnored private var pageImages: [Int: NSImage] = [:]
+    /// Set by `PageCamera`, which knows where the pages are in the window.
+    @ObservationIgnored var capturePage: (() -> NSImage?)?
+    /// What "back" returns to, as it looked when you left it.
+    var pageBelow: NSImage? { pageImages[path.count - 1] }
     /// Theater mode hides the sidebar and video details so the player fills the window.
     var isTheaterMode = false
 
