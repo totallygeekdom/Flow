@@ -45,7 +45,10 @@ struct VideoDetailView: View {
     @State private var hasRoomBeside = false
     /// Scrolled away from the top, so the title bar has the page under it.
     @State private var scrolled = false
-    /// The page's size, kept for the length of a live resize; nil otherwise.
+    /// While the window's edge is dragged, the description, comments and Up next change width
+    /// only in steps, as laying their text out at every width can't keep up.
+    @State private var resizing = false
+    /// For comparing only (`videoPageResize` = "hold"): the whole page's size, kept for a drag.
     @State private var heldSize: CGSize?
     @State private var lastSize = SizeBox()
     @State private var comments = CommentsStore()
@@ -83,11 +86,12 @@ struct VideoDetailView: View {
                 hostDownloads()
             }
         }
-        // Laying this page out again at every step of a resize can't keep up, so it holds its
-        // layout while the window's edge is dragged and reflows once, on release.
-        .background(LiveResize { resizing in
-            let holds = UserDefaults.standard.object(forKey: "holdPageWhileResizing") as? Bool ?? true
-            heldSize = resizing && holds ? lastSize.value : nil
+        // The video, title, buttons and columns follow every step of a resize. `videoPageResize`
+        // can be "live" (everything follows) or "hold" (nothing does), to compare.
+        .background(LiveResize { dragging in
+            let mode = UserDefaults.standard.string(forKey: "videoPageResize")
+            resizing = dragging && mode != "live" && mode != "hold"
+            heldSize = dragging && mode == "hold" ? lastSize.value : nil
         })
         // Download, from this page's buttons, opens beside the video. Opening another panel or
         // closing this one puts the choices away.
@@ -250,7 +254,9 @@ struct VideoDetailView: View {
                         if hasSide {
                             // As on the website, the queue and panels are about as tall as the video.
                             let panelHeight = max(min(mainWidth * 9 / 16, size.height - 150), 400)
-                            VStack(spacing: 12) { sideContent(asGrid: false, panelHeight: panelHeight) }
+                            VStack(spacing: 12) {
+                                sideContent(asGrid: false, panelHeight: panelHeight, listWidth: stepped(sideWidth))
+                            }
                                 .frame(width: sideWidth)
                                 .id("panel")
                         }
@@ -293,11 +299,12 @@ struct VideoDetailView: View {
             }
             titleAndActions(width: mainWidth, openCollaborators: wide ? { panel = .collaborators } : nil)
             descriptionBox
+                .frame(width: stepped(mainWidth))
             if let chatSource, openedPanel != .liveChat {
                 chatCard(isReplay: chatSource.isReplay)
             }
             if !wide {
-                sideContent(asGrid: width >= 600, panelHeight: nil)
+                sideContent(asGrid: width >= 600, panelHeight: nil, listWidth: stepped(mainWidth))
             }
             if showsComments {
                 Group {
@@ -307,6 +314,7 @@ struct VideoDetailView: View {
                         commentsSection
                     }
                 }
+                .frame(width: stepped(mainWidth), alignment: .leading)
                 .id("comments")
             } else if commentsEnabled, playerController.info?.video.id == video.id,
                       playerController.commentsTurnedOff {
@@ -441,7 +449,7 @@ struct VideoDetailView: View {
     /// The open panel, or the queue when none is, with related videos below. In one column
     /// ([panelHeight] nil) the queue stays where it is.
     @ViewBuilder
-    private func sideContent(asGrid: Bool, panelHeight: CGFloat?) -> some View {
+    private func sideContent(asGrid: Bool, panelHeight: CGFloat?, listWidth: CGFloat?) -> some View {
         if openedPanel == nil || panelHeight == nil {
             QueueColumn(height: panelHeight ?? 400)
         }
@@ -452,6 +460,13 @@ struct VideoDetailView: View {
                 .glassEffect(.regular, in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
         }
         upNext(asGrid: asGrid)
+            .frame(width: listWidth)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The widest step that fits, during a resize; nil, so the column's own width, otherwise.
+    private func stepped(_ width: CGFloat) -> CGFloat? {
+        resizing ? (width / 40).rounded(.down) * 40 : nil
     }
 
     @ViewBuilder
