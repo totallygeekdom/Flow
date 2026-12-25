@@ -46,7 +46,9 @@ struct FlowMacApp: App {
                 .environment(downloads)
                 .environment(notifications)
                 .task { await notifications.keepChecking() }
+                .task { await AutoBackup.keepRunning(library) }
                 .modifier(OpenedFromOutside(appState: appState, player: playerController, library: library))
+                .modifier(FirstRunSetup(library: library, player: playerController, notifications: notifications))
                 .task { AppTheme.apply() }
                 .task { Language.apply() }
                 .wellbeing(playerController)

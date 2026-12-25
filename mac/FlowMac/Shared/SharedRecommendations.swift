@@ -81,6 +81,14 @@ enum SharedRecommendations {
         try await started().setTopicBlocked(topic: topic, blocked: blocked)
     }
 
+    static func needsOnboarding() async throws -> Bool {
+        try await started().needsOnboarding().boolValue
+    }
+
+    static func completeOnboarding(_ topics: [String]) async throws {
+        try await started().completeOnboarding(topics: topics)
+    }
+
     static func totalInteractions() async throws -> Int {
         Int(try await started().totalInteractions().int32Value)
     }
