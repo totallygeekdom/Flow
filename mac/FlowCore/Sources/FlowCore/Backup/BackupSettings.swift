@@ -109,6 +109,7 @@ public enum BackupSettings {
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
         "listeningWindowOnTop", "listeningWindowShowsQueue", // the Mac's own floating listening window
+        "videoPageResize",   // a Mac-only switch for comparing how the video page resizes
         "settingsPage",      // the Settings page you were last on
         "keepPagesAlive",    // the Mac's trial of keeping covered pages loaded
         // Device-only on Android, never in its backups.

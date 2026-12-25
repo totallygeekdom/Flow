@@ -45,6 +45,12 @@ struct VideoDetailView: View {
     @State private var hasRoomBeside = false
     /// Scrolled away from the top, so the title bar has the page under it.
     @State private var scrolled = false
+    /// While the window's edge is dragged, the description, comments and Up next change width
+    /// only in steps, as laying their text out at every width can't keep up.
+    @State private var resizing = false
+    /// For comparing only (`videoPageResize` = "hold"): the whole page's size, kept for a drag.
+    @State private var heldSize: CGSize?
+    @State private var lastSize = SizeBox()
     @State private var comments = CommentsStore()
     /// How deep this page sits in the navigation stack, to tell when it's been popped.
     @State private var pageDepth = Int.max
@@ -67,11 +73,12 @@ struct VideoDetailView: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let _ = lastSize.value = geometry.size
             Group {
                 if appState.isVideoFullscreen {
                     fullScreen(height: geometry.size.height)
                 } else {
-                    page(size: geometry.size, titleBar: geometry.safeAreaInsets.top)
+                    page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
                 }
             }
             .onChange(of: geometry.size.width >= 840 && !appState.isVideoFullscreen, initial: true) { _, room in
@@ -79,6 +86,13 @@ struct VideoDetailView: View {
                 hostDownloads()
             }
         }
+        // The video, title, buttons and columns follow every step of a resize. `videoPageResize`
+        // can be "live" (everything follows) or "hold" (nothing does), to compare.
+        .background(LiveResize { dragging in
+            let mode = UserDefaults.standard.string(forKey: "videoPageResize")
+            resizing = dragging && mode != "live" && mode != "hold"
+            heldSize = dragging && mode == "hold" ? lastSize.value : nil
+        })
         // Download, from this page's buttons, opens beside the video. Opening another panel or
         // closing this one puts the choices away.
         .onChange(of: downloads.sheetVideo?.id) { _, id in
@@ -240,13 +254,18 @@ struct VideoDetailView: View {
                         if hasSide {
                             // As on the website, the queue and panels are about as tall as the video.
                             let panelHeight = max(min(mainWidth * 9 / 16, size.height - 150), 400)
-                            VStack(spacing: 12) { sideContent(asGrid: false, panelHeight: panelHeight) }
+                            VStack(spacing: 12) {
+                                sideContent(asGrid: false, panelHeight: panelHeight, listWidth: stepped(sideWidth))
+                            }
                                 .frame(width: sideWidth)
                                 .id("panel")
                         }
                     }
                     .padding(20)
                 }
+                // Held, it keeps its width whatever the window does, clipped or with room spare.
+                .frame(width: heldSize?.width)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             }
             // The page runs on behind a see-through title bar, so the glow carries up into it.
             // Once scrolled, a blur of our own keeps the title readable: the hidden toolbar
@@ -280,11 +299,12 @@ struct VideoDetailView: View {
             }
             titleAndActions(width: mainWidth, openCollaborators: wide ? { panel = .collaborators } : nil)
             descriptionBox
+                .frame(width: stepped(mainWidth))
             if let chatSource, openedPanel != .liveChat {
                 chatCard(isReplay: chatSource.isReplay)
             }
             if !wide {
-                sideContent(asGrid: width >= 600, panelHeight: nil)
+                sideContent(asGrid: width >= 600, panelHeight: nil, listWidth: stepped(mainWidth))
             }
             if showsComments {
                 Group {
@@ -294,6 +314,7 @@ struct VideoDetailView: View {
                         commentsSection
                     }
                 }
+                .frame(width: stepped(mainWidth), alignment: .leading)
                 .id("comments")
             } else if commentsEnabled, playerController.info?.video.id == video.id,
                       playerController.commentsTurnedOff {
@@ -428,7 +449,7 @@ struct VideoDetailView: View {
     /// The open panel, or the queue when none is, with related videos below. In one column
     /// ([panelHeight] nil) the queue stays where it is.
     @ViewBuilder
-    private func sideContent(asGrid: Bool, panelHeight: CGFloat?) -> some View {
+    private func sideContent(asGrid: Bool, panelHeight: CGFloat?, listWidth: CGFloat?) -> some View {
         if openedPanel == nil || panelHeight == nil {
             QueueColumn(height: panelHeight ?? 400)
         }
@@ -439,6 +460,13 @@ struct VideoDetailView: View {
                 .glassEffect(.regular, in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
         }
         upNext(asGrid: asGrid)
+            .frame(width: listWidth)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The widest step that fits, during a resize; nil, so the column's own width, otherwise.
+    private func stepped(_ width: CGFloat) -> CGFloat? {
+        resizing ? (width / 40).rounded(.down) * 40 : nil
     }
 
     @ViewBuilder
@@ -855,6 +883,33 @@ struct VideoDetailView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// The last size seen, without redrawing anything when it changes.
+private final class SizeBox {
+    var value = CGSize.zero
+}
+
+/// Told when a drag that resizes the window (or a column) begins and ends.
+private struct LiveResize: NSViewRepresentable {
+    let changed: (Bool) -> Void
+
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+    func updateNSView(_ view: Watcher, context: Context) { view.changed = changed }
+
+    final class Watcher: NSView {
+        var changed: ((Bool) -> Void)?
+
+        override func viewWillStartLiveResize() {
+            super.viewWillStartLiveResize()
+            changed?(true)
+        }
+
+        override func viewDidEndLiveResize() {
+            super.viewDidEndLiveResize()
+            changed?(false)
         }
     }
 }

@@ -8,9 +8,10 @@ import FlowCore
 ///
 /// Not the same as `MiniPlayer`, the video in the corner of the main window.
 ///
-/// It's an AppKit window rather than a SwiftUI `Window` scene: it has no title bar, draws its own
-/// rounded translucent background and window buttons, has two sizes it snaps between when
-/// dragged (as Apple's does), and grows downwards for the queue.
+/// It's an AppKit window rather than a SwiftUI `Window` scene. macOS draws its window buttons,
+/// rounded corners and shadow; they sit where Apple's do because the window has an empty toolbar,
+/// and the "…" and glass capsule are a title bar accessory beside them so they take clicks. It
+/// has two sizes it snaps between when dragged, and grows downwards for the queue.
 @MainActor
 final class ListeningWindow: NSObject, NSWindowDelegate {
     static let shared = ListeningWindow()
@@ -18,9 +19,15 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     static let smallWidth: CGFloat = 372
     static let largeWidth: CGFloat = 480
     static let largeKey = "listeningWindowLarge"
+    static let smallHeight: CGFloat = 154
+    /// The large size is the video's 16:9 picture.
+    static let largeHeight = largeWidth * 9 / 16
 
-    /// The panel's contents with the app's models in them; set once at launch.
-    var content: (() -> AnyView)?
+    /// The panel's contents, or the controls in its title bar, with the app's models in them;
+    /// set once at launch.
+    var content: ((_ inTitlebar: Bool) -> AnyView)?
+    /// What the panel and its title bar controls both need to know.
+    let state = ListeningPanelState()
 
     private var window: PanelWindow?
     private var isOpen = false
@@ -28,6 +35,13 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     private var hidden: [NSWindow] = []
     /// The video whose page was showing when the panel opened.
     private var pageVideoID: String?
+    /// The animation from one size to the other, while it runs, and what steps it.
+    private var settle: (from: CGFloat, to: CGFloat, below: CGFloat, start: CFTimeInterval)?
+    private var link: CADisplayLink?
+    /// The window as it was when the edge being dragged was picked up.
+    private var drag: (size: NSSize, progress: CGFloat)?
+    /// False until the window has taken its first size, which shouldn't be animated.
+    private var hasFitted = false
 
     func open(player: PlayerController, appState: AppState) {
         // Shorts have their own player, and there's nothing to listen to with nothing loaded.
@@ -49,10 +63,10 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         let panel = window ?? makeWindow()
         window = panel
         panel.onClose = { [weak self] in self?.close(player: player, appState: appState) }
-        let host = NSHostingView(rootView: content())
-        // The window's size is set by `fit`, not by the hosting view.
-        host.sizingOptions = []
-        panel.contentView = host
+        state.reset()
+        state.progress = UserDefaults.standard.bool(forKey: Self.largeKey) ? 1 : 0
+        hasFitted = false
+        fill(panel, with: content)
         panel.makeKeyAndOrderFront(nil)
         hidden.forEach(putAway)
     }
@@ -61,6 +75,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     func close(player: PlayerController, appState: AppState) {
         guard isOpen else { return }
         isOpen = false
+        stopSettling()
         player.setSoundOnly(false)
         let windows = hidden
         hidden = []
@@ -74,44 +89,172 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         window?.orderOut(nil)
         // Later: this may be running inside one of the panel's own buttons.
         Task {
-            if !isOpen { window?.contentView = nil }
+            guard !isOpen, let window else { return }
+            window.contentView = nil
+            while !window.titlebarAccessoryViewControllers.isEmpty {
+                window.removeTitlebarAccessoryViewController(at: 0)
+            }
         }
     }
 
-    func minimise() { window?.miniaturize(nil) }
+    /// The window buttons only show under the pointer.
+    func showButtons(_ show: Bool) {
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton] {
+            window?.standardWindowButton(button)?.isHidden = !show
+        }
+    }
+
+    /// The see-through grey with the panel on it, and the controls in the title bar.
+    private func fill(_ panel: PanelWindow, with content: (Bool) -> AnyView) {
+        let blur = NSVisualEffectView()
+        blur.material = .hudWindow
+        blur.blendingMode = .behindWindow
+        blur.state = .active
+        blur.frame = NSRect(origin: .zero, size: panel.frame.size)
+        let host = NSHostingView(rootView: content(false))
+        // The window's size is set by `fit`, not by the hosting view, and the panel goes up
+        // under the title bar.
+        host.sizingOptions = []
+        host.safeAreaRegions = []
+        host.frame = blur.bounds
+        host.autoresizingMask = [.width, .height]
+        blur.addSubview(host)
+        // Geometry, not hit testing: the pointer over the title bar is still over the panel.
+        blur.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                            owner: panel, userInfo: nil))
+        panel.onHover = { [weak self] over in self?.state.isHovering = over }
+        panel.contentView = blur
+
+        let controls = NSTitlebarAccessoryViewController()
+        controls.layoutAttribute = .trailing
+        let bar = NSHostingView(rootView: content(true))
+        bar.sizingOptions = []
+        bar.safeAreaRegions = []
+        bar.frame = NSRect(x: 0, y: 0, width: 192, height: 52)
+        controls.view = bar
+        panel.addTitlebarAccessoryViewController(controls)
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        window?.onClose?()
+        return false
+    }
+
+    func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool { false }
 
     func setOnTop(_ onTop: Bool) { window?.level = onTop ? .floating : .normal }
 
-    /// Dragging an edge switches between the two sizes, with nothing in between.
+    // MARK: Size
+
+    /// While an edge is dragged the window follows it between the two sizes, the layouts fading
+    /// into each other; letting go settles on the nearer one.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
-        let size = sender.frame.size
-        let large = UserDefaults.standard.bool(forKey: Self.largeKey)
-        let grew = frameSize.width > size.width + 24 || frameSize.height > size.height + 24
-        let shrank = frameSize.width < size.width - 24 || frameSize.height < size.height - 24
-        if !large, grew { UserDefaults.standard.set(true, forKey: Self.largeKey) }
-        if large, shrank { UserDefaults.standard.set(false, forKey: Self.largeKey) }
-        return size
+        guard let drag else { return sender.frame.size }
+        // Both measured from where the drag began, so the side that isn't being pulled reads as
+        // no movement. Measured from the current size, the two took turns and the window shook.
+        let across = (frameSize.width - drag.size.width) / (Self.largeWidth - Self.smallWidth)
+        let down = (frameSize.height - drag.size.height) / (Self.largeHeight - Self.smallHeight)
+        let moved = abs(across) > abs(down) ? across : down
+        state.progress = min(max(drag.progress + moved, 0), 1)
+        let player = Self.playerSize(at: state.progress)
+        // Whatever is open under the player keeps its height.
+        let below = drag.size.height - Self.playerSize(at: drag.progress).height
+        return NSSize(width: player.width, height: player.height + below)
     }
 
-    /// Matches the window to its contents, keeping the top edge where it is.
+    func windowWillStartLiveResize(_ notification: Notification) {
+        guard let window else { return }
+        stopSettling()
+        drag = (window.frame.size, state.progress)
+        state.isResizing = true
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) {
+        drag = nil
+        state.isResizing = false
+        setLarge(state.progress > 0.5)
+    }
+
+    /// The player part of the window, part way between small (0) and large (1).
+    static func playerSize(at progress: CGFloat) -> CGSize {
+        CGSize(width: smallWidth + (largeWidth - smallWidth) * progress,
+               height: smallHeight + (largeHeight - smallHeight) * progress)
+    }
+
+    /// Animates to one of the two sizes. Stepped here, once for each frame the screen draws, so
+    /// the window and the layout move together.
+    func setLarge(_ large: Bool) {
+        UserDefaults.standard.set(large, forKey: Self.largeKey)
+        stopSettling()
+        let from = state.progress
+        let to: CGFloat = large ? 1 : 0
+        guard from != to, let window, let view = window.contentView else { return }
+        let below = window.frame.height - Self.playerSize(at: from).height
+        settle = (from, to, below, CACurrentMediaTime())
+        let link = view.displayLink(target: self, selector: #selector(step(_:)))
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func step(_ link: CADisplayLink) {
+        guard let settle else { return stopSettling() }
+        let t = CGFloat(min(max((link.targetTimestamp - settle.start) / 0.28, 0), 1))
+        // Ease out: quick off the mark, gentle into place.
+        state.progress = settle.from + (settle.to - settle.from) * (1 - pow(1 - t, 3))
+        let player = Self.playerSize(at: state.progress)
+        setSize(NSSize(width: player.width, height: player.height + settle.below))
+        if t >= 1 { stopSettling() }
+    }
+
+    private func stopSettling() {
+        link?.invalidate()
+        link = nil
+        settle = nil
+    }
+
+    /// Matches the window to its contents when something opens or closes under the player.
     func fit(_ size: CGSize) {
-        guard let window, size.height > 0, window.frame.size != size else { return }
+        // During a drag or an animation the window leads and the contents follow.
+        guard let window, settle == nil, !state.isResizing, size.height > 0,
+              abs(window.frame.width - size.width) > 0.5 || abs(window.frame.height - size.height) > 0.5 else { return }
+        setSize(size, animated: hasFitted)
+        hasFitted = true
+    }
+
+    /// Keeps the top edge where it is.
+    private func setSize(_ size: NSSize, animated: Bool = false) {
+        guard let window else { return }
         let frame = NSRect(x: window.frame.minX, y: window.frame.maxY - size.height,
                            width: size.width, height: size.height)
-        window.setFrame(frame, display: true)
-        window.invalidateShadow()
+        guard animated else {
+            window.setFrame(frame, display: true)
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.25
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            window.animator().setFrame(frame, display: true)
+        }
     }
 
     private func makeWindow() -> PanelWindow {
-        let window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: 372, height: 156),
-                                 styleMask: [.borderless, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        let window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: Self.smallWidth, height: 154),
+                                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                                 backing: .buffered, defer: false)
         window.delegate = self
         window.title = "Mini Player"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.toolbar = NSToolbar()
+        window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = true
         window.appearance = NSAppearance(named: .darkAqua)
+        // Close and minimise only.
+        window.collectionBehavior = [.fullScreenNone]
+        window.standardWindowButton(.zoomButton)?.isHidden = true
+        window.standardWindowButton(.closeButton)?.toolTip = "Close and Return to Flow"
+        window.standardWindowButton(.miniaturizeButton)?.toolTip = "Minimize"
         window.center()
         // Comes back where you left it.
         window.setFrameAutosaveName("listening")
@@ -140,12 +283,33 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         }
     }
 
-    /// A borderless window can't take the keyboard or close with ⌘W unless it says so.
     private final class PanelWindow: NSWindow {
         var onClose: (() -> Void)?
-        override var canBecomeKey: Bool { true }
-        override var canBecomeMain: Bool { true }
-        override func performClose(_ sender: Any?) { onClose?() }
+        var onHover: ((Bool) -> Void)?
+        override func mouseEntered(with event: NSEvent) { onHover?(true) }
+        override func mouseExited(with event: NSEvent) { onHover?(false) }
+    }
+}
+
+@MainActor
+@Observable
+final class ListeningPanelState {
+    var isHovering = false
+    var showsTranscript = false
+    var showsVolume = false
+    var showsSleepTimer = false
+    var showsShare = false
+    /// 0 small, 1 large, in between while being resized.
+    var progress: CGFloat = 0
+    /// An edge is being dragged.
+    var isResizing = false
+
+    /// Under the pointer, or while something opened from a control is still up.
+    var showsControls: Bool { !isResizing && (isHovering || showsVolume || showsSleepTimer || showsShare) }
+
+    func reset() {
+        (isHovering, showsTranscript, showsVolume, showsSleepTimer, showsShare) = (false, false, false, false, false)
+        isResizing = false
     }
 }
 
@@ -155,41 +319,73 @@ struct ListeningWindowView: View {
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
-    @AppStorage(ListeningWindow.largeKey) private var isLarge = false
     @AppStorage("listeningWindowShowsQueue") private var showsQueue = false
     @AppStorage("listeningWindowOnTop") private var onTop = false
-    @State private var showsTranscript = false
-    @State private var isHovering = false
-    @State private var showsVolume = false
-    @State private var showsSleepTimer = false
-    @State private var showsShare = false
+    /// Which half this is: the controls in the title bar, or the panel.
+    private let inTitlebar: Bool
 
+    /// Written out because the private properties would make the automatic one private.
+    init(inTitlebar: Bool) {
+        self.inTitlebar = inTitlebar
+    }
+
+    private var state: ListeningPanelState { ListeningWindow.shared.state }
     private var video: Video? { controller.info?.video ?? controller.nowPlaying }
     private var hasQueue: Bool { controller.queue.isVisible }
-    private var showsControls: Bool { isHovering || showsVolume || showsSleepTimer || showsShare }
-    private var width: CGFloat { isLarge ? ListeningWindow.largeWidth : ListeningWindow.smallWidth }
+    private var showsControls: Bool { state.showsControls }
+    private var isLarge: Bool { state.progress > 0.5 }
+    private var playerSize: CGSize { ListeningWindow.playerSize(at: state.progress) }
+    private var width: CGFloat { playerSize.width }
+    /// The video's picture, loaded once for both sizes so changing size never blanks it.
+    @State private var picture: NSImage?
     private var drawer: Drawer? {
-        if showsTranscript, !controller.captionTracks.isEmpty { return .transcript }
+        if state.showsTranscript, !controller.captionTracks.isEmpty { return .transcript }
         return showsQueue && hasQueue ? .queue : nil
     }
 
     var body: some View {
+        if inTitlebar { titlebarControls } else { panel }
+    }
+
+    /// Beside the window buttons: "…" (the large size has it lower down) and the capsule.
+    private var titlebarControls: some View {
+        HStack(spacing: 8) {
+            if showsControls {
+                if !isLarge { moreMenu }
+                capsule
+            }
+        }
+        .padding(.trailing, 8)
+        .frame(width: 192, height: 52, alignment: .trailing)
+        .disabled(AppLock.shared.locked)
+    }
+
+    private var panel: some View {
         VStack(spacing: 0) {
-            if isLarge { largePlayer } else { smallPlayer }
+            // Both layouts while part way, fading into each other.
+            ZStack(alignment: .top) {
+                if state.progress < 1 {
+                    smallPlayer
+                        .frame(height: ListeningWindow.smallHeight, alignment: .top)
+                        .opacity(1 - state.progress)
+                }
+                if state.progress > 0 {
+                    largePlayer.opacity(state.progress)
+                }
+            }
+            .frame(width: playerSize.width, height: playerSize.height, alignment: .top)
+            .clipped()
             if let video {
                 switch drawer {
                 case .queue: ListeningQueue()
-                case .transcript: TranscriptPanel(video: video) { showsTranscript = false }.frame(height: 420)
+                case .transcript: TranscriptPanel(video: video) { state.showsTranscript = false }.frame(height: 420)
                 case nil: EmptyView()
                 }
             }
         }
         .frame(width: width)
-        .background(TranslucentBackground())
-        .clipShape(.rect(cornerRadius: TranslucentBackground.radius, style: .continuous))
         // Drags the panel by any part that isn't a control.
         .gesture(WindowDragGesture())
-        .onHover { isHovering = $0 }
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { ListeningWindow.shared.fit($0) }
         .frame(maxHeight: .infinity, alignment: .top)
@@ -197,6 +393,14 @@ struct ListeningWindowView: View {
         // What was removed, with its Undo: the main window's banners can't be seen from here.
         .overlay { PlayerNoticeBanner() }
         .overlay(alignment: .bottom) { ActionToastView() }
+        .task(id: video?.thumbnailURL) {
+            guard let url = video?.thumbnailURL,
+                  let (data, _) = try? await URLSession.shared.data(from: url), !Task.isCancelled else { return }
+            picture = NSImage(data: data)
+        }
+        // The queue emptied: its list closes with it.
+        .onChange(of: hasQueue) { if !hasQueue { showsQueue = false } }
+        .onChange(of: showsControls, initial: true) { ListeningWindow.shared.showButtons(showsControls) }
         .onChange(of: onTop, initial: true) { ListeningWindow.shared.setOnTop(onTop) }
         // Anything that sends the main window somewhere (a link, a notification, a menu) shows it.
         .onChange(of: appState.path.count) { leave() }
@@ -216,17 +420,13 @@ struct ListeningWindowView: View {
 
     private var smallPlayer: some View {
         VStack(spacing: 6) {
-            // The pointer swaps what's playing for the window's buttons, as Apple Music does.
+            // The pointer swaps what's playing for the window buttons and the title bar
+            // controls, as Apple Music does.
             Group {
-                if showsControls {
-                    HStack(spacing: 8) {
-                        windowButtons
-                        Spacer()
-                        moreMenu
-                        capsule
-                    }
-                } else if let video {
+                if !showsControls, let video {
                     nowPlaying(video)
+                } else {
+                    Color.clear
                 }
             }
             .frame(height: 42)
@@ -241,7 +441,7 @@ struct ListeningWindowView: View {
 
     private func nowPlaying(_ video: Video) -> some View {
         HStack(spacing: 10) {
-            Picture(url: video.thumbnailURL)
+            Picture(image: picture)
                 .frame(width: 42, height: 42)
                 .overlay { if controller.isLoading { ProgressView().controlSize(.small) } }
                 .clipShape(.rect(cornerRadius: 7, style: .continuous))
@@ -259,12 +459,12 @@ struct ListeningWindowView: View {
 
     /// The picture alone; under the pointer, the controls on a picture blurred towards the bottom.
     private var largePlayer: some View {
-        Picture(url: video?.thumbnailURL)
-            .frame(width: width, height: width * 9 / 16)
+        Picture(image: picture)
+            .frame(width: playerSize.width, height: playerSize.height)
             .overlay {
                 if showsControls {
                     // A second, blurred copy, faded in from the middle down: no hard edge.
-                    Picture(url: video?.thumbnailURL)
+                    Picture(image: picture)
                         .blur(radius: 24, opaque: true)
                         .overlay(Color.black.opacity(0.3))
                         .mask(LinearGradient(stops: [.init(color: .clear, location: 0.15),
@@ -273,16 +473,6 @@ struct ListeningWindowView: View {
                 }
             }
             .overlay { if controller.isLoading { ProgressView() } }
-            .overlay(alignment: .top) {
-                if showsControls {
-                    HStack {
-                        windowButtons
-                        Spacer()
-                        capsule
-                    }
-                    .padding(12)
-                }
-            }
             .overlay(alignment: .bottom) {
                 if showsControls, let video {
                     VStack(spacing: 6) {
@@ -324,47 +514,25 @@ struct ListeningWindowView: View {
         }
     }
 
-    private var windowButtons: some View {
-        HStack(spacing: 8) {
-            trafficLight(.red, "xmark", "Close and Return to Flow") { leave() }
-            trafficLight(.yellow, "minus", "Minimize") { ListeningWindow.shared.minimise() }
-            trafficLight(.green, "arrow.up.left.and.arrow.down.right", "Back to Flow") { leave() }
-        }
-    }
-
     /// Transcript (Apple's lyrics), queue and volume in one piece of glass.
     private var capsule: some View {
         HStack(spacing: 4) {
             capsuleButton(controller.captionTracks.isEmpty ? "No Transcript" : "Transcript",
                           "quote.bubble", isOn: drawer == .transcript) {
-                showsTranscript.toggle()
+                state.showsTranscript.toggle()
             }
             .disabled(controller.captionTracks.isEmpty)
-            capsuleButton(!hasQueue ? "No Queue" : drawer == .queue ? "Hide Queue" : "Show Queue",
-                          "list.bullet", isOn: drawer == .queue) {
-                showsQueue = drawer != .queue
-                showsTranscript = false
+            if hasQueue {
+                capsuleButton(drawer == .queue ? "Hide Queue" : "Show Queue", "list.bullet", isOn: drawer == .queue) {
+                    showsQueue = drawer != .queue
+                    state.showsTranscript = false
+                }
             }
-            .disabled(!hasQueue)
-            capsuleButton("Volume", "speaker.wave.2.fill", isOn: showsVolume) { showsVolume.toggle() }
-                .popover(isPresented: $showsVolume, arrowEdge: .bottom) { volumeSlider }
+            capsuleButton("Volume", "speaker.wave.2.fill", isOn: state.showsVolume) { state.showsVolume.toggle() }
+                .popover(isPresented: Bindable(state).showsVolume, arrowEdge: .bottom) { volumeSlider }
         }
         .padding(3)
         .glassEffect(.regular, in: .capsule)
-    }
-
-    private func trafficLight(_ color: Color, _ symbol: String, _ label: String,
-                              action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Circle()
-                .fill(color)
-                .frame(width: 14, height: 14)
-                .overlay {
-                    Image(systemName: symbol).font(.system(size: 7, weight: .black)).foregroundStyle(.black.opacity(0.55))
-                }
-        }
-        .buttonStyle(.plain)
-        .tooltip(label)
     }
 
     private func capsuleButton(_ label: String, _ symbol: String, isOn: Bool,
@@ -392,14 +560,19 @@ struct ListeningWindowView: View {
     private var moreMenu: some View {
         Menu {
             // Apple's own names for switching between the two sizes.
-            Button(isLarge ? "Hide Large Artwork" : "Show Large Artwork") { isLarge.toggle() }
+            Button(isLarge ? "Hide Large Artwork" : "Show Large Artwork") { ListeningWindow.shared.setLarge(!isLarge) }
             Toggle("Keep on Top", isOn: $onTop)
+            // The queue list has the Autoplay switch; with no queue it's here.
+            if !hasQueue {
+                Toggle("Autoplay", isOn: Binding(get: { controller.autoplay }, set: { controller.autoplay = $0 }))
+                    .disabled(controller.isLooping)
+            }
             Divider()
             Picker("Playback Speed", selection: Binding(get: { controller.rate }, set: { controller.chooseSpeed($0) })) {
                 ForEach(PlayerController.rateOptions, id: \.self) { Text("\($0.formatted())×").tag($0) }
             }
             .pickerStyle(.menu)
-            Button("Sleep Timer…") { showsSleepTimer = true }
+            Button("Sleep Timer…") { state.showsSleepTimer = true }
             if !controller.chapters.isEmpty {
                 Menu("Chapters") {
                     ForEach(Array(controller.chapters.enumerated()), id: \.offset) { _, chapter in
@@ -425,9 +598,9 @@ struct ListeningWindowView: View {
         .glassEffect(.regular.interactive(), in: .circle)
         .fixedSize()
         .tooltip("More")
-        .popover(isPresented: $showsSleepTimer) { SleepTimerPanel() }
+        .popover(isPresented: Bindable(state).showsSleepTimer) { SleepTimerPanel() }
         // On its own view: two popovers on one don't both open.
-        .background { Color.clear.popover(isPresented: $showsShare) { shareChoice } }
+        .background { Color.clear.popover(isPresented: Bindable(state).showsShare) { shareChoice } }
     }
 
     /// The rows of `VideoMenuItems` that make sense with no page to go to, plus the video page's
@@ -448,7 +621,7 @@ struct ListeningWindowView: View {
             if let link = URL(string: "https://www.youtube.com/watch?v=\(video.id)") {
                 Divider()
                 // The system picker can't open from inside a menu, which closes under it.
-                Button("Share…") { Task { showsShare = true } }
+                Button("Share…") { Task { state.showsShare = true } }
                 Button("Copy Video Link") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(link.absoluteString, forType: .string)
@@ -493,6 +666,8 @@ struct ListeningWindowView: View {
                 if hasQueue { controller.cycleRepeatMode() } else { controller.isLooping.toggle() }
             }
         }
+        // Close under the times, as Apple has it.
+        .padding(.top, -6)
     }
 
     private var repeatLabel: String {
@@ -553,14 +728,14 @@ private struct ListeningTimeline: View {
 
 /// A video's picture, filling whatever frame it's given.
 private struct Picture: View {
-    let url: URL?
+    let image: NSImage?
 
     var body: some View {
         Color.clear
             .overlay {
-                AsyncImage(url: url) { image in
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } placeholder: {
+                if let image {
+                    Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+                } else {
                     Rectangle().fill(.quaternary)
                 }
             }
@@ -783,29 +958,4 @@ private struct ScrollingText: View {
         let elapsed = date.timeIntervalSince(started).truncatingRemainder(dividingBy: pause + distance / speed)
         return CGFloat(max(elapsed - pause, 0) * speed)
     }
-}
-
-/// The plain see-through grey of Apple's panel: blurs what's behind the window.
-private struct TranslucentBackground: NSViewRepresentable {
-    static let radius: CGFloat = 26
-
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .hudWindow
-        view.blendingMode = .behindWindow
-        view.state = .active
-        // A mask, not a layer corner: the blur and the window's shadow follow it.
-        let radius = Self.radius
-        let side = radius * 2 + 1
-        let mask = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
-            return true
-        }
-        mask.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
-        mask.resizingMode = .stretch
-        view.maskImage = mask
-        return view
-    }
-
-    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
 }

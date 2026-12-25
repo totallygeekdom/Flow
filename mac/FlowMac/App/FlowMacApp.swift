@@ -36,15 +36,16 @@ struct FlowMacApp: App {
         let appState = AppState()
         _appState = State(initialValue: appState)
         // Listening with the picture off, in its own panel.
-        ListeningWindow.shared.content = {
-            AnyView(ListeningWindowView()
+        ListeningWindow.shared.content = { inTitlebar in
+            let view = ListeningWindowView(inTitlebar: inTitlebar)
                 .environment(appState)
                 .environment(player)
                 .environment(library)
                 .environment(downloads)
                 .environment(notifications)
-                .appLockable()
-                .themed())
+                .themed()
+            // The lock covers the panel; the title bar controls are only switched off.
+            return inTitlebar ? AnyView(view) : AnyView(view.appLockable())
         }
         // Set as early as possible, so a link that launched the app isn't lost.
         DispatchQueue.main.async { NSApp.servicesProvider = LinkOpener.shared }
