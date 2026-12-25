@@ -701,8 +701,7 @@ struct ListeningWindowView: View {
                 // The system picker can't open from inside a menu, which closes under it.
                 Button("Share…") { Task { state.showsShare = true } }
                 Button("Copy Video Link") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(link.absoluteString, forType: .string)
+                    library.copyLink(link.absoluteString)
                 }
             }
         }

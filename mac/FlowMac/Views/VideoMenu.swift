@@ -78,8 +78,7 @@ struct VideoMenuItems<Extra: View>: View {
                     Label("Share…", systemImage: "square.and.arrow.up")
                 }
                 Button("Copy Video Link", systemImage: "doc.on.doc") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(link.absoluteString, forType: .string)
+                    library.copyLink(link.absoluteString)
                 }
                 Button("Details", systemImage: "info.circle") { library.detailsVideo = video }
             }
