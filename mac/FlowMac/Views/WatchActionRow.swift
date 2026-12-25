@@ -218,8 +218,9 @@ struct WatchActionRow<LikeDislike: View>: View {
     @ViewBuilder
     private var shareItems: some View {
         Button("Copy Link") { copy(link()) }
-        if !isLive, !video.isShort, let second = currentSecond, second >= 1 {
-            Button("Copy Link at \(timeText(second))") { copy(link(at: second)) }
+        if !isLive, !video.isShort {
+            // Its own view, so only this item follows the clock and not the whole row.
+            CopyAtTimeItem(videoId: video.id) { second in copy(link(at: second)) }
         }
         ShareLink("Share…", item: URL(string: link())!)
     }
@@ -277,16 +278,27 @@ struct WatchActionRow<LikeDislike: View>: View {
         .padding(12)
     }
 
+    private struct CopyAtTimeItem: View {
+        let videoId: String
+        let copy: (Int) -> Void
+        @Environment(PlayerController.self) private var controller
+
+        var body: some View {
+            let second = controller.info?.video.id == videoId ? Int(controller.currentTime) : 0
+            if second >= 1 {
+                let text = Duration.seconds(second)
+                    .formatted(.time(pattern: second >= 3600 ? .hourMinuteSecond : .minuteSecond))
+                Button("Copy Link at \(text)") { copy(second) }
+            }
+        }
+    }
+
     private var currentSecond: Int? {
         playerController.info?.video.id == video.id ? Int(playerController.currentTime) : nil
     }
 
     private func link(at second: Int? = nil) -> String {
         "https://www.youtube.com/watch?v=\(video.id)" + (second.map { "&t=\($0)s" } ?? "")
-    }
-
-    private func timeText(_ seconds: Int) -> String {
-        Duration.seconds(seconds).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }
 
     private func copy(_ text: String) {

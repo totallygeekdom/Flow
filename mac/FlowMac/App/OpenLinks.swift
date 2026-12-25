@@ -35,6 +35,7 @@ final class LinkOpener: NSObject {
                 NSSound.beep()
                 return
             }
+            appState.setVideoFullscreen(false)
             appState.isTheaterMode = false
             appState.selectedSection = .search
             appState.pendingSearch = link

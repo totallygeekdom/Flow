@@ -295,7 +295,7 @@ struct SubscriptionsView: View {
             var queue = await model.shortsQueue(startingAt: short.id)
             if !queue.contains(where: { $0.id == short.id }) { queue = shelf }
             guard let index = queue.firstIndex(where: { $0.id == short.id }) else { return }
-            appState.path.append(ShortsSelection(shorts: queue, index: index))
+            appState.path.append(ShortsSelection(shorts: queue, index: index, fromSubscriptions: true))
         }
     }
 
