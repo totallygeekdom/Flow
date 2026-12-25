@@ -193,7 +193,7 @@ struct LibraryView: View {
             if !ordered.isEmpty || !saved.isEmpty {
                 titled(section) {
                     row {
-                        ForEach(ordered.prefix(shelfLimit)) { PlaylistCard(playlist: $0).frame(width: 220) }
+                        ForEach(ordered.prefix(shelfLimit)) { UserPlaylistCard(playlist: $0).frame(width: 220) }
                         ForEach(saved.prefix(max(0, shelfLimit - ordered.count))) {
                             SavedPlaylistCard(playlist: $0).frame(width: 220)
                         }
@@ -262,7 +262,7 @@ struct LibraryView: View {
 }
 
 /// A playlist of yours as a card.
-struct PlaylistCard: View {
+struct UserPlaylistCard: View {
     let playlist: UserPlaylist
 
     var body: some View {
@@ -389,7 +389,7 @@ struct PlaylistsView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 200, maximum: 300), spacing: 16, alignment: .top)],
                               spacing: 18) {
                         ForEach(owned) { playlist in
-                            PlaylistCard(playlist: playlist).contextMenu { menu(playlist) }
+                            UserPlaylistCard(playlist: playlist).contextMenu { menu(playlist) }
                         }
                         ForEach(saved) { SavedPlaylistCard(playlist: $0) }
                     }

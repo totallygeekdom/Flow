@@ -12,7 +12,7 @@ enum DailyLimit {
         return Int64(days)
     }
 
-    static func played(_ duration: Duration) -> Event? {
+    static func played(_ duration: Swift.Duration) -> Event? {
         let parts = duration.components
         let milliseconds = parts.seconds * 1000 + parts.attoseconds / 1_000_000_000_000_000
         switch FlowDailyLimit.shared.played(playedMs: milliseconds, today: today) {
@@ -22,7 +22,7 @@ enum DailyLimit {
         }
     }
 
-    static var playedToday: Duration { .milliseconds(FlowDailyLimit.shared.playedTodayMs(today: today)) }
+    static var playedToday: Swift.Duration { .milliseconds(FlowDailyLimit.shared.playedTodayMs(today: today)) }
     static func keepWatching() { FlowDailyLimit.shared.keepWatching(today: today) }
 
     static func changeNeedsWait(enabled: Bool, minutes: Int) -> Bool {
