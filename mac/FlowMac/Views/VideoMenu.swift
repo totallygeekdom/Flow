@@ -1,6 +1,12 @@
 import FlowCore
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Set where the menu is outside the window's pages (the notifications popover), so
+    /// "Go to Channel" can't be a link there.
+    @Entry var openChannel: ((Channel) -> Void)?
+}
+
 /// A video's right-click menu: Android's quick actions sheet (`VideoQuickActionsSheet`), in its
 /// order and groups. A list that can do more with the video (move it, remove it) adds its rows last.
 struct VideoMenuItems<Extra: View>: View {
@@ -9,6 +15,7 @@ struct VideoMenuItems<Extra: View>: View {
 
     @Environment(DownloadManager.self) private var downloads
     @Environment(LibraryModel.self) private var library
+    @Environment(\.openChannel) private var openChannel
     /// Settings > Integrations > Report from the video menu (Android's default: off).
     @AppStorage("aiListReportEnabled") private var reportsAI = false
     @AppStorage("notesEnabled") private var personalNotes = true
@@ -98,7 +105,11 @@ struct VideoMenuItems<Extra: View>: View {
 
     @ViewBuilder
     private func singleChannelRows(_ channel: Channel) -> some View {
-        NavigationLink(value: channel) { Label("Go to Channel", systemImage: "person.crop.circle") }
+        if let openChannel {
+            Button("Go to Channel", systemImage: "person.crop.circle") { openChannel(channel) }
+        } else {
+            NavigationLink(value: channel) { Label("Go to Channel", systemImage: "person.crop.circle") }
+        }
         let subscribed = library.isSubscribed(channel.id)
         Button(subscribed ? "Unsubscribe" : "Subscribe",
                systemImage: subscribed ? "person.badge.minus" : "person.badge.plus") {
