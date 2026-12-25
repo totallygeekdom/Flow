@@ -18,21 +18,7 @@ final class AppState {
     var homeReselects = 0
     let search = SearchModel()
     /// The pages pushed on top of the current section (videos, channels).
-    var path = NavigationPath() {
-        willSet {
-            if newValue.count > path.count { snapshots.leaving(depth: path.count, place: place) }
-        }
-        didSet { snapshots.keep(upTo: path.count) }
-    }
-    /// What the pages behind this one looked like, for a back swipe to show.
-    let snapshots = PageSnapshots()
-    private var place: String { String(describing: selectedSection) }
-    /// What "back" returns to, as it looked when you left it.
-    var pageBelow: NSImage? { snapshots.image(depth: path.count - 1, place: place) }
-    /// The mouse went down in the window `PageSnapshots` pictures.
-    func picturePage(in window: NSWindow?) {
-        snapshots.take(depth: path.count, place: place, in: window)
-    }
+    var path = NavigationPath()
     /// Theater mode hides the sidebar and video details so the player fills the window.
     var isTheaterMode = false
     /// The video alone on the whole screen, Android's full screen. The window's green button is

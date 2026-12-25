@@ -131,7 +131,6 @@ struct ContentView: View {
             }
             // A video page's picture on its way to the mini player, and where it starts from.
             .background { CollapseAnchor() }
-            .background { PageCamera().ignoresSafeArea(.container, edges: .top) }
             .overlay { CollapsingVideo() }
             .overlay { PlayerNoticeBanner() }
         }
