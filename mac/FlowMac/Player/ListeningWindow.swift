@@ -162,10 +162,11 @@ struct ListeningWindowView: View {
     @State private var isHovering = false
     @State private var showsVolume = false
     @State private var showsSleepTimer = false
+    @State private var showsShare = false
 
     private var video: Video? { controller.info?.video ?? controller.nowPlaying }
     private var hasQueue: Bool { controller.queue.isVisible }
-    private var showsControls: Bool { isHovering || showsVolume || showsSleepTimer }
+    private var showsControls: Bool { isHovering || showsVolume || showsSleepTimer || showsShare }
     private var width: CGFloat { isLarge ? ListeningWindow.largeWidth : ListeningWindow.smallWidth }
     private var drawer: Drawer? {
         if showsTranscript, !controller.captionTracks.isEmpty { return .transcript }
@@ -425,6 +426,8 @@ struct ListeningWindowView: View {
         .fixedSize()
         .tooltip("More")
         .popover(isPresented: $showsSleepTimer) { SleepTimerPanel() }
+        // On its own view: two popovers on one don't both open.
+        .background { Color.clear.popover(isPresented: $showsShare) { shareChoice } }
     }
 
     /// The rows of `VideoMenuItems` that make sense with no page to go to, plus the video page's
@@ -444,12 +447,24 @@ struct ListeningWindowView: View {
             Button("Not Interested") { library.menuNotInterested(video) }
             if let link = URL(string: "https://www.youtube.com/watch?v=\(video.id)") {
                 Divider()
-                ShareLink("Share…", item: VideoShare.text(for: video, link: link))
+                // The system picker can't open from inside a menu, which closes under it.
+                Button("Share…") { Task { showsShare = true } }
                 Button("Copy Video Link") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(link.absoluteString, forType: .string)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var shareChoice: some View {
+        if let video, let link = URL(string: "https://www.youtube.com/watch?v=\(video.id)") {
+            ShareLink(item: VideoShare.text(for: video, link: link), preview: SharePreview(video.title)) {
+                Label("Share…", systemImage: "square.and.arrow.up").pillLabel()
+            }
+            .glassPill()
+            .padding(12)
         }
     }
 
