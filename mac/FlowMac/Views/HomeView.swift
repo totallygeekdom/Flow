@@ -19,7 +19,10 @@ struct HomeView: View {
     @State private var showsRefreshFailed = false
     @State private var network = OnlineMonitor()
     @State private var preview = HomePreviewModel()
-    @State private var cardFrames: [String: CGRect] = [:]
+    /// Where the cards are, and which have been on screen. Neither is observed, so that
+    /// scrolling doesn't redraw Home.
+    @State private var cardFrames = CardFrames()
+    @State private var seenTimer = SeenTimer()
     @State private var viewportHeight: CGFloat = 0
     @AppStorage("feedAutoplay") private var feedAutoplay = "OFF"
     @Environment(PlayerController.self) private var playerController
@@ -52,7 +55,7 @@ struct HomeView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // A safe-area bar lets the feed scroll underneath, with the system's soft edge.
-        .safeAreaBar(edge: .top) {
+        .topBar {
             if feedEnabled && state.chips.count > 1 {
                 HomeChipRow(chips: state.chips, selected: state.selectedChip) { home.selectChip($0) }
             }
@@ -86,7 +89,6 @@ struct HomeView: View {
         }
         .onChange(of: watchedThreshold) { library.updateHome() }
         .environment(preview)
-        .onChange(of: cardFrames) { updatePreview() }
         .onChange(of: previewsAllowed) { updatePreview() }
         // Cards already on screen stay put when the connection returns; an empty page tries again.
         .onChange(of: network.isOnline) {
@@ -236,7 +238,15 @@ struct HomeView: View {
                     action: { _, atTop in isAtTop = atTop }
                 .coordinateSpace(name: "home")
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
-                .onPreferenceChange(PreviewFrames.self) { cardFrames = $0 }
+                .onPreferenceChange(PreviewFrames.self) {
+                    cardFrames.all = $0
+                    updatePreview()
+                }
+                // One watcher for the whole feed; one on every card made scrolling stutter.
+                .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
+                    seenTimer.visible(ids) { home.cardSeen($0) }
+                }
+                .onDisappear { seenTimer.visible([]) { _ in } }
                 .scrollPosition(id: position(of: "all"))
                 // Android: choosing Home again scrolls up; already at the top, it refreshes.
                 .onChange(of: appState.homeReselects) {
@@ -269,7 +279,7 @@ struct HomeView: View {
     }
 
     private func updatePreview() {
-        preview.layout(cardFrames, height: viewportHeight, allowed: previewsAllowed)
+        preview.layout(cardFrames.all, height: viewportHeight, allowed: previewsAllowed)
     }
 
     private func card(_ card: HomeSnapshot.Card) -> some View {
@@ -284,7 +294,6 @@ struct HomeView: View {
                 }
             }
             .onAppear { home.cardAppeared(card.id) }
-            .modifier(SeenAfterASecond { home.cardSeen(card.id) })
     }
 
     private static func canPreview(_ video: Video) -> Bool {
@@ -373,6 +382,31 @@ private struct MixCard: View {
     private func play() {
         let start = playerController.queue.set(mix.videos, startIndex: 0, title: title, shuffle: false)
         if let start { appState.path.append(start) }
+    }
+}
+
+private final class CardFrames {
+    var all: [String: CGRect] = [:]
+}
+
+/// The feed's version of `SeenAfterASecond`, told all the cards on screen at once.
+@MainActor
+private final class SeenTimer {
+    private var waiting: [String: Task<Void, Never>] = [:]
+
+    func visible(_ ids: [String], seen: @escaping (String) -> Void) {
+        let now = Set(ids)
+        for (id, task) in waiting where !now.contains(id) {
+            task.cancel()
+            waiting[id] = nil
+        }
+        // A card that stays on screen keeps its finished task, so it counts once.
+        for id in now where waiting[id] == nil {
+            waiting[id] = Task {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                seen(id)
+            }
+        }
     }
 }
 

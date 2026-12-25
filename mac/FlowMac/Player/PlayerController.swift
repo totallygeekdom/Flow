@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import AVKit
 import MediaPlayer
@@ -271,6 +272,8 @@ final class PlayerController {
     /// Set by `PlayerSurface` once the video layer exists.
     @ObservationIgnored var pictureInPicture: AVPictureInPictureController? {
         didSet {
+            pipReturn.player = self
+            pictureInPicture?.delegate = pipReturn
             pipObserver = pictureInPicture?.observe(\.isPictureInPictureActive, options: [.initial, .new]) { [weak self] pip, _ in
                 let active = pip.isPictureInPictureActive
                 Task { @MainActor in
@@ -286,6 +289,29 @@ final class PlayerController {
     @ObservationIgnored private var pipObserver: NSKeyValueObservation?
     /// Picture in Picture was opened by leaving the app, so coming back closes it.
     @ObservationIgnored private var startedAutoPictureInPicture = false
+    @ObservationIgnored private let pipReturn = PictureInPictureReturn()
+    /// Shows a video's page, for coming back from the floating window after leaving it.
+    @ObservationIgnored var openVideoPage: ((Video) -> Void)?
+
+    /// The floating window's button: Flow comes to the front, on the video.
+    func returnFromPictureInPicture() {
+        // The window coming into view must not also close the floating window, mid-way.
+        startedAutoPictureInPicture = false
+        NSApp.unhide(nil)
+        let window = pageSurface?.window ?? NSApp.windows.first {
+            $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized)
+        }
+        if let window {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            // The main window was closed: opening the running app again brings a new one.
+            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: .init())
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        // Shorts stop when you leave their page, so only a video can be floating without one.
+        if !loopsCurrentVideo, !isOnVideoPage, let nowPlaying { openVideoPage?(nowPlaying) }
+    }
 
     /// Android's "Auto Picture-in-Picture" (on by default): a video that's playing moves to the
     /// floating window when you leave the app, and back when you return. On a Mac "leaving" means

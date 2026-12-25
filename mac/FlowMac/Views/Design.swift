@@ -46,6 +46,13 @@ extension View {
             .fixedSize()
     }
 
+    /// A page's chips or tabs under the title bar. The page scrolls under both as one soft blur;
+    /// without `.soft`, macOS draws a line and a hard edge.
+    func topBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        safeAreaBar(edge: .top, content: bar)
+            .scrollEdgeEffectStyle(.soft, for: .top)
+    }
+
     /// The pill over a thumbnail: a length, "LIVE", or a count of videos.
     func thumbnailBadge() -> some View {
         font(.caption2.monospacedDigit().weight(.semibold))
@@ -90,5 +97,24 @@ struct FlowChip: View {
         .buttonBorderShape(.capsule)
         .clickable()
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// One blur behind the title bar and a row stuck under it, fading out just below the row. For rows
+/// that start inside the page, which `topBar` can't do. Give it `.padding(.bottom, -TopBlur.fade)`.
+struct TopBlur: View {
+    static let fade: CGFloat = 16
+
+    var body: some View {
+        Rectangle()
+            .fill(.regularMaterial)
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.fade)
+                }
+            }
+            .allowsHitTesting(false)
     }
 }
