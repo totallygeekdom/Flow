@@ -47,12 +47,7 @@ struct FlowMacApp: App {
                 .environment(notifications)
                 .task { await notifications.keepChecking() }
                 .task { await AutoBackup.keepRunning(library) }
-                .task { LinkOpener.shared.attach(appState) }
-                .dropDestination(for: URL.self) { urls, _ in
-                    guard let url = urls.first(where: { !$0.isFileURL }) else { return false }
-                    LinkOpener.shared.open(url.absoluteString)
-                    return true
-                }
+                .modifier(OpenedFromOutside(appState: appState, player: playerController, library: library))
                 .task { AppTheme.apply() }
                 .task { Language.apply() }
                 .wellbeing(playerController)

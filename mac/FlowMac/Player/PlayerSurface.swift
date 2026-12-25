@@ -64,7 +64,10 @@ final class PlayerLayerView: NSView {
         settling = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled, let self, let window = self.window else { return }
-            self.onVisibilityChange?(window.occlusionState.contains(.visible))
+            // macOS also calls a window unseen while it animates into full screen or to a new
+            // size. That isn't leaving: Android only floats the video when you leave the app.
+            let left = window.isMiniaturized || NSApp.isHidden || !NSApp.isActive
+            self.onVisibilityChange?(window.occlusionState.contains(.visible) || !left)
         }
     }
 
@@ -89,14 +92,30 @@ final class PlayerLayerView: NSView {
 /// AppKit's AirPlay button, which shows the list of nearby AirPlay devices.
 struct AirPlayButton: NSViewRepresentable {
     let player: AVPlayer
+    /// Called as the device list opens, to say what AirPlay can't send.
+    var opened: () -> Void = {}
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, AVRoutePickerViewDelegate {
+        var opened: () -> Void = {}
+
+        func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
+            opened()
+        }
+    }
 
     func makeNSView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
+        context.coordinator.opened = opened
+        picker.delegate = context.coordinator
         picker.player = player
         picker.isRoutePickerButtonBordered = false
         picker.setRoutePickerButtonColor(.white, for: .normal)
         return picker
     }
 
-    func updateNSView(_ picker: AVRoutePickerView, context: Context) {}
+    func updateNSView(_ picker: AVRoutePickerView, context: Context) {
+        context.coordinator.opened = opened
+    }
 }

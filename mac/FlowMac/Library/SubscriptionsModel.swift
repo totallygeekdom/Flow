@@ -204,6 +204,12 @@ final class SubscriptionsModel {
         return (queue ?? []).map(Self.video)
     }
 
+    /// Older reels from your subscriptions, once the shelf's queue runs out.
+    func olderShorts(restart: Bool) async throws -> (shorts: [CoreVideo], exhausted: Bool) {
+        let page = try await engine.olderShorts(restart: restart)
+        return (page.shorts.map(Self.video), page.exhausted)
+    }
+
     // MARK: Import
 
     /// The channels in a NewPipe export, looked up on YouTube.

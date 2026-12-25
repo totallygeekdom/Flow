@@ -34,7 +34,7 @@ struct QueueColumn: View {
                     folded
                 }
             }
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+            .panelSurface()
         }
     }
 

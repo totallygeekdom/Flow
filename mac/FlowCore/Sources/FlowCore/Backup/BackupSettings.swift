@@ -168,6 +168,7 @@ public enum BackupSettings {
         // Home
         .toggle("homeSubscriptionsEnabled", "home_subscriptions_enabled"),
         .toggle("homeShortsShelfEnabled", "home_shorts_shelf_enabled"),
+        .choice("sharedLinkAction", "shared_link_action", ["PLAY", "ASK_WHILE_PLAYING", "ALWAYS_ASK"]),
         .choice("feedAutoplay", "feed_autoplay", ["OFF", "WIFI_ONLY", "ALWAYS"]),
         .toggle("refreshHomeOnReselect", "refresh_home_on_reselect"),
         .text("trendingRegion", "trending_region"),

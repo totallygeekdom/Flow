@@ -295,7 +295,7 @@ struct SubscriptionsView: View {
             var queue = await model.shortsQueue(startingAt: short.id)
             if !queue.contains(where: { $0.id == short.id }) { queue = shelf }
             guard let index = queue.firstIndex(where: { $0.id == short.id }) else { return }
-            appState.path.append(ShortsSelection(shorts: queue, index: index))
+            appState.path.append(ShortsSelection(shorts: queue, index: index, fromSubscriptions: true))
         }
     }
 
@@ -311,7 +311,7 @@ struct SubscriptionsView: View {
             LazyVStack(alignment: .leading, spacing: 4) {
                 ForEach(state.videos) { video in
                     NavigationLink(value: video) {
-                        VideoRow(video: video, badge: state.badges[video.id], showsDate: true)
+                        VideoRow(video: video, badge: state.badges[video.id])
                     }
                     .buttonStyle(.plain)
                     .contextMenu { VideoMenuItems(video: video) }

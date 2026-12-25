@@ -71,6 +71,7 @@ struct MiniPlayer: View {
                     }
                 }
             }
+            .background(PlayerKeys(controller: controller, appState: appState, videoID: nil))
             .onAppear {
                 guard controller.tucksMiniPlayer else { return }
                 controller.tucksMiniPlayer = false
