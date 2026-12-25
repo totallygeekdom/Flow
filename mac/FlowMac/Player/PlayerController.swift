@@ -227,6 +227,8 @@ final class PlayerController {
     /// SponsorBlock (see `PlayerController+SponsorBlock`).
     @ObservationIgnored let sponsorBlock = SponsorBlockEngine()
     var sponsorSegments: [SponsorSegment] = []
+    /// Where the video was when the engine was last asked about segments.
+    @ObservationIgnored var sponsorAskedAt = 0.0
     var skipButtonSegment: SponsorSegment?
     var isSponsorBlockOffForVideo = false
     /// The seek bar is being dragged, so nothing is skipped until it's let go.
