@@ -450,6 +450,9 @@ struct ListeningWindowView: View {
             }
             .frame(width: width, height: playerHeight, alignment: .top)
             .clipped()
+            // Drags the panel by any part of the player that isn't a control.
+            .contentShape(Rectangle())
+            .gesture(WindowDragGesture())
             if let video {
                 switch drawer {
                 case .queue: ListeningQueue()
@@ -459,8 +462,6 @@ struct ListeningWindowView: View {
             }
         }
         .frame(width: width)
-        // Drags the panel by any part that isn't a control.
-        .gesture(WindowDragGesture())
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { ListeningWindow.shared.fit($0) }
         .frame(maxHeight: .infinity, alignment: .top)
@@ -856,6 +857,8 @@ private struct ListeningQueue: View {
     }
 
     private static let continueID = "continue"
+    /// The row a dragged video is over.
+    @State private var dropTarget: String?
 
     var body: some View {
         let rows = self.rows
@@ -874,27 +877,22 @@ private struct ListeningQueue: View {
             .help(controller.autoplay ? "Autoplay is on" : "Autoplay is off")
             .padding(.horizontal, 12)
             .padding(.top, 10)
+            // Not a `List`: removing its table view from this window crashed the app, when AppKit
+            // asked the dismantled list for rows on the way out. Watch Later, about 300 rows.
             ScrollViewReader { proxy in
-                List {
-                    if current > 0 {
-                        heading("History", detail: nil)
-                        ForEach(rows.prefix(current)) { row in line(row, count: rows.count) }
-                    }
-                    heading("Continue Playing",
-                            detail: controller.queue.title.map { "From \($0)" } ?? "Playlist queue")
-                        .id(Self.continueID)
-                    ForEach(rows.dropFirst(current + 1)) { row in line(row, count: rows.count) }
-                        .onMove { source, destination in
-                            guard let from = source.first else { return }
-                            // Positions here count from the video after the current one; SwiftUI
-                            // gives the slot before which to drop, the queue wants where it ends up.
-                            let start = current + 1
-                            let to = destination > from ? destination - 1 : destination
-                            controller.queue.move(from: start + from, to: start + to)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if current > 0 {
+                            heading("History", detail: nil)
+                            ForEach(rows.prefix(current)) { row in line(row, count: rows.count) }
                         }
+                        heading("Continue Playing",
+                                detail: controller.queue.title.map { "From \($0)" } ?? "Playlist queue")
+                            .id(Self.continueID)
+                        ForEach(rows.dropFirst(current + 1)) { row in movable(row, rows: rows, after: current) }
+                    }
+                    .padding(.horizontal, 12)
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
                 .onAppear { proxy.scrollTo(Self.continueID, anchor: .top) }
                 .onChange(of: controller.queue.currentIndex) {
                     withAnimation { proxy.scrollTo(Self.continueID, anchor: .top) }
@@ -912,40 +910,57 @@ private struct ListeningQueue: View {
                 Text(detail).font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .listRowBackground(Color.clear)
+        .padding(.vertical, 6)
     }
 
     private func line(_ row: Row, count: Int) -> some View {
         content(row, count: count)
-            .listRowBackground(Color.clear)
-            .alignmentGuide(.listRowSeparatorLeading) { _ in 44 }
+            .padding(.vertical, 5)
+            .overlay(alignment: .bottom) { Divider().padding(.leading, 44) }
+    }
+
+    /// A video still to come, which can be dragged onto another to take its place.
+    private func movable(_ row: Row, rows: [Row], after current: Int) -> some View {
+        line(row, count: rows.count)
+            .background(Color.primary.opacity(dropTarget == row.id ? 0.1 : 0), in: .rect(cornerRadius: 6))
+            .draggable(row.id)
+            .dropDestination(for: String.self) { ids, _ in
+                guard let dragged = rows.first(where: { $0.id == ids.first }),
+                      dragged.index > current, dragged.index != row.index else { return false }
+                controller.queue.move(from: dragged.index, to: row.index)
+                return true
+            } isTargeted: { over in
+                if over { dropTarget = row.id } else if dropTarget == row.id { dropTarget = nil }
+            }
     }
 
     private func content(_ row: Row, count: Int) -> some View {
         HStack(spacing: 10) {
-            Button { controller.playQueueVideo(at: row.index) } label: {
-                HStack(spacing: 10) {
-                    Color.clear
-                        .frame(width: 34, height: 34)
-                        .overlay {
-                            AsyncImage(url: row.video.thumbnailURL) { image in
-                                image.resizable().aspectRatio(contentMode: .fill)
-                            } placeholder: {
-                                Rectangle().fill(.quaternary)
-                            }
+            // A tap rather than a `Button`, which would keep the drag from starting.
+            HStack(spacing: 10) {
+                Color.clear
+                    .frame(width: 34, height: 34)
+                    .overlay {
+                        AsyncImage(url: row.video.thumbnailURL) { image in
+                            image.resizable().aspectRatio(contentMode: .fill)
+                        } placeholder: {
+                            Rectangle().fill(.quaternary)
                         }
-                        .clipShape(.rect(cornerRadius: 6, style: .continuous))
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(row.video.title)
-                            .font(.system(size: 13, weight: .medium))
-                            .lineLimit(1)
-                        Text(row.video.channelName).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    Spacer(minLength: 0)
+                    .clipShape(.rect(cornerRadius: 6, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.video.title)
+                        .font(.system(size: 13, weight: .medium))
+                        .lineLimit(1)
+                    Text(row.video.channelName).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .contentShape(Rectangle())
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.plain)
+            .contentShape(Rectangle())
+            .onTapGesture { controller.playQueueVideo(at: row.index) }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { controller.playQueueVideo(at: row.index) }
             Menu { menu(row, count: count) } label: {
                 Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(Rectangle())
             }
