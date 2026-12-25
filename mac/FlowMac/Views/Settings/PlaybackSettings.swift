@@ -12,7 +12,7 @@ extension SettingsPage {
             PlaybackSettings.customSpeeds, PlaybackSettings.speedSlider, PlaybackSettings.holdSpeed,
             PlaybackSettings.autoPip, PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage,
             PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
-            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.commentGifs, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
+            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.commentGifs, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.normalizeVolume, PlaybackSettings.stableVolume, PlaybackSettings.skipSilence, PlaybackSettings.equalizer, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
             PlaybackSettings.shortsPictureInPicture,
             PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.airPlayButton, PlaybackSettings.soundOnlyButton,
             PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
@@ -46,6 +46,10 @@ struct PlaybackSettings: View {
     static let audioLanguage = SettingInfo("Preferred Audio Language", "Dubbed videos start in this language when they have it", keywords: ["dub", "track"])
     static let hashtags = SettingInfo("Hashtags Above Title", "Show a video's hashtags over its title")
     static let relatedCollections = SettingInfo("Playlists and Shorts in Related", "Show playlists, Mixes and Shorts shelves among related videos")
+    static let normalizeVolume = SettingInfo("Normalize volume", "Turn loud videos down to the same level, like youtube.com", keywords: ["loudness", "audio"])
+    static let skipSilence = SettingInfo("Skip Silence", "Skip parts with no audio", keywords: ["audio"])
+    static let equalizer = SettingInfo("Equalizer", "Presets and bands", keywords: ["audio", "bass", "preamp"])
+    static let stableVolume = SettingInfo("Stable volume", "Even out loud and quiet parts", keywords: ["drc", "audio"])
     static let titleLines = SettingInfo("Video Title Lines", "Maximum number of lines for the title under a video")
     static let subtitleStyle = SettingInfo("Subtitle Customization", "How captions look", keywords: ["font size", "color", "captions", "bold"])
     static let relatedVideos = SettingInfo("Show related videos", "Display related videos below the video player", keywords: ["up next"])
@@ -110,6 +114,10 @@ struct PlaybackSettings: View {
     @AppStorage("overlayPipEnabled") private var pipButton = false
     @AppStorage("preferredAudioLanguage") private var preferredAudioLanguage = "original"
     @AppStorage("videoTitleMaxLines") private var titleLines = 1
+    @AppStorage("videoVolumeNormalization") private var normalizeVolume = true
+    @AppStorage("videoStableVolume") private var stableVolume = false
+    @AppStorage("skipSilenceEnabled") private var skipSilence = false
+    @State private var editingEqualizer = false
     @AppStorage("commentGifsEnabled") private var commentGifs = true
     @AppStorage("hashtagsAboveTitle") private var hashtagsAboveTitle = true
     @AppStorage("showRelatedCollections") private var showRelatedCollections = true
@@ -214,6 +222,27 @@ struct PlaybackSettings: View {
     }
 
     private var captionsSection: some View {
+        Section("Audio effects") {
+            SettingToggle(Self.normalizeVolume, isOn: $normalizeVolume)
+            SettingToggle(Self.stableVolume, isOn: $stableVolume)
+            SettingToggle(Self.skipSilence, isOn: $skipSilence)
+            LabeledContent {
+                Button("Edit…") { editingEqualizer = true }
+            } label: {
+                SettingLabel(Self.equalizer)
+            }
+            .id(Self.equalizer.title)
+            .sheet(isPresented: $editingEqualizer) {
+                VStack(alignment: .trailing) {
+                    ScrollView { EqualizerView().padding() }
+                    Button("Done") { editingEqualizer = false }
+                        .keyboardShortcut(.defaultAction)
+                        .padding([.horizontal, .bottom])
+                }
+                .frame(width: 420, height: 520)
+            }
+        }
+
         Section("Language and captions") {
             SettingPicker(Self.audioLanguage, selection: $preferredAudioLanguage) {
                 Text("Original").tag("original")

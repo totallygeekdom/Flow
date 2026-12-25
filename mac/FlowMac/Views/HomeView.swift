@@ -5,7 +5,6 @@ import FlowCore
 /// Watching and Shorts rows after the first full row.
 struct HomeView: View {
     @AppStorage("deepFlowActive") private var deepFlow = false
-    @Environment(\.isSwipeUnderlay) private var isSwipeUnderlay
     @Environment(LibraryModel.self) private var library
     @AppStorage("homeSubscriptionsEnabled") private var subscriptionsOnHome = true
     @AppStorage("homeShortsShelfEnabled") private var shortsShelf = true
@@ -74,11 +73,10 @@ struct HomeView: View {
             .disabled(!feedEnabled || (onAll ? state.isLoading || state.isRefreshing : state.isRefreshingChip))
         }
         .onAppear {
-            guard !isSwipeUnderlay, feedEnabled else { return }
+            guard feedEnabled else { return }
             library.showHome()
         }
         .onDisappear {
-            guard !isSwipeUnderlay else { return }
             preview.release()
             home.hide()
         }
@@ -92,7 +90,7 @@ struct HomeView: View {
         .onChange(of: previewsAllowed) { updatePreview() }
         // Cards already on screen stay put when the connection returns; an empty page tries again.
         .onChange(of: network.isOnline) {
-            if network.isOnline && state.cards.isEmpty && !isSwipeUnderlay && feedEnabled { home.refresh() }
+            if network.isOnline && state.cards.isEmpty && feedEnabled { home.refresh() }
         }
         .onChange(of: feedEnabled) {
             if feedEnabled { library.showHome() } else { home.hide() }
@@ -164,7 +162,7 @@ struct HomeView: View {
                         } else {
                             ForEach(state.chipVideos) { video in
                                 VideoGridCell(video: video, asRow: isList)
-                                    .onAppear { if !isSwipeUnderlay { home.chipCardShown(video.id) } }
+                                    .onAppear { home.chipCardShown(video.id) }
                             }
                         }
                     }
@@ -265,7 +263,7 @@ struct HomeView: View {
 
     /// No preview behind the main player, in another window's shadow or in the list layout.
     private var previewsAllowed: Bool {
-        feedAutoplay != "OFF" && feedEnabled && onAll && !isList && !isSwipeUnderlay
+        feedAutoplay != "OFF" && feedEnabled && onAll && !isList
             && windowState != .inactive && !playerController.isPlaying
     }
 
@@ -284,8 +282,8 @@ struct HomeView: View {
                     }
                 }
             }
-            .onAppear { if !isSwipeUnderlay { home.cardAppeared(card.id) } }
-            .modifier(SeenAfterASecond { if !isSwipeUnderlay { home.cardSeen(card.id) } })
+            .onAppear { home.cardAppeared(card.id) }
+            .modifier(SeenAfterASecond { home.cardSeen(card.id) })
     }
 
     private static func canPreview(_ video: Video) -> Bool {
@@ -486,7 +484,6 @@ private struct ContinueWatchingRow: View {
 private struct HomeShortsRow: View {
     let shorts: [Video]
     @Environment(LibraryModel.self) private var library
-    @Environment(\.isSwipeUnderlay) private var isSwipeUnderlay
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -498,7 +495,7 @@ private struct HomeShortsRow: View {
                             ShortCard(video: short)
                         }
                         .buttonStyle(.plain)
-                        .modifier(SeenAfterASecond { if !isSwipeUnderlay { library.home.shortSeen(short.id) } })
+                        .modifier(SeenAfterASecond { library.home.shortSeen(short.id) })
                     }
                 }
             }

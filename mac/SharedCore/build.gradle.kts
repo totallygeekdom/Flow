@@ -117,6 +117,12 @@ val downloadFiles = listOf(
     "io/github/aedev/flow/data/video/downloader/work/DownloadWaits.kt",
     "io/github/aedev/flow/data/video/downloader/work/DownloadQueue.kt",
     "io/github/aedev/flow/player/stream/AudioVariantPolicy.kt",
+    "io/github/aedev/flow/player/audio/LoudnessGain.kt",
+    "io/github/aedev/flow/data/audio/eq/EqModels.kt",
+    "io/github/aedev/flow/data/audio/eq/EqLimits.kt",
+    "io/github/aedev/flow/data/audio/eq/EqFilterMath.kt",
+    "io/github/aedev/flow/data/audio/eq/BuiltInEqPresets.kt",
+    "io/github/aedev/flow/data/audio/eq/EqStateOps.kt",
     "io/github/aedev/flow/player/stream/VideoCodecUtils.kt",
     "io/github/aedev/flow/ui/components/shared/DownloadSheetChoices.kt",
 )
@@ -257,6 +263,7 @@ val sharedFiles = listOf(
     // What FlowPlayer's fallbacks between clients decide with.
     "io/github/aedev/flow/player/stream/PlayabilityVerdict.kt",
     "io/github/aedev/flow/player/stream/LiveDetectionRules.kt",
+    "io/github/aedev/flow/player/stream/UpcomingPremiereProbe.kt",
     "io/github/aedev/flow/player/error/StreamDenialClassifier.kt",
     "io/github/aedev/flow/data/profile/StoreScope.kt",
     // Android's Home mixing: pure Kotlin, so the Mac builds the same page.

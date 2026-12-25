@@ -28,63 +28,43 @@ struct SwipeBackPage: ViewModifier {
     }
 }
 
-/// What shows while a back swipe slides the current page away: the section's own page
-/// when you're one level in, which is the usual Home → video case. Deeper (or in
-/// Search, whose results would start blank) it's just the window background.
+/// What shows while a back swipe slides the current page away: a picture of the page you
+/// came from, taken as you left it, so it's where you had scrolled to and nothing reloads.
 private struct PageUnderneath: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
         if appState.isSliding {
-            IsolatedPage(page: AnyView(page))
-                .ignoresSafeArea()
-        }
-    }
-
-    private var page: some View {
-        ZStack {
-            Color(nsColor: .windowBackgroundColor).ignoresSafeArea()
-            if appState.path.count == 1 {
-                // A stack of its own, so the page's links don't look disabled.
-                NavigationStack {
-                    switch appState.selectedSection {
-                    case .home: HomeView()
-                    case .explore: ExploreView()
-                    case .subscriptions: SubscriptionsView()
-                    case .library: LibraryView()
-                    default: EmptyView()
-                    }
+            Color(nsColor: .windowBackgroundColor)
+                // At its own size: a window resized since then crops it rather than stretching it.
+                .overlay(alignment: .topLeading) {
+                    if let image = appState.pageBelow { Image(nsImage: image) }
                 }
-            }
+                .clipped()
+                .ignoresSafeArea(.container, edges: .top)
+                .allowsHitTesting(false)
         }
-        .environment(\.isSwipeUnderlay, true)
     }
 }
 
-/// Draws a page in a separate hosting view. A page's title and toolbar buttons travel up to
-/// the window even from a `.background`, so the page underneath renamed the window and added
-/// its buttons to the toolbar mid-swipe. A separate hosting view keeps them to itself.
-private struct IsolatedPage: NSViewRepresentable {
-    let page: AnyView
+/// Sits behind the navigation stack, the same size as its pages, and photographs that part of
+/// the window when `AppState` asks. It draws the app's own views, so it needs no permission.
+struct PageCamera: NSViewRepresentable {
+    @Environment(AppState.self) private var appState
 
-    /// Looks, but can't be clicked or scrolled.
-    final class Host: NSHostingView<AnyView> {
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        appState.capturePage = { [weak view] in
+            guard let view, let content = view.window?.contentView else { return nil }
+            let rect = view.convert(view.bounds, to: content)
+            guard !rect.isEmpty, let bitmap = content.bitmapImageRepForCachingDisplay(in: rect) else { return nil }
+            content.cacheDisplay(in: rect, to: bitmap)
+            let image = NSImage(size: rect.size)
+            image.addRepresentation(bitmap)
+            return image
+        }
+        return view
     }
 
-    /// The app's models and settings don't cross into another hosting view by themselves.
-    private func root(_ context: Context) -> AnyView {
-        AnyView(page.environment(\.self, context.environment))
-    }
-
-    func makeNSView(context: Context) -> Host {
-        let host = Host(rootView: root(context))
-        host.sceneBridgingOptions = []
-        host.sizingOptions = []
-        return host
-    }
-
-    func updateNSView(_ host: Host, context: Context) {
-        host.rootView = root(context)
-    }
+    func updateNSView(_ view: NSView, context: Context) {}
 }

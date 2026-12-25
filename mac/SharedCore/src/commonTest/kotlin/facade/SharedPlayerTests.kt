@@ -37,6 +37,8 @@ class SharedPlayerTests {
             )
         assertNull(player.refusal)
         assertEquals(300, player.lengthSeconds)
-        assertEquals(listOf("https://v/137", "https://v/140"), player.adaptiveFormats.map { it.url })
+        // The DRC copy rides along, marked, for "Stable volume" to pick.
+        assertEquals(listOf("https://v/137", "https://v/140", "https://v/140drc"), player.adaptiveFormats.map { it.url })
+        assertEquals(listOf(false, false, true), player.adaptiveFormats.map { it.isStableVolume })
     }
 }
