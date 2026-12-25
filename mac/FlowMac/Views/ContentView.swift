@@ -71,7 +71,7 @@ struct ContentView: View {
                     NotificationsView().modifier(SwipeBackPage())
                 }
                 .navigationDestination(for: Video.self) { video in
-                    VideoDetailView(video: video).modifier(SwipeBackPage())
+                    VideoDetailView(video: video).modifier(SwipeBackPage(isVideo: true))
                 }
                 .navigationDestination(for: Channel.self) { channel in
                     ChannelView(channel: channel).modifier(SwipeBackPage())
@@ -128,6 +128,9 @@ struct ContentView: View {
             .overlay {
                 MiniPlayer()
             }
+            // A video page's picture on its way to the mini player, and where it starts from.
+            .background { CollapseAnchor() }
+            .overlay { CollapsingVideo() }
             .overlay { PlayerNoticeBanner() }
         }
         // Autoplay: swap the finished video's page for the next one, so Back
