@@ -30,11 +30,20 @@ struct OnboardingInterests: View {
     }
 }
 
+/// A list of channels to offer before anything is typed.
+struct ChannelSuggestions {
+    let title: String
+    let footer: String
+    let channels: [Channel]
+}
+
 struct OnboardingChannels: View {
     /// The first few picked topics are offered as searches, as on Android.
     let topics: [String]
     @Binding var added: [Channel]
     @Binding var belled: Set<String>
+    /// Settings > Your taste > Discover channels lists these; setup has none.
+    var suggestions: [ChannelSuggestions] = []
 
     @Environment(LibraryModel.self) private var library
     @Environment(NotificationsModel.self) private var notifications
@@ -63,6 +72,17 @@ struct OnboardingChannels: View {
                     .scrollIndicators(.never)
                 }
             }
+            if query.isEmpty {
+                ForEach(suggestions, id: \.title) { group in
+                    Section {
+                        ForEach(group.channels) { row($0) }
+                    } header: {
+                        Text(group.title)
+                    } footer: {
+                        Text(group.footer)
+                    }
+                }
+            }
             Section {
                 if query.isEmpty {
                     Text("Type a channel name to search").foregroundStyle(.secondary)
@@ -86,10 +106,17 @@ struct OnboardingChannels: View {
 
     private func row(_ channel: Channel) -> some View {
         let subscribed = library.isSubscribed(channel.id)
+        let picture = channel.thumbnailURL ?? ChannelAvatarStore.shared.url(for: channel.id)
         return HStack {
-            AsyncImage(url: channel.thumbnailURL) { $0.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.2) }
+            AsyncImage(url: picture) { $0.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.2) }
                 .frame(width: 36, height: 36)
                 .clipShape(Circle())
+                // Suggestions come from this Mac's own memory, which keeps no pictures.
+                .task(id: channel.id) {
+                    guard channel.thumbnailURL == nil else { return }
+                    await ChannelAvatarStore.shared.load(channelId: channel.id, name: channel.name,
+                                                         subscriptions: library.data.subscriptions)
+                }
             VStack(alignment: .leading) {
                 Text(channel.name).lineLimit(1)
                 if let subscribers = channel.subscriberText {

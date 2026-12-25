@@ -29,7 +29,14 @@ struct SettingsView: View {
                         let group = SettingsPage.groups[index]
                         Section {
                             ForEach(group.pages) { page in
-                                Label(page.title, systemImage: page.symbol).tag(Choice.page(page.id))
+                                Group {
+                                    if page.id == SettingsPage.yourTaste.id {
+                                        PersonaEntryRow()
+                                    } else {
+                                        Label(page.title, systemImage: page.symbol)
+                                    }
+                                }
+                                .tag(Choice.page(page.id))
                             }
                         } header: {
                             if let title = group.title { Text(title) }

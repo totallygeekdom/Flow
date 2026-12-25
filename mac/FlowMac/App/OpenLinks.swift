@@ -68,6 +68,21 @@ final class LinkOpener: NSObject {
         }
     }
 
+    /// Flow Recap, asked for from the Settings window, opened in the main window.
+    func openRecap() {
+        let settings = NSApp.keyWindow
+        guard let appState,
+              let window = NSApp.windows.first(where: { $0 !== settings && $0.isVisible && $0.canBecomeMain })
+        else {
+            NSSound.beep()
+            return
+        }
+        appState.setVideoFullscreen(false)
+        appState.isTheaterMode = false
+        appState.path.append(RecapPage())
+        window.makeKeyAndOrderFront(nil)
+    }
+
     func openClipboard() {
         if let text = NSPasteboard.general.string(forType: .string) { open(text) } else { NSSound.beep() }
     }

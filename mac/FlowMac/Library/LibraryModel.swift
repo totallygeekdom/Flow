@@ -46,7 +46,6 @@ final class LibraryModel {
     private(set) var isLoadingSubscriptions = false
     private(set) var lastError: String?
     /// What FlowNeuro has learned, read after each change.
-    private var sharedInterests: [String]?
     private var sharedTotalInteractions: Int?
 
     private let dataStore = JSONFileStore<LibraryData>(filename: "library.json")
@@ -138,11 +137,6 @@ final class LibraryModel {
 
     // MARK: Recommendations
 
-    /// Your top interests, as FlowNeuro sees them.
-    func topInterests(limit: Int = 8) -> [String] {
-        Array((sharedInterests ?? []).prefix(limit))
-    }
-
     /// How many videos FlowNeuro has learned from.
     var totalInteractions: Int {
         sharedTotalInteractions ?? 0
@@ -159,7 +153,6 @@ final class LibraryModel {
         Task {
             do {
                 try await work()
-                sharedInterests = try await SharedRecommendations.interests(limit: 8)
                 sharedTotalInteractions = try await SharedRecommendations.totalInteractions()
             } catch {
                 print("Shared FlowNeuro: \(what) failed: \(error)")
@@ -447,8 +440,17 @@ final class LibraryModel {
         save()
     }
 
-    func resetRecommendations() {
-        sharedNeuro("reset") { try await SharedRecommendations.reset() }
+    func resetRecommendations() async {
+        do {
+            try await SharedRecommendations.reset()
+            try await SharedRecommendations.clearNeighbours()
+        } catch {
+            print("Shared FlowNeuro: reset failed: \(error)")
+        }
+        // Android offers first-run setup again. The Mac still skips it on a copy that is in use.
+        UserDefaults.standard.removeObject(forKey: "onboardingDone")
+        UserDefaults.standard.removeObject(forKey: "onboardingStarted")
+        refreshSharedStats()
         save()
         home.refresh()
     }
