@@ -897,6 +897,11 @@ struct SlimSlider: View {
     var marks: [Mark] = []
     /// How much of the track has loaded, as a fraction.
     var buffered: Double = 0
+    /// White on the player; the mini player's follows light and dark.
+    var color: Color = .white
+    var trackOpacity: Double = 0.25
+    var fillOpacity: Double = 1
+    var knobOnHoverOnly = false
 
     struct Mark {
         let start: Double
@@ -922,10 +927,10 @@ struct SlimSlider: View {
 
             ZStack(alignment: .leading) {
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.25))
-                    Capsule().fill(.white.opacity(0.3))
+                    Capsule().fill(color.opacity(trackOpacity))
+                    Capsule().fill(color.opacity(0.3))
                         .frame(width: geometry.size.width * min(max(buffered, 0), 1))
-                    Capsule().fill(.white).frame(width: geometry.size.width * fraction)
+                    Capsule().fill(color.opacity(fillOpacity)).frame(width: geometry.size.width * fraction)
                     ForEach(marks.indices, id: \.self) { index in
                         let mark = marks[index]
                         // A highlight is a single moment, drawn as a small tick.
@@ -938,7 +943,8 @@ struct SlimSlider: View {
                 .frame(height: 4)
                 .mask(SegmentedTrack(fractions: gaps))
                 Circle()
-                    .fill(.white)
+                    .fill(color)
+                    .opacity(!knobOnHoverOnly || isHovering || isDragging ? 1 : 0)
                     .frame(width: knob, height: knob)
                     .offset(x: geometry.size.width * fraction - knob / 2)
             }

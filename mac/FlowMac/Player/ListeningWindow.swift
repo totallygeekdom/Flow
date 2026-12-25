@@ -15,13 +15,12 @@ import FlowCore
 @MainActor
 final class ListeningWindow: NSObject, NSWindowDelegate {
     static let shared = ListeningWindow()
-    /// The two widths. The large one is wide enough for a video's 16:9 picture to hold the controls.
-    static let smallWidth: CGFloat = 372
-    static let largeWidth: CGFloat = 480
+    /// Apple Music's MiniPlayer at its narrowest, the same width in both sizes.
+    static let width: CGFloat = 320
     static let largeKey = "listeningWindowLarge"
     static let smallHeight: CGFloat = 154
     /// The large size is the video's 16:9 picture.
-    static let largeHeight = largeWidth * 9 / 16
+    static let largeHeight = width * 9 / 16
 
     /// The panel's contents, or the controls in its title bar, with the app's models in them;
     /// set once at launch.
@@ -104,10 +103,10 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         }
     }
 
-    /// The see-through grey with the panel on it, and the controls in the title bar.
+    /// The see-through material with the panel on it, and the controls in the title bar.
     private func fill(_ panel: PanelWindow, with content: (Bool) -> AnyView) {
         let blur = NSVisualEffectView()
-        blur.material = .hudWindow
+        blur.material = .popover
         blur.blendingMode = .behindWindow
         blur.state = .active
         blur.frame = NSRect(origin: .zero, size: panel.frame.size)
@@ -150,16 +149,13 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     /// into each other; letting go settles on the nearer one.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         guard let drag else { return sender.frame.size }
-        // Both measured from where the drag began, so the side that isn't being pulled reads as
-        // no movement. Measured from the current size, the two took turns and the window shook.
-        let across = (frameSize.width - drag.size.width) / (Self.largeWidth - Self.smallWidth)
-        let down = (frameSize.height - drag.size.height) / (Self.largeHeight - Self.smallHeight)
-        let moved = abs(across) > abs(down) ? across : down
+        // Measured from where the drag began. The width is the same in both sizes, so only
+        // the height says which way it's going.
+        let moved = (frameSize.height - drag.size.height) / (Self.largeHeight - Self.smallHeight)
         state.progress = min(max(drag.progress + moved, 0), 1)
-        let player = Self.playerSize(at: state.progress)
         // Whatever is open under the player keeps its height.
-        let below = drag.size.height - Self.playerSize(at: drag.progress).height
-        return NSSize(width: player.width, height: player.height + below)
+        let below = drag.size.height - Self.playerHeight(at: drag.progress)
+        return NSSize(width: Self.width, height: Self.playerHeight(at: state.progress) + below)
     }
 
     func windowWillStartLiveResize(_ notification: Notification) {
@@ -176,9 +172,8 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     }
 
     /// The player part of the window, part way between small (0) and large (1).
-    static func playerSize(at progress: CGFloat) -> CGSize {
-        CGSize(width: smallWidth + (largeWidth - smallWidth) * progress,
-               height: smallHeight + (largeHeight - smallHeight) * progress)
+    static func playerHeight(at progress: CGFloat) -> CGFloat {
+        smallHeight + (largeHeight - smallHeight) * progress
     }
 
     /// Animates to one of the two sizes. Stepped here, once for each frame the screen draws, so
@@ -189,7 +184,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         let from = state.progress
         let to: CGFloat = large ? 1 : 0
         guard from != to, let window, let view = window.contentView else { return }
-        let below = window.frame.height - Self.playerSize(at: from).height
+        let below = window.frame.height - Self.playerHeight(at: from)
         settle = (from, to, below, CACurrentMediaTime())
         let link = view.displayLink(target: self, selector: #selector(step(_:)))
         link.add(to: .main, forMode: .common)
@@ -201,8 +196,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         let t = CGFloat(min(max((link.targetTimestamp - settle.start) / 0.28, 0), 1))
         // Ease out: quick off the mark, gentle into place.
         state.progress = settle.from + (settle.to - settle.from) * (1 - pow(1 - t, 3))
-        let player = Self.playerSize(at: state.progress)
-        setSize(NSSize(width: player.width, height: player.height + settle.below))
+        setSize(NSSize(width: Self.width, height: Self.playerHeight(at: state.progress) + settle.below))
         if t >= 1 { stopSettling() }
     }
 
@@ -238,7 +232,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     }
 
     private func makeWindow() -> PanelWindow {
-        let window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: Self.smallWidth, height: 154),
+        let window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: Self.smallHeight),
                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                  backing: .buffered, defer: false)
         window.delegate = self
@@ -249,7 +243,6 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         window.toolbar = NSToolbar()
         window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
-        window.appearance = NSAppearance(named: .darkAqua)
         // Close and minimise only.
         window.collectionBehavior = [.fullScreenNone]
         window.standardWindowButton(.zoomButton)?.isHidden = true
@@ -334,8 +327,9 @@ struct ListeningWindowView: View {
     private var hasQueue: Bool { controller.queue.isVisible }
     private var showsControls: Bool { state.showsControls }
     private var isLarge: Bool { state.progress > 0.5 }
-    private var playerSize: CGSize { ListeningWindow.playerSize(at: state.progress) }
-    private var width: CGFloat { playerSize.width }
+    private var playerHeight: CGFloat { ListeningWindow.playerHeight(at: state.progress) }
+    private var width: CGFloat { ListeningWindow.width }
+    @Environment(\.colorScheme) private var colorScheme
     /// The video's picture, loaded once for both sizes so changing size never blanks it.
     @State private var picture: NSImage?
     private var drawer: Drawer? {
@@ -357,6 +351,8 @@ struct ListeningWindowView: View {
         }
         .padding(.trailing, 8)
         .frame(width: 192, height: 52, alignment: .trailing)
+        // Over the large size's picture they're light on dark, like the controls below.
+        .environment(\.colorScheme, isLarge ? .dark : colorScheme)
         .disabled(AppLock.shared.locked)
     }
 
@@ -373,7 +369,7 @@ struct ListeningWindowView: View {
                     largePlayer.opacity(state.progress)
                 }
             }
-            .frame(width: playerSize.width, height: playerSize.height, alignment: .top)
+            .frame(width: width, height: playerHeight, alignment: .top)
             .clipped()
             if let video {
                 switch drawer {
@@ -460,15 +456,15 @@ struct ListeningWindowView: View {
     /// The picture alone; under the pointer, the controls on a picture blurred towards the bottom.
     private var largePlayer: some View {
         Picture(image: picture)
-            .frame(width: playerSize.width, height: playerSize.height)
+            .frame(width: width, height: playerHeight)
             .overlay {
                 if showsControls {
                     // A second, blurred copy, faded in from the middle down: no hard edge.
                     Picture(image: picture)
                         .blur(radius: 24, opaque: true)
                         .overlay(Color.black.opacity(0.3))
-                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0.15),
-                                                     .init(color: .black, location: 0.6)],
+                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0.05),
+                                                     .init(color: .black, location: 0.4)],
                                              startPoint: .top, endPoint: .bottom))
                 }
             }
@@ -477,7 +473,7 @@ struct ListeningWindowView: View {
                 if showsControls, let video {
                     VStack(spacing: 6) {
                         HStack(spacing: 8) {
-                            titles(video, size: 16)
+                            titles(video, size: 14)
                             likeButton(video)
                             moreMenu
                         }
@@ -486,6 +482,8 @@ struct ListeningWindowView: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 10)
+                    // Always on the darkened picture, whatever the system is set to.
+                    .environment(\.colorScheme, .dark)
                 }
             }
             .clipped()
@@ -541,7 +539,7 @@ struct ListeningWindowView: View {
             Image(systemName: symbol)
                 .font(.system(size: 15))
                 .frame(width: 40, height: 30)
-                .background(.white.opacity(isOn ? 0.22 : 0), in: .capsule)
+                .background(Color.primary.opacity(isOn ? 0.15 : 0), in: .capsule)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -552,7 +550,7 @@ struct ListeningWindowView: View {
         SlimSlider(label: "Volume", value: Binding(
             get: { Double(controller.volume) },
             set: { controller.volume = Float($0) }
-        ), range: 0...1)
+        ), range: 0...1, color: .primary, trackOpacity: 0.12, fillOpacity: 0.55)
         .frame(width: 140)
         .padding(14)
     }
@@ -708,6 +706,10 @@ private struct ListeningTimeline: View {
                     label: "Position",
                     value: Binding(get: { controller.currentTime }, set: { controller.seek(to: $0) }),
                     range: 0...max(controller.duration, 1),
+                    color: .primary,
+                    trackOpacity: 0.12,
+                    fillOpacity: 0.55,
+                    knobOnHoverOnly: true,
                     onEditingChanged: { controller.isScrubbing = $0 }
                 )
                 HStack {
@@ -715,7 +717,7 @@ private struct ListeningTimeline: View {
                     Spacer()
                     Text("−" + time(controller.duration - controller.currentTime))
                 }
-                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                .font(.system(size: 10).monospacedDigit())
                 .foregroundStyle(.secondary)
             }
         }
@@ -776,7 +778,7 @@ private struct ListeningQueue: View {
                     .font(.system(size: 14, weight: .semibold))
                     .frame(maxWidth: .infinity)
                     .frame(height: 34)
-                    .background(.white.opacity(controller.autoplay && !controller.isLooping ? 0.22 : 0.08), in: .capsule)
+                    .background(Color.primary.opacity(controller.autoplay && !controller.isLooping ? 0.15 : 0.06), in: .capsule)
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
