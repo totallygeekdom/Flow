@@ -30,6 +30,22 @@ extension View {
             .glassEffect()
     }
 
+    /// The padding and height of a label in a row of glass capsules (see `glassPill`).
+    func pillLabel() -> some View {
+        padding(.horizontal, 12).frame(height: 28).contentShape(Capsule())
+    }
+
+    /// One glass capsule for buttons, menus and share links that sit together. The system's glass
+    /// button style left menus and share links flat grey on the Mac, so each draws its own.
+    /// The control's label takes `pillLabel`.
+    func glassPill() -> some View {
+        menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .fixedSize()
+    }
+
     /// The pill over a thumbnail: a length, "LIVE", or a count of videos.
     func thumbnailBadge() -> some View {
         font(.caption2.monospacedDigit().weight(.semibold))
