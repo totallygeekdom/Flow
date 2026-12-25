@@ -291,7 +291,7 @@ struct PlayerOverlay: View {
             }
             .popover(isPresented: $showsSettings) {
                 PlayerSettingsPanel(page: settingsPage, open: { settingsPage = $0 }, onClose: { showsSettings = false })
-                    .frame(width: 320, height: 340)
+                    .frame(width: 320)
                     .environment(\.colorScheme, .dark)
             }
             fullScreenMoreMenu
@@ -634,7 +634,7 @@ struct PlayerOverlay: View {
             }
             .popover(isPresented: $showsSettings) {
                 PlayerSettingsPanel(page: settingsPage, open: { settingsPage = $0 }, onClose: { showsSettings = false })
-                    .frame(width: 320, height: 340)
+                    .frame(width: 320)
                     .environment(\.colorScheme, .dark)
             }
 

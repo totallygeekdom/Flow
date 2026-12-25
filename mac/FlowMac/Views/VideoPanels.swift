@@ -105,6 +105,9 @@ struct PlayerSettingsPanel: View {
     @AppStorage("videoNotesEnabled") private var videoNotes = true
     @Environment(LibraryModel.self) private var library
     @State private var noteDraft = ""
+    /// The page's own height: the pop-up is as tall as what's on it, and scrolls past `tallest`.
+    @State private var rowsHeight: CGFloat = 320
+    private static let tallest: CGFloat = 420
 
     var body: some View {
         VStack(spacing: 0) {
@@ -113,8 +116,12 @@ struct PlayerSettingsPanel: View {
             ScrollView {
                 VStack(spacing: 0) { rows }
                     .padding(.vertical, 4)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsHeight = $0 }
             }
+            .frame(height: min(rowsHeight, Self.tallest))
+            .scrollBounceBehavior(.basedOnSize)
         }
+        .animation(.easeInOut(duration: 0.2), value: rowsHeight)
     }
 
     private var title: String {
