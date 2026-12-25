@@ -21,6 +21,7 @@ struct PlayerSurface: NSViewRepresentable {
         view.playerLayer.player = playerController.player
         view.playerLayer.videoGravity = gravity
         if ownsPictureInPicture {
+            view.onShown = { [weak playerController, weak view] in playerController?.pageSurface = view }
             playerController.pictureInPicture = AVPictureInPictureController(playerLayer: view.playerLayer)
         }
         if ownsPictureInPicture || watchesWindow {
@@ -42,11 +43,14 @@ final class PlayerLayerView: NSView {
     /// Told when the window holding the video goes out of sight or comes back: minimized,
     /// hidden, fully covered, or left behind on another Space.
     var onVisibilityChange: ((Bool) -> Void)?
+    /// Told each time the view reaches a window, including on coming back to its page.
+    var onShown: (() -> Void)?
     private var occlusionObserver: NSObjectProtocol?
     private var settling: Task<Void, Never>?
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window != nil { onShown?() }
         if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
         occlusionObserver = nil
         settling?.cancel()

@@ -28,7 +28,8 @@ struct MiniPlayer: View {
 
     private enum TuckSide { case left, right }
 
-    private let margin: CGFloat = 16
+    private static let margin: CGFloat = 16
+    private var margin: CGFloat { Self.margin }
     private let handleWidth: CGFloat = 22
     // Android's thresholds, in points.
     private let cornerSwitchFraction: CGFloat = 0.15
@@ -38,7 +39,6 @@ struct MiniPlayer: View {
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     @State private var isHovering = false
-    @State private var isWide = false
     @State private var tucked: TuckSide?
     @State private var drag = CGSize.zero
     @State private var isCloseArmed = false
@@ -50,7 +50,7 @@ struct MiniPlayer: View {
     @AppStorage("skipSeconds") private var skipSeconds = 10
 
     private var corner: Corner { Corner(rawValue: cornerRaw) ?? .bottomTrailing }
-    private var width: CGFloat { (320 * CGFloat(scale) / 0.45) * (isWide ? 1.5 : 1) }
+    private var width: CGFloat { Self.restingWidth(scale: scale, wide: appState.isMiniPlayerWide) }
     private var height: CGFloat { width * 9 / 16 }
 
     var body: some View {
@@ -86,10 +86,23 @@ struct MiniPlayer: View {
     }
 
     private func center(of corner: Corner, in container: CGSize) -> CGPoint {
-        CGPoint(
-            x: corner.isLeading ? margin + width / 2 : container.width - margin - width / 2,
-            y: corner.isTop ? margin + height / 2 : container.height - margin - height / 2
-        )
+        let frame = Self.restingFrame(in: container, corner: corner.rawValue, scale: scale,
+                                      wide: appState.isMiniPlayerWide)
+        return CGPoint(x: frame.midX, y: frame.midY)
+    }
+
+    private static func restingWidth(scale: Double, wide: Bool) -> CGFloat {
+        (320 * CGFloat(scale) / 0.45) * (wide ? 1.5 : 1)
+    }
+
+    /// Where the mini player rests, also the end of the video's shrink from its page.
+    static func restingFrame(in container: CGSize, corner raw: String, scale: Double, wide: Bool) -> CGRect {
+        let corner = Corner(rawValue: raw) ?? .bottomTrailing
+        let width = restingWidth(scale: scale, wide: wide)
+        let height = width * 9 / 16
+        return CGRect(x: corner.isLeading ? margin : container.width - margin - width,
+                      y: corner.isTop ? margin : container.height - margin - height,
+                      width: width, height: height)
     }
 
     // MARK: Dragging
@@ -188,7 +201,7 @@ struct MiniPlayer: View {
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
         .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { withAnimation(.spring(duration: 0.3)) { isWide.toggle() } }
+        .onTapGesture(count: 2) { withAnimation(.spring(duration: 0.3)) { appState.isMiniPlayerWide.toggle() } }
         .onTapGesture { appState.path.append(video) }
         // SwiftUI's onHover doesn't fire over the video layer; track the mouse in AppKit.
         .background(MouseMoveTracker(onMove: { isHovering = true }, onExit: { isHovering = false }))

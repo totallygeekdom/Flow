@@ -260,6 +260,8 @@ final class PlayerController {
 
     static let qualityOptions = [2160, 1440, 1080, 720, 480, 360]
 
+    /// The video page's own picture, for its shrink into the mini player.
+    @ObservationIgnored weak var pageSurface: PlayerLayerView?
     /// Set by `PlayerSurface` once the video layer exists.
     @ObservationIgnored var pictureInPicture: AVPictureInPictureController? {
         didSet {
