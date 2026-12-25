@@ -21,7 +21,10 @@ struct QualitySettings: View {
         @Bindable var player = player
         Form {
             Section("Video") {
-                SettingPicker(Self.video, selection: $player.defaultMaxHeight) { options }
+                SettingPicker(Self.video, selection: $player.defaultMaxHeight) {
+                    Text("Auto").tag(0)
+                    options
+                }
                 SettingToggle(Self.remember, isOn: $rememberQuality)
                 SettingToggle(Self.lowerWhenSmall, isOn: $lowerWhenSmall)
             }

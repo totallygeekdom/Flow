@@ -102,8 +102,13 @@ public enum BackupSettings {
         "deepFlowActive", "deepFlowActivatedAt", // whether it is on right now belongs to this device
         "lastBatchDownloadQuality",      // device-only on Android, never in its backups
         "lastDownloadSubtitleLanguage",  // device-only on Android, never in its backups
+        "lastDownloadType",              // device-only on Android, never in its backups
+        "lastDownloadHeight",            // device-only on Android, never in its backups
+        "lastDownloadCodec",             // device-only on Android, never in its backups
+        "lastDownloadAudioLabel",        // device-only on Android, never in its backups
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
+        "listeningWindowOnTop", "listeningWindowShowsQueue", // the Mac's own floating listening window
         "settingsPage",      // the Settings page you were last on
         // Device-only on Android, never in its backups.
         "stream_client", "app_lock_enabled", "app_lock_delay_minutes",

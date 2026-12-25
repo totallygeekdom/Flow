@@ -20,8 +20,17 @@ struct LinkedText: View {
 
     static let seekScheme = "flow-seek"
 
+    private final class Linked {
+        let value: AttributedString
+        init(_ value: AttributedString) { self.value = value }
+    }
+
+    /// Kept, because a page asks again on every redraw, such as each step of a window resize.
+    private static let cache = NSCache<NSString, Linked>()
+
     /// `text` with web addresses linked, and timestamps linked to `flow-seek://<seconds>`.
     static func attributed(_ text: String) -> AttributedString {
+        if let kept = cache.object(forKey: text as NSString) { return kept.value }
         var result = AttributedString(text)
 
         func link(_ range: Range<String.Index>, to url: URL) {
@@ -54,6 +63,7 @@ struct LinkedText: View {
             guard seconds < 60, let url = URL(string: "\(seekScheme)://\(hours * 3600 + minutes * 60 + seconds)") else { continue }
             link(range, to: url)
         }
+        cache.setObject(Linked(result), forKey: text as NSString)
         return result
     }
 }

@@ -25,6 +25,8 @@ struct WatchActionRow<LikeDislike: View>: View {
     /// The width the row has, and what each button needs, to know how many fit.
     @State private var rowWidth: CGFloat = 0
     @State private var buttonWidths: [WatchAction: CGFloat] = [:]
+    /// The Share button on screen (or More, when Share has folded into it), to open the picker at.
+    @State private var shareAnchor = ShareAnchor.Holder()
     @State private var editingNote = false
     @State private var noteDraft = ""
 
@@ -42,9 +44,23 @@ struct WatchActionRow<LikeDislike: View>: View {
         let shown = fitting(actions)
         // As on YouTube, what doesn't fit goes into a More menu; Android's order is kept.
         HStack(spacing: 8) {
-            ForEach(actions.prefix(shown)) { button($0) }
+            ForEach(actions.prefix(shown)) { action in
+                // Like and Dislike are already one capsule of their own.
+                if action == .likeDislike {
+                    button(action)
+                } else if action == .share {
+                    button(action).glassPill().background(ShareAnchor(holder: shareAnchor))
+                } else {
+                    button(action).glassPill()
+                }
+            }
             if shown < actions.count {
-                moreMenu(Array(actions.dropFirst(shown)))
+                let folded = Array(actions.dropFirst(shown))
+                if folded.contains(.share) {
+                    moreMenu(folded).background(ShareAnchor(holder: shareAnchor))
+                } else {
+                    moreMenu(folded)
+                }
             }
         }
         .fixedSize()
@@ -63,11 +79,10 @@ struct WatchActionRow<LikeDislike: View>: View {
             .hidden()
             .accessibilityHidden(true)
         }
-        // Liquid Glass capsules for every button and menu in the row, as Subscribe has.
+        // For the unseen copy too: plain labels, so it measures what the visible row draws.
         .menuStyle(.button)
-        .buttonStyle(.glass)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .clickable()
         .popover(isPresented: $editingNote) { noteEditor }
     }
@@ -87,19 +102,14 @@ struct WatchActionRow<LikeDislike: View>: View {
     }
 
     private func moreMenu(_ actions: [WatchAction]) -> some View {
-        // This menu came out flat grey with the row's glass button style, so it draws its own.
         Menu {
             ForEach(actions) { menuItem($0) }
         } label: {
             Image(systemName: "ellipsis")
-                .frame(width: 40, height: 28)
-                .contentShape(Capsule())
+                .frame(width: 16)
+                .pillLabel()
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .fixedSize()
+        .glassPill()
         .help("More actions")
         .accessibilityLabel("More actions")
     }
@@ -178,20 +188,18 @@ struct WatchActionRow<LikeDislike: View>: View {
             noteButton
         case .background:
             Button(action: playInBackground) { label("Background", "headphones") }
-                .help("Keep listening without the picture")
+                .help("Keep listening in the mini player, without the picture")
         case .reportAI:
             Button { library.aiReportVideo = video } label: { label("Report AI", "flag") }
                 .help("Report this channel to AiSList")
         }
     }
 
-    /// Android's Background button: the page closes and the video plays on as sound only, its
-    /// mini player tucked against the edge.
+    /// Android's Background button: carry on as sound only, here in the listening window.
     private func playInBackground() {
         guard playerController.info?.video.id == video.id else { return }
-        playerController.playSoundOnly()
         if !playerController.isPlaying { playerController.togglePlayPause() }
-        if !appState.path.isEmpty { appState.path.removeLast() }
+        ListeningWindow.shared.open(player: playerController, appState: appState)
     }
 
     private func label(_ title: String, _ symbol: String) -> some View {
@@ -253,6 +261,7 @@ struct WatchActionRow<LikeDislike: View>: View {
                 Text(title).monospacedDigit()
                 Image(systemName: "xmark")
             }
+            .pillLabel()
         }
         .help("Cancel download")
     }
@@ -264,7 +273,16 @@ struct WatchActionRow<LikeDislike: View>: View {
             // Its own view, so only this item follows the clock and not the whole row.
             CopyAtTimeItem(videoId: video.id) { second in copy(link(at: second)) }
         }
-        ShareLink("Share…", item: URL(string: link())!)
+        // Not a ShareLink: from inside a menu its picker has nowhere to open and lands at the top
+        // of the window.
+        Button("Share…") { showSharePicker() }
+    }
+
+    private func showSharePicker() {
+        let item = NSPreviewRepresentingActivityItem(item: URL(string: link())!, title: video.title,
+                                                     image: nil, icon: nil)
+        // After the menu has closed.
+        DispatchQueue.main.async { shareAnchor.show([item]) }
     }
 
     @ViewBuilder
@@ -279,7 +297,9 @@ struct WatchActionRow<LikeDislike: View>: View {
             .fixedSize()
             .help("Share")
         } else {
-            ShareLink(item: URL(string: link())!) { label("Share", "square.and.arrow.up") }
+            ShareLink(item: URL(string: link())!, preview: SharePreview(video.title)) {
+                label("Share", "square.and.arrow.up")
+            }
                 .help("Share")
         }
     }
@@ -350,10 +370,32 @@ struct WatchActionRow<LikeDislike: View>: View {
 }
 
 /// An action button's icon and text, or the icon alone when that setting is on.
-private struct ActionLabel: View {
-    /// One height for every label, so a tall symbol or a short one can't change a button's.
-    static let height: CGFloat = 16
+/// An unseen view behind a button, for AppKit's share picker to point at.
+private struct ShareAnchor: NSViewRepresentable {
+    @MainActor
+    final class Holder {
+        weak var view: NSView?
+        private var picker: NSSharingServicePicker?
 
+        func show(_ items: [Any]) {
+            guard let view, view.window != nil else { return }
+            picker = NSSharingServicePicker(items: items)
+            picker?.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        }
+    }
+
+    let holder: Holder
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        holder.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { holder.view = view }
+}
+
+private struct ActionLabel: View {
     let title: String
     let symbol: String
     let iconOnly: Bool
@@ -366,6 +408,6 @@ private struct ActionLabel: View {
                 Label(title, systemImage: symbol).labelStyle(.titleAndIcon)
             }
         }
-        .frame(height: Self.height)
+        .pillLabel()
     }
 }

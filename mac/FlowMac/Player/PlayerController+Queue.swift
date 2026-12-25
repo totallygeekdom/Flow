@@ -112,7 +112,12 @@ extension PlayerController {
             return
         }
         if keepingQueue { advancingTo = video.id }
-        autoplayRequest = video
+        // With the main window hidden there's no page to swap: just play it.
+        if isSoundOnly {
+            Task { await play(video) }
+        } else {
+            autoplayRequest = video
+        }
     }
 }
 
