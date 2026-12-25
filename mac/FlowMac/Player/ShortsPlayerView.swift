@@ -86,9 +86,9 @@ struct ShortsPlayerView: View {
         .navigationTitle("Shorts")
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }
-        .onChange(of: hasDwelled) {
-            if hasDwelled, let id = currentID { SharedShorts.noteDwell(id) }
-        }
+        // In a view of its own: reading the time here would redraw the page four times a second,
+        // and a redrawn More menu loses its submenus.
+        .background(DwellWatch(currentID: currentID))
         .task(id: "\(currentID ?? "") \(mode) \(autoScrollSeconds)") { await advanceOnTimer() }
         .onChange(of: controller.shortLoopCount) {
             if mode == ShortsPlaybackMode.autoNext.rawValue, panel == nil, !controller.isPictureInPictureActive {
@@ -224,11 +224,6 @@ struct ShortsPlayerView: View {
         await SharedShorts.recordShown(id)
     }
 
-    /// Eight seconds of a Short and Android lets it seed the reels that follow.
-    private var hasDwelled: Bool {
-        controller.requestedID == currentID && controller.currentTime >= 8
-    }
-
     private func wantMore(like short: Video) async {
         guard let index = shorts.firstIndex(where: { $0.id == short.id }) else { return }
         do {
@@ -328,6 +323,19 @@ struct ShortsPlayerView: View {
         }
         shorts.removeAll { gone.contains($0.id) }
         if shorts.isEmpty { controller.stop() }
+    }
+}
+
+/// Eight seconds of a Short and Android lets it seed the reels that follow.
+private struct DwellWatch: View {
+    let currentID: String?
+    @Environment(PlayerController.self) private var controller
+
+    var body: some View {
+        let dwelled = controller.requestedID == currentID && controller.currentTime >= 8
+        Color.clear.onChange(of: dwelled) {
+            if dwelled, let currentID { SharedShorts.noteDwell(currentID) }
+        }
     }
 }
 
