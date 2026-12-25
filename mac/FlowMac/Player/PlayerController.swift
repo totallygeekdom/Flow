@@ -193,9 +193,7 @@ final class PlayerController {
     /// What "Save Frame" has to say, shown once.
     var frameMessage: String?
     @ObservationIgnored private var isLoadingRelated = false
-    /// Set by the Background button, for the mini player to start tucked away.
-    @ObservationIgnored var tucksMiniPlayer = false
-    /// Android's sound-only playback: the picture isn't loaded until a player shows again.
+    /// Android's sound-only playback: the picture isn't loaded while `ListeningWindow` is up.
     private(set) var isSoundOnly = false
     private(set) var commentsToken: String?
     private(set) var commentsTurnedOff = false
@@ -300,7 +298,7 @@ final class PlayerController {
             startedAutoPictureInPicture = false
             pictureInPicture.stopPictureInPicture()
         } else if UserDefaults.standard.object(forKey: "autoPipEnabled") as? Bool ?? true,
-                  isPlaying, isOnVideoPage,
+                  isPlaying, isOnVideoPage, !isSoundOnly,
                   !pictureInPicture.isPictureInPictureActive, pictureInPicture.isPictureInPicturePossible {
             startedAutoPictureInPicture = true
             pictureInPicture.startPictureInPicture()
@@ -463,7 +461,7 @@ final class PlayerController {
         recoveries = 0
         cancelCountdown()
         // Autoplay and the queue moving on don't count as you opening a video.
-        let openedByYou = advancing != video.id && !loopsCurrentVideo
+        let openedByYou = advancing != video.id && !loopsCurrentVideo && !isSoundOnly
         if openedByYou, UserDefaults.standard.bool(forKey: "openVideosFullscreen") { fullscreenRequests += 1 }
         finishCurrentVideo()
         applySponsorBlockSettings()
@@ -721,15 +719,7 @@ final class PlayerController {
 
     func setPage(_ page: UUID, visible: Bool) {
         if visible { visiblePages.insert(page) } else { visiblePages.remove(page) }
-        if visible { restorePicture() }
         applyQualityCap(to: player.currentItem)
-    }
-
-    /// The Background button: carry on as sound only, with the mini player tucked away.
-    func playSoundOnly() {
-        isSoundOnly = true
-        tucksMiniPlayer = true
-        applyPicture()
     }
 
     /// Back to the newest part of a live stream.
@@ -739,15 +729,8 @@ final class PlayerController {
         player.rate = 1
     }
 
-    /// The headphones button: sound only while the video page stays open.
     func setSoundOnly(_ on: Bool) {
         isSoundOnly = on
-        applyPicture()
-    }
-
-    func restorePicture() {
-        guard isSoundOnly else { return }
-        isSoundOnly = false
         applyPicture()
     }
 

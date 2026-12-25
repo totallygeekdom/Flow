@@ -16,6 +16,8 @@ struct PlayerKeys: NSViewRepresentable {
     let videoID: String?
     /// Closes a panel over the video, saying whether there was one.
     var closePanel: (() -> Bool)? = nil
+    /// The listening window takes the playback keys; there's no picture to make full screen.
+    var isListeningWindow = false
 
     func makeNSView(context: Context) -> KeyView {
         KeyView()
@@ -26,6 +28,7 @@ struct PlayerKeys: NSViewRepresentable {
         view.appState = appState
         view.videoID = videoID
         view.closePanel = closePanel
+        view.isListeningWindow = isListeningWindow
     }
 
     static func dismantleNSView(_ view: KeyView, coordinator: ()) {
@@ -37,6 +40,7 @@ struct PlayerKeys: NSViewRepresentable {
         var appState: AppState?
         var videoID: String?
         var closePanel: (() -> Bool)?
+        var isListeningWindow = false
 
         private var monitor: Any?
         /// The held Space or K: nil when up, then whether holding it sped the video up.
@@ -75,12 +79,13 @@ struct PlayerKeys: NSViewRepresentable {
             }
             guard let window, event.window === window, window.attachedSheet == nil, !isHiddenOrHasHiddenAncestor,
                   !AppLock.shared.locked,
-                  videoID == nil ? controller.showsMiniPlayer : controller.requestedID == videoID,
+                  isListeningWindow || (videoID == nil ? controller.showsMiniPlayer : controller.requestedID == videoID),
                   event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
                   (window.firstResponder as? NSTextView)?.isEditable != true else { return false }
             let shift = event.modifierFlags.contains(.shift)
             let typed = event.charactersIgnoringModifiers?.lowercased() ?? ""
-            if videoID == nil, shift || (event.keyCode != 49 && typed != "k") { return false }
+            if videoID == nil, !isListeningWindow, shift || (event.keyCode != 49 && typed != "k") { return false }
+            if isListeningWindow, typed == "f" || typed == "c" || event.keyCode == 53 { return false }
 
             switch event.keyCode {
             case 49:  // Space

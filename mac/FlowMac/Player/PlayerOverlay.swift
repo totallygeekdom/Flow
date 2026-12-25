@@ -280,6 +280,10 @@ struct PlayerOverlay: View {
         .popover(isPresented: $showsSettings) { settingsPopover }
     }
 
+    private func openListeningWindow() {
+        ListeningWindow.shared.open(player: controller, appState: appState)
+    }
+
     private var fullScreenMoreMenu: some View {
         Menu {
             if let openPanel {
@@ -299,7 +303,7 @@ struct PlayerOverlay: View {
                 }
             }
             if soundOnlyButton {
-                Toggle("Sound Only", isOn: Binding(get: { controller.isSoundOnly }, set: { controller.setSoundOnly($0) }))
+                Button("Mini Player") { openListeningWindow() }
             }
             if autoplayButton {
                 Toggle("Autoplay", isOn: Binding(get: { controller.autoplay }, set: { controller.autoplay = $0 }))
@@ -357,11 +361,7 @@ struct PlayerOverlay: View {
                 }
             }
             if soundOnlyButton {
-                Button { controller.setSoundOnly(!controller.isSoundOnly) } label: {
-                    Image(systemName: "headphones")
-                        .foregroundStyle(controller.isSoundOnly ? Color.accentColor : .white)
-                }
-                .tooltip(controller.isSoundOnly ? "Turn Sound Only Off" : "Sound Only")
+                IconButton("Listen in Mini Player", systemImage: "headphones") { openListeningWindow() }
             }
             if airPlayButton {
                 AirPlayButton(player: controller.player) {
