@@ -107,6 +107,7 @@ struct ShortsPlayerView: View {
         }
         .navigationTitle("Shorts")
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .clearTitleBarInFullScreen()
         .toolbarColorScheme(.dark, for: .windowToolbar)
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }
