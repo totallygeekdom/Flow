@@ -308,6 +308,13 @@ struct PlayerSettingsPanel: View {
             TextEditor(text: $noteDraft)
                 .font(.body)
                 .frame(minHeight: 160)
+                // Opened straight from the full screen menu, the draft isn't filled in yet.
+                .onAppear {
+                    guard noteDraft.isEmpty, let id = controller.info?.video.id else { return }
+                    let stamp = Video.format(seconds: controller.currentTime) ?? "0:00"
+                    let existing = library.data.videoNotes[id] ?? ""
+                    noteDraft = existing.isEmpty ? "\(stamp) " : "\(existing)\n\(stamp) "
+                }
             Button("Save") {
                 if let video = controller.info?.video { library.setNote(noteDraft, on: video) }
                 open(.playback)

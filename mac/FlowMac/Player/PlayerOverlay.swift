@@ -30,6 +30,9 @@ struct PlayerOverlay: View {
     @State private var showsRemaining = false
     @AppStorage("sbSubmitEnabled") private var submitButton = false
     @State private var showsSettings = false
+    @State private var settingsFromMoon = false
+    @State private var gearRequest: PlayerSettingsPage?
+    @State private var moonRequest: PlayerSettingsPage?
     @State private var settingsPage = PlayerSettingsPage.main
     /// The page the pop-up was opened on: no Back button leads above it.
     @State private var settingsRoot = PlayerSettingsPage.main
@@ -262,10 +265,8 @@ struct PlayerOverlay: View {
                 IconButton("Playlist queue", systemImage: "list.triangle") { openPanel(.queue) }
             }
             if sleepTimerButton {
-                Button { openSettings(.sleepTimer) } label: {
-                    Image(systemName: controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
-                }
-                .tooltip("Sleep Timer")
+                FullScreenSleepMenu(popup: $moonRequest)
+                    .popover(isPresented: settingsShown(fromMoon: true)) { settingsPopover }
             }
             if airPlayButton {
                 AirPlayButton(player: controller.player) {
@@ -276,12 +277,21 @@ struct PlayerOverlay: View {
                 .frame(width: 18, height: 18)
                 .tooltip("AirPlay (sound only for most videos)")
             }
-            IconButton("Player Settings", systemImage: "gearshape") { openSettings(.main) }
+            FullScreenSettingsMenu(popup: $gearRequest)
+                .popover(isPresented: settingsShown(fromMoon: false)) { settingsPopover }
             fullScreenMoreMenu
         }
         // A click just beside a small symbol used to go to the video behind the bar.
         .buttonStyle(BarSymbolStyle())
-        .popover(isPresented: $showsSettings) { settingsPopover }
+        // What a menu couldn't hold opens at the button whose menu asked for it.
+        .onChange(of: gearRequest) { _, page in
+            if let page { openSettings(page) }
+            gearRequest = nil
+        }
+        .onChange(of: moonRequest) { _, page in
+            if let page { openSettings(page, fromMoon: true) }
+            moonRequest = nil
+        }
     }
 
     private func openListeningWindow() {
@@ -660,7 +670,12 @@ struct PlayerOverlay: View {
         .popover(isPresented: $showsSettings) { settingsPopover }
     }
 
-    private func openSettings(_ page: PlayerSettingsPage) {
+    private func settingsShown(fromMoon: Bool) -> Binding<Bool> {
+        Binding(get: { showsSettings && settingsFromMoon == fromMoon }, set: { showsSettings = $0 })
+    }
+
+    private func openSettings(_ page: PlayerSettingsPage, fromMoon: Bool = false) {
+        settingsFromMoon = fromMoon
         settingsRoot = page
         settingsPage = page
         showsSettings = true
