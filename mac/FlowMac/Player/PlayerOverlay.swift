@@ -334,7 +334,22 @@ struct PlayerOverlay: View {
 
     /// Soft dark fades at the top and bottom, like the Apple TV app, so the
     /// white title and controls stay readable over bright video.
+    @ViewBuilder
     private var scrim: some View {
+        // Full screen may have a panel beside the player, where a band across the player would
+        // stop in a hard edge. The bar has its own glass, so only the title is shaded, fading out
+        // well before the player ends.
+        if appState.isVideoFullscreen {
+            EllipticalGradient(colors: [.black.opacity(0.45), .clear], center: .topLeading,
+                               startRadiusFraction: 0, endRadiusFraction: 1)
+                .frame(width: 800, height: 200)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            bands
+        }
+    }
+
+    private var bands: some View {
         VStack(spacing: 0) {
             LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
                 .frame(height: 90)
