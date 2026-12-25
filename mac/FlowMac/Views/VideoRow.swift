@@ -6,7 +6,6 @@ struct VideoRow: View {
     @Environment(LibraryModel.self) private var library
     let video: Video
     var badge: String?
-    var showsDate = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -53,7 +52,7 @@ struct VideoRow: View {
     private var details: String {
         var parts: [String] = []
         if let views = video.viewCount { parts.append("\(views.formatted(.number.notation(.compactName))) views") }
-        if showsDate, let published = video.dateText(.lists) { parts.append(published) }
+        if let published = video.dateText(.lists) { parts.append(published) }
         return parts.joined(separator: " · ")
     }
 }

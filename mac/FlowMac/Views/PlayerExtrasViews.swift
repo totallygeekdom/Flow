@@ -41,7 +41,7 @@ struct SleepTimerPanel: View {
                     Button("Start") {
                         controller.startSleepTimer(minutes: min(max(Int(minutes), 1), 1440), closeApp: closeApp)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     Button("End of video") { controller.startSleepTimerAtEndOfVideo(closeApp: closeApp) }
                 }
             }
@@ -107,7 +107,7 @@ struct AutoplayCountdownView: View {
                 Rectangle().fill(.quaternary)
             }
             .frame(width: 192, height: 108)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .thumbnailShape(Design.rowThumbnailRadius)
             VStack(spacing: 2) {
                 Text(countdown.next.title).font(.callout.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
                 Text(countdown.next.channelName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -116,12 +116,12 @@ struct AutoplayCountdownView: View {
             HStack {
                 Button("Cancel") { controller.cancelCountdown() }
                 Button("Restart") { controller.restartFromCountdown() }
-                Button("Play now") { controller.skipCountdown() }.buttonStyle(.borderedProminent)
+                Button("Play now") { controller.skipCountdown() }.buttonStyle(.glassProminent)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
         }
         .frame(width: 260)
         .padding(18)
-        .glassBackground(in: RoundedRectangle(cornerRadius: 16))
+        .glassBackground(in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
     }
 }

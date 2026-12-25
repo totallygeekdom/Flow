@@ -50,6 +50,8 @@ struct ChannelFilterBar: View {
                 Spacer(minLength: 0)
                 if showsSearch {
                     IconButton("Search in channel", systemImage: "magnifyingglass") { model.searchActive = true }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
                 }
             }
         }
@@ -71,6 +73,8 @@ struct ChannelFilterBar: View {
                 }
             }
         }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
         .fixedSize()
         .clickable()
     }

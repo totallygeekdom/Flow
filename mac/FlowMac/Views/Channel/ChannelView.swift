@@ -13,6 +13,9 @@ struct ChannelView: View {
     @AppStorage("channelIsGridView") private var gridChoice: Bool?
     @AppStorage("homeViewMode") private var homeViewMode = "GRID"
     @AppStorage("shortsContentEnabled") private var shortsEnabled = true
+    /// How tall the banner and details are, and whether they've scrolled away above the tabs.
+    @State private var headerHeight: CGFloat = 0
+    @State private var isPinned = false
 
     private var isGrid: Bool { gridChoice ?? (homeViewMode != "LIST") }
 
@@ -33,8 +36,11 @@ struct ChannelView: View {
         ScrollView {
             if let screen = model.screen {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    ChannelHeaderView(header: screen.header)
-                    ChannelNoteCard(channel: screen.header.channel)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ChannelHeaderView(header: screen.header)
+                        ChannelNoteCard(channel: screen.header.channel)
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                     Section {
                         content(screen)
                     } header: {
@@ -48,6 +54,11 @@ struct ChannelView: View {
             } else {
                 ProgressView().padding(40).frame(maxWidth: .infinity)
             }
+        }
+        .onScrollGeometryChange(for: Bool.self) { [headerHeight] geometry in
+            headerHeight > 0 && geometry.contentOffset.y + geometry.contentInsets.top >= headerHeight - 0.5
+        } action: { _, pinned in
+            isPinned = pinned
         }
         .navigationTitle(name)
         .toolbar {
@@ -111,7 +122,11 @@ struct ChannelView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(.background)
+        // Only needed once the tabs stick to the top with videos passing under them. Drawn all
+        // the time, it showed as a band in a different shade across the page.
+        .background {
+            if isPinned { Rectangle().fill(.bar) }
+        }
     }
 
     @ViewBuilder
