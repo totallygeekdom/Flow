@@ -387,7 +387,8 @@ struct VideoDetailView: View {
                     .frame(width: 380)
                     .frame(maxHeight: .infinity)
                     .clipShape(shape)
-                    .glassEffect(.regular, in: shape)
+                    // The player bar's glass, so both read as the same thing floating.
+                    .glassBackground(in: shape)
                     .padding(12)
                     .environment(\.colorScheme, .dark)
             }
