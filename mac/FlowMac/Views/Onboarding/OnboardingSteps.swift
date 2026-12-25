@@ -70,6 +70,8 @@ struct OnboardingChannels: View {
                         .buttonBorderShape(.capsule)
                     }
                     .scrollIndicators(.never)
+                    // Discover channels widens the page's side margins, which mustn't reach this row.
+                    .contentMargins(.horizontal, 0, for: .scrollContent)
                 }
             }
             if query.isEmpty {
