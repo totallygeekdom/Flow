@@ -91,6 +91,8 @@ struct VideoGridCell: View {
 /// Android's buttons on a card, both off by default: "I want more like this" and "Not
 /// interested", and a watched mark that can't be undone from here.
 private struct CardFeedback: View {
+    /// One height for all three, or the eye, having no text, comes out shorter.
+    static let labelHeight: CGFloat = 16
     let video: Video
     @Environment(LibraryModel.self) private var library
     @AppStorage("videoCardActionsEnabled") private var showRating = false
@@ -101,13 +103,15 @@ private struct CardFeedback: View {
             HStack(spacing: 4) {
                 if showRating {
                     Button { library.menuInterested(video) } label: {
-                        Label("I want more like this", systemImage: "hand.thumbsup").frame(maxWidth: .infinity)
+                        Label("I want more like this", systemImage: "hand.thumbsup")
+                            .frame(maxWidth: .infinity, minHeight: CardFeedback.labelHeight)
                     }
                     Button { library.menuNotInterested(video) } label: {
-                        Label("Not interested", systemImage: "hand.thumbsdown").frame(maxWidth: .infinity)
+                        Label("Not interested", systemImage: "hand.thumbsdown")
+                            .frame(maxWidth: .infinity, minHeight: CardFeedback.labelHeight)
                     }
                 }
-                if showWatched { WatchedButton(video: video) }
+                if showWatched { WatchedButton(video: video, labelHeight: CardFeedback.labelHeight) }
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.capsule)
@@ -121,12 +125,14 @@ private struct CardFeedback: View {
 /// Android's eye: marks a video watched. It can't be undone from here.
 private struct WatchedButton: View {
     let video: Video
+    var labelHeight: CGFloat?
     @Environment(LibraryModel.self) private var library
 
     var body: some View {
         let watched = library.data.isWatched(video.id)
         Button { library.menuSetWatched(true, video: video) } label: {
             Image(systemName: watched ? "eye.fill" : "eye")
+                .frame(minHeight: labelHeight)
         }
         .disabled(watched)
         .tooltip("Mark watched")
@@ -216,16 +222,18 @@ struct VideoCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     VideoTitle(videoId: video.id, fallback: deArrow?.title ?? video.title, allowsOriginal: deArrow?.title == nil)
                         .font(.headline)
-                        .lineLimit(2)
+                        // Both lines are always held, so every card in a row is the same height.
+                        .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
                     Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     // A warning about the channel matters more than why the feed picked the video.
-                    if let reason = library.aiList.warns(video.channelId) ? "Suspected AI" : reason {
-                        Text(reason).font(.caption).foregroundStyle(.tertiary).lineLimit(1)
-                    }
+                    // Its line is held on cards with nothing to say, for the same reason.
+                    let note = library.aiList.warns(video.channelId) ? "Suspected AI" : reason
+                    Text(note ?? " ").font(.caption).foregroundStyle(.tertiary).lineLimit(1)
+                        .accessibilityHidden(note == nil)
                 }
             }
         }
@@ -269,14 +277,5 @@ private struct CardImage: View {
                 Rectangle().fill(.quaternary)
             }
         }
-    }
-}
-
-extension Video {
-    /// When it was published: "2 days ago", or "Streamed 2 days ago" for a past live stream.
-    func publishedText(relative: Bool) -> String? {
-        guard relative, let publishedAt else { return publishedText }
-        let ago = publishedAt.formatted(.relative(presentation: .named))
-        return publishedText?.hasPrefix("Streamed ") == true ? "Streamed \(ago)" : ago
     }
 }

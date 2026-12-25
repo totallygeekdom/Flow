@@ -316,6 +316,9 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
 ) + listOf(
     "io/github/aedev/flow/data/wellbeing/DailyLimitPolicy.kt",
+    // Your taste: which interests Android lists, how it groups them, and its engine counts.
+    "io/github/aedev/flow/ui/screens/settings/taste/TasteTopics.kt",
+    "io/github/aedev/flow/ui/screens/settings/taste/EngineDetails.kt",
     "io/github/aedev/flow/innertube/models/YouTubeContentLanguages.kt",
 ) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + captionFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles
 

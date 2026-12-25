@@ -29,11 +29,11 @@ struct PlayerOverlay: View {
     /// The right-hand time: what's left, or the whole length. Android starts on the length.
     @State private var showsRemaining = false
     @AppStorage("sbSubmitEnabled") private var submitButton = false
-    @State private var showsSpeed = false
     @State private var showsSettings = false
     @State private var settingsPage = PlayerSettingsPage.main
+    /// The page the pop-up was opened on: no Back button leads above it.
+    @State private var settingsRoot = PlayerSettingsPage.main
     @State private var showsSubmit = false
-    @State private var showsSleepTimer = false
     @State private var showsQueue = false
     @State private var showsChapters = false
     @Environment(PlayerController.self) private var controller
@@ -249,17 +249,7 @@ struct PlayerOverlay: View {
     /// Panels and settings. Android's other top bar buttons are in the More menu.
     private var fullScreenButtons: some View {
         HStack(spacing: 14) {
-            if captionsButton, !controller.captionTracks.isEmpty {
-                Menu {
-                    captionChoices
-                } label: {
-                    Image(systemName: controller.selectedCaption == nil ? "captions.bubble" : "captions.bubble.fill")
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .tooltip("Captions")
-            }
+            if captionsButton, !controller.captionTracks.isEmpty { captionsToggle }
             if commentsButton, let openComments {
                 IconButton("Comments", systemImage: "text.bubble", action: openComments)
             }
@@ -270,11 +260,10 @@ struct PlayerOverlay: View {
                 IconButton("Playlist queue", systemImage: "list.triangle") { openPanel(.queue) }
             }
             if sleepTimerButton {
-                Button { showsSleepTimer = true } label: {
+                Button { openSettings(.sleepTimer) } label: {
                     Image(systemName: controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
                 }
                 .tooltip("Sleep Timer")
-                .popover(isPresented: $showsSleepTimer) { SleepTimerPanel() }
             }
             if airPlayButton {
                 AirPlayButton(player: controller.player) {
@@ -285,17 +274,14 @@ struct PlayerOverlay: View {
                 .frame(width: 18, height: 18)
                 .tooltip("AirPlay (sound only for most videos)")
             }
-            IconButton("Player Settings", systemImage: "gearshape") {
-                settingsPage = .main
-                showsSettings = true
-            }
-            .popover(isPresented: $showsSettings) {
-                PlayerSettingsPanel(page: settingsPage, open: { settingsPage = $0 }, onClose: { showsSettings = false })
-                    .frame(width: 320, height: 340)
-                    .environment(\.colorScheme, .dark)
-            }
+            IconButton("Player Settings", systemImage: "gearshape") { openSettings(.main) }
             fullScreenMoreMenu
         }
+        .popover(isPresented: $showsSettings) { settingsPopover }
+    }
+
+    private func openListeningWindow() {
+        ListeningWindow.shared.open(player: controller, appState: appState)
     }
 
     private var fullScreenMoreMenu: some View {
@@ -317,7 +303,7 @@ struct PlayerOverlay: View {
                 }
             }
             if soundOnlyButton {
-                Toggle("Sound Only", isOn: Binding(get: { controller.isSoundOnly }, set: { controller.setSoundOnly($0) }))
+                Button("Mini Player") { openListeningWindow() }
             }
             if autoplayButton {
                 Toggle("Autoplay", isOn: Binding(get: { controller.autoplay }, set: { controller.autoplay = $0 }))
@@ -375,11 +361,7 @@ struct PlayerOverlay: View {
                 }
             }
             if soundOnlyButton {
-                Button { controller.setSoundOnly(!controller.isSoundOnly) } label: {
-                    Image(systemName: "headphones")
-                        .foregroundStyle(controller.isSoundOnly ? Color.accentColor : .white)
-                }
-                .tooltip(controller.isSoundOnly ? "Turn Sound Only Off" : "Sound Only")
+                IconButton("Listen in Mini Player", systemImage: "headphones") { openListeningWindow() }
             }
             if airPlayButton {
                 AirPlayButton(player: controller.player) {
@@ -610,45 +592,19 @@ struct PlayerOverlay: View {
                 }
                     .popover(isPresented: $showsQueue) { QueuePanel().environment(\.colorScheme, .dark) }
             }
-            // A pop-up at every window size, like the small window's menu.
-            Menu {
-                Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
-                    ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
-                }
-                .pickerStyle(.inline)
-            } label: {
+            // Opens Player Settings' own Quality page, so there is only one such list.
+            Button { openSettings(.quality) } label: {
                 Text(verbatim: qualityBadge).font(.caption.weight(.semibold))
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
             .tooltip(controller.playingHeight > 0 ? "Quality: playing \(controller.playingHeight)p" : "Quality")
             if let openPanel {
                 if fills, hasLiveChat {
                     IconButton("Live Chat", systemImage: "bubble.left.and.bubble.right") { openPanel(.liveChat) }
                 }
             }
-            IconButton("Player Settings", systemImage: "gearshape") {
-                settingsPage = .main
-                showsSettings = true
-            }
-            .popover(isPresented: $showsSettings) {
-                PlayerSettingsPanel(page: settingsPage, open: { settingsPage = $0 }, onClose: { showsSettings = false })
-                    .frame(width: 320, height: 340)
-                    .environment(\.colorScheme, .dark)
-            }
+            IconButton("Player Settings", systemImage: "gearshape") { openSettings(.main) }
 
-            if captionsButton, !controller.captionTracks.isEmpty {
-                Menu {
-                    captionChoices
-                } label: {
-                    Image(systemName: controller.selectedCaption == nil ? "captions.bubble" : "captions.bubble.fill")
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .tooltip("Captions")
-            }
+            if captionsButton, !controller.captionTracks.isEmpty { captionsToggle }
 
             if speedIndicator { speedControl }
 
@@ -666,11 +622,10 @@ struct PlayerOverlay: View {
             }
 
             if sleepTimerButton {
-                Button { showsSleepTimer = true } label: {
+                Button { openSettings(.sleepTimer) } label: {
                     Image(systemName: controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
                 }
                 .tooltip("Sleep Timer")
-                .popover(isPresented: $showsSleepTimer) { SleepTimerPanel() }
             }
 
             if sponsorBlockEnabled, sponsorBlockButton, !controller.sponsorSegments.isEmpty {
@@ -683,6 +638,37 @@ struct PlayerOverlay: View {
         .font(.system(size: 13, weight: .medium))
         .pill()
         .clickable()
+        .popover(isPresented: $showsSettings) { settingsPopover }
+    }
+
+    private func openSettings(_ page: PlayerSettingsPage) {
+        settingsRoot = page
+        settingsPage = page
+        showsSettings = true
+    }
+
+    private var settingsPopover: some View {
+        PlayerSettingsPanel(page: settingsPage, root: settingsRoot, open: { settingsPage = $0 },
+                            onClose: { showsSettings = false })
+            .frame(width: 320)
+            .environment(\.colorScheme, .dark)
+    }
+
+    /// Android's CC button turns captions on and off; the list is in Player Settings.
+    private var captionsToggle: some View {
+        Button {
+            let language = Locale.current.language.languageCode?.identifier ?? "en"
+            if controller.selectedCaption != nil {
+                Task { await controller.selectCaption(nil) }
+            } else if let track = controller.captionTracks.first(where: { $0.languageCode.hasPrefix(language) }) {
+                Task { await controller.selectCaption(track) }
+            } else {
+                openSettings(.captions)
+            }
+        } label: {
+            Image(systemName: controller.selectedCaption == nil ? "captions.bubble" : "captions.bubble.fill")
+        }
+        .tooltip(controller.selectedCaption == nil ? "Turn Captions On" : "Turn Captions Off")
     }
 
     /// Android's quality pill: the name of the quality that's playing.
@@ -703,26 +689,6 @@ struct PlayerOverlay: View {
     }
 
     @ViewBuilder
-    private var captionChoices: some View {
-        Button {
-            Task { await controller.selectCaption(nil) }
-        } label: {
-            if controller.selectedCaption == nil { Label("Off", systemImage: "checkmark") } else { Text("Off") }
-        }
-        Divider()
-        ForEach(controller.captionTracks) { track in
-            Button {
-                Task { await controller.selectCaption(track) }
-            } label: {
-                let name = track.isAutomatic && !track.isTranslated ? "\(track.name) (auto)" : track.name
-                if controller.selectedCaption == track { Label(name, systemImage: "checkmark") } else { Text(name) }
-            }
-        }
-        Divider()
-        SettingsLink { Text("Subtitle Style…") }
-    }
-
-    @ViewBuilder
     private var speedControl: some View {
         let label = Group {
             if controller.rate == 1 {
@@ -731,24 +697,8 @@ struct PlayerOverlay: View {
                 Text("\(controller.rate.formatted())×").font(.caption.weight(.semibold))
             }
         }
-        if speedSlider {
-            Button { showsSpeed = true } label: { label }
-                .tooltip("Playback Speed")
-                .popover(isPresented: $showsSpeed) { SpeedSliderPanel() }
-        } else {
-            Menu {
-                Picker("Speed", selection: Binding(get: { controller.rate }, set: { controller.chooseSpeed($0) })) {
-                    ForEach(PlayerController.rateOptions, id: \.self) { Text(rateLabel($0)).tag($0) }
-                }
-                .pickerStyle(.inline)
-            } label: {
-                label
-            }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
+        Button { openSettings(.speed) } label: { label }
             .tooltip("Playback Speed")
-        }
     }
 
     @ViewBuilder
@@ -869,7 +819,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters, !showsSpeed, !showsSleepTimer, !showsSubmit, !showsSettings, !menuOpen else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !menuOpen else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }

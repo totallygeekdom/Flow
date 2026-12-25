@@ -38,7 +38,7 @@ struct ShortsRail: View {
             library.toggleSavedShort(short)
         }
         .disabled(unnamed)
-        ShareLink(item: link) { ShortsRailIcon(systemImage: "square.and.arrow.up") }
+        ShareLink(item: link, preview: SharePreview(short.title)) { ShortsRailIcon(systemImage: "square.and.arrow.up") }
             .buttonStyle(.plain)
             .foregroundStyle(.white)
             .tooltip("Share")

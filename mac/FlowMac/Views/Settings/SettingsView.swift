@@ -35,7 +35,14 @@ struct SettingsView: View {
                         let group = SettingsPage.groups[index]
                         Section {
                             ForEach(group.pages) { page in
-                                Label(page.title, systemImage: page.symbol).tag(Choice.page(page.id))
+                                Group {
+                                    if page.id == SettingsPage.yourTaste.id {
+                                        PersonaEntryRow()
+                                    } else {
+                                        Label(page.title, systemImage: page.symbol)
+                                    }
+                                }
+                                .tag(Choice.page(page.id))
                             }
                         } header: {
                             if let title = group.title { Text(title) }
@@ -59,9 +66,9 @@ struct SettingsView: View {
         }
         .environment(navigation)
         .backGesture(navigation)
-        .frame(minWidth: 700, idealWidth: 780, maxWidth: .infinity,
-               minHeight: 460, idealHeight: 600, maxHeight: .infinity)
-        .background(SettingsToolbarStyle())
+        .frame(minWidth: SettingsWindowStyle.minimumSize.width, idealWidth: 780, maxWidth: .infinity,
+               minHeight: SettingsWindowStyle.minimumSize.height, idealHeight: 600, maxHeight: .infinity)
+        .background(SettingsWindowStyle())
         .onAppear { choice = .page(pageID) }
         .onChange(of: choice) { _, choice in open(choice) }
         .onChange(of: query) { _, query in
@@ -124,6 +131,7 @@ struct SettingsView: View {
         ScrollViewReader { proxy in
             page.content()
                 .formStyle(.grouped)
+                .modifier(ReadableSettingsWidth())
                 .pageChrome { $0.navigationTitle(page.title) }
                 .environment(\.highlightedSetting, highlighted)
                 .task(id: highlighted) {

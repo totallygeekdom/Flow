@@ -107,6 +107,7 @@ struct ShortsPlayerView: View {
         }
         .navigationTitle("Shorts")
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .clearTitleBarInFullScreen()
         .toolbarColorScheme(.dark, for: .windowToolbar)
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }
@@ -137,36 +138,52 @@ struct ShortsPlayerView: View {
         }
     }
 
+    /// The scrolling Shorts, filling the space below the title bar.
     private var reel: some View {
+        GeometryReader { outer in
+            // The title bar's height is padding here, not a safe area the scroll view has to allow
+            // for: re-placing its Short after a change of size (the comments opening), it counted
+            // that twice and stopped a title bar's height low.
+            pages
+                .padding(.top, outer.safeAreaInsets.top)
+                .ignoresSafeArea(.container, edges: .top)
+        }
+    }
+
+    private var pages: some View {
         GeometryReader { geometry in
-            ScrollView(.vertical) {
-                LazyVStack(spacing: 0) {
-                    ForEach(shorts) { short in
-                        ShortPage(
-                            video: video(for: short),
-                            info: details[short.id],
-                            isActive: short.id == currentID,
-                            isBoosting: isBoosting,
-                            size: geometry.size,
-                            like: { likeOnly(video(for: short)) },
-                            boost: boost,
-                            showDescription: { panel = .description }
-                        )
-                        .id(short.id)
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(shorts) { short in
+                            ShortPage(
+                                video: video(for: short),
+                                info: details[short.id],
+                                isActive: short.id == currentID,
+                                isBoosting: isBoosting,
+                                size: geometry.size,
+                                like: { likeOnly(video(for: short)) },
+                                boost: boost,
+                                showDescription: { panel = .description }
+                            )
+                            .id(short.id)
+                        }
                     }
+                    .scrollTargetLayout()
                 }
-                .scrollTargetLayout()
+                // Snap to each Short's own top edge, not by the scroll view's height.
+                .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
+                .contentMargins(.vertical, 0, for: .scrollContent)
+                .scrollPosition(id: $currentID)
+                .scrollIndicators(.hidden)
+                // The Short you've scrolled past must not show behind the title bar.
+                .scrollEdgeEffectHidden(true, for: .top)
+                .clipped()
+                // Stay lined up on this Short when the window, sidebar or panel changes the size.
+                .onChange(of: geometry.size) {
+                    Task { proxy.scrollTo(currentID, anchor: .top) }
+                }
             }
-            // Snap to each Short's own top edge. `.paging` pages by the scroll
-            // view's height, which includes the area under the toolbar, so pages
-            // drifted and a strip of the previous Short showed at the top.
-            .scrollTargetBehavior(.viewAligned(limitBehavior: .always))
-            .contentMargins(.vertical, 0, for: .scrollContent)
-            .scrollPosition(id: $currentID)
-            .scrollIndicators(.hidden)
-            // The Short you've scrolled past must not show behind the title bar.
-            .scrollEdgeEffectHidden(true, for: .top)
-            .clipped()
         }
     }
 

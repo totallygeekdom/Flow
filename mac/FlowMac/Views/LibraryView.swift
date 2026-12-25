@@ -360,7 +360,8 @@ struct PlaylistsView: View {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 10)], spacing: 10) {
                         ForEach(owned) { playlist in
-                            cardRow(PlaylistLink(playlist: playlist), videos: playlist.videos, title: playlist.name)
+                            cardRow(PlaylistLink(playlist: playlist), videos: playlist.videos, title: playlist.name,
+                                    source: .playlist(playlist.id))
                                 .contextMenu { menu(playlist) }
                         }
                         ForEach(saved) { playlist in
@@ -436,12 +437,14 @@ struct PlaylistsView: View {
     }
 
     /// One playlist as a card; yours can be played from it.
-    private func cardRow(_ row: some View, videos: [Video] = [], title: String = "") -> some View {
+    private func cardRow(_ row: some View, videos: [Video] = [], title: String = "",
+                         source: LocalList? = nil) -> some View {
         HStack {
             row.buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading)
             if !videos.isEmpty {
                 IconButton("Play \(title)", systemImage: "play.circle") {
                     let start = playerController.queue.set(videos, startIndex: 0, title: title, shuffle: false)
+                    playerController.queue.source = source
                     if let start { appState.path.append(start) }
                 }
                 .buttonStyle(.borderless)

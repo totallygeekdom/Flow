@@ -59,6 +59,24 @@ class SharedNeuroTests {
         assertEquals(before, SharedNeuro.totalInteractions())
     }
 
+    @Test
+    fun describesYourTaste() = runBlocking {
+        SharedNeuro.start(dir)
+        SharedNeuro.reset()
+        assertTrue(SharedNeuro.tasteDetails(emptyList()).run { groups.isEmpty() && starterSearches.isNotEmpty() && maturity == 0f })
+        (1..6).forEach { SharedNeuro.record(video("t$it", "Sourdough bread baking guide $it", "Baker"), SharedInteraction.WATCHED, 0.95f, "Sourdough starter and baking") }
+        SharedNeuro.setInterest("Astronomy", true)
+        val taste = SharedNeuro.tasteDetails(emptyList())
+        assertTrue(taste.personaTitle.startsWith("The "), taste.personaTitle)
+        assertEquals(5, taste.profile.size)
+        assertEquals(5, taste.now.size)
+        assertEquals(listOf("Astronomy"), taste.picks.map { it.label })
+        assertTrue(taste.groups.isNotEmpty() && taste.groups.first().share == 1f && taste.groups.first().members.isNotEmpty())
+        assertTrue(taste.starterSearches.isEmpty() && taste.interactions >= 6)
+        assertTrue(SharedNeuro.channelSearches().isNotEmpty())
+        SharedNeuro.setInterest("Astronomy", false)
+    }
+
     private companion object {
         val shared: String = Files.createTempDirectory("neuro").toString()
     }

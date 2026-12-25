@@ -17,6 +17,7 @@ import io.github.aedev.flow.data.local.dao.WatchProgress
 import io.github.aedev.flow.data.recommendation.ChannelMemoryRepository
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.data.recommendation.LiveTitlePlay
+import io.github.aedev.flow.data.recommendation.NeighbourChannel
 import io.github.aedev.flow.data.recommendation.NeighbourChannelsRepository
 import io.github.aedev.flow.data.recommendation.NeuroNeighbourStore
 import io.github.aedev.flow.data.recommendation.featuresAnyChannel
@@ -77,6 +78,9 @@ import kotlinx.coroutines.withContext
  * this is the part HomeViewModel does around them. Swift passes in its library, tells Home what
  * the viewer sees and does, and reads states with [nextState].
  */
+/** A channel listed next to several of yours; [pointerNames] are those of yours. */
+class SharedNeighbourChannel(val id: String, val name: String, val pointerNames: List<String>)
+
 object FlowHome {
     private val published = MutableStateFlow(SharedHomeState.empty)
     private var home: MacHome? = null
@@ -108,6 +112,17 @@ object FlowHome {
 
     @Throws(Throwable::class, CancellationException::class)
     suspend fun clearChannelMemory(): Unit = withContext(dispatcher) { home?.channelMemory?.clear(); Unit }
+
+    /** Discover channels' "Channels like yours", from what is already stored. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun neighbourChannels(): List<SharedNeighbourChannel> =
+        withContext(dispatcher) {
+            home?.provenNeighbours().orEmpty().map { SharedNeighbourChannel(it.channelId, it.name, it.pointerNames) }
+        }
+
+    /** What Android clears beside the brain when Your taste resets the video profile. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun clearNeighbours(): Unit = withContext(dispatcher) { home?.clearNeighbours(); Unit }
 
     /** A fresh copy of what Android's Home reads from its databases and settings. */
     @Throws(Throwable::class, CancellationException::class)
@@ -290,6 +305,11 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
                 wave2 = wave2,
             )
         }
+
+    suspend fun provenNeighbours(): List<NeighbourChannel> =
+        neighbourChannels.proven(subscriptionRepository.getAllSubscriptions().first().associate { it.channelId to it.channelName })
+
+    suspend fun clearNeighbours() = neighbourChannels.clear()
 
     private val restedSearches = HomeRestedSearches(session.searchPages::forget, FlowNeuroEngine::setQueryStale)
     private val shownNeighbourCards = HashSet<String>()
