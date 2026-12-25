@@ -88,15 +88,16 @@ struct PlaylistPanes<Header: View, Rows: View>: View {
 
     var body: some View {
         GeometryReader { space in
-            if space.size.width >= 840 {
-                HStack(spacing: 0) {
+            let wide = space.size.width >= 840
+            // The videos keep one place in the layout at every width. Swapping in another copy
+            // of their List while the window was being resized crashed the app.
+            HStack(spacing: 0) {
+                if wide {
                     ScrollView { header.padding(24) }
                         .frame(width: 360)
                     Divider()
-                    rows(false)
                 }
-            } else {
-                rows(true)
+                rows(!wide)
             }
         }
     }

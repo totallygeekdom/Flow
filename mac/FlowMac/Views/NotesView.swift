@@ -59,20 +59,23 @@ struct NotesView: View {
         Group {
             if reordering {
                 reorderList(shown)
-            } else if twoPane {
+            } else {
+                // The list stays where it is at every width, only shrunk away behind an open note
+                // in a narrow window. Removing a List while the window is resized crashed the app.
+                let listShows = twoPane || open == nil
                 HStack(spacing: 0) {
-                    list(shown, open: open?.id).frame(width: 360)
-                    Divider()
+                    list(shown, open: twoPane ? open?.id : nil)
+                        .frame(width: twoPane ? 360 : listShows ? nil : 0)
+                        .opacity(listShows ? 1 : 0)
+                        .disabled(!listShows)
+                        .accessibilityHidden(!listShows)
+                    if twoPane { Divider() }
                     if let open {
                         detail(open)
-                    } else {
+                    } else if twoPane {
                         ContentUnavailableView("Pick a note to read it here", systemImage: "note.text")
                     }
                 }
-            } else if let open {
-                detail(open)
-            } else {
-                list(shown, open: nil)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
