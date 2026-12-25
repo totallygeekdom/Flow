@@ -32,8 +32,11 @@ private struct FullScreenTitleBar: NSViewRepresentable {
                 // AppKit makes the toolbar window, and repaints it, when it likes.
                 Self.observer = NotificationCenter.default.addObserver(
                     forName: NSWindow.didUpdateNotification, object: nil, queue: .main
-                ) { _ in
-                    MainActor.assumeIsolated { Watcher.apply() }
+                ) { note in
+                    // Every window reports here on every event, so only the toolbar's own counts.
+                    MainActor.assumeIsolated {
+                        if let window = note.object as? NSWindow { Watcher.clear(window) }
+                    }
                 }
             } else if Self.pages == 0, let observer = Self.observer {
                 NotificationCenter.default.removeObserver(observer)
@@ -43,10 +46,13 @@ private struct FullScreenTitleBar: NSViewRepresentable {
         }
 
         private static func apply() {
-            let alpha: CGFloat = pages > 0 ? 0 : 1
-            for window in NSApp.windows where window.className.contains("ToolbarFullScreenWindow") {
-                if let frame = window.contentView?.superview { fade(frame, to: alpha) }
-            }
+            NSApp.windows.forEach(clear)
+        }
+
+        private static func clear(_ window: NSWindow) {
+            guard window.className.contains("ToolbarFullScreenWindow"),
+                  let frame = window.contentView?.superview else { return }
+            fade(frame, to: pages > 0 ? 0 : 1)
         }
 
         private static func fade(_ view: NSView, to alpha: CGFloat) {
