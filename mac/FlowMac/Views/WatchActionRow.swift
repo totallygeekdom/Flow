@@ -46,6 +46,10 @@ struct WatchActionRow<LikeDislike: View>: View {
                 .fixedSize()
             }
         }
+        // Liquid Glass capsules for every button and menu in the row, as Subscribe has.
+        .menuStyle(.button)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
         .controlSize(.large)
         .clickable()
         .popover(isPresented: $editingNote) { noteEditor }
@@ -56,6 +60,7 @@ struct WatchActionRow<LikeDislike: View>: View {
             ForEach(actions) { menuItem($0) }
         } label: {
             Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
+                .frame(minWidth: ActionLabel.height, minHeight: ActionLabel.height)
         }
         .menuIndicator(.hidden)
         .fixedSize()
@@ -309,15 +314,21 @@ struct WatchActionRow<LikeDislike: View>: View {
 
 /// An action button's icon and text, or the icon alone when that setting is on.
 private struct ActionLabel: View {
+    /// One height for every label, so a tall symbol or a short one can't change a button's.
+    static let height: CGFloat = 16
+
     let title: String
     let symbol: String
     let iconOnly: Bool
 
     var body: some View {
-        if iconOnly {
-            Label(title, systemImage: symbol).labelStyle(.iconOnly)
-        } else {
-            Label(title, systemImage: symbol).labelStyle(.titleAndIcon)
+        Group {
+            if iconOnly {
+                Label(title, systemImage: symbol).labelStyle(.iconOnly)
+            } else {
+                Label(title, systemImage: symbol).labelStyle(.titleAndIcon)
+            }
         }
+        .frame(height: Self.height)
     }
 }
