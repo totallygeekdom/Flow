@@ -45,6 +45,9 @@ struct VideoDetailView: View {
     @State private var hasRoomBeside = false
     /// Scrolled away from the top, so the title bar has the page under it.
     @State private var scrolled = false
+    /// The page's size, kept for the length of a live resize; nil otherwise.
+    @State private var heldSize: CGSize?
+    @State private var lastSize = SizeBox()
     @State private var comments = CommentsStore()
     /// How deep this page sits in the navigation stack, to tell when it's been popped.
     @State private var pageDepth = Int.max
@@ -67,11 +70,12 @@ struct VideoDetailView: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let _ = lastSize.value = geometry.size
             Group {
                 if appState.isVideoFullscreen {
                     fullScreen(height: geometry.size.height)
                 } else {
-                    page(size: geometry.size, titleBar: geometry.safeAreaInsets.top)
+                    page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
                 }
             }
             .onChange(of: geometry.size.width >= 840 && !appState.isVideoFullscreen, initial: true) { _, room in
@@ -79,6 +83,12 @@ struct VideoDetailView: View {
                 hostDownloads()
             }
         }
+        // Laying this page out again at every step of a resize can't keep up, so it holds its
+        // layout while the window's edge is dragged and reflows once, on release.
+        .background(LiveResize { resizing in
+            let holds = UserDefaults.standard.object(forKey: "holdPageWhileResizing") as? Bool ?? true
+            heldSize = resizing && holds ? lastSize.value : nil
+        })
         // Download, from this page's buttons, opens beside the video. Opening another panel or
         // closing this one puts the choices away.
         .onChange(of: downloads.sheetVideo?.id) { _, id in
@@ -247,6 +257,9 @@ struct VideoDetailView: View {
                     }
                     .padding(20)
                 }
+                // Held, it keeps its width whatever the window does, clipped or with room spare.
+                .frame(width: heldSize?.width)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             }
             // The page runs on behind a see-through title bar, so the glow carries up into it.
             // Once scrolled, a blur of our own keeps the title readable: the hidden toolbar
@@ -855,6 +868,33 @@ struct VideoDetailView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// The last size seen, without redrawing anything when it changes.
+private final class SizeBox {
+    var value = CGSize.zero
+}
+
+/// Told when a drag that resizes the window (or a column) begins and ends.
+private struct LiveResize: NSViewRepresentable {
+    let changed: (Bool) -> Void
+
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+    func updateNSView(_ view: Watcher, context: Context) { view.changed = changed }
+
+    final class Watcher: NSView {
+        var changed: ((Bool) -> Void)?
+
+        override func viewWillStartLiveResize() {
+            super.viewWillStartLiveResize()
+            changed?(true)
+        }
+
+        override func viewDidEndLiveResize() {
+            super.viewDidEndLiveResize()
+            changed?(false)
         }
     }
 }
