@@ -42,7 +42,10 @@ struct WatchActionRow<LikeDislike: View>: View {
         let shown = fitting(actions)
         // As on YouTube, what doesn't fit goes into a More menu; Android's order is kept.
         HStack(spacing: 8) {
-            ForEach(actions.prefix(shown)) { button($0) }
+            ForEach(actions.prefix(shown)) { action in
+                // Like and Dislike are already one capsule of their own.
+                if action == .likeDislike { button(action) } else { button(action).glassPill() }
+            }
             if shown < actions.count {
                 moreMenu(Array(actions.dropFirst(shown)))
             }
@@ -63,11 +66,10 @@ struct WatchActionRow<LikeDislike: View>: View {
             .hidden()
             .accessibilityHidden(true)
         }
-        // Liquid Glass capsules for every button and menu in the row, as Subscribe has.
+        // For the unseen copy too: plain labels, so it measures what the visible row draws.
         .menuStyle(.button)
-        .buttonStyle(.glass)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .clickable()
         .popover(isPresented: $editingNote) { noteEditor }
     }
@@ -87,19 +89,14 @@ struct WatchActionRow<LikeDislike: View>: View {
     }
 
     private func moreMenu(_ actions: [WatchAction]) -> some View {
-        // This menu came out flat grey with the row's glass button style, so it draws its own.
         Menu {
             ForEach(actions) { menuItem($0) }
         } label: {
             Image(systemName: "ellipsis")
-                .frame(width: 40, height: 28)
-                .contentShape(Capsule())
+                .frame(width: 16)
+                .pillLabel()
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .fixedSize()
+        .glassPill()
         .help("More actions")
         .accessibilityLabel("More actions")
     }
@@ -253,6 +250,7 @@ struct WatchActionRow<LikeDislike: View>: View {
                 Text(title).monospacedDigit()
                 Image(systemName: "xmark")
             }
+            .pillLabel()
         }
         .help("Cancel download")
     }
@@ -351,9 +349,6 @@ struct WatchActionRow<LikeDislike: View>: View {
 
 /// An action button's icon and text, or the icon alone when that setting is on.
 private struct ActionLabel: View {
-    /// One height for every label, so a tall symbol or a short one can't change a button's.
-    static let height: CGFloat = 16
-
     let title: String
     let symbol: String
     let iconOnly: Bool
@@ -366,6 +361,6 @@ private struct ActionLabel: View {
                 Label(title, systemImage: symbol).labelStyle(.titleAndIcon)
             }
         }
-        .frame(height: Self.height)
+        .pillLabel()
     }
 }
