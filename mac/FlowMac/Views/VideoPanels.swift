@@ -12,6 +12,9 @@ enum VideoPanel: Equatable {
     case liveChat
     case collaborators
     case download
+    /// Full screen only: the page shows these two under the video.
+    case comments
+    case description
 }
 
 enum PlayerSettingsPage: Equatable {

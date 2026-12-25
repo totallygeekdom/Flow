@@ -67,10 +67,7 @@ struct VideoDetailView: View {
         GeometryReader { geometry in
             Group {
                 if appState.isVideoFullscreen {
-                    player(openPanel: nil, openComments: nil)
-                        .ignoresSafeArea()
-                        // SwiftUI's own hiding, below, leaves the strip on a pushed page.
-                        .background(HideWindowToolbar())
+                    fullScreen(height: geometry.size.height)
                 } else {
                     page(size: geometry.size)
                 }
@@ -101,7 +98,12 @@ struct VideoDetailView: View {
             guard playerController.errorMessage != nil, playerController.requestedID == video.id else { return }
             premiere = await SharedUpcoming.premiere(videoId: video.id)
         }
-        .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id))
+        .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
+                               closePanel: { closeFullScreenPanel() }))
+        // Back on the page, comments and the description are under the video again.
+        .onChange(of: appState.isVideoFullscreen) { _, full in
+            if !full, panel == .comments || panel == .description || panel == .queue { panel = nil }
+        }
         .pageSelection()
         .navigationTitle(displayTitle)
         // `.task(id:)` runs when the view appears and again if the id changes.
@@ -338,11 +340,81 @@ struct VideoDetailView: View {
         .background(.black)
     }
 
+    /// The video alone, or beside a panel: as on Android's tablet, a panel narrows the video
+    /// rather than covering it. The player keeps its place, so opening one doesn't interrupt it.
+    private func fullScreen(height: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            player(openPanel: { togglePanel($0) },
+                   openComments: showsComments ? { togglePanel(.comments) } : nil)
+            if let opened = openedPanel {
+                let shape = RoundedRectangle(cornerRadius: Design.panelRadius, style: .continuous)
+                fullScreenPanel(opened, height: height)
+                    .frame(width: 380)
+                    .frame(maxHeight: .infinity)
+                    .clipShape(shape)
+                    .glassEffect(.regular, in: shape)
+                    .padding(12)
+                    .environment(\.colorScheme, .dark)
+            }
+        }
+        .background(.black)
+        .ignoresSafeArea()
+        // SwiftUI's own hiding, below, leaves the strip on a pushed page.
+        .background(HideWindowToolbar())
+    }
+
+    private func togglePanel(_ wanted: VideoPanel) {
+        panel = panel == wanted ? nil : wanted
+    }
+
+    @ViewBuilder
+    private func fullScreenPanel(_ opened: VideoPanel, height: CGFloat) -> some View {
+        switch opened {
+        case .queue:
+            QueuePanel(onCollapse: { panel = nil }, columnHeight: height - 24)
+        case .comments:
+            VStack(spacing: 0) {
+                HStack {
+                    Spacer()
+                    IconButton("Close", systemImage: "xmark", shortcut: "Esc") { panel = nil }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                }
+                .padding(10)
+                ScrollView { commentsSection.padding([.horizontal, .bottom], 14) }
+            }
+        case .description:
+            VStack(spacing: 0) {
+                PanelHeader(title: "Description") { panel = nil }
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(displayTitle).font(.title3.bold())
+                        if let facts { Text(facts).font(.headline) }
+                        if let descriptionText { TranslatableText(text: descriptionText) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                }
+            }
+        default:
+            panelView(opened)
+        }
+    }
+
+    /// Escape closes an open full screen panel before it leaves full screen.
+    private func closeFullScreenPanel() -> Bool {
+        guard appState.isVideoFullscreen, openedPanel != nil else { return false }
+        panel = nil
+        return true
+    }
+
     /// The open panel, unless this video has nothing to put in it.
     private var openedPanel: VideoPanel? {
         (panel == .chapters && !hasChapters) || (panel == .transcript && !hasTranscript)
             || (panel == .liveChat && chatSource == nil)
-            || (panel == .collaborators && collaborators.isEmpty) ? nil : panel
+            || (panel == .collaborators && collaborators.isEmpty)
+            || (panel == .comments && !showsComments) ? nil : panel
     }
 
     /// The open panel, or the queue when none is, with related videos below. In one column
@@ -363,7 +435,7 @@ struct VideoDetailView: View {
     @ViewBuilder
     private func panelView(_ opened: VideoPanel) -> some View {
         switch opened {
-        case .queue: EmptyView()
+        case .queue, .comments, .description: EmptyView()
         case .chapters: ChaptersPanel { panel = nil }
         case .transcript: TranscriptPanel(video: shown) { panel = nil }
         case .liveChat: LiveChatPanel(chat: chat, isReplay: chatSource?.isReplay == true) { panel = nil }

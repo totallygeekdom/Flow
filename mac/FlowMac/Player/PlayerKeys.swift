@@ -14,6 +14,8 @@ struct PlayerKeys: NSViewRepresentable {
     let appState: AppState
     /// The video whose page this is; nil for the mini player.
     let videoID: String?
+    /// Closes a panel over the video, saying whether there was one.
+    var closePanel: (() -> Bool)? = nil
 
     func makeNSView(context: Context) -> KeyView {
         KeyView()
@@ -23,6 +25,7 @@ struct PlayerKeys: NSViewRepresentable {
         view.controller = controller
         view.appState = appState
         view.videoID = videoID
+        view.closePanel = closePanel
     }
 
     static func dismantleNSView(_ view: KeyView, coordinator: ()) {
@@ -33,6 +36,7 @@ struct PlayerKeys: NSViewRepresentable {
         var controller: PlayerController?
         var appState: AppState?
         var videoID: String?
+        var closePanel: (() -> Bool)?
 
         private var monitor: Any?
         /// The held Space or K: nil when up, then whether holding it sped the video up.
@@ -86,7 +90,9 @@ struct PlayerKeys: NSViewRepresentable {
             case 126: controller.volume = min(1, controller.volume + 0.05)
             case 125: controller.volume = max(0, controller.volume - 0.05)
             case 53:  // Escape
-                if appState?.isVideoFullscreen == true {
+                if closePanel?() == true {
+                    break
+                } else if appState?.isVideoFullscreen == true {
                     appState?.setVideoFullscreen(false)
                 } else if appState?.isTheaterMode == true {
                     appState?.isTheaterMode = false
