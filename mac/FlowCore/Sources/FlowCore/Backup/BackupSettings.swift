@@ -108,6 +108,7 @@ public enum BackupSettings {
         "lastDownloadAudioLabel",        // device-only on Android, never in its backups
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
+        "listeningWindowOnTop", "listeningWindowShowsQueue", // the Mac's own floating listening window
         "settingsPage",      // the Settings page you were last on
         // Device-only on Android, never in its backups.
         "stream_client", "app_lock_enabled", "app_lock_delay_minutes",
