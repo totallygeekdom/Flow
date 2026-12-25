@@ -311,7 +311,7 @@ struct VideoDetailView: View {
                     if !wide, commentsPreview, !commentsOpen {
                         commentsTeaser
                     } else {
-                        commentsSection
+                        commentsSection()
                     }
                 }
                 .frame(width: stepped(mainWidth), alignment: .leading)
@@ -345,9 +345,10 @@ struct VideoDetailView: View {
         )
     }
 
-    private func player(openPanel: ((VideoPanel) -> Void)?, openComments: (() -> Void)?) -> some View {
+    private func player(openPanel: ((VideoPanel) -> Void)?, openComments: (() -> Void)?,
+                        glowBehind: Bool = false) -> some View {
         ZStack {
-            if ambientMode {
+            if ambientMode, !glowBehind {
                 AmbientPicture().clipped()
             }
             PlayerSurface(playerController: playerController, clearBackground: ambientMode,
@@ -366,7 +367,7 @@ struct VideoDetailView: View {
                     .foregroundStyle(.white)
             }
         }
-        .background(.black)
+        .background(glowBehind ? Color.clear : .black)
     }
 
     /// The video alone, or beside a panel: as on Android's tablet, a panel narrows the video
@@ -374,7 +375,8 @@ struct VideoDetailView: View {
     private func fullScreen(height: CGFloat) -> some View {
         HStack(spacing: 0) {
             player(openPanel: { togglePanel($0) },
-                   openComments: showsComments ? { togglePanel(.comments) } : nil)
+                   openComments: showsComments ? { togglePanel(.comments) } : nil,
+                   glowBehind: true)
             if let opened = openedPanel {
                 let shape = RoundedRectangle(cornerRadius: Design.panelRadius, style: .continuous)
                 fullScreenPanel(opened, height: height)
@@ -386,7 +388,13 @@ struct VideoDetailView: View {
                     .environment(\.colorScheme, .dark)
             }
         }
-        .background(.black)
+        // One glow behind the video and the panel, so the glass has something to show.
+        .background {
+            ZStack {
+                Color.black
+                if ambientMode { AmbientPicture().clipped() }
+            }
+        }
         .ignoresSafeArea()
         // SwiftUI's own hiding, below, leaves the strip on a pushed page.
         .background(HideWindowToolbar())
@@ -403,14 +411,15 @@ struct VideoDetailView: View {
             QueuePanel(onCollapse: { panel = nil }, columnHeight: height - 24)
         case .comments:
             VStack(spacing: 0) {
-                HStack {
-                    Spacer()
+                HStack(spacing: 12) {
+                    commentsHeader
+                    Spacer(minLength: 0)
                     IconButton("Close", systemImage: "xmark", shortcut: "Esc") { panel = nil }
                         .buttonStyle(.glass)
                         .buttonBorderShape(.circle)
                 }
-                .padding(10)
-                ScrollView { commentsSection.padding([.horizontal, .bottom], 14) }
+                .padding(14)
+                ScrollView { commentsSection(header: false).padding([.horizontal, .bottom], 14) }
             }
         case .description:
             VStack(spacing: 0) {
@@ -678,27 +687,33 @@ struct VideoDetailView: View {
         .help("Show comments")
     }
 
-    private var commentsSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 20) {
-                Text(comments.title).font(.title3.bold())
-                if comments.sorts.count > 1 {
-                    Menu {
-                        ForEach(Array(comments.sortTitles.enumerated()), id: \.offset) { index, title in
-                            Toggle(title, isOn: Binding(
-                                get: { comments.sortIndex == index },
-                                set: { _ in Task { await comments.choose(index) } }
-                            ))
-                        }
-                    } label: {
-                        Label("Sort by", systemImage: "line.3.horizontal.decrease")
-                            .pillLabel()
+    /// The count and the order.
+    private var commentsHeader: some View {
+        HStack(spacing: 20) {
+            Text(comments.title).font(.title3.bold())
+            if comments.sorts.count > 1 {
+                Menu {
+                    ForEach(Array(comments.sortTitles.enumerated()), id: \.offset) { index, title in
+                        Toggle(title, isOn: Binding(
+                            get: { comments.sortIndex == index },
+                            set: { _ in Task { await comments.choose(index) } }
+                        ))
                     }
-                    .glassPill()
-                    .help("Sort comments")
-                    .clickable()
+                } label: {
+                    Label("Sort by", systemImage: "line.3.horizontal.decrease")
+                        .pillLabel()
                 }
+                .glassPill()
+                .help("Sort comments")
+                .clickable()
             }
+        }
+    }
+
+    /// [header] is off where the count and order sit in a panel's own top row.
+    private func commentsSection(header: Bool = true) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if header { commentsHeader }
             CommentsList(store: comments)
         }
         // Android dots the seek bar with the comments while Timed is the chosen order.

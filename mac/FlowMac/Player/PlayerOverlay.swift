@@ -160,9 +160,11 @@ struct PlayerOverlay: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.title2.weight(.semibold)).lineLimit(1)
                     if let channel = controller.info?.video.channelName, !channel.isEmpty {
-                        Text(channel).font(.callout).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                        Text(channel).font(.callout).lineLimit(1)
                     }
                 }
+                // Readable over a white picture too.
+                .shadow(color: .black.opacity(0.9), radius: 3)
                 .shadow(radius: 4)
                 Spacer()
             }
