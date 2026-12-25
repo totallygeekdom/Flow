@@ -85,7 +85,9 @@ private final class AmbientView: NSView {
         task = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 self?.sample()
-                try? await Task.sleep(for: .seconds(interval))
+                // A new video has no picture for a moment, so ask again soon until the first one.
+                let waiting = self?.layer?.contents == nil
+                try? await Task.sleep(for: .seconds(waiting ? 0.1 : interval))
             }
         }
     }
@@ -119,6 +121,12 @@ private final class AmbientView: NSView {
             fade.toValue = image
             fade.duration = interval
             layer.add(fade, forKey: "contents")
+        } else {
+            // The first picture fades in where it will stay.
+            let appear = CABasicAnimation(keyPath: "opacity")
+            appear.fromValue = 0
+            appear.duration = 0.3
+            layer.add(appear, forKey: "appear")
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
