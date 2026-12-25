@@ -147,6 +147,7 @@ struct VideoDetailView: View {
             // Again after coming back from another page, which stopped it.
             startChat()
             playerController.setPage(pageID, visible: true)
+            playerController.openVideoPage = { [weak appState] in appState?.path.append($0) }
             pageDepth = appState.path.count
             hostDownloads()
         }
