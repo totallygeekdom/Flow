@@ -78,8 +78,14 @@ private struct AmbientLayer: NSViewRepresentable {
 private final class AmbientView: NSView {
     /// Pixels of fade added around the 32 by 18 copy for a soft edge. The blur fades out over three
     /// times its radius, so anything less leaves a straight line where the picture is cut.
-    static let margin = 4.0
-    private static let context = CIContext()
+    nonisolated static let margin = 4.0
+    nonisolated(unsafe) private static let context = CIContext()
+
+    /// The player's output, handed to the background to be read there.
+    private struct Source: @unchecked Sendable {
+        let output: AVPlayerItemVideoOutput
+        let time: CMTime
+    }
 
     private let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
         kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -113,7 +119,7 @@ private final class AmbientView: NSView {
         task?.cancel()
         task = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                self?.sample()
+                await self?.sample()
                 // A new video has no picture for a moment, so ask again soon until the first one.
                 let waiting = self?.layer?.contents == nil
                 try? await Task.sleep(for: .seconds(waiting ? 0.1 : interval))
@@ -132,21 +138,31 @@ private final class AmbientView: NSView {
         item = nil
     }
 
-    private func sample() {
+    nonisolated private static func draw(_ source: Source, softEdges: Bool) -> CGImage? {
+        guard let buffer = source.output.copyPixelBuffer(forItemTime: source.time, itemTimeForDisplay: nil) else { return nil }
+        let picture = CIImage(cvPixelBuffer: buffer)
+        let soft = softEdges
+            ? picture.applyingGaussianBlur(sigma: 1.2)
+            : picture.clampedToExtent().applyingGaussianBlur(sigma: 1.5)
+        let area = softEdges ? picture.extent.insetBy(dx: -margin, dy: -margin) : picture.extent
+        return context.createCGImage(soft, from: area)
+    }
+
+    private func sample() async {
+        // Resizing the window needs the main thread and the GPU to itself; the last glow stretches.
+        guard window?.inLiveResize != true else { return }
         if player?.currentItem !== item {
             item?.remove(output)
             item = player?.currentItem
             item?.add(output)
         }
-        // Nothing new (paused) keeps the last picture.
-        guard let item, let layer,
-              let buffer = output.copyPixelBuffer(forItemTime: item.currentTime(), itemTimeForDisplay: nil) else { return }
-        let picture = CIImage(cvPixelBuffer: buffer)
+        guard let item else { return }
+        // Reading the frame and drawing the small picture wait on the GPU, so not on the main thread.
+        let source = Source(output: output, time: item.currentTime())
         let soft = softEdges
-            ? picture.applyingGaussianBlur(sigma: 1.2)
-            : picture.clampedToExtent().applyingGaussianBlur(sigma: 1.5)
-        let area = softEdges ? picture.extent.insetBy(dx: -Self.margin, dy: -Self.margin) : picture.extent
-        guard let image = Self.context.createCGImage(soft, from: area) else { return }
+        let drawn = await Task.detached(priority: .utility) { Self.draw(source, softEdges: soft) }.value
+        // Nothing new (paused) keeps the last picture.
+        guard let image = drawn, item === self.item, let layer else { return }
 
         if let old = layer.presentation()?.contents ?? layer.contents {
             let fade = CABasicAnimation(keyPath: "contents")
