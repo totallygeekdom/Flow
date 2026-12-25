@@ -110,6 +110,7 @@ struct ShortsRailIcon: View {
             .font(.system(size: 16, weight: .semibold))
             .frame(width: 44, height: 44)
             .glassBackground(in: Circle())
+            .evenRim()
     }
 }
 
