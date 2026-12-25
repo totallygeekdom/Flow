@@ -1,4 +1,5 @@
 import AppKit
+import os
 import SwiftUI
 
 /// The video on its way from its page to the mini player, following a back swipe.
@@ -46,12 +47,19 @@ struct CollapseAnchor: NSViewRepresentable {
         appState.videoToCollapse = { [weak space, weak controller] in
             // Only a video that will be in the mini player afterwards: loaded, with its
             // picture on, and not already in Picture in Picture.
-            guard let space, let controller, let info = controller.info,
-                  controller.requestedID == info.video.id, !controller.isSoundOnly,
-                  controller.pictureInPicture?.isPictureInPictureActive != true,
-                  let video = controller.pageSurface, video.window != nil, video.window === space.window,
-                  !video.bounds.isEmpty else { return nil }
-            return space.convert(video.bounds, from: video)
+            guard let space, let controller else { return nil }
+            let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "backswipe")
+            let video = controller.pageSurface
+            let loaded = controller.info != nil && controller.requestedID == controller.info?.video.id
+            let inPip = controller.pictureInPicture?.isPictureInPictureActive == true
+            let sameWindow = video?.window != nil && video?.window === space.window
+            guard loaded, !controller.isSoundOnly, !inPip, let video, sameWindow, !video.bounds.isEmpty else {
+                log.notice("no shrink: loaded \(loaded), sound only \(controller.isSoundOnly), in PiP \(inPip), has picture \(video != nil), same window \(sameWindow)")
+                return nil
+            }
+            let frame = space.convert(video.bounds, from: video)
+            log.notice("shrinking from \(NSStringFromRect(frame), privacy: .public)")
+            return frame
         }
         return space
     }
