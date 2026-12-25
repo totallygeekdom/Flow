@@ -188,20 +188,18 @@ struct WatchActionRow<LikeDislike: View>: View {
             noteButton
         case .background:
             Button(action: playInBackground) { label("Background", "headphones") }
-                .help("Keep listening without the picture")
+                .help("Keep listening in the mini player, without the picture")
         case .reportAI:
             Button { library.aiReportVideo = video } label: { label("Report AI", "flag") }
                 .help("Report this channel to AiSList")
         }
     }
 
-    /// Android's Background button: the page closes and the video plays on as sound only, its
-    /// mini player tucked against the edge.
+    /// Android's Background button: carry on as sound only, here in the listening window.
     private func playInBackground() {
         guard playerController.info?.video.id == video.id else { return }
-        playerController.playSoundOnly()
         if !playerController.isPlaying { playerController.togglePlayPause() }
-        if !appState.path.isEmpty { appState.path.removeLast() }
+        ListeningWindow.shared.open(player: playerController, appState: appState)
     }
 
     private func label(_ title: String, _ symbol: String) -> some View {

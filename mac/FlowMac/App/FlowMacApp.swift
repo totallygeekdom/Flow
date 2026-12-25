@@ -9,7 +9,7 @@ import FlowCore
 @main
 struct FlowMacApp: App {
     /// Shared app state. `@State` keeps one instance alive for the app's lifetime.
-    @State private var appState = AppState()
+    @State private var appState: AppState
     @State private var library: LibraryModel
     @State private var playerController: PlayerController
     @State private var downloads: DownloadManager
@@ -33,6 +33,19 @@ struct FlowMacApp: App {
             }
         }
         _playerController = State(initialValue: player)
+        let appState = AppState()
+        _appState = State(initialValue: appState)
+        // Listening with the picture off, in its own panel.
+        ListeningWindow.shared.content = {
+            AnyView(ListeningWindowView()
+                .environment(appState)
+                .environment(player)
+                .environment(library)
+                .environment(downloads)
+                .environment(notifications)
+                .appLockable()
+                .themed())
+        }
         // Set as early as possible, so a link that launched the app isn't lost.
         DispatchQueue.main.async { NSApp.servicesProvider = LinkOpener.shared }
     }
@@ -70,7 +83,7 @@ struct FlowMacApp: App {
             SidebarCommands()
             LinkCommands()
             GoCommands(appState: appState)
-            PlaybackCommands(playerController: playerController)
+            PlaybackCommands(playerController: playerController, appState: appState)
             DeepFlowCommands()
         }
 
