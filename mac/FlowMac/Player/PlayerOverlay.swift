@@ -30,6 +30,8 @@ struct PlayerOverlay: View {
     @State private var showsRemaining = false
     @AppStorage("sbSubmitEnabled") private var submitButton = false
     @State private var showsSpeed = false
+    @State private var showsSettings = false
+    @State private var settingsPage = PlayerSettingsPage.main
     @State private var showsSubmit = false
     @State private var showsSleepTimer = false
     @State private var showsQueue = false
@@ -396,34 +398,35 @@ struct PlayerOverlay: View {
                 }
                     .popover(isPresented: $showsQueue) { QueuePanel().environment(\.colorScheme, .dark) }
             }
-            if let openPanel {
-                // A pop-up at every window size, like the small window's menu.
-                Menu {
-                    Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
-                        ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
-                    }
-                    .pickerStyle(.inline)
-                } label: {
-                    Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
+            // A pop-up at every window size, like the small window's menu.
+            Menu {
+                Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
+                    ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .tooltip("Quality")
+                .pickerStyle(.inline)
+            } label: {
+                Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .tooltip("Quality")
+            if let openPanel {
                 if fills, hasLiveChat {
                     IconButton("Live Chat", systemImage: "bubble.left.and.bubble.right") { openPanel(.liveChat) }
                 }
-                IconButton("Player Settings", systemImage: "gearshape") { openPanel(.settings(.main)) }
-            } else {
-                playerMenu
+            }
+            IconButton("Player Settings", systemImage: "gearshape") {
+                settingsPage = .main
+                showsSettings = true
+            }
+            .popover(isPresented: $showsSettings) {
+                PlayerSettingsPanel(page: settingsPage, open: { settingsPage = $0 }, onClose: { showsSettings = false })
+                    .frame(width: 340, height: 440)
+                    .environment(\.colorScheme, .dark)
             }
 
-            if captionsButton, !controller.captionTracks.isEmpty, let openPanel {
-                Button { openPanel(.settings(.captions)) } label: {
-                    Image(systemName: controller.selectedCaption == nil ? "captions.bubble" : "captions.bubble.fill")
-                }
-                .tooltip("Captions")
-            } else if captionsButton, !controller.captionTracks.isEmpty {
+            if captionsButton, !controller.captionTracks.isEmpty {
                 Menu {
                     captionChoices
                 } label: {
@@ -470,44 +473,6 @@ struct PlayerOverlay: View {
         .clickable()
     }
 
-    /// Android's player settings: quality, captions, speed and picture in picture in one menu.
-    private var playerMenu: some View {
-        Menu {
-            Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
-                ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
-            }
-            if !controller.captionTracks.isEmpty {
-                Menu("Captions") { captionChoices }
-            }
-            if speedSlider {
-                Button("Playback Speed…") { showsSpeed = true }
-            } else {
-                Picker("Playback Speed", selection: Binding(get: { controller.rate }, set: { controller.chooseSpeed($0) })) {
-                    ForEach(PlayerController.rateOptions, id: \.self) { Text(rateLabel($0)).tag($0) }
-                }
-            }
-            Toggle("Loop Video", isOn: Binding(get: { controller.isLooping }, set: { controller.isLooping = $0 }))
-            Toggle("Autoplay Next", isOn: Binding(get: { controller.autoplay }, set: { controller.autoplay = $0 }))
-                .disabled(controller.isLooping)
-            Button(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture") {
-                controller.togglePictureInPicture()
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
-                Image(systemName: "gearshape")
-            }
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .tooltip("Player Settings")
-        // With the speed button hidden, the slider opens from here.
-        .popover(isPresented: Binding(get: { showsSpeed && !speedIndicator }, set: { showsSpeed = $0 })) {
-            SpeedSliderPanel()
-        }
-    }
-
     private var hasLiveChat: Bool {
         liveChatEnabled && (controller.info?.isLive == true ? controller.liveChatToken : controller.chatReplayToken) != nil
     }
@@ -541,10 +506,7 @@ struct PlayerOverlay: View {
                 Text("\(controller.rate.formatted())×").font(.caption.weight(.semibold))
             }
         }
-        if let openPanel {
-            Button { openPanel(.settings(.speed)) } label: { label }
-                .tooltip("Playback Speed")
-        } else if speedSlider {
+        if speedSlider {
             Button { showsSpeed = true } label: { label }
                 .tooltip("Playback Speed")
                 .popover(isPresented: $showsSpeed) { SpeedSliderPanel() }
@@ -683,7 +645,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters, !showsSpeed, !showsSleepTimer, !showsSubmit else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters, !showsSpeed, !showsSleepTimer, !showsSubmit, !showsSettings else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }

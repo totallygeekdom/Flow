@@ -12,7 +12,6 @@ enum VideoPanel: Equatable {
     case liveChat
     case collaborators
     case download
-    case settings(PlayerSettingsPage)
 }
 
 enum PlayerSettingsPage: Equatable {
@@ -180,6 +179,7 @@ struct PlayerSettingsPanel: View {
             Text(message)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
                 .task(id: message) {
                     try? await Task.sleep(for: .seconds(3))
@@ -234,6 +234,7 @@ struct PlayerSettingsPanel: View {
             Text("Stable volume isn't available for this video")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
         }
 

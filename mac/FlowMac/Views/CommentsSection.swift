@@ -10,6 +10,12 @@ import FlowCore
 final class CommentsStore {
     var comments: [Comment] = []
     var countText: String?
+
+    /// Android's "Comments · 45".
+    var title: String {
+        guard let countText, !countText.isEmpty else { return "Comments" }
+        return countText.localizedCaseInsensitiveContains("comment") ? countText : "Comments · \(countText)"
+    }
     var nextToken: String?
     var failed = false
     var isShort = false
@@ -127,7 +133,7 @@ struct CommentsSection: View {
                 CommentsList(store: store)
                     .padding(.top, 8)
             } label: {
-                Text(store.countText ?? "Comments").font(.title3.bold())
+                Text(store.title).font(.title3.bold())
             }
             .task(id: token) {
                 store.isShort = isShort
