@@ -25,6 +25,8 @@ struct WatchActionRow<LikeDislike: View>: View {
     /// The width the row has, and what each button needs, to know how many fit.
     @State private var rowWidth: CGFloat = 0
     @State private var buttonWidths: [WatchAction: CGFloat] = [:]
+    /// The Share button on screen (or More, when Share has folded into it), to open the picker at.
+    @State private var shareAnchor = ShareAnchor.Holder()
     @State private var editingNote = false
     @State private var noteDraft = ""
 
@@ -44,10 +46,21 @@ struct WatchActionRow<LikeDislike: View>: View {
         HStack(spacing: 8) {
             ForEach(actions.prefix(shown)) { action in
                 // Like and Dislike are already one capsule of their own.
-                if action == .likeDislike { button(action) } else { button(action).glassPill() }
+                if action == .likeDislike {
+                    button(action)
+                } else if action == .share {
+                    button(action).glassPill().background(ShareAnchor(holder: shareAnchor))
+                } else {
+                    button(action).glassPill()
+                }
             }
             if shown < actions.count {
-                moreMenu(Array(actions.dropFirst(shown)))
+                let folded = Array(actions.dropFirst(shown))
+                if folded.contains(.share) {
+                    moreMenu(folded).background(ShareAnchor(holder: shareAnchor))
+                } else {
+                    moreMenu(folded)
+                }
             }
         }
         .fixedSize()
@@ -262,7 +275,16 @@ struct WatchActionRow<LikeDislike: View>: View {
             // Its own view, so only this item follows the clock and not the whole row.
             CopyAtTimeItem(videoId: video.id) { second in copy(link(at: second)) }
         }
-        ShareLink("Share…", item: URL(string: link())!)
+        // Not a ShareLink: from inside a menu its picker has nowhere to open and lands at the top
+        // of the window.
+        Button("Share…") { showSharePicker() }
+    }
+
+    private func showSharePicker() {
+        let item = NSPreviewRepresentingActivityItem(item: URL(string: link())!, title: video.title,
+                                                     image: nil, icon: nil)
+        // After the menu has closed.
+        DispatchQueue.main.async { shareAnchor.show([item]) }
     }
 
     @ViewBuilder
@@ -277,7 +299,9 @@ struct WatchActionRow<LikeDislike: View>: View {
             .fixedSize()
             .help("Share")
         } else {
-            ShareLink(item: URL(string: link())!) { label("Share", "square.and.arrow.up") }
+            ShareLink(item: URL(string: link())!, preview: SharePreview(video.title)) {
+                label("Share", "square.and.arrow.up")
+            }
                 .help("Share")
         }
     }
@@ -348,6 +372,31 @@ struct WatchActionRow<LikeDislike: View>: View {
 }
 
 /// An action button's icon and text, or the icon alone when that setting is on.
+/// An unseen view behind a button, for AppKit's share picker to point at.
+private struct ShareAnchor: NSViewRepresentable {
+    @MainActor
+    final class Holder {
+        weak var view: NSView?
+        private var picker: NSSharingServicePicker?
+
+        func show(_ items: [Any]) {
+            guard let view, view.window != nil else { return }
+            picker = NSSharingServicePicker(items: items)
+            picker?.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        }
+    }
+
+    let holder: Holder
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        holder.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { holder.view = view }
+}
+
 private struct ActionLabel: View {
     let title: String
     let symbol: String

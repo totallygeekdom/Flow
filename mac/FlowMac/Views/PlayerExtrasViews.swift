@@ -8,6 +8,10 @@ struct SleepTimerPanel: View {
     @Environment(PlayerController.self) private var controller
     @AppStorage("sleepTimerCloseAppOnExpiry") private var closeApp = false
     @State private var minutes = 30.0
+    /// The number is only a text field once clicked, so the pop-up doesn't open with the keyboard
+    /// in it, where Space would no longer pause.
+    @State private var typingMinutes = false
+    @FocusState private var minutesFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -26,14 +30,36 @@ struct SleepTimerPanel: View {
             } else {
                 HStack {
                     ForEach([10, 15, 30, 45, 60, 90], id: \.self) { preset in
-                        Button("\(preset)") { minutes = Double(preset) }
-                            .tint(Int(minutes) == preset ? .accentColor : nil)
+                        if Int(minutes) == preset {
+                            Button("\(preset)") { minutes = Double(preset) }.buttonStyle(.glassProminent)
+                        } else {
+                            Button("\(preset)") { minutes = Double(preset) }.buttonStyle(.glass)
+                        }
                     }
                 }
                 HStack {
-                    Slider(value: $minutes, in: 5...120, step: 1)
-                    TextField("Custom time", value: $minutes, format: .number.precision(.fractionLength(0)))
-                        .frame(width: 52)
+                    // No `step:`, which would draw a tick for every minute.
+                    Slider(value: Binding(get: { minutes }, set: { minutes = $0.rounded() }), in: 5...120) {
+                        Text("Minutes")
+                    }
+                    .labelsHidden()
+                    Group {
+                        if typingMinutes {
+                            TextField("Custom time", value: $minutes, format: .number.precision(.fractionLength(0)))
+                                .textFieldStyle(.plain)
+                                .multilineTextAlignment(.center)
+                                .focused($minutesFocused)
+                                .onAppear { minutesFocused = true }
+                                .onSubmit { typingMinutes = false }
+                        } else {
+                            Button("\(Int(minutes))") { typingMinutes = true }
+                                .buttonStyle(.plain)
+                                .help("Type a custom time")
+                        }
+                    }
+                    .monospacedDigit()
+                    .frame(width: 52, height: 24)
+                    .background(.white.opacity(0.12), in: .capsule)
                     Text("min")
                 }
                 Toggle("Close app when timer ends", isOn: $closeApp)

@@ -58,12 +58,13 @@ final class PlayerController {
         player.volume = volume * (normalize ? Float(pow(10, loudnessGainDb / 20)) : 1)
     }
     var rate: Float = 1 { didSet { if isPlaying { player.rate = rate } } }
-    /// Maximum video height, e.g. 1080. Changing it applies to the current video right away.
+    /// Maximum video height, e.g. 1080; 0 is Android's "Auto". A pick in the player goes through
+    /// `chooseQuality`, which also applies it to what's playing.
     var maxHeight: Int = PlayerController.preferredMaxHeight {
         didSet {
             // Android's "Remember quality", off by default: a pick in the player is for this video.
             if UserDefaults.standard.bool(forKey: "rememberVideoQuality") {
-                UserDefaults.standard.set("\(maxHeight)p", forKey: "preferredQuality")
+                UserDefaults.standard.set(Self.stored(maxHeight), forKey: "preferredQuality")
             }
             applyQualityCap(to: player.currentItem)
         }
@@ -72,8 +73,8 @@ final class PlayerController {
     /// The Settings window's quality, which every video starts at.
     var defaultMaxHeight: Int = PlayerController.preferredMaxHeight {
         didSet {
-            UserDefaults.standard.set("\(defaultMaxHeight)p", forKey: "preferredQuality")
-            maxHeight = defaultMaxHeight
+            UserDefaults.standard.set(Self.stored(defaultMaxHeight), forKey: "preferredQuality")
+            chooseQuality(defaultMaxHeight)
         }
     }
 
@@ -92,11 +93,15 @@ final class PlayerController {
         didSet {
             UserDefaults.standard.set(shortsMaxHeight, forKey: "shortsMaxHeight")
             applyQualityCap(to: player.currentItem)
+            if loopsCurrentVideo { Task { await qualityChanged() } }
         }
     }
     /// The speed to play at, and the height to cap at, for whatever is on screen.
     private var playRate: Float { loopsCurrentVideo ? shortsRate : rate }
-    private var heightCap: Int { loopsCurrentVideo ? shortsMaxHeight : maxHeight }
+    private var heightCap: Int {
+        let picked = loopsCurrentVideo ? shortsMaxHeight : maxHeight
+        return picked == 0 ? .max : picked
+    }
 
     /// The audio language picked for this video; nil is the original.
     private(set) var audioTrackID: String?
@@ -875,14 +880,58 @@ final class PlayerController {
         // Picture don't need the full picture.
         let lower = UserDefaults.standard.object(forKey: "lowerQualityWhenSmall") as? Bool ?? true
         let small = !loopsCurrentVideo && (!isOnVideoPage || pictureInPicture?.isPictureInPictureActive == true)
-        let height = Double(lower && small ? min(heightCap, 360) : heightCap)
-        item?.preferredMaximumResolution = CGSize(width: height * 16 / 9, height: height)
+        let cap = lower && small ? min(heightCap, 360) : heightCap
+        item?.preferredMaximumResolution = cap == .max ? .zero : CGSize(width: Double(cap) * 16 / 9, height: Double(cap))
     }
 
     static var preferredMaxHeight: Int {
         let setting = UserDefaults.standard.string(forKey: "preferredQuality") ?? "1080p"
-        // Settings stores "1080p"; strip the "p".
+        // Settings stores "1080p" (strip the "p"), or "Auto".
+        if setting == "Auto" { return 0 }
         return Int(setting.dropLast()) ?? 1080
+    }
+
+    private static func stored(_ height: Int) -> String { height == 0 ? "Auto" : "\(height)p" }
+
+    /// A quality this video has: its height to cap at, and Android's name for it ("1080p60").
+    struct QualityChoice: Identifiable {
+        let height: Int
+        let label: String
+        var id: Int { height }
+    }
+
+    /// Only what this video offers in a form the Mac can play, best first.
+    var qualityChoices: [QualityChoice] {
+        guard let info, info.video.id == requestedID else { return [] }
+        let videos = info.adaptiveFormats.filter { $0.isVideo && $0.isAVFoundationCompatible && $0.height != nil }
+        return Dictionary(grouping: videos) { $0.height ?? 0 }
+            .sorted { $0.key > $1.key }
+            .map { height, formats in
+                // A tall video is named by its short side, as on Android.
+                let side = min(formats.first?.width ?? height, height)
+                let fps = formats.compactMap(\.fps).max() ?? 0
+                return QualityChoice(height: height, label: fps > 30 ? "\(side)p\(fps)" : "\(side)p")
+            }
+    }
+
+    /// The row to tick: the best one within your limit, or 0 for Auto.
+    var chosenQuality: Int {
+        guard maxHeight != 0 else { return 0 }
+        let choices = qualityChoices
+        return (choices.first { $0.height <= maxHeight } ?? choices.last)?.height ?? 0
+    }
+
+    func chooseQuality(_ height: Int) {
+        maxHeight = height
+        Task { await qualityChanged() }
+    }
+
+    /// The quality cap only steers HLS; separate picture and sound have to be loaded again.
+    private func qualityChanged() async {
+        guard let info, info.video.id == requestedID,
+              let source = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume),
+              Self.url(of: source) != streamURL else { return }
+        await reloadSound(track: audioTrackID, name: "quality")
     }
 
     /// If YouTube now refuses the link that's playing, asks again (the shared engine then tries a
