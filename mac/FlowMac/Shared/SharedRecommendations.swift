@@ -161,17 +161,42 @@ enum SharedRecommendations {
         try await started().exportBrain()
     }
 
-    static func tasteDetails() async throws -> TasteDetails {
-        let found = try await started().tasteDetails()
+    /// What Your taste shows. The Mac keeps blocked channels in its library, so it says which.
+    static func tasteDetails(blockedChannelIds: [String]) async throws -> TasteDetails {
+        let found = try await started().tasteDetails(blockedChannelIds: blockedChannelIds)
+        func topic(_ topic: SharedTasteTopic) -> TasteTopic {
+            TasteTopic(id: topic.id, label: topic.label, evidence: Int(topic.evidence))
+        }
         return TasteDetails(
+            persona: TastePersona(title: found.personaTitle, summary: found.personaDescription, icon: found.personaIcon),
+            maturity: Double(found.maturity),
+            profile: found.profile.map { Double($0.floatValue) },
+            now: found.now.map { Double($0.floatValue) },
+            picks: found.picks.map(topic),
+            groups: found.groups.map {
+                TasteGroup(id: $0.id, label: $0.label, share: Double($0.share), evidence: Int($0.evidence),
+                           members: $0.members.map(topic))
+            },
             favoured: found.channelsFavoured.map { TasteChannel(id: $0.id, name: $0.name, score: $0.score) },
             counts: [
                 ("Interactions", Int(found.interactions)), ("Topics", Int(found.topics)), ("Channels", Int(found.channels)),
                 ("History", Int(found.history)), ("Feed Memory", Int(found.feedMemory)),
                 ("Suppressed", Int(found.suppressed)), ("Shorts Seen", Int(found.shortsSeen)),
             ],
-            recentQueries: found.recentQueries)
+            recentQueries: found.recentQueries,
+            starterSearches: found.starterSearches)
     }
+
+    /// The searches Discover channels offers.
+    static func channelSearches() async throws -> [String] { try await started().channelSearches() }
+
+    static func neighbourChannels() async throws -> [NeighbourSuggestion] {
+        try await FlowHome.shared.neighbourChannels().map {
+            NeighbourSuggestion(id: $0.id, name: $0.name, pointers: $0.pointerNames)
+        }
+    }
+
+    static func clearNeighbours() async throws { try await FlowHome.shared.clearNeighbours() }
 
     static func rememberedChannels() async throws -> [TasteChannel] {
         try await FlowHome.shared.rememberedChannels().map { TasteChannel(id: $0.id, name: $0.name, score: $0.score) }
@@ -218,9 +243,45 @@ struct TasteChannel: Identifiable {
     let score: Double
 }
 
-/// What Your taste shows about the engine's memory.
+struct TastePersona {
+    let title: String
+    let summary: String
+    let icon: String
+}
+
+/// A learned interest or one of your picks. `evidence` counts the watches, likes and searches behind it.
+struct TasteTopic: Identifiable {
+    let id: String
+    let label: String
+    let evidence: Int
+}
+
+/// Interests that go together. `share` is its weight against the strongest group, 0 to 1.
+struct TasteGroup: Identifiable {
+    let id: String
+    let label: String
+    let share: Double
+    let evidence: Int
+    let members: [TasteTopic]
+}
+
+/// A channel listed next to several of yours, which are its `pointers`.
+struct NeighbourSuggestion: Identifiable {
+    let id: String
+    let name: String
+    let pointers: [String]
+}
+
+/// What Your taste shows about how the engine sees you.
 struct TasteDetails {
+    var persona: TastePersona?
+    var maturity = 0.0
+    var profile: [Double] = []
+    var now: [Double] = []
+    var picks: [TasteTopic] = []
+    var groups: [TasteGroup] = []
     var favoured: [TasteChannel] = []
     var counts: [(name: String, value: Int)] = []
     var recentQueries: [String] = []
+    var starterSearches: [String] = []
 }
