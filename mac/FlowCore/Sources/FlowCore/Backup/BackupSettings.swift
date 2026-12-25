@@ -112,6 +112,7 @@ public enum BackupSettings {
         "lastSubscriptionCheck", // when new uploads were last looked for
         "autoBackupFolder",  // a bookmark to a folder on this Mac
         "autoBackupLastRun", // when this Mac last backed up
+        "onboardingStarted", // first-run setup was opened on this Mac and not finished
         "searchHistory",     // past searches, which the import doesn't bring over yet
         "playlistSort.\\(playlistId)", // one per playlist: `values(from:)` sets these
         "videoQueueOpen",    // whether the queue beside a video is folded
@@ -287,6 +288,7 @@ public enum BackupSettings {
         // Automatic backups. The folder is a place on this device, so it stays behind.
         .text("autoBackupFrequency", "auto_backup_frequency"),
         .text("autoBackupType", "auto_backup_type"),
+        .toggle("onboardingDone", "onboarding_done"),
         // The Mac saves this choice by its title.
         Rule(mac: "notesSort", read: { settings in
             settings.strings?["notes_sort"].flatMap { noteSortTitles[$0] }.map(Value.string)

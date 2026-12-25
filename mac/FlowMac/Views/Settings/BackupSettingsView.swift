@@ -180,7 +180,7 @@ struct BackupSettingsView: View {
 }
 
 /// Lets you pick what to import, then says what happened.
-private struct BackupImportSheet: View {
+struct BackupImportSheet: View {
     @Environment(LibraryModel.self) private var library
     @Environment(PlayerController.self) private var playerController
     @Environment(\.dismiss) private var dismiss
