@@ -589,11 +589,6 @@ struct ListeningWindowView: View {
             // Apple's own names for switching between the two sizes.
             Button(isLarge ? "Hide Large Artwork" : "Show Large Artwork") { ListeningWindow.shared.setLarge(!isLarge) }
             Toggle("Keep on Top", isOn: $onTop)
-            // The queue list has the Autoplay switch; with no queue it's here.
-            if !hasQueue {
-                Toggle("Autoplay", isOn: Binding(get: { controller.autoplay }, set: { controller.autoplay = $0 }))
-                    .disabled(controller.isLooping)
-            }
             Divider()
             Picker("Playback Speed", selection: Binding(get: { controller.rate }, set: { controller.chooseSpeed($0) })) {
                 ForEach(PlayerController.rateOptions, id: \.self) { Text("\($0.formatted())×").tag($0) }
@@ -670,11 +665,20 @@ struct ListeningWindowView: View {
 
     private var transport: some View {
         HStack(spacing: 0) {
-            symbolButton(controller.queue.isShuffled ? "Shuffle Off" : "Shuffle", "shuffle", size: 17,
-                         isOn: hasQueue && controller.queue.isShuffled) {
-                controller.queue.setShuffled(!controller.queue.isShuffled)
+            // A single video has nothing to shuffle: Autoplay takes the place. With a queue it's
+            // above the queue's list.
+            if hasQueue {
+                symbolButton(controller.queue.isShuffled ? "Shuffle Off" : "Shuffle", "shuffle", size: 17,
+                             isOn: controller.queue.isShuffled) {
+                    controller.queue.setShuffled(!controller.queue.isShuffled)
+                }
+            } else {
+                symbolButton(controller.autoplay ? "Autoplay On" : "Autoplay Off", "infinity", size: 17,
+                             isOn: controller.autoplay && !controller.isLooping) {
+                    controller.autoplay.toggle()
+                }
+                .disabled(controller.isLooping)
             }
-            .disabled(!hasQueue)
             Spacer()
             symbolButton("Previous Video", "backward.fill", size: 25) { controller.playPreviousVideo() }
                 .disabled(!controller.canPlayPrevious)
@@ -705,7 +709,7 @@ struct ListeningWindowView: View {
         }
     }
 
-    /// A bare symbol. Shuffle and repeat are dimmed until they're on.
+    /// A bare symbol. Shuffle, Autoplay and repeat are dimmed until they're on.
     private func symbolButton(_ label: String, _ symbol: String, size: CGFloat, isOn: Bool? = nil,
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
