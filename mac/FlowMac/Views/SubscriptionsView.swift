@@ -311,7 +311,7 @@ struct SubscriptionsView: View {
             LazyVStack(alignment: .leading, spacing: 4) {
                 ForEach(state.videos) { video in
                     NavigationLink(value: video) {
-                        VideoRow(video: video, badge: state.badges[video.id], showsDate: true)
+                        VideoRow(video: video, badge: state.badges[video.id])
                     }
                     .buttonStyle(.plain)
                     .contextMenu { VideoMenuItems(video: video) }
