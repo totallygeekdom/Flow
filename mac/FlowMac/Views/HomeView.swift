@@ -55,7 +55,7 @@ struct HomeView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // A safe-area bar lets the feed scroll underneath, with the system's soft edge.
-        .safeAreaBar(edge: .top) {
+        .topBar {
             if feedEnabled && state.chips.count > 1 {
                 HomeChipRow(chips: state.chips, selected: state.selectedChip) { home.selectChip($0) }
             }

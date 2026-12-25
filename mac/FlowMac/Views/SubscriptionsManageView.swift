@@ -67,7 +67,7 @@ struct SubscriptionsManageView: View {
                 ContentUnavailableView("No subscriptions found", systemImage: "magnifyingglass")
             }
         }
-        .safeAreaBar(edge: .top) {
+        .topBar {
             if let importStatus { importBar(importStatus) }
         }
         .navigationSubtitle(filtered.count == 1 ? "1 channel" : "\(filtered.count) channels")

@@ -22,7 +22,7 @@ struct ExploreView: View {
             }
             // The categories sit under the toolbar, as on Android. In the toolbar they were too
             // wide for a small window, and macOS hid the toolbar's items behind ">>".
-            .safeAreaBar(edge: .top) { categoryBar }
+            .topBar { categoryBar }
             .navigationTitle("Explore")
     }
 

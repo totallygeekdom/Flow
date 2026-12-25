@@ -16,6 +16,8 @@ struct ChannelView: View {
     /// How tall the banner and details are, and whether they've scrolled away above the tabs.
     @State private var headerHeight: CGFloat = 0
     @State private var isPinned = false
+    /// How far the title bar reaches down, in a window or in full screen.
+    @State private var titleBarHeight: CGFloat = 0
 
     private var isGrid: Bool { gridChoice ?? (homeViewMode != "LIST") }
 
@@ -59,6 +61,12 @@ struct ChannelView: View {
             headerHeight > 0 && geometry.contentOffset.y + geometry.contentInsets.top >= headerHeight - 0.5
         } action: { _, pinned in
             isPinned = pinned
+        }
+        // Once the tabs stick, their own blur covers the title bar too, so the system's steps aside.
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectHidden(isPinned, for: .top)
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { _, height in
+            titleBarHeight = height
         }
         .navigationTitle(name)
         .toolbar {
@@ -125,7 +133,11 @@ struct ChannelView: View {
         // Only needed once the tabs stick to the top with videos passing under them. Drawn all
         // the time, it showed as a band in a different shade across the page.
         .background {
-            if isPinned { Rectangle().fill(.bar) }
+            if isPinned {
+                TopBlur()
+                    .padding(.top, -titleBarHeight)
+                    .padding(.bottom, -TopBlur.fade)
+            }
         }
     }
 

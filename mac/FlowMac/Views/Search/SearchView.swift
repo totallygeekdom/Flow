@@ -38,7 +38,7 @@ struct SearchView: View {
             } else {
                 SearchResultsBody(isListMode: isListMode) { submit($0) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .safeAreaBar(edge: .top) {
+                    .topBar {
                         SearchFilterBar(filter: search.filter) { search.apply($0, library: library) }
                     }
             }
