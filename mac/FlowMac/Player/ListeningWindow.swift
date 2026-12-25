@@ -36,7 +36,9 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     /// The video whose page was showing when the panel opened.
     private var pageVideoID: String?
     /// The animation from one size to the other, while it runs, and what steps it.
-    private var settle: (from: CGFloat, to: CGFloat, below: CGFloat, start: CFTimeInterval)?
+    private var settle: (from: Shape, to: Shape, below: CGFloat, start: CFTimeInterval)?
+    /// What the green button goes back to, while the window is zoomed.
+    private var unzoomed: Shape?
     private var link: CADisplayLink?
     /// The window as it was when the edge being dragged was picked up.
     private var drag: (size: NSSize, progress: CGFloat)?
@@ -68,6 +70,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         // Zero when nothing is saved yet, which is raised to the narrowest.
         state.width = Self.clamped(UserDefaults.standard.double(forKey: Self.widthKey))
         hasFitted = false
+        unzoomed = nil
         fill(panel, with: content)
         panel.makeKeyAndOrderFront(nil)
         hidden.forEach(putAway)
@@ -101,7 +104,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
 
     /// The window buttons only show under the pointer.
     func showButtons(_ show: Bool) {
-        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton] {
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             window?.standardWindowButton(button)?.isHidden = !show
         }
     }
@@ -179,6 +182,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     func windowWillStartLiveResize(_ notification: Notification) {
         guard let window else { return }
         stopSettling()
+        unzoomed = nil
         drag = (window.frame.size, state.progress)
         state.isResizing = true
     }
@@ -197,16 +201,58 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
 
     private static func clamped(_ width: CGFloat) -> CGFloat { min(max(width, minWidth), maxWidth) }
 
-    /// Animates to one of the two sizes. Stepped here, once for each frame the screen draws, so
-    /// the window and the layout move together.
+    /// The layout, the width and where the window's top left corner is.
+    private struct Shape {
+        var progress: CGFloat
+        var width: CGFloat
+        var topLeft: NSPoint
+    }
+
+    private var shape: Shape {
+        let frame = window?.frame ?? .zero
+        return Shape(progress: state.progress, width: state.width, topLeft: NSPoint(x: frame.minX, y: frame.maxY))
+    }
+
+    /// Switches between the small layout and the artwork, keeping the width.
     func setLarge(_ large: Bool) {
-        UserDefaults.standard.set(large, forKey: Self.largeKey)
+        unzoomed = nil
+        var target = shape
+        target.progress = large ? 1 : 0
+        animate(to: target)
+    }
+
+    /// The green button: the artwork as big as it goes on this screen, and on the next click back
+    /// to the layout, width and place from before.
+    @objc private func zoomClicked() {
+        if let previous = unzoomed {
+            unzoomed = nil
+            animate(to: previous)
+            return
+        }
+        guard let window, let visible = window.screen?.visibleFrame else { return }
+        let below = window.frame.height - Self.playerHeight(at: state.progress, width: state.width)
+        let width = Self.clamped(min(visible.width, (visible.height - below) * 16 / 9))
+        // Zoomed already, from last time: the click makes it its narrowest instead.
+        if state.progress == 1, abs(state.width - width) < 1 {
+            animate(to: Shape(progress: 1, width: Self.minWidth, topLeft: shape.topLeft))
+            return
+        }
+        unzoomed = shape
+        // Moved as far as it takes to stay on the screen.
+        let x = max(min(window.frame.minX, visible.maxX - width), visible.minX)
+        let y = min(max(window.frame.maxY, visible.minY + width * 9 / 16 + below), visible.maxY)
+        animate(to: Shape(progress: 1, width: width, topLeft: NSPoint(x: x, y: y)))
+    }
+
+    /// Stepped here, once for each frame the screen draws, so the window and the layout move
+    /// together.
+    private func animate(to target: Shape) {
+        UserDefaults.standard.set(target.progress > 0.5, forKey: Self.largeKey)
+        UserDefaults.standard.set(Double(target.width), forKey: Self.widthKey)
         stopSettling()
-        let from = state.progress
-        let to: CGFloat = large ? 1 : 0
-        guard from != to, let window, let view = window.contentView else { return }
-        let below = window.frame.height - Self.playerHeight(at: from, width: state.width)
-        settle = (from, to, below, CACurrentMediaTime())
+        guard let window, let view = window.contentView else { return }
+        let below = window.frame.height - Self.playerHeight(at: state.progress, width: state.width)
+        settle = (shape, target, below, CACurrentMediaTime())
         let link = view.displayLink(target: self, selector: #selector(step(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -216,9 +262,14 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         guard let settle else { return stopSettling() }
         let t = CGFloat(min(max((link.targetTimestamp - settle.start) / 0.28, 0), 1))
         // Ease out: quick off the mark, gentle into place.
-        state.progress = settle.from + (settle.to - settle.from) * (1 - pow(1 - t, 3))
+        let eased = 1 - pow(1 - t, 3)
+        func between(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * eased }
+        state.progress = between(settle.from.progress, settle.to.progress)
+        state.width = between(settle.from.width, settle.to.width)
         let height = Self.playerHeight(at: state.progress, width: state.width) + settle.below
-        setSize(NSSize(width: state.width, height: height))
+        setSize(NSSize(width: state.width, height: height),
+                topLeft: NSPoint(x: between(settle.from.topLeft.x, settle.to.topLeft.x),
+                                 y: between(settle.from.topLeft.y, settle.to.topLeft.y)))
         if t >= 1 { stopSettling() }
     }
 
@@ -237,11 +288,11 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         hasFitted = true
     }
 
-    /// Keeps the top edge where it is.
-    private func setSize(_ size: NSSize, animated: Bool = false) {
+    /// Keeps the top edge where it is, unless told where the top left corner goes.
+    private func setSize(_ size: NSSize, topLeft: NSPoint? = nil, animated: Bool = false) {
         guard let window else { return }
-        let frame = NSRect(x: window.frame.minX, y: window.frame.maxY - size.height,
-                           width: size.width, height: size.height)
+        let corner = topLeft ?? NSPoint(x: window.frame.minX, y: window.frame.maxY)
+        let frame = NSRect(x: corner.x, y: corner.y - size.height, width: size.width, height: size.height)
         guard animated else {
             window.setFrame(frame, display: true)
             return
@@ -265,9 +316,13 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         window.toolbar = NSToolbar()
         window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
-        // Close and minimise only.
+        // No full screen, so the green button is a zoom button, as on Apple's.
         window.collectionBehavior = [.fullScreenNone]
-        window.standardWindowButton(.zoomButton)?.isHidden = true
+        let zoom = window.standardWindowButton(.zoomButton)
+        zoom?.target = self
+        zoom?.action = #selector(zoomClicked)
+        zoom?.isEnabled = true
+        zoom?.toolTip = "Zoom"
         window.standardWindowButton(.closeButton)?.toolTip = "Close and Return to Flow"
         window.standardWindowButton(.miniaturizeButton)?.toolTip = "Minimize"
         window.center()
