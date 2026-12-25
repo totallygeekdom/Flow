@@ -617,12 +617,12 @@ struct PlayerOverlay: View {
                 }
                 .pickerStyle(.inline)
             } label: {
-                Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
+                Text(verbatim: qualityBadge).font(.caption.weight(.semibold))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .tooltip("Quality")
+            .tooltip(controller.playingHeight > 0 ? "Quality: playing \(controller.playingHeight)p" : "Quality")
             if let openPanel {
                 if fills, hasLiveChat {
                     IconButton("Live Chat", systemImage: "bubble.left.and.bubble.right") { openPanel(.liveChat) }
@@ -683,6 +683,19 @@ struct PlayerOverlay: View {
         .font(.system(size: 13, weight: .medium))
         .pill()
         .clickable()
+    }
+
+    /// Android's quality pill: the name of the quality that's playing.
+    private var qualityBadge: String {
+        switch controller.playingHeight {
+        case 0: "Auto"
+        case 2160: "4K"
+        case 1440: "QHD"
+        case 1080: "FHD"
+        case 720: "HD"
+        case 480: "SD"
+        default: "\(controller.playingHeight)p"
+        }
     }
 
     private var hasLiveChat: Bool {
