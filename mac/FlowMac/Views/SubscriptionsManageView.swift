@@ -4,11 +4,12 @@ import UniformTypeIdentifiers
 
 /// Android's Manage mode: search your channels, sort them, pin them and unsubscribe.
 struct SubscriptionsManageView: View {
+    /// Typed in the title bar's search field.
+    @Binding var query: String
     let close: () -> Void
 
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
-    @State private var query = ""
     @State private var unsubscribed: Channel?
     @State private var newGroupChannel: String?
     @State private var notedChannel: Channel?
@@ -44,8 +45,7 @@ struct SubscriptionsManageView: View {
             HStack {
                 IconButton("Back", systemImage: "chevron.left", action: close)
                     .keyboardShortcut(.cancelAction)
-                TextField("Search subscriptions ...", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                Spacer()
                 Menu {
                     Picker("Sort channels", selection: Binding(
                         get: { state.sortMode },
