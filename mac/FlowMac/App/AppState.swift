@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import FlowCore
+import os
 
 /// State shared across the whole app.
 ///
@@ -82,10 +83,23 @@ final class AppState {
     }
 
     private func beginCollapse() {
-        guard collapseFrom == nil, !isTheaterMode, !isVideoFullscreen,
-              // Back to another video's page hands the player to that one instead.
-              videoPages[path.count] == true, videoPages[path.count - 1] != true else { return }
+        // Read with: log show --last 30m --predicate 'category == "backswipe"'
+        let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "backswipe")
+        guard collapseFrom == nil, !isTheaterMode, !isVideoFullscreen, videoPages[path.count] == true else {
+            log.notice("no shrink: depth \(self.path.count), video page \(self.videoPages[self.path.count] == true), theater \(self.isTheaterMode), full screen \(self.isVideoFullscreen), still shrinking \(self.collapseFrom != nil)")
+            return
+        }
         collapseFrom = videoToCollapse?()
+        if videoToCollapse == nil { log.notice("no shrink: the page's video space was never set up") }
+    }
+
+    /// How many pages Back leaves. As on Android, leaving a video goes to where you were before
+    /// watching, not to the videos watched on the way, so they all close together.
+    private var pagesToLeave: Int {
+        guard videoPages[path.count] == true else { return 1 }
+        var count = 1
+        while count < path.count, videoPages[path.count - count] == true { count += 1 }
+        return count
     }
 
     /// The fingers moved during a back swipe.
@@ -186,7 +200,7 @@ final class AppState {
         } else if isTheaterMode {
             isTheaterMode = false
         } else if !path.isEmpty {
-            path.removeLast()
+            path.removeLast(pagesToLeave)
         }
     }
 }
