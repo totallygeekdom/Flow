@@ -246,7 +246,7 @@ struct ChannelGroupBadge: View {
                 .fixedSize()
                 .padding(.horizontal, 5)
                 .padding(.vertical, 1)
-                .background(.thickMaterial, in: Capsule())
+                .glassEffect()
                 .allowsHitTesting(false)
         }
     }

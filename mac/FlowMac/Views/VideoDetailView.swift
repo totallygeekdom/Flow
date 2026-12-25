@@ -656,7 +656,14 @@ struct VideoDetailView: View {
                         }
                     } label: {
                         Label("Sort by", systemImage: "line.3.horizontal.decrease")
+                            .padding(.horizontal, 12)
+                            .frame(height: 28)
+                            .contentShape(Capsule())
                     }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .glassEffect(.regular.interactive(), in: .capsule)
                     .fixedSize()
                     .help("Sort comments")
                     .clickable()

@@ -19,7 +19,7 @@ struct ChannelFilterBar: View {
         HStack(spacing: 8) {
             if model.searchActive && showsSearch {
                 TextField("Search in channel", text: $model.searchQuery)
-                    .textFieldStyle(.roundedBorder)
+                    .searchCapsule()
                     .focused($searchFocused)
                     .onAppear { searchFocused = true }
                     .onExitCommand { model.closeSearch() }

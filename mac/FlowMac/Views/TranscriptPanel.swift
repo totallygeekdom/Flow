@@ -61,7 +61,7 @@ struct TranscriptPanel: View {
         HStack(spacing: 8) {
             if !transcript.isEmpty {
                 TextField("Search transcript", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                    .searchCapsule()
             }
             if controller.captionTracks.count > 1 {
                 Menu {

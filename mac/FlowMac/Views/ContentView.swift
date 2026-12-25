@@ -12,6 +12,8 @@ struct ContentView: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(NotificationsModel.self) private var notifications
     @State private var playlistName = ""
+    /// Settings > Appearance > Notifications button (Android's default: on).
+    @AppStorage("showNotificationsInTopBar") private var showsBell = true
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
 
     var body: some View {
@@ -64,11 +66,10 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // The spacer gives the bell its own capsule of glass, apart from the page's buttons.
                 .toolbar {
-                    ToolbarSpacer(.fixed)
-                    ToolbarItem { NotificationsButton() }
-                }
-                .navigationDestination(for: NotificationsRoute.self) { _ in
-                    NotificationsView().modifier(SwipeBackPage())
+                    if showsBell {
+                        ToolbarSpacer(.fixed)
+                        ToolbarItem { NotificationsButton() }
+                    }
                 }
                 .navigationDestination(for: Video.self) { video in
                     VideoDetailView(video: video).modifier(SwipeBackPage(isVideo: true))

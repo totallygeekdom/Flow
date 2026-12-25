@@ -165,7 +165,7 @@ struct PlaylistListControls: View {
     var body: some View {
         HStack {
             TextField("Search in playlist", text: $query)
-                .textFieldStyle(.roundedBorder)
+                .searchCapsule()
                 .frame(maxWidth: 320)
                 .onExitCommand { query = "" }
             Spacer()

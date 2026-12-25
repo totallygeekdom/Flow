@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import FlowCore
 
 /// The short message after a menu action, with Undo where Android offers it.
@@ -49,12 +49,19 @@ final class LibraryModel {
     private var sharedTotalInteractions: Int?
 
     private let dataStore = JSONFileStore<LibraryData>(filename: "library.json")
+    /// Writes the library in order, off the main thread: encoding it stalled the window.
+    private let writer = DispatchQueue(label: "io.github.aedev.flow.mac.library", qos: .userInitiated)
     /// The Subscriptions screen's data, from Android's code.
     let subscriptions: SubscriptionsModel
     /// Android's AI channel filter.
     let aiList = AiListModel()
 
     init() {
+        // Quitting waits for a save that's still being written.
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                               object: nil, queue: .main) { [writer] _ in
+            writer.sync {}
+        }
         let loaded = dataStore.load() ?? LibraryData()
         data = loaded
         subscriptions = SubscriptionsModel(library: loaded)
@@ -450,7 +457,7 @@ final class LibraryModel {
 
     /// Swaps in a whole library: importing a backup, or undoing that. Throws, changing nothing, if it can't be saved.
     func replaceLibrary(with newData: LibraryData) throws {
-        try dataStore.save(newData)
+        try writer.sync { try dataStore.save(newData) }
         data = newData
         subscriptions.sync(data)
         aiList.follow(data.subscriptions.map(\.id))
@@ -722,11 +729,14 @@ final class LibraryModel {
     private func save() {
         subscriptions.sync(data)
         aiList.follow(data.subscriptions.map(\.id))
-        do {
-            try dataStore.save(data)
-            updateHome()
-        } catch {
-            lastError = "Couldn't save your library: \(error.localizedDescription)"
+        writer.async { [weak self, dataStore, data] in
+            do {
+                try dataStore.save(data)
+            } catch {
+                let message = error.localizedDescription
+                Task { @MainActor in self?.lastError = "Couldn't save your library: \(message)" }
+            }
         }
+        updateHome()
     }
 }

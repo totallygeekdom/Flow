@@ -60,7 +60,10 @@ struct DownloadsView: View {
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("Not Now") { chosenFolder = "" }.clickable()
+                Button("Not Now") { chosenFolder = "" }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .clickable()
                 Button("Choose Folder…") {
                     let panel = NSOpenPanel()
                     panel.canChooseDirectories = true
@@ -73,7 +76,8 @@ struct DownloadsView: View {
                         if found > 0 { library.announce(DownloadsView.found(found)) }
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
                 .clickable()
             }
         }
@@ -92,7 +96,10 @@ struct DownloadsView: View {
                     HStack {
                         Text("Downloading")
                         Spacer()
-                        Button("Cancel All") { confirmingCancelAll = true }.buttonStyle(.link)
+                        Button("Cancel All") { confirmingCancelAll = true }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.capsule)
+                            .controlSize(.small)
                     }
                 }
             }

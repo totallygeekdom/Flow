@@ -87,15 +87,21 @@ struct WatchActionRow<LikeDislike: View>: View {
     }
 
     private func moreMenu(_ actions: [WatchAction]) -> some View {
+        // This menu came out flat grey with the row's glass button style, so it draws its own.
         Menu {
             ForEach(actions) { menuItem($0) }
         } label: {
-            Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
-                .frame(minWidth: ActionLabel.height, minHeight: ActionLabel.height)
+            Image(systemName: "ellipsis")
+                .frame(width: 40, height: 28)
+                .contentShape(Capsule())
         }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
+        .glassEffect(.regular.interactive(), in: .capsule)
         .fixedSize()
         .help("More actions")
+        .accessibilityLabel("More actions")
     }
 
     @ViewBuilder

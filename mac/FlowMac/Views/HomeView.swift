@@ -113,7 +113,7 @@ struct HomeView: View {
                     }
                 }
                 .padding(12)
-                .background(.regularMaterial, in: Capsule())
+                .glassEffect()
                 .padding()
             }
         }
@@ -218,7 +218,8 @@ struct HomeView: View {
                         }
                         .scrollTargetLayout()
                         if !state.continueWatchingIds.isEmpty {
-                            ContinueWatchingRow(ids: state.continueWatchingIds, cardWidth: min(max(width / 2.6, 260), 380))
+                            // Smaller than a feed card, so the row reads as a shelf of its own.
+                            ContinueWatchingRow(ids: state.continueWatchingIds, cardWidth: min(max(width / 5, 230), 290))
                         }
                         if shortsShelf && !state.shorts.isEmpty {
                             HomeShortsRow(shorts: state.shorts)
@@ -423,29 +424,58 @@ private struct ContinueWatchingRow: View {
 
     var body: some View {
         let entries = ids.compactMap { id in library.data.history.first { $0.id == id } }
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             RowHeading(title: "Continue Watching", systemImage: "play.circle.fill", section: .library)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 10) {
+                LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(entries) { entry in
-                        NavigationLink(value: entry.video) { card(entry) }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                VideoMenuItems(video: entry.video) {
-                                    Button("Remove from History", systemImage: "trash") { library.removeFromHistory(entry.id) }
-                                }
-                            }
+                        ContinueWatchingCard(entry: entry, width: cardWidth)
                     }
                 }
             }
             .pageRow()
         }
+        .padding(.vertical, 14)
+        // A tinted band from one edge of the page to the other. A rounded box would cut the row
+        // off before it could slide under the sidebar.
+        .padding(.horizontal, 16)
+        .background(Color.accentColor.opacity(0.1))
+        .padding(.horizontal, -16)
+    }
+}
+
+private struct ContinueWatchingCard: View {
+    let entry: HistoryEntry
+    let width: CGFloat
+    @Environment(LibraryModel.self) private var library
+    @State private var isHovering = false
+
+    var body: some View {
+        NavigationLink(value: entry.video) { card }
+            .buttonStyle(.plain)
+            .contextMenu {
+                VideoMenuItems(video: entry.video) {
+                    Button("Remove from History", systemImage: "trash") { library.removeFromHistory(entry.id) }
+                }
+            }
+            // Beside the link rather than inside it, so a click here doesn't open the video.
+            .overlay(alignment: .topTrailing) {
+                IconButton("Remove from History", systemImage: "xmark") { library.removeFromHistory(entry.id) }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.small)
+                    .clickable()
+                    .padding(6)
+                    .opacity(isHovering ? 1 : 0)
+            }
+            .onHover { isHovering = $0 }
     }
 
-    private func card(_ entry: HistoryEntry) -> some View {
+    private var card: some View {
         VStack(alignment: .leading, spacing: 6) {
+            // A fixed size: left to fit, a two-line title would shrink the picture.
             Color.clear
-                .aspectRatio(16 / 9, contentMode: .fit)
+                .frame(width: width, height: (width * 9 / 16).rounded())
                 .overlay {
                     AsyncImage(url: entry.video.thumbnailURL) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
@@ -463,19 +493,14 @@ private struct ContinueWatchingRow: View {
                             .thumbnailBadge()
                     }
                 }
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(entry.video.title).font(.callout.weight(.semibold)).lineLimit(2)
-                    Text(entry.video.channelName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Button { library.removeFromHistory(entry.id) } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help("Remove from History")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(entry.video.title).font(.callout.weight(.semibold))
+                    .lineLimit(2, reservesSpace: true)
+                    .multilineTextAlignment(.leading)
+                Text(entry.video.channelName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .frame(width: cardWidth)
+        .frame(width: width, alignment: .leading)
         .contentShape(Rectangle())
         .clickable()
     }
