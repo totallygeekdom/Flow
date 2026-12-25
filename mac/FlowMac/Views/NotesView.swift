@@ -208,10 +208,6 @@ struct NotesView: View {
         let times = NoteTime.all(in: note)
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if !twoPane {
-                    Button("All notes", systemImage: "chevron.left") { openKey = nil }
-                        .buttonStyle(.link)
-                }
                 if note.kind == .video {
                     Button { play(note, at: nil) } label: {
                         AsyncImage(url: note.info.thumbnailURL) { image in
@@ -305,6 +301,13 @@ struct NotesView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .toolbar {
+            if !twoPane {
+                ToolbarItem(placement: .navigation) {
+                    IconButton("All notes", systemImage: "chevron.left") { openKey = nil }
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -359,7 +362,7 @@ struct NotesView: View {
                 }
             }
             .padding(10)
-            .background(.regularMaterial, in: Capsule())
+            .glassEffect()
             .padding(.bottom, 8)
             .task(id: deleted.map(\.id)) {
                 try? await Task.sleep(for: .seconds(8))
