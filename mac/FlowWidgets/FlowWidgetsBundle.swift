@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import WidgetKit
 import AppIntents
 
@@ -206,15 +207,16 @@ struct QuickActionsIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Quick actions"
     static let description = IntentDescription("Choose up to four. Search is always there.")
 
-    @Parameter(title: "Shortcuts", default: [.downloads, .history])
-    var shortcuts: [Shortcut]
+    /// Nil until you choose, which shows Android's starting two.
+    @Parameter(title: "Shortcuts")
+    var shortcuts: [Shortcut]?
 }
 
 struct QuickActionsProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> FlowEntry { FlowEntry(date: .now) }
 
     func snapshot(for configuration: QuickActionsIntent, in context: Context) async -> FlowEntry {
-        FlowEntry(date: .now, shortcuts: Array(configuration.shortcuts.prefix(4)))
+        FlowEntry(date: .now, shortcuts: Array((configuration.shortcuts ?? Shortcut.defaults).prefix(4)))
     }
 
     func timeline(for configuration: QuickActionsIntent, in context: Context) async -> Timeline<FlowEntry> {

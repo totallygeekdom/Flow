@@ -22,17 +22,17 @@ enum WidgetFeed {
             .filter { !$0.video.isShort && $0.progress >= 0.03 && $0.progress <= 0.90 }
             .prefix(8)
             .map { entry in
-                var item = item(entry.video)
+                var item = row(entry.video)
                 item.progress = entry.progress
                 item.minutesLeft = entry.video.duration.map { max(1, Int(($0 * (1 - entry.progress) / 60).rounded(.up))) }
                 return item
             })
-        snapshot.downloads = Array(downloads.items.sorted { $0.date > $1.date }.prefix(8).map { item($0.video) })
+        snapshot.downloads = Array(downloads.items.sorted { $0.date > $1.date }.prefix(8).map { row($0.video) })
         snapshot.downloading = downloads.jobs.filter { $0.status != "FAILED" && $0.status != "CANCELLED" }.count
         let watchLater = [(WidgetSnapshot.watchLaterID, "Watch Later", library.data.watchLater)]
         let own = library.data.userPlaylists.map { ($0.id, $0.name, $0.videos) }
         snapshot.playlists = (watchLater + own).map { id, name, videos in
-            WidgetSnapshot.Playlist(id: id, name: name, count: videos.count, items: videos.prefix(8).map(item))
+            WidgetSnapshot.Playlist(id: id, name: name, count: videos.count, items: videos.prefix(8).map { row($0) })
         }
         snapshot.week = await week()
         guard snapshot != last else { return }
@@ -45,7 +45,7 @@ enum WidgetFeed {
         }
     }
 
-    private static func item(_ video: Video) -> WidgetSnapshot.Item {
+    private static func row(_ video: Video) -> WidgetSnapshot.Item {
         WidgetSnapshot.Item(id: video.id, title: video.title, channel: video.channelName, thumbnail: video.thumbnailURL)
     }
 

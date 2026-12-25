@@ -38,7 +38,7 @@ struct WidgetSnapshot: Codable, Equatable {
 
     /// The real home folder: inside the sandbox, the usual call answers with the app's container.
     static var folder: URL {
-        let home = getpwuid(getuid()).flatMap { String(validatingCString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
+        let home = getpwuid(getuid()).flatMap { String(cString: $0.pointee.pw_dir) } ?? NSHomeDirectory()
         return URL(fileURLWithPath: home).appendingPathComponent("Library/Application Support/FlowWidgets", isDirectory: true)
     }
 
