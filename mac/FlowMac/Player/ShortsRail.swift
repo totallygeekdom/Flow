@@ -51,8 +51,7 @@ struct ShortsRail: View {
             Button("Download") { downloads.start(short) }.disabled(unnamed || downloads.isDownloaded(short.id))
             Button("Description", action: showDescription)
             Button("Copy Link") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(link.absoluteString, forType: .string)
+                library.copyLink(link.absoluteString)
             }
             Divider()
             Picker("Quality", selection: Binding(get: { controller.shortsMaxHeight }, set: { controller.shortsMaxHeight = $0 })) {
