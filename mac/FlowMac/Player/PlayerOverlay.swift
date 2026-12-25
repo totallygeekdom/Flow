@@ -667,6 +667,12 @@ struct PlayerOverlay: View {
 }
 
 extension View {
+    /// Glass edges a round button darker at the sides than top and bottom, so it looks wider
+    /// than it is tall. A faint ring all the way round keeps it looking like a circle.
+    func evenRim() -> some View {
+        overlay { Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1).allowsHitTesting(false) }
+    }
+
     /// The rounded capsule used for the corner controls.
     func pill() -> some View {
         padding(.horizontal, 12)
@@ -677,12 +683,6 @@ extension View {
     /// Liquid Glass on macOS 26 and later, a translucent material before that.
     /// `#available` checks the OS at run time, so one build works on both.
     @ViewBuilder
-    /// Glass edges a round button darker at the sides than top and bottom, so it looks wider
-    /// than it is tall. A faint ring all the way round keeps it looking like a circle.
-    func evenRim() -> some View {
-        overlay { Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1).allowsHitTesting(false) }
-    }
-
     func glassBackground(in shape: some Shape, interactive: Bool = false) -> some View {
         if #available(macOS 26, *) {
             // A light dark tint keeps the white icons readable over bright
