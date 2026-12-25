@@ -19,4 +19,14 @@ object FlowDates {
         if (publishedAtMillis > 0L) return publishedAtMillis
         return RelativeUploadDateParser.parse(publishedText, hl, now) ?: 0L
     }
+
+    /**
+     * The moment a relative date counts from, as Android's resolveDisplayUploadTimestamp picks it:
+     * the earlier of the stored time and the one the text gives. 0 when neither is known.
+     */
+    fun displayMillis(publishedText: String?, publishedAtMillis: Long): Long {
+        val fromText = RelativeUploadDateParser.parse(publishedText, YouTube.locale.hl, System.currentTimeMillis())
+            ?: return publishedAtMillis
+        return if (publishedAtMillis > 0L) minOf(publishedAtMillis, fromText) else fromText
+    }
 }
