@@ -369,7 +369,9 @@ final class PlayerController {
                 if !self.isScrubbing { self.sponsorBlockTick() }
                 self.reportToRecap()
                 if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 { self.hasShownFrames = true }
-                if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite {
+                // Only on a change: every write redraws whatever reads it.
+                if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite,
+                   itemDuration != self.duration {
                     self.duration = itemDuration
                 }
                 let loaded = self.player.currentItem?.loadedTimeRanges.map(\.timeRangeValue)

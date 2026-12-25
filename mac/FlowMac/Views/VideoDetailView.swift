@@ -107,10 +107,8 @@ struct VideoDetailView: View {
         .onChange(of: playerController.isPlaying) {
             chat.report(isPlaying: playerController.isPlaying, position: playerController.currentTime)
         }
-        // Whole seconds, as on Android.
-        .onChange(of: Int(playerController.currentTime)) {
-            chat.report(isPlaying: playerController.isPlaying, position: playerController.currentTime)
-        }
+        // In a view of its own: reading the time here would redraw the whole page four times a second.
+        .background(ChatClock(chat: chat))
         .onChange(of: video.id) { old, _ in
             if downloads.sheetVideo?.id == old { downloads.sheetVideo = nil }
             hostDownloads()
@@ -265,7 +263,12 @@ struct VideoDetailView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .background {
                         if ambientGlow {
-                            AmbientPicture().scaleEffect(1.06).opacity(0.7)
+                            GeometryReader { box in
+                                AmbientPicture(softEdges: true, opacity: 0.7)
+                                    .frame(width: box.size.width * AmbientPicture.glowReach.width,
+                                           height: box.size.height * AmbientPicture.glowReach.height)
+                                    .position(x: box.size.width / 2, y: box.size.height / 2)
+                            }
                         }
                     }
             }
@@ -764,5 +767,18 @@ struct VideoDetailView: View {
                 }
             }
         }
+    }
+}
+
+/// Tells the live chat the time, in whole seconds as on Android.
+private struct ChatClock: View {
+    let chat: LiveChatModel
+    @Environment(PlayerController.self) private var controller
+
+    var body: some View {
+        Color.clear
+            .onChange(of: Int(controller.currentTime)) {
+                chat.report(isPlaying: controller.isPlaying, position: controller.currentTime)
+            }
     }
 }
