@@ -331,7 +331,7 @@ struct PlayerOverlay: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .tooltip("More")
-        .popover(isPresented: $showsSubmit) { SponsorSubmitView { showsSubmit = false } }
+        .popover(isPresented: $showsSubmit) { SponsorSubmitView { showsSubmit = false }.darkPlayerPopup() }
     }
 
     // MARK: Pieces
@@ -374,7 +374,7 @@ struct PlayerOverlay: View {
             }
             if submitButton, let info = controller.info, !info.isLive {
                 IconButton("Submit SponsorBlock Segment", systemImage: "square.and.arrow.up.on.square") { showsSubmit = true }
-                    .popover(isPresented: $showsSubmit) { SponsorSubmitView { showsSubmit = false } }
+                    .popover(isPresented: $showsSubmit) { SponsorSubmitView { showsSubmit = false }.darkPlayerPopup() }
             }
             if fills {
                 IconButton("Resize: \(Self.resizeLabels[resizeMode])", systemImage: Self.resizeSymbols[resizeMode]) {
@@ -541,7 +541,7 @@ struct PlayerOverlay: View {
         .popover(isPresented: $showsChapters) {
             ChaptersPanel { showsChapters = false }
                 .frame(width: 360, height: 420)
-                .environment(\.colorScheme, .dark)
+                .darkPlayerPopup()
         }
     }
 
@@ -611,7 +611,7 @@ struct PlayerOverlay: View {
                 IconButton("Playlist queue", systemImage: "list.triangle") {
                     if let openPanel { openPanel(.queue) } else { showsQueue = true }
                 }
-                    .popover(isPresented: $showsQueue) { QueuePanel().environment(\.colorScheme, .dark) }
+                    .popover(isPresented: $showsQueue) { QueuePanel().darkPlayerPopup() }
             }
             // Opens Player Settings' own Quality page, so there is only one such list.
             Button { openSettings(.quality) } label: {
@@ -677,8 +677,7 @@ struct PlayerOverlay: View {
         PlayerSettingsPanel(page: settingsPage, root: settingsRoot, open: { settingsPage = $0 },
                             onClose: { showsSettings = false })
             .frame(width: 320)
-            .environment(\.colorScheme, .dark)
-            .modifier(MenuGlass(on: appState.isVideoFullscreen))
+            .darkPlayerPopup()
     }
 
     /// Android's CC button turns captions on and off; the list is in Player Settings.
@@ -895,16 +894,31 @@ extension View {
     }
 }
 
-/// In full screen the pop-up, arrow and all, is see-through like the More menu beside it. The
-/// window itself is dark there, which the pop-up takes on.
-private struct MenuGlass: ViewModifier {
-    let on: Bool
+extension View {
+    /// For what pops up from the player's controls, which are dark whatever the app's theme. A
+    /// pop-up is a window of its own: darkening only what's in it left white text on the light
+    /// theme's pale glass.
+    fileprivate func darkPlayerPopup() -> some View {
+        environment(\.colorScheme, .dark)
+            // Dimmed too, so a white picture behind doesn't wash the glass out.
+            .presentationBackground {
+                Rectangle().fill(.ultraThinMaterial).overlay(Color.black.opacity(0.35))
+            }
+            .background(DarkPopupWindow())
+    }
+}
 
-    func body(content: Content) -> some View {
-        if on {
-            content.presentationBackground(.ultraThinMaterial)
-        } else {
-            content
+/// Makes the pop-up's own window dark, arrow and glass included.
+private struct DarkPopupWindow: NSViewRepresentable {
+    func makeNSView(context: Context) -> Darkener { Darkener() }
+    func updateNSView(_ view: Darkener, context: Context) {}
+
+    final class Darkener: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // Never the main window, which keeps the app's theme.
+            guard let window, window.className.contains("Popover") else { return }
+            window.appearance = NSAppearance(named: .darkAqua)
         }
     }
 }
