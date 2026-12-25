@@ -32,7 +32,7 @@ struct PageStack<Root: View, Destinations: ViewModifier>: View {
     var body: some View {
         ZStack {
             first
-            if !navigation.path.isEmpty { opened }
+            opened
         }
     }
 
@@ -55,13 +55,18 @@ struct PageStack<Root: View, Destinations: ViewModifier>: View {
         .allowsHitTesting(!covered)
     }
 
+    /// Always there, even with nothing open: a stack created with a page already in its path
+    /// showed only its blank root. With nothing open it sits unseen under the first page.
     private var opened: some View {
         @Bindable var navigation = navigation
+        let empty = navigation.path.isEmpty
         return NavigationStack(path: $navigation.path) {
-            // Never on screen: going back to it removes the layer.
             Color.clear.modifier(destinations)
         }
         .environment(\.pageLayer, 1)
+        .opacity(empty ? 0 : 1)
+        .allowsHitTesting(!empty)
+        .zIndex(empty ? -1 : 1)
     }
 
     /// The first layer never navigates: what's opened from it goes to the layer above.
