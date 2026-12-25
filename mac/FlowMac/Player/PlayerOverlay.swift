@@ -250,7 +250,7 @@ struct PlayerOverlay: View {
 
     /// Panels and settings. Android's other top bar buttons are in the More menu.
     private var fullScreenButtons: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 4) {
             if captionsButton, !controller.captionTracks.isEmpty { captionsToggle }
             if commentsButton, let openComments {
                 IconButton("Comments", systemImage: "text.bubble", action: openComments)
@@ -279,6 +279,8 @@ struct PlayerOverlay: View {
             IconButton("Player Settings", systemImage: "gearshape") { openSettings(.main) }
             fullScreenMoreMenu
         }
+        // A click just beside a small symbol used to go to the video behind the bar.
+        .buttonStyle(BarSymbolStyle())
         .popover(isPresented: $showsSettings) { settingsPopover }
     }
 
@@ -334,7 +336,22 @@ struct PlayerOverlay: View {
 
     /// Soft dark fades at the top and bottom, like the Apple TV app, so the
     /// white title and controls stay readable over bright video.
+    @ViewBuilder
     private var scrim: some View {
+        // Full screen may have a panel beside the player, where a band across the player would
+        // stop in a hard edge. The bar has its own glass, so only the title is shaded, fading out
+        // well before the player ends.
+        if appState.isVideoFullscreen {
+            EllipticalGradient(colors: [.black.opacity(0.45), .clear], center: .topLeading,
+                               startRadiusFraction: 0, endRadiusFraction: 1)
+                .frame(width: 800, height: 200)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        } else {
+            bands
+        }
+    }
+
+    private var bands: some View {
         VStack(spacing: 0) {
             LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
                 .frame(height: 90)
@@ -867,6 +884,16 @@ extension View {
         } else {
             background(.ultraThinMaterial, in: shape)
         }
+    }
+}
+
+/// A symbol in the full screen bar, clickable over a square as big as the transport buttons'.
+private struct BarSymbolStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(minWidth: 28, minHeight: 32)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
