@@ -102,7 +102,7 @@ struct LibraryView: View {
             }
             .padding(16)
         }
-        .navigationTitle("Library")
+        .pageChrome { $0.navigationTitle("Library") }
     }
 
     @ViewBuilder
