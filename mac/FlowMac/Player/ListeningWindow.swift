@@ -193,6 +193,9 @@ struct ListeningWindowView: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { ListeningWindow.shared.fit($0) }
         .frame(maxHeight: .infinity, alignment: .top)
         .background(PlayerKeys(controller: controller, appState: appState, videoID: nil, isListeningWindow: true))
+        // What was removed, with its Undo: the main window's banners can't be seen from here.
+        .overlay { PlayerNoticeBanner() }
+        .overlay(alignment: .bottom) { ActionToastView() }
         .onChange(of: onTop, initial: true) { ListeningWindow.shared.setOnTop(onTop) }
         // Anything that sends the main window somewhere (a link, a notification, a menu) shows it.
         .onChange(of: appState.path.count) { leave() }
@@ -403,6 +406,10 @@ struct ListeningWindowView: View {
                     }
                 }
             }
+            if let video { videoItems(video) }
+            if hasQueue, let video, let removal = library.removal(of: video, from: controller.queue.source) {
+                Button(removal.label, role: .destructive, action: removal.action)
+            }
             Divider()
             Button("Back to Flow") { leave() }
         } label: {
@@ -418,6 +425,32 @@ struct ListeningWindowView: View {
         .fixedSize()
         .tooltip("More")
         .popover(isPresented: $showsSleepTimer) { SleepTimerPanel() }
+    }
+
+    /// The rows of `VideoMenuItems` that make sense with no page to go to, plus the video page's
+    /// Dislike: Like has its own button only in the large size.
+    @ViewBuilder
+    private func videoItems(_ video: Video) -> some View {
+        Divider()
+        Menu("Save to Playlist") { SaveMenuItems(video: video) }
+        Button(library.isLiked(video) ? "Remove Like" : "Like") {
+            library.toggleLike(video, description: controller.info?.description)
+        }
+        Button(library.isDisliked(video) ? "Remove Dislike" : "Dislike") {
+            library.toggleDislike(video, description: controller.info?.description)
+        }
+        if !LocalMedia.isLocal(video.id) {
+            Button("I Want More Like This") { library.menuInterested(video) }
+            Button("Not Interested") { library.menuNotInterested(video) }
+            if let link = URL(string: "https://www.youtube.com/watch?v=\(video.id)") {
+                Divider()
+                ShareLink("Share…", item: VideoShare.text(for: video, link: link))
+                Button("Copy Video Link") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(link.absoluteString, forType: .string)
+                }
+            }
+        }
     }
 
     private var transport: some View {
@@ -524,6 +557,7 @@ private struct Picture: View {
 /// what's still to come. Android's video queue has no "Clear", so neither does this.
 private struct ListeningQueue: View {
     @Environment(PlayerController.self) private var controller
+    @Environment(LibraryModel.self) private var library
 
     private struct Row: Identifiable {
         /// Survives removals and moves: a queue can hold the same video twice.
@@ -655,8 +689,30 @@ private struct ListeningQueue: View {
         if row.index != controller.queue.currentIndex {
             Button("Remove from Queue", role: .destructive) { controller.removeFromQueue(at: row.index) }
         }
+        // Changes the saved playlist; what's queued and what's playing carry on.
+        if let removal = library.removal(of: row.video, from: controller.queue.source) {
+            Button(removal.label, role: .destructive, action: removal.action)
+        }
         Divider()
         Menu("Save to Playlist") { SaveMenuItems(video: row.video) }
+        if !LocalMedia.isLocal(row.video.id) {
+            Button("Not Interested") { library.menuNotInterested(row.video) }
+        }
+    }
+}
+
+private extension LibraryModel {
+    /// Taking a video off the list the queue came from, when that's Watch Later or a playlist of
+    /// yours that still has it. Android's wording and Undo, from its playlist page.
+    func removal(of video: Video, from source: LocalList?) -> (label: String, action: () -> Void)? {
+        switch source {
+        case .watchLater where isInWatchLater(video):
+            ("Remove from Watch Later", { self.removeFromWatchLater([video.id]) })
+        case .playlist(let id) where data.userPlaylists.first(where: { $0.id == id })?.contains(video.id) == true:
+            ("Remove from playlist", { self.removeWithUndo([video.id], from: id) })
+        default:
+            nil
+        }
     }
 }
 

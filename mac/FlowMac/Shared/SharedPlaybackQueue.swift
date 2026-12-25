@@ -18,6 +18,8 @@ final class PlaybackQueue {
     private(set) var videos: [CoreVideo] = []
     private(set) var currentIndex = -1
     private(set) var title: String?
+    /// The list of yours the queue was started from, if it was one; set by whoever starts it.
+    var source: LocalList?
     private(set) var isLooping = false
     private(set) var isShuffled = false
     /// A playlist shows its queue from the first video; one you built, from its second.
@@ -48,6 +50,7 @@ final class PlaybackQueue {
     func set(_ list: [CoreVideo], startIndex: Int, title: String?, shuffle: Bool,
              continuation: String? = nil, loader: PageLoader? = nil) -> CoreVideo? {
         remember(list)
+        source = nil
         let start = queue.setQueue(ids: list.map(\.id), startIndex: Int32(startIndex), title: title, shuffle: shuffle)
         loading?.cancel()
         loading = nil
@@ -134,6 +137,7 @@ final class PlaybackQueue {
         loading = nil
         token = nil
         loader = nil
+        source = nil
         queue.clear()
         publish()
     }
