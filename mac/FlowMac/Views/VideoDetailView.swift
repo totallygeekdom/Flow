@@ -809,7 +809,8 @@ struct VideoDetailView: View {
     @ViewBuilder
     private func upNext(asGrid: Bool) -> some View {
         if !related.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
+            // Lazy, so resizing the window lays out the rows on screen and not every related video.
+            LazyVStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("Up next").font(.title3.bold())
                     Spacer()
