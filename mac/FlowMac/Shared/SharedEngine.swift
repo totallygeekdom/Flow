@@ -155,14 +155,14 @@ enum SharedEngine {
         return commentsPage(from: try await FlowYouTube.shared.comments(token: token))
     }
 
-    static func oldestComments(newestToken: String) async throws -> (comments: [CoreComment], capped: Bool) {
-        let result = try await FlowYouTube.shared.videoCommentsOldest(newestToken: newestToken)
+    static func oldestComments(newestToken: String, reel: Bool = false) async throws -> (comments: [CoreComment], capped: Bool) {
+        let result = try await FlowYouTube.shared.videoCommentsOldest(newestToken: newestToken, reel: reel)
         let page = SharedCommentPage(comments: result.comments, continuation: nil, totalText: nil, sorts: [])
         return (commentsPage(from: page).comments, result.capped)
     }
 
-    static func timedComments(newestToken: String, topToken: String) async throws -> [CoreComment] {
-        let found = try await FlowYouTube.shared.videoCommentsTimed(newestToken: newestToken, topToken: topToken)
+    static func timedComments(newestToken: String, topToken: String, reel: Bool = false) async throws -> [CoreComment] {
+        let found = try await FlowYouTube.shared.videoCommentsTimed(newestToken: newestToken, topToken: topToken, reel: reel)
         return commentsPage(from: SharedCommentPage(comments: found, continuation: nil, totalText: nil, sorts: [])).comments
     }
 
