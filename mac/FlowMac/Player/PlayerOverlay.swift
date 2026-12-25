@@ -31,8 +31,6 @@ struct PlayerOverlay: View {
     @AppStorage("sbSubmitEnabled") private var submitButton = false
     @State private var showsSettings = false
     @State private var settingsFromMoon = false
-    @State private var gearRequest: PlayerSettingsPage?
-    @State private var moonRequest: PlayerSettingsPage?
     @State private var settingsPage = PlayerSettingsPage.main
     /// The page the pop-up was opened on: no Back button leads above it.
     @State private var settingsRoot = PlayerSettingsPage.main
@@ -265,8 +263,11 @@ struct PlayerOverlay: View {
                 IconButton("Playlist queue", systemImage: "list.triangle") { openPanel(.queue) }
             }
             if sleepTimerButton {
-                FullScreenSleepMenu(popup: $moonRequest)
-                    .popover(isPresented: settingsShown(fromMoon: true)) { settingsPopover }
+                Button { openSettings(.sleepTimer, fromMoon: true) } label: {
+                    Image(systemName: controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
+                }
+                .tooltip("Sleep Timer")
+                .popover(isPresented: settingsShown(fromMoon: true)) { settingsPopover }
             }
             if airPlayButton {
                 AirPlayButton(player: controller.player) {
@@ -277,21 +278,12 @@ struct PlayerOverlay: View {
                 .frame(width: 18, height: 18)
                 .tooltip("AirPlay (sound only for most videos)")
             }
-            FullScreenSettingsMenu(popup: $gearRequest)
+            IconButton("Player Settings", systemImage: "gearshape") { openSettings(.main) }
                 .popover(isPresented: settingsShown(fromMoon: false)) { settingsPopover }
             fullScreenMoreMenu
         }
         // A click just beside a small symbol used to go to the video behind the bar.
         .buttonStyle(BarSymbolStyle())
-        // What a menu couldn't hold opens at the button whose menu asked for it.
-        .onChange(of: gearRequest) { _, page in
-            if let page { openSettings(page) }
-            gearRequest = nil
-        }
-        .onChange(of: moonRequest) { _, page in
-            if let page { openSettings(page, fromMoon: true) }
-            moonRequest = nil
-        }
     }
 
     private func openListeningWindow() {
@@ -686,6 +678,7 @@ struct PlayerOverlay: View {
                             onClose: { showsSettings = false })
             .frame(width: 320)
             .environment(\.colorScheme, .dark)
+            .modifier(MenuGlass(on: appState.isVideoFullscreen))
     }
 
     /// Android's CC button turns captions on and off; the list is in Player Settings.
@@ -898,6 +891,22 @@ extension View {
             glassEffect(interactive ? glass.interactive() : glass, in: shape)
         } else {
             background(.ultraThinMaterial, in: shape)
+        }
+    }
+}
+
+/// In full screen the pop-up's own window, arrow and all, takes the dark, see-through look of
+/// the More menu beside it instead of the pale popover material.
+private struct MenuGlass: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on {
+            content
+                .presentationBackground(.ultraThinMaterial)
+                .preferredColorScheme(.dark)
+        } else {
+            content
         }
     }
 }
