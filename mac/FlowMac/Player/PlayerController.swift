@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import AVKit
 import MediaPlayer
