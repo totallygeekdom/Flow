@@ -30,6 +30,8 @@ struct PlayerOverlay: View {
     @State private var showsRemaining = false
     @AppStorage("sbSubmitEnabled") private var submitButton = false
     @State private var showsSpeed = false
+    @State private var showsSettings = false
+    @State private var settingsPage = PlayerSettingsPage.main
     @State private var showsSubmit = false
     @State private var showsSleepTimer = false
     @State private var showsQueue = false
@@ -47,6 +49,8 @@ struct PlayerOverlay: View {
     @Binding var resizeMode: Int
 
     @State private var isVisible = true
+    /// A menu is open, so the controls it belongs to must stay.
+    @State private var menuOpen = false
     @State private var hideTask: Task<Void, Never>?
     @State private var isScrubbing = false
 
@@ -63,8 +67,14 @@ struct PlayerOverlay: View {
                 scrim
                     .allowsHitTesting(false)
                     .transition(.opacity)
-                controls(volume: $controller.volume)
-                    .transition(.opacity)
+                Group {
+                    if appState.isVideoFullscreen {
+                        fullScreenControls(volume: $controller.volume)
+                    } else {
+                        controls(volume: $controller.volume)
+                    }
+                }
+                .transition(.opacity)
             } else if !fills, idleProgressBar != "OFF" {
                 idleProgress
                     .transition(.opacity)
@@ -84,6 +94,11 @@ struct PlayerOverlay: View {
         // except just after a click hid them on purpose.
         .background(MouseMoveTracker { showControls() })
         .onChange(of: controller.isPlaying) { showControls() }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in menuOpen = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in
+            menuOpen = false
+            showControls()
+        }
         .onAppear { showControls() }
         // "Zoom to fill screen" starts full screen zoomed; leaving it goes back to fit.
         .onChange(of: fills, initial: true) { resizeMode = fills && zoomToFill ? 2 : 0 }
@@ -126,6 +141,205 @@ struct PlayerOverlay: View {
         .padding(12)
         .foregroundStyle(.white)
         .buttonStyle(.plain)
+    }
+
+    // MARK: Full screen
+
+    /// Full screen, like the Mac's own players: exit and title top left, and one floating glass
+    /// bar near the bottom with volume, transport, a few buttons and the timeline.
+    private func fullScreenControls(volume: Binding<Float>) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 14) {
+                IconButton("Exit Full Screen", systemImage: "arrow.down.right.and.arrow.up.left", shortcut: "Esc") {
+                    appState.setVideoFullscreen(false)
+                }
+                .font(.system(size: 14, weight: .semibold))
+                .frame(width: 36, height: 36)
+                .glassBackground(in: Circle(), interactive: true)
+                .evenRim()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.title2.weight(.semibold)).lineLimit(1)
+                    if let channel = controller.info?.video.channelName, !channel.isEmpty {
+                        Text(channel).font(.callout).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                    }
+                }
+                .shadow(radius: 4)
+                Spacer()
+            }
+            Spacer()
+            VStack(alignment: .leading, spacing: 8) {
+                if let chapter = controller.currentChapter {
+                    chapterPill(chapter)
+                }
+                floatingBar(volume: volume)
+            }
+            .frame(maxWidth: 780)
+        }
+        .padding(24)
+        .foregroundStyle(.white)
+        .buttonStyle(.plain)
+        .clickable()
+    }
+
+    private func floatingBar(volume: Binding<Float>) -> some View {
+        VStack(spacing: 10) {
+            ZStack {
+                transportRow
+                HStack(spacing: 8) {
+                    Button {
+                        volume.wrappedValue = volume.wrappedValue > 0 ? 0 : 1
+                    } label: {
+                        Image(systemName: volumeIcon(volume.wrappedValue)).frame(width: 20)
+                    }
+                    .tooltip(volume.wrappedValue > 0 ? "Mute" : "Unmute")
+                    SlimSlider(label: "Volume", value: Binding(
+                        get: { Double(volume.wrappedValue) },
+                        set: { volume.wrappedValue = Float($0) }
+                    ), range: 0...1)
+                    .frame(width: 80)
+                    Spacer()
+                    fullScreenButtons
+                }
+                .font(.system(size: 14, weight: .medium))
+            }
+            .frame(height: 36)
+            scrubber
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .glassBackground(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private var transportRow: some View {
+        HStack(spacing: 18) {
+            if nextPreviousButtons {
+                barButton("backward.end.fill", "Previous Video", shortcut: "⇧⌘←") { controller.playPreviousVideo() }
+                    .disabled(!controller.canPlayPrevious)
+            }
+            if showsFrameStep {
+                barButton("backward.frame.fill", "Previous Frame") { controller.stepFrame(forward: false) }
+            }
+            barButton("gobackward.\(skipSeconds)", "Back \(skipSeconds) Seconds", shortcut: "⌘←", size: 20) { controller.skipBack() }
+            barButton(playSymbol, playLabel, shortcut: "⌘P", size: 26) { controller.togglePlayPause() }
+                .overlay {
+                    if controller.isBuffering { ProgressView().controlSize(.small).allowsHitTesting(false) }
+                }
+            barButton("goforward.\(skipSeconds)", "Forward \(skipSeconds) Seconds", shortcut: "⌘→", size: 20) { controller.skipForward() }
+            if showsFrameStep {
+                barButton("forward.frame.fill", "Next Frame") { controller.stepFrame(forward: true) }
+            }
+            if nextPreviousButtons {
+                barButton("forward.end.fill", "Next Video", shortcut: "⇧⌘→") { controller.playNextVideo() }
+                    .disabled(!controller.canPlayNext)
+            }
+        }
+    }
+
+    private func barButton(_ symbol: String, _ label: String, shortcut: String? = nil, size: CGFloat = 16,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .semibold))
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+        }
+        .tooltip(label, shortcut: shortcut)
+    }
+
+    /// Panels and settings. Android's other top bar buttons are in the More menu.
+    private var fullScreenButtons: some View {
+        HStack(spacing: 14) {
+            if captionsButton, !controller.captionTracks.isEmpty {
+                Menu {
+                    captionChoices
+                } label: {
+                    Image(systemName: controller.selectedCaption == nil ? "captions.bubble" : "captions.bubble.fill")
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .tooltip("Captions")
+            }
+            if commentsButton, let openComments {
+                IconButton("Comments", systemImage: "text.bubble", action: openComments)
+            }
+            if hasLiveChat, let openPanel {
+                IconButton("Live Chat", systemImage: "bubble.left.and.bubble.right") { openPanel(.liveChat) }
+            }
+            if controller.queue.isVisible, let openPanel {
+                IconButton("Playlist queue", systemImage: "list.triangle") { openPanel(.queue) }
+            }
+            if sleepTimerButton {
+                Button { showsSleepTimer = true } label: {
+                    Image(systemName: controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
+                }
+                .tooltip("Sleep Timer")
+                .popover(isPresented: $showsSleepTimer) { SleepTimerPanel() }
+            }
+            if airPlayButton {
+                AirPlayButton(player: controller.player) {
+                    if controller.player.currentItem?.asset is AVComposition {
+                        controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
+                    }
+                }
+                .frame(width: 18, height: 18)
+                .tooltip("AirPlay (sound only for most videos)")
+            }
+            IconButton("Player Settings", systemImage: "gearshape") {
+                settingsPage = .main
+                showsSettings = true
+            }
+            .popover(isPresented: $showsSettings) {
+                PlayerSettingsPanel(page: settingsPage, open: { settingsPage = $0 }, onClose: { showsSettings = false })
+                    .frame(width: 320, height: 340)
+                    .environment(\.colorScheme, .dark)
+            }
+            fullScreenMoreMenu
+        }
+    }
+
+    private var fullScreenMoreMenu: some View {
+        Menu {
+            if let openPanel {
+                Button("Description") { openPanel(.description) }
+                if !controller.chapters.isEmpty { Button("Chapters") { openPanel(.chapters) } }
+                if !controller.captionTracks.isEmpty { Button("Transcript") { openPanel(.transcript) } }
+                Divider()
+            }
+            Picker("Resize", selection: $resizeMode) {
+                ForEach(Array(Self.resizeLabels.enumerated()), id: \.offset) { Text($0.element).tag($0.offset) }
+            }
+            .pickerStyle(.inline)
+            Divider()
+            if pipButton || controller.isPictureInPictureActive {
+                Button(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture") {
+                    controller.togglePictureInPicture()
+                }
+            }
+            if soundOnlyButton {
+                Toggle("Sound Only", isOn: Binding(get: { controller.isSoundOnly }, set: { controller.setSoundOnly($0) }))
+            }
+            if autoplayButton {
+                Toggle("Autoplay", isOn: Binding(get: { controller.autoplay }, set: { controller.autoplay = $0 }))
+                    .disabled(controller.isLooping)
+            }
+            if sponsorBlockEnabled, sponsorBlockButton, !controller.sponsorSegments.isEmpty {
+                Toggle("SponsorBlock for This Video", isOn: Binding(
+                    get: { !controller.isSponsorBlockOffForVideo },
+                    set: { _ in controller.toggleSponsorBlockForVideo() }
+                ))
+            }
+            if submitButton, let info = controller.info, !info.isLive {
+                Button("Submit SponsorBlock Segment…") { showsSubmit = true }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .tooltip("More")
+        .popover(isPresented: $showsSubmit) { SponsorSubmitView { showsSubmit = false } }
     }
 
     // MARK: Pieces
@@ -378,7 +592,7 @@ struct PlayerOverlay: View {
             }
         }
         .padding(.trailing, 16)
-        .padding(.bottom, 96)
+        .padding(.bottom, appState.isVideoFullscreen ? 170 : 96)
         .foregroundStyle(.white)
     }
 
@@ -396,25 +610,35 @@ struct PlayerOverlay: View {
                 }
                     .popover(isPresented: $showsQueue) { QueuePanel().environment(\.colorScheme, .dark) }
             }
-            if let openPanel {
-                Button { openPanel(.settings(.quality)) } label: {
-                    Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
+            // A pop-up at every window size, like the small window's menu.
+            Menu {
+                Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
+                    ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
                 }
-                .tooltip("Quality")
+                .pickerStyle(.inline)
+            } label: {
+                Text(verbatim: qualityBadge).font(.caption.weight(.semibold))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .tooltip(controller.playingHeight > 0 ? "Quality: playing \(controller.playingHeight)p" : "Quality")
+            if let openPanel {
                 if fills, hasLiveChat {
                     IconButton("Live Chat", systemImage: "bubble.left.and.bubble.right") { openPanel(.liveChat) }
                 }
-                IconButton("Player Settings", systemImage: "gearshape") { openPanel(.settings(.main)) }
-            } else {
-                playerMenu
+            }
+            IconButton("Player Settings", systemImage: "gearshape") {
+                settingsPage = .main
+                showsSettings = true
+            }
+            .popover(isPresented: $showsSettings) {
+                PlayerSettingsPanel(page: settingsPage, open: { settingsPage = $0 }, onClose: { showsSettings = false })
+                    .frame(width: 320, height: 340)
+                    .environment(\.colorScheme, .dark)
             }
 
-            if captionsButton, !controller.captionTracks.isEmpty, let openPanel {
-                Button { openPanel(.settings(.captions)) } label: {
-                    Image(systemName: controller.selectedCaption == nil ? "captions.bubble" : "captions.bubble.fill")
-                }
-                .tooltip("Captions")
-            } else if captionsButton, !controller.captionTracks.isEmpty {
+            if captionsButton, !controller.captionTracks.isEmpty {
                 Menu {
                     captionChoices
                 } label: {
@@ -442,9 +666,7 @@ struct PlayerOverlay: View {
             }
 
             if sleepTimerButton {
-                Button {
-                    if let openPanel { openPanel(.sleepTimer) } else { showsSleepTimer = true }
-                } label: {
+                Button { showsSleepTimer = true } label: {
                     Image(systemName: controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
                 }
                 .tooltip("Sleep Timer")
@@ -463,41 +685,16 @@ struct PlayerOverlay: View {
         .clickable()
     }
 
-    /// Android's player settings: quality, captions, speed and picture in picture in one menu.
-    private var playerMenu: some View {
-        Menu {
-            Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
-                ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
-            }
-            if !controller.captionTracks.isEmpty {
-                Menu("Captions") { captionChoices }
-            }
-            if speedSlider {
-                Button("Playback Speed…") { showsSpeed = true }
-            } else {
-                Picker("Playback Speed", selection: Binding(get: { controller.rate }, set: { controller.chooseSpeed($0) })) {
-                    ForEach(PlayerController.rateOptions, id: \.self) { Text(rateLabel($0)).tag($0) }
-                }
-            }
-            Toggle("Loop Video", isOn: Binding(get: { controller.isLooping }, set: { controller.isLooping = $0 }))
-            Toggle("Autoplay Next", isOn: Binding(get: { controller.autoplay }, set: { controller.autoplay = $0 }))
-                .disabled(controller.isLooping)
-            Button(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture") {
-                controller.togglePictureInPicture()
-            }
-        } label: {
-            HStack(spacing: 4) {
-                Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
-                Image(systemName: "gearshape")
-            }
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .tooltip("Player Settings")
-        // With the speed button hidden, the slider opens from here.
-        .popover(isPresented: Binding(get: { showsSpeed && !speedIndicator }, set: { showsSpeed = $0 })) {
-            SpeedSliderPanel()
+    /// Android's quality pill: the name of the quality that's playing.
+    private var qualityBadge: String {
+        switch controller.playingHeight {
+        case 0: "Auto"
+        case 2160: "4K"
+        case 1440: "QHD"
+        case 1080: "FHD"
+        case 720: "HD"
+        case 480: "SD"
+        default: "\(controller.playingHeight)p"
         }
     }
 
@@ -534,10 +731,7 @@ struct PlayerOverlay: View {
                 Text("\(controller.rate.formatted())×").font(.caption.weight(.semibold))
             }
         }
-        if let openPanel {
-            Button { openPanel(.settings(.speed)) } label: { label }
-                .tooltip("Playback Speed")
-        } else if speedSlider {
+        if speedSlider {
             Button { showsSpeed = true } label: { label }
                 .tooltip("Playback Speed")
                 .popover(isPresented: $showsSpeed) { SpeedSliderPanel() }
@@ -649,9 +843,7 @@ struct PlayerOverlay: View {
         }
         .font(.caption.monospacedDigit().weight(.medium))
         .foregroundStyle(.white.opacity(0.85))
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .glassBackground(in: Capsule())
+        .modifier(SeekRowSurface(bare: appState.isVideoFullscreen))
     }
 
     private func circleButton(_ symbol: String, label: String, shortcut: String? = nil, size: CGFloat,
@@ -661,6 +853,7 @@ struct PlayerOverlay: View {
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .frame(width: size, height: size)
                 .glassBackground(in: Circle(), interactive: true)
+                .evenRim()
                 .contentShape(Circle())
         }
         .tooltip(label, shortcut: shortcut)
@@ -676,7 +869,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters, !showsSpeed, !showsSleepTimer, !showsSubmit else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters, !showsSpeed, !showsSleepTimer, !showsSubmit, !showsSettings, !menuOpen else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }
@@ -697,6 +890,12 @@ struct PlayerOverlay: View {
 }
 
 extension View {
+    /// Glass edges a round button darker at the sides than top and bottom, so it looks wider
+    /// than it is tall. A faint ring all the way round keeps it looking like a circle.
+    func evenRim() -> some View {
+        overlay { Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1).allowsHitTesting(false) }
+    }
+
     /// The rounded capsule used for the corner controls.
     func pill() -> some View {
         padding(.horizontal, 12)
@@ -715,6 +914,22 @@ extension View {
             glassEffect(interactive ? glass.interactive() : glass, in: shape)
         } else {
             background(.ultraThinMaterial, in: shape)
+        }
+    }
+}
+
+/// The timeline's own glass capsule, left off inside the full screen bar.
+private struct SeekRowSurface: ViewModifier {
+    let bare: Bool
+
+    func body(content: Content) -> some View {
+        if bare {
+            content
+        } else {
+            content
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .glassBackground(in: Capsule())
         }
     }
 }

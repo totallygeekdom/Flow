@@ -12,6 +12,8 @@ struct ContentView: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(NotificationsModel.self) private var notifications
     @State private var playlistName = ""
+    /// Settings > Appearance > Notifications button (Android's default: on).
+    @AppStorage("showNotificationsInTopBar") private var showsBell = true
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
 
     var body: some View {
@@ -64,14 +66,13 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // The spacer gives the bell its own capsule of glass, apart from the page's buttons.
                 .toolbar {
-                    ToolbarSpacer(.fixed)
-                    ToolbarItem { NotificationsButton() }
-                }
-                .navigationDestination(for: NotificationsRoute.self) { _ in
-                    NotificationsView().modifier(SwipeBackPage())
+                    if showsBell {
+                        ToolbarSpacer(.fixed)
+                        ToolbarItem { NotificationsButton() }
+                    }
                 }
                 .navigationDestination(for: Video.self) { video in
-                    VideoDetailView(video: video).modifier(SwipeBackPage())
+                    VideoDetailView(video: video).modifier(SwipeBackPage(isVideo: true))
                 }
                 .navigationDestination(for: Channel.self) { channel in
                     ChannelView(channel: channel).modifier(SwipeBackPage())
@@ -124,12 +125,13 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)
-            // Photographs the page you're leaving, to show under a back swipe.
-            .background { PageCamera().ignoresSafeArea(.container, edges: .top) }
             .onChange(of: appState.selectedSection) { appState.path = NavigationPath() }
             .overlay {
                 MiniPlayer()
             }
+            // A video page's picture on its way to the mini player, and where it starts from.
+            .background { CollapseAnchor() }
+            .overlay { CollapsingVideo() }
             .overlay { PlayerNoticeBanner() }
         }
         // Autoplay: swap the finished video's page for the next one, so Back
@@ -138,11 +140,8 @@ struct ContentView: View {
             guard let next else { return }
             playerController.autoplayRequest = nil
             if playerController.isOnVideoPage, !appState.path.isEmpty {
-                // In one step, so it doesn't count as leaving a page.
-                var pages = appState.path
-                pages.removeLast()
-                pages.append(next)
-                appState.path = pages
+                appState.path.removeLast()
+                appState.path.append(next)
             } else {
                 Task { await playerController.play(next) }
             }

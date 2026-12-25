@@ -159,6 +159,7 @@ public enum BackupSettings {
         .joined("hiddenLibrarySections", "hidden_library_sections"),
         .toggle("playlistsCompactLayout", "playlists_compact_layout"),
         .toggle("playlistCompactCards", "playlists_compact_cards"),
+        .toggle("showNotificationsInTopBar", "show_notifications_in_top_bar"),
         .toggle("removeWatchedFromWatchLater", "remove_watched_from_watch_later"),
         .toggle("combineShareActions", "combine_share_actions"),
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),
@@ -402,6 +403,7 @@ public enum BackupSettings {
         }),
         // Downloads. The download folder is a place on the phone, so it isn't imported.
         .toggle("downloadAskEveryTime", "download_ask_every_time"),
+        .text("downloadDialogStyle", "download_dialog_style"),
         .toggle("downloadOverWifiOnly", "download_over_wifi_only"),
         .toggle("downloadSubtitleFile", "download_subtitle_file"),
         .toggle("downloadsStorageCard", "downloads_storage_card"),

@@ -18,22 +18,7 @@ final class AppState {
     var homeReselects = 0
     let search = SearchModel()
     /// The pages pushed on top of the current section (videos, channels).
-    var path = NavigationPath() {
-        // Before the screen changes, so the page being left is still the one showing.
-        willSet {
-            if newValue.count > path.count { pageImages[path.count] = capturePage?() }
-        }
-        // Only the pages still behind you, and not so many that they fill memory.
-        didSet {
-            pageImages = pageImages.filter { $0.key < path.count && $0.key >= path.count - 8 }
-        }
-    }
-    /// Pictures of the pages behind the current one, by how deep each was.
-    @ObservationIgnored private var pageImages: [Int: NSImage] = [:]
-    /// Set by `PageCamera`, which knows where the pages are in the window.
-    @ObservationIgnored var capturePage: (() -> NSImage?)?
-    /// What "back" returns to, as it looked when you left it.
-    var pageBelow: NSImage? { pageImages[path.count - 1] }
+    var path = NavigationPath()
     /// Theater mode hides the sidebar and video details so the player fills the window.
     var isTheaterMode = false
     /// The video alone on the whole screen, Android's full screen. The window's green button is
@@ -75,36 +60,94 @@ final class AppState {
     /// Width of the page, so a finished swipe knows how far to slide it.
     var pageWidth: CGFloat = 900
 
+    // Leaving a video page shrinks the video into the mini player instead of sliding the page,
+    // as Android's player does. `CollapsingVideo` draws it.
+
+    /// Where the video sat when it started to shrink, in the pages' own space; nil otherwise.
+    private(set) var collapseFrom: CGRect?
+    /// Whether the mini player is at its wide size (double-click).
+    var isMiniPlayerWide = false
+    /// Which pushed pages are video pages, by how deep each is.
+    @ObservationIgnored var videoPages: [Int: Bool] = [:]
+    /// Where the video is now, if this page's video can shrink. Set by `CollapseAnchor`.
+    @ObservationIgnored var videoToCollapse: (() -> CGRect?)?
+
+    /// True between the page closing and the mini player taking the picture over.
+    private var hasLanded = false
+    /// How far to drag for the video to reach the mini player.
+    private var collapseTravel: CGFloat { pageWidth * 0.5 }
+    /// 0 with the video in the page, 1 with it in the mini player's place.
+    var collapseProgress: CGFloat {
+        collapseFrom == nil ? 0 : hasLanded ? 1 : min(max(swipeOffset / collapseTravel, 0), 1)
+    }
+
+    private func beginCollapse() {
+        guard collapseFrom == nil, !isTheaterMode, !isVideoFullscreen,
+              // Back to another video's page hands the player to that one instead.
+              videoPages[path.count] == true, videoPages[path.count - 1] != true else { return }
+        collapseFrom = videoToCollapse?()
+    }
+
     /// The fingers moved during a back swipe.
     func dragPage(to offset: CGFloat) {
         guard !isFinishingBack else { return }
-        if offset > 0 { isSliding = true }
+        if offset > 0, !isSliding {
+            beginCollapse()
+            isSliding = true
+        }
         swipeOffset = offset
     }
 
-    /// Slides the page off to the right, then goes back. Used when a swipe is let go past
-    /// the halfway-ish point, and by the mouse back button and the menu. Theater mode
-    /// has nothing to slide, so it just leaves.
+    /// Slides the page off to the right (or shrinks its video into the mini player), then goes
+    /// back. Used when a swipe is let go past the halfway-ish point, and by the Back button, the
+    /// mouse back button and the menu. Theater mode has nothing to slide, so it just leaves.
     func completeBack() {
         guard !isFinishingBack else { return }
         guard canGoBack, !isTheaterMode, !isVideoFullscreen else {
             goBack()
-            swipeOffset = 0
-            isSliding = false
+            settle()
             return
         }
         isFinishingBack = true
+        // Without a swipe first, the shrinking video has to be on screen before it can move.
+        let starting = !isSliding
+        if starting { beginCollapse() }
         isSliding = true
-        withAnimation(.easeOut(duration: 0.22), completionCriteria: .removed) {
-            swipeOffset = pageWidth
+        if starting && collapseFrom != nil {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(30))
+                finishBack()
+            }
+        } else {
+            finishBack()
+        }
+    }
+
+    private func finishBack() {
+        let collapsing = collapseFrom != nil
+        // Android's collapse is a slower glide with no bounce.
+        let animation: Animation = collapsing ? .spring(duration: 0.45, bounce: 0) : .easeOut(duration: 0.22)
+        withAnimation(animation, completionCriteria: .removed) {
+            swipeOffset = collapsing ? collapseTravel : pageWidth
         } completion: {
             // The page is already gone, so pop without a second animation.
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
                 self.goBack()
+                self.hasLanded = collapsing
                 self.swipeOffset = 0
                 self.isSliding = false
+            }
+            guard collapsing else {
+                self.isFinishingBack = false
+                return
+            }
+            // The shrunk video stays, where it landed, while the mini player draws its picture.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(250))
+                self.collapseFrom = nil
+                self.hasLanded = false
                 self.isFinishingBack = false
             }
         }
@@ -113,12 +156,18 @@ final class AppState {
     /// A swipe let go too early: the page springs back.
     func cancelBack() {
         guard !isFinishingBack else { return }
-        withAnimation(.spring(duration: 0.3, bounce: 0.15), completionCriteria: .removed) {
+        withAnimation(.spring(duration: 0.3, bounce: collapseFrom == nil ? 0.15 : 0), completionCriteria: .removed) {
             swipeOffset = 0
         } completion: {
             // Unless another swipe has started meanwhile.
-            if self.swipeOffset == 0 { self.isSliding = false }
+            if self.swipeOffset == 0, !self.isFinishingBack { self.settle() }
         }
+    }
+
+    private func settle() {
+        swipeOffset = 0
+        isSliding = false
+        collapseFrom = nil
     }
 
     /// The section you're in was chosen again: back to its first page, or tell Home.

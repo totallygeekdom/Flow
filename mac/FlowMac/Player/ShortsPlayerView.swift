@@ -20,6 +20,8 @@ struct ShortsSource {
 ///
 /// Keys: ↑ ↓ change Short, ← → skip, Space or K plays and pauses (hold for 2x), 0–9 jump.
 struct ShortsPlayerView: View {
+    /// Android's "Ambient mode", off by default.
+    @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
     let selection: ShortsSelection
 
     @Environment(PlayerController.self) private var controller
@@ -55,10 +57,30 @@ struct ShortsPlayerView: View {
             reel
                 .overlay(alignment: .trailing) { rail }
             if let panel, let short = currentShort {
-                ShortsPanel(kind: panel, short: short, info: details[short.id]) { self.panel = nil }
-                    .frame(width: 360)
-                    .id(short.id)
+                // The id is inside, so the next Short swaps the contents without sliding the panel.
+                ZStack {
+                    ShortsPanel(kind: panel, short: short, info: details[short.id]) { self.panel = nil }
+                        .id("\(short.id) \(panel.rawValue)")
+                }
+                .frame(width: 360)
+                .padding([.vertical, .trailing], 12)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
             }
+        }
+        .animation(.snappy, value: panel)
+        // One glow for the whole page, not one for each Short: up behind the title bar, and
+        // behind the side panel so it shows around it.
+        .background {
+            ZStack(alignment: .top) {
+                Color.black
+                if ambientMode {
+                    AmbientPicture().opacity(0.6)
+                    // Keeps the title readable over a bright picture.
+                    LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: 90)
+                }
+            }
+            .ignoresSafeArea(.container, edges: .top)
         }
         .focusable()
         .focused($isFocused)
@@ -84,11 +106,13 @@ struct ShortsPlayerView: View {
             return .handled
         }
         .navigationTitle("Shorts")
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .toolbarColorScheme(.dark, for: .windowToolbar)
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }
-        .onChange(of: hasDwelled) {
-            if hasDwelled, let id = currentID { SharedShorts.noteDwell(id) }
-        }
+        // In a view of its own: reading the time here would redraw the page four times a second,
+        // and a redrawn More menu loses its submenus.
+        .background(DwellWatch(currentID: currentID))
         .task(id: "\(currentID ?? "") \(mode) \(autoScrollSeconds)") { await advanceOnTimer() }
         .onChange(of: controller.shortLoopCount) {
             if mode == ShortsPlaybackMode.autoNext.rawValue, panel == nil, !controller.isPictureInPictureActive {
@@ -140,8 +164,10 @@ struct ShortsPlayerView: View {
             .contentMargins(.vertical, 0, for: .scrollContent)
             .scrollPosition(id: $currentID)
             .scrollIndicators(.hidden)
+            // The Short you've scrolled past must not show behind the title bar.
+            .scrollEdgeEffectHidden(true, for: .top)
+            .clipped()
         }
-        .background(.black)
     }
 
     @ViewBuilder
@@ -222,11 +248,6 @@ struct ShortsPlayerView: View {
         guard let id = currentID else { return }
         do { try await Task.sleep(for: .seconds(1)) } catch { return }
         await SharedShorts.recordShown(id)
-    }
-
-    /// Eight seconds of a Short and Android lets it seed the reels that follow.
-    private var hasDwelled: Bool {
-        controller.requestedID == currentID && controller.currentTime >= 8
     }
 
     private func wantMore(like short: Video) async {
@@ -328,6 +349,19 @@ struct ShortsPlayerView: View {
         }
         shorts.removeAll { gone.contains($0.id) }
         if shorts.isEmpty { controller.stop() }
+    }
+}
+
+/// Eight seconds of a Short and Android lets it seed the reels that follow.
+private struct DwellWatch: View {
+    let currentID: String?
+    @Environment(PlayerController.self) private var controller
+
+    var body: some View {
+        let dwelled = controller.requestedID == currentID && controller.currentTime >= 8
+        Color.clear.onChange(of: dwelled) {
+            if dwelled, let currentID { SharedShorts.noteDwell(currentID) }
+        }
     }
 }
 

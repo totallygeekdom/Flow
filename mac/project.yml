@@ -40,7 +40,7 @@ targets:
       - target: FlowWidgets
       - package: FlowCore
       # Flow's shared Kotlin core; `make shared` builds it.
-      - framework: SharedCore/build/XCFrameworks/debug/FlowShared.xcframework
+      - framework: SharedCore/build/XCFrameworks/release/FlowShared.xcframework
         embed: false
     settings:
       base:

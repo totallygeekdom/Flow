@@ -149,10 +149,10 @@ object FlowYouTube {
         )
     }
 
-    /** A watch page's comments oldest first: Newest read to its end, or as far as Android goes. */
+    /** A video's comments oldest first: Newest read to its end, or as far as Android goes. */
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun videoCommentsOldest(newestToken: String): SharedOldestComments {
-        val read = readComments(newestToken, OLDEST_PAGE_LIMIT)
+    suspend fun videoCommentsOldest(newestToken: String, reel: Boolean): SharedOldestComments {
+        val read = readComments(newestToken, OLDEST_PAGE_LIMIT, reel)
         val (pinned, rest) = read.first.partition { it.isPinned }
         return SharedOldestComments((pinned + rest.asReversed()).map(::sharedComment), capped = read.second)
     }
@@ -162,10 +162,12 @@ object FlowYouTube {
      * when it gives none, the timed ones among the first pages of Newest and Top.
      */
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun videoCommentsTimed(newestToken: String, topToken: String): List<SharedComment> {
-        var found = YouTube.timedComments(newestToken, null).getOrNull().orEmpty()
+    suspend fun videoCommentsTimed(newestToken: String, topToken: String, reel: Boolean): List<SharedComment> {
+        // A Short's own tokens have no Timed list, so, like Android, read its pages instead.
+        var found = if (reel) emptyList() else YouTube.timedComments(newestToken, null).getOrNull().orEmpty()
         if (found.isEmpty()) {
-            found = readComments(newestToken, TIMED_PAGE_LIMIT).first + readComments(topToken, TIMED_PAGE_LIMIT).first
+            found = readComments(newestToken, TIMED_PAGE_LIMIT, reel).first +
+                readComments(topToken, TIMED_PAGE_LIMIT, reel).first
         }
         return found.distinctBy { it.id }
             .filter { it.timedSeconds() != null }
@@ -174,12 +176,17 @@ object FlowYouTube {
     }
 
     /** Up to [limit] pages, and whether more were left unread. */
-    private suspend fun readComments(token: String, limit: Int): Pair<List<Comment>, Boolean> {
+    private suspend fun readComments(token: String, limit: Int, reel: Boolean): Pair<List<Comment>, Boolean> {
         var comments = emptyList<Comment>()
         var continuation: String? = token
         var pages = 0
         while (continuation != null && pages < limit) {
-            val result = YouTube.comments(continuation, ownVideoId = null)
+            val result =
+                if (reel) {
+                    YouTube.reelComments(continuation, ownVideoId = null)
+                } else {
+                    YouTube.comments(continuation, ownVideoId = null)
+                }
             // A failure after the first page still shows what was read.
             val page = result.getOrNull() ?: if (pages == 0) result.getOrThrow() else break
             comments = (comments + page.comments).distinctBy { it.id }
@@ -267,7 +274,12 @@ object FlowYouTube {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun shortComments(token: String): SharedCommentPage {
         val page = YouTube.reelComments(token, ownVideoId = null).getOrThrow()
-        return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, page.totalText)
+        return SharedCommentPage(
+            page.comments.map(::sharedComment),
+            page.continuation,
+            page.totalText,
+            page.sortOptions.map { SharedCommentSort(it.title, it.token) },
+        )
     }
 
     /** Replies under a Short's comment, or their next page. */

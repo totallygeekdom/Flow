@@ -236,6 +236,9 @@ final class PlayerController {
     private(set) var heatmap: Heatmap?
     /// How far the video has loaded, in seconds.
     private(set) var bufferedTime: Double = 0
+    /// The quality of the picture on screen (its short side, as on Android); 0 until there is one.
+    /// `maxHeight` is only the most you allow.
+    private(set) var playingHeight = 0
     /// Playback is waiting for more of the video.
     private(set) var isBuffering = false
     /// Android's "Stats for nerds" box over the video.
@@ -260,6 +263,8 @@ final class PlayerController {
 
     static let qualityOptions = [2160, 1440, 1080, 720, 480, 360]
 
+    /// The video page's own picture, for its shrink into the mini player.
+    @ObservationIgnored weak var pageSurface: PlayerLayerView?
     /// Set by `PlayerSurface` once the video layer exists.
     @ObservationIgnored var pictureInPicture: AVPictureInPictureController? {
         didSet {
@@ -377,6 +382,9 @@ final class PlayerController {
                 let loaded = self.player.currentItem?.loadedTimeRanges.map(\.timeRangeValue)
                     .first { $0.containsTime(time) }.map { $0.end.seconds } ?? 0
                 if loaded != self.bufferedTime { self.bufferedTime = loaded }
+                let size = self.player.currentItem?.presentationSize ?? .zero
+                let playing = Int(min(size.width, size.height))
+                if playing > 0, playing != self.playingHeight { self.playingHeight = playing }
                 // Now Playing only needs whole seconds.
                 if Int(self.currentTime * 4) % 4 == 0 { self.updateNowPlayingTime() }
             }
@@ -478,6 +486,7 @@ final class PlayerController {
         chapters = []
         heatmap = nil
         bufferedTime = 0
+        playingHeight = 0
         loudnessGainDb = 0
         applyVolume()
         captionTracks = []
@@ -776,6 +785,7 @@ final class PlayerController {
         chapters = []
         heatmap = nil
         bufferedTime = 0
+        playingHeight = 0
         captionTracks = []
         selectedCaption = nil
         captionCues = []

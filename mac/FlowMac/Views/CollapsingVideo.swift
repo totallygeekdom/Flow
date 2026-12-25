@@ -1,0 +1,60 @@
+import AppKit
+import SwiftUI
+
+/// The video on its way from its page to the mini player, following a back swipe.
+///
+/// It is a second picture of the same player laid over the pages, so nothing is rebuilt: the
+/// page's own video stays put (and fades with its page), and playback never stops.
+struct CollapsingVideo: View {
+    @Environment(AppState.self) private var appState
+    @Environment(PlayerController.self) private var controller
+    @AppStorage("miniPlayerCorner") private var corner = "bottomTrailing"
+    @AppStorage("miniPlayerScale") private var scale = 0.45
+
+    var body: some View {
+        GeometryReader { container in
+            if let from = appState.collapseFrom {
+                let to = MiniPlayer.restingFrame(in: container.size, corner: corner, scale: scale,
+                                                 wide: appState.isMiniPlayerWide)
+                let t = appState.collapseProgress
+                // Clear until its first frame is ready, so the page's video shows through.
+                PlayerSurface(playerController: controller, ownsPictureInPicture: false, clearBackground: true)
+                    .frame(width: from.width + (to.width - from.width) * t,
+                           height: from.height + (to.height - from.height) * t)
+                    .clipShape(RoundedRectangle(cornerRadius: 12 * t))
+                    .position(x: from.midX + (to.midX - from.midX) * t,
+                              y: from.midY + (to.midY - from.midY) * t)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Lies behind the pages, the same size as `CollapsingVideo`, and tells `AppState` where the
+/// page's video is in that space.
+struct CollapseAnchor: NSViewRepresentable {
+    @Environment(AppState.self) private var appState
+    @Environment(PlayerController.self) private var controller
+
+    final class Space: NSView {
+        // Counts from the top, as SwiftUI does.
+        override var isFlipped: Bool { true }
+    }
+
+    func makeNSView(context: Context) -> Space {
+        let space = Space()
+        appState.videoToCollapse = { [weak space, weak controller] in
+            // Only a video that will be in the mini player afterwards: loaded, with its
+            // picture on, and not already in Picture in Picture.
+            guard let space, let controller, let info = controller.info,
+                  controller.requestedID == info.video.id, !controller.isSoundOnly,
+                  controller.pictureInPicture?.isPictureInPictureActive != true,
+                  let video = controller.pageSurface, video.window != nil, video.window === space.window,
+                  !video.bounds.isEmpty else { return nil }
+            return space.convert(video.bounds, from: video)
+        }
+        return space
+    }
+
+    func updateNSView(_ space: Space, context: Context) {}
+}

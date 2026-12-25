@@ -28,6 +28,7 @@ struct VideoDetailView: View {
     @AppStorage("videoQueueOpen") private var queueOpen = true
     /// Android's "Live chat" setting, on by default.
     @AppStorage("liveChatEnabled") private var liveChatEnabled = true
+    @State private var glow = GlowAnchor()
     @State private var chat = LiveChatModel()
     /// The side panel that's open, if any.
     @State private var panel: VideoPanel?
@@ -66,8 +67,7 @@ struct VideoDetailView: View {
         GeometryReader { geometry in
             Group {
                 if appState.isVideoFullscreen {
-                    player(openPanel: nil, openComments: nil)
-                        .ignoresSafeArea()
+                    fullScreen(height: geometry.size.height)
                 } else {
                     page(size: geometry.size)
                 }
@@ -98,7 +98,12 @@ struct VideoDetailView: View {
             guard playerController.errorMessage != nil, playerController.requestedID == video.id else { return }
             premiere = await SharedUpcoming.premiere(videoId: video.id)
         }
-        .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id))
+        .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
+                               closePanel: { closeFullScreenPanel() }))
+        // Back on the page, comments and the description are under the video again.
+        .onChange(of: appState.isVideoFullscreen) { _, full in
+            if !full, panel == .comments || panel == .description || panel == .queue { panel = nil }
+        }
         .pageSelection()
         .navigationTitle(displayTitle)
         // `.task(id:)` runs when the view appears and again if the id changes.
@@ -243,6 +248,9 @@ struct VideoDetailView: View {
             // The page runs on behind a see-through title bar, so the glow carries up into it.
             // The soft edge fades what's up there enough to keep the title readable.
             .scrollEdgeEffectStyle(.soft, for: .top)
+            .background {
+                if ambientGlow, !theater { PageGlow(anchor: glow) }
+            }
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     }
@@ -256,16 +264,7 @@ struct VideoDetailView: View {
                 watchPlayer(proxy: proxy, side: wide, theater: false)
                     .frame(height: playerHeight)
                     .thumbnailShape()
-                    .background {
-                        if ambientGlow {
-                            GeometryReader { box in
-                                AmbientPicture(softEdges: true, opacity: 0.7)
-                                    .frame(width: box.size.width * AmbientPicture.glowReach.width,
-                                           height: box.size.height * AmbientPicture.glowReach.height)
-                                    .position(x: box.size.width / 2, y: box.size.height / 2)
-                            }
-                        }
-                    }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { glow.player = $0 }
             }
             if playerController.requestedID == video.id, !playerController.isLoading,
                premiere == nil, let message = playerController.errorMessage {
@@ -341,11 +340,81 @@ struct VideoDetailView: View {
         .background(.black)
     }
 
+    /// The video alone, or beside a panel: as on Android's tablet, a panel narrows the video
+    /// rather than covering it. The player keeps its place, so opening one doesn't interrupt it.
+    private func fullScreen(height: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            player(openPanel: { togglePanel($0) },
+                   openComments: showsComments ? { togglePanel(.comments) } : nil)
+            if let opened = openedPanel {
+                let shape = RoundedRectangle(cornerRadius: Design.panelRadius, style: .continuous)
+                fullScreenPanel(opened, height: height)
+                    .frame(width: 380)
+                    .frame(maxHeight: .infinity)
+                    .clipShape(shape)
+                    .glassEffect(.regular, in: shape)
+                    .padding(12)
+                    .environment(\.colorScheme, .dark)
+            }
+        }
+        .background(.black)
+        .ignoresSafeArea()
+        // SwiftUI's own hiding, below, leaves the strip on a pushed page.
+        .background(HideWindowToolbar())
+    }
+
+    private func togglePanel(_ wanted: VideoPanel) {
+        panel = panel == wanted ? nil : wanted
+    }
+
+    @ViewBuilder
+    private func fullScreenPanel(_ opened: VideoPanel, height: CGFloat) -> some View {
+        switch opened {
+        case .queue:
+            QueuePanel(onCollapse: { panel = nil }, columnHeight: height - 24)
+        case .comments:
+            VStack(spacing: 0) {
+                HStack {
+                    Spacer()
+                    IconButton("Close", systemImage: "xmark", shortcut: "Esc") { panel = nil }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                }
+                .padding(10)
+                ScrollView { commentsSection.padding([.horizontal, .bottom], 14) }
+            }
+        case .description:
+            VStack(spacing: 0) {
+                PanelHeader(title: "Description") { panel = nil }
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(displayTitle).font(.title3.bold())
+                        if let facts { Text(facts).font(.headline) }
+                        if let descriptionText { TranslatableText(text: descriptionText) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                }
+            }
+        default:
+            panelView(opened)
+        }
+    }
+
+    /// Escape closes an open full screen panel before it leaves full screen.
+    private func closeFullScreenPanel() -> Bool {
+        guard appState.isVideoFullscreen, openedPanel != nil else { return false }
+        panel = nil
+        return true
+    }
+
     /// The open panel, unless this video has nothing to put in it.
     private var openedPanel: VideoPanel? {
         (panel == .chapters && !hasChapters) || (panel == .transcript && !hasTranscript)
             || (panel == .liveChat && chatSource == nil)
-            || (panel == .collaborators && collaborators.isEmpty) ? nil : panel
+            || (panel == .collaborators && collaborators.isEmpty)
+            || (panel == .comments && !showsComments) ? nil : panel
     }
 
     /// The open panel, or the queue when none is, with related videos below. In one column
@@ -358,7 +427,8 @@ struct VideoDetailView: View {
         if let opened = openedPanel {
             panelView(opened)
                 .frame(height: panelHeight ?? 440)
-                .panelSurface()
+                .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
+                .glassEffect(.regular, in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
         }
         upNext(asGrid: asGrid)
     }
@@ -366,7 +436,7 @@ struct VideoDetailView: View {
     @ViewBuilder
     private func panelView(_ opened: VideoPanel) -> some View {
         switch opened {
-        case .queue: EmptyView()
+        case .queue, .comments, .description: EmptyView()
         case .chapters: ChaptersPanel { panel = nil }
         case .transcript: TranscriptPanel(video: shown) { panel = nil }
         case .liveChat: LiveChatPanel(chat: chat, isReplay: chatSource?.isReplay == true) { panel = nil }
@@ -377,9 +447,6 @@ struct VideoDetailView: View {
                 ScrollView { CollaboratorList(collaborators: playerController.collaborators) }
             }
         case .download: DownloadSheet(video: shown) { panel = nil }.id(video.id)
-        case .sleepTimer: SleepTimerSidePanel { panel = nil }
-        case .settings(let page):
-            PlayerSettingsPanel(page: page, open: { panel = .settings($0) }, onClose: { panel = nil })
         }
     }
 
@@ -427,11 +494,11 @@ struct VideoDetailView: View {
         if width >= 640 {
             HStack(spacing: 16) {
                 channelRow(openList: openCollaborators)
-                actions().frame(maxWidth: .infinity, alignment: .trailing)
+                actions(.trailing)
             }
         } else {
             channelRow(openList: openCollaborators)
-            actions().frame(maxWidth: .infinity, alignment: .leading)
+            actions(.leading)
         }
     }
 
@@ -557,7 +624,7 @@ struct VideoDetailView: View {
         Button { commentsOpen = true } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(comments.countText ?? "Comments").font(.headline)
+                    Text(comments.title).font(.headline)
                     Spacer()
                     Image(systemName: "chevron.down")
                 }
@@ -578,7 +645,7 @@ struct VideoDetailView: View {
     private var commentsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 20) {
-                Text(comments.countText ?? "Comments").font(.title3.bold())
+                Text(comments.title).font(.title3.bold())
                 if comments.sorts.count > 1 {
                     Menu {
                         ForEach(Array(comments.sortTitles.enumerated()), id: \.offset) { index, title in
@@ -589,7 +656,14 @@ struct VideoDetailView: View {
                         }
                     } label: {
                         Label("Sort by", systemImage: "line.3.horizontal.decrease")
+                            .padding(.horizontal, 12)
+                            .frame(height: 28)
+                            .contentShape(Capsule())
                     }
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .glassEffect(.regular.interactive(), in: .capsule)
                     .fixedSize()
                     .help("Sort comments")
                     .clickable()
@@ -613,38 +687,52 @@ struct VideoDetailView: View {
         let watchPageLikes = playerController.info?.video.id == shown.id ? playerController.likeCount ?? 0 : 0
         let likes = watchPageLikes > 0 ? watchPageLikes : (showVoteCounts ? votes?.likes ?? 0 : 0)
         let dislikes = showVoteCounts ? votes?.dislikes ?? 0 : 0
-        return ControlGroup {
+        // One glass capsule split in two, as tall as the buttons beside it.
+        return HStack(spacing: 0) {
             Button {
                 library.toggleLike(shown, description: playerController.info?.description)
             } label: {
                 Label(likes > 0 ? compact(likes) : (liked ? "Liked" : "Like"),
                       systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
                     .labelStyle(.titleAndIcon)
+                    .padding(.horizontal, 12)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
             }
             .help(liked ? "Remove Like" : "Like")
+            Divider().frame(height: 16)
             Button {
                 library.toggleDislike(shown, description: playerController.info?.description)
             } label: {
-                if dislikes > 0 {
-                    Label(compact(dislikes), systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown")
-                        .labelStyle(.titleAndIcon)
-                } else {
-                    Label("Dislike", systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown")
-                        .labelStyle(.iconOnly)
+                Group {
+                    if dislikes > 0 {
+                        Label(compact(dislikes), systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                            .labelStyle(.titleAndIcon)
+                    } else {
+                        Label("Dislike", systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                            .labelStyle(.iconOnly)
+                    }
                 }
+                .padding(.horizontal, 12)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
             }
             .help(disliked ? "Remove Dislike" : "Dislike")
         }
+        .buttonStyle(.plain)
+        .frame(height: 28)
+        .glassEffect(.regular.interactive(), in: .capsule)
         .fixedSize()
     }
 
     private func compact(_ count: Int) -> String { count.formatted(.number.notation(.compactName)) }
 
-    private func actions() -> some View {
+    private func actions(_ alignment: Alignment) -> some View {
         WatchActionRow(
             video: shown,
             isLive: playerController.info?.video.id == shown.id && playerController.info?.isLive == true,
-            likeDislike: likeDislike
+            likeDislike: likeDislike,
+            alignment: alignment
         )
     }
 
@@ -764,6 +852,41 @@ struct VideoDetailView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Takes the window's toolbar, and so the whole title bar strip in full screen, away while this
+/// is on the page, and puts it back when it goes, however full screen was left.
+private struct HideWindowToolbar: NSViewRepresentable {
+    func makeNSView(context: Context) -> Hider { Hider() }
+    func updateNSView(_ view: Hider, context: Context) { view.hide() }
+    static func dismantleNSView(_ view: Hider, coordinator: ()) { view.restore() }
+
+    final class Hider: NSView {
+        private weak var hiddenIn: NSWindow?
+        private var entered: NSObjectProtocol?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            hiddenIn = window
+            hide()
+            // AppKit shows the toolbar again as the window finishes going full screen.
+            entered = NotificationCenter.default.addObserver(
+                forName: NSWindow.didEnterFullScreenNotification, object: window, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.hide() }
+            }
+        }
+
+        func hide() { hiddenIn?.toolbar?.isVisible = false }
+
+        func restore() {
+            if let entered { NotificationCenter.default.removeObserver(entered) }
+            entered = nil
+            hiddenIn?.toolbar?.isVisible = true
+            hiddenIn = nil
         }
     }
 }

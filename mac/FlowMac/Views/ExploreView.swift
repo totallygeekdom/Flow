@@ -20,18 +20,26 @@ struct ExploreView: View {
                 openedOnStart = true
                 if let start = ExploreCategory(rawValue: startCategory.lowercased()) { category = start }
             }
+            // The categories sit under the toolbar, as on Android. In the toolbar they were too
+            // wide for a small window, and macOS hid the toolbar's items behind ">>".
+            .safeAreaBar(edge: .top) { categoryBar }
             .navigationTitle("Explore")
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Picker("Category", selection: $category) {
-                        ForEach(ExploreCategory.allCases) { category in
-                            Label(category.title, systemImage: category.systemImage).tag(category)
-                        }
+    }
+
+    /// Scrolls sideways when the window is too narrow for every category.
+    private var categoryBar: some View {
+        ScrollView(.horizontal) {
+            GlassEffectContainer {
+                HStack(spacing: 8) {
+                    ForEach(ExploreCategory.allCases) { item in
+                        FlowChip(item.title, isSelected: item == category) { category = item }
                     }
-                    .pickerStyle(.segmented)
-                    .labelStyle(.titleOnly)
                 }
             }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+        }
+        .scrollIndicators(.never)
     }
 }
 

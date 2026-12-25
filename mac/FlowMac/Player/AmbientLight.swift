@@ -11,8 +11,8 @@ import CoreImage
 /// of the player is ever blurred on screen, and the page around it isn't redrawn for it.
 struct AmbientPicture: View {
     /// How far a soft-edged picture reaches past the box it lights, as parts of that box.
-    static let glowReach = CGSize(width: (32.0 + 2 * AmbientView.margin) / 32.0 * 1.06,
-                                  height: (18.0 + 2 * AmbientView.margin) / 18.0 * 1.06)
+    static let glowReach = CGSize(width: (32.0 + 2 * AmbientView.margin) / 32.0,
+                                  height: (18.0 + 2 * AmbientView.margin) / 18.0)
 
     /// Fades out at its edges, for the glow around the player.
     var softEdges = false
@@ -26,6 +26,34 @@ struct AmbientPicture: View {
         AmbientLayer(player: controller.player, interval: responsive ? 0.2 : 1,
                      softEdges: softEdges, opacity: opacity)
             .allowsHitTesting(false)
+    }
+}
+
+/// Where the player is on screen, for the glow drawn behind the page. A class of its own, so that
+/// scrolling moves the glow without redrawing the page.
+@Observable
+final class GlowAnchor {
+    var player = CGRect.zero
+}
+
+/// Android's page glow: its own layer behind the whole page, following the player as it scrolls.
+/// Inside the scrolling page it was cut off flat under the title bar.
+struct PageGlow: View {
+    let anchor: GlowAnchor
+
+    var body: some View {
+        GeometryReader { space in
+            let origin = space.frame(in: .global).origin
+            let player = anchor.player
+            if player.width > 0 {
+                AmbientPicture(softEdges: true, opacity: 0.7)
+                    .frame(width: player.width * AmbientPicture.glowReach.width,
+                           height: player.height * AmbientPicture.glowReach.height)
+                    .position(x: player.midX - origin.x, y: player.midY - origin.y)
+            }
+        }
+        .ignoresSafeArea(.container, edges: .top)
+        .allowsHitTesting(false)
     }
 }
 
@@ -48,8 +76,9 @@ private struct AmbientLayer: NSViewRepresentable {
 }
 
 private final class AmbientView: NSView {
-    /// Pixels of fade added around the 32 by 18 copy for a soft edge.
-    static let margin = 2.0
+    /// Pixels of fade added around the 32 by 18 copy for a soft edge. The blur fades out over three
+    /// times its radius, so anything less leaves a straight line where the picture is cut.
+    static let margin = 4.0
     private static let context = CIContext()
 
     private let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
@@ -114,8 +143,8 @@ private final class AmbientView: NSView {
               let buffer = output.copyPixelBuffer(forItemTime: item.currentTime(), itemTimeForDisplay: nil) else { return }
         let picture = CIImage(cvPixelBuffer: buffer)
         let soft = softEdges
-            ? picture.applyingGaussianBlur(sigma: 1.5)
-            : picture.clampedToExtent().applyingGaussianBlur(sigma: 3)
+            ? picture.applyingGaussianBlur(sigma: 1.2)
+            : picture.clampedToExtent().applyingGaussianBlur(sigma: 1.5)
         let area = softEdges ? picture.extent.insetBy(dx: -Self.margin, dy: -Self.margin) : picture.extent
         guard let image = Self.context.createCGImage(soft, from: area) else { return }
 

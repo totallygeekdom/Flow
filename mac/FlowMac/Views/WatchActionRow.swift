@@ -7,6 +7,8 @@ struct WatchActionRow<LikeDislike: View>: View {
     let video: Video
     let isLive: Bool
     let likeDislike: LikeDislike
+    /// Which side of its space the row sits on.
+    var alignment: Alignment = .leading
 
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
@@ -20,6 +22,9 @@ struct WatchActionRow<LikeDislike: View>: View {
     private var notesEnabled: Bool { personalNotes && videoNotesEnabled }
     @Environment(AppState.self) private var appState
     @AppStorage("aiListReportEnabled") private var reportsAI = false
+    /// The width the row has, and what each button needs, to know how many fit.
+    @State private var rowWidth: CGFloat = 0
+    @State private var buttonWidths: [WatchAction: CGFloat] = [:]
     @State private var editingNote = false
     @State private var noteDraft = ""
 
@@ -34,32 +39,69 @@ struct WatchActionRow<LikeDislike: View>: View {
 
     var body: some View {
         let actions = actions
+        let shown = fitting(actions)
         // As on YouTube, what doesn't fit goes into a More menu; Android's order is kept.
-        ViewThatFits(in: .horizontal) {
-            ForEach(Array(stride(from: actions.count, through: 0, by: -1)), id: \.self) { shown in
-                HStack(spacing: 8) {
-                    ForEach(actions.prefix(shown)) { button($0) }
-                    if shown < actions.count {
-                        moreMenu(Array(actions.dropFirst(shown)))
-                    }
-                }
-                .fixedSize()
+        HStack(spacing: 8) {
+            ForEach(actions.prefix(shown)) { button($0) }
+            if shown < actions.count {
+                moreMenu(Array(actions.dropFirst(shown)))
             }
         }
+        .fixedSize()
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: alignment)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+        // An unseen copy at its natural size, to measure each button. Its size never follows the
+        // window's, so resizing doesn't lay every possible row out again (that froze the app).
+        .background(alignment: .leading) {
+            HStack(spacing: 8) {
+                ForEach(actions) { action in
+                    button(action)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { buttonWidths[action] = $0 }
+                }
+            }
+            .fixedSize()
+            .hidden()
+            .accessibilityHidden(true)
+        }
+        // Liquid Glass capsules for every button and menu in the row, as Subscribe has.
+        .menuStyle(.button)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
         .controlSize(.large)
         .clickable()
         .popover(isPresented: $editingNote) { noteEditor }
     }
 
+    /// How many buttons, from the first, fit beside the More menu.
+    private func fitting(_ actions: [WatchAction]) -> Int {
+        let widths = actions.map { buttonWidths[$0] ?? 0 }
+        if widths.reduce(0, +) + 8 * CGFloat(max(actions.count - 1, 0)) <= rowWidth { return actions.count }
+        var left = rowWidth - 48  // the More button
+        var count = 0
+        for width in widths {
+            left -= width + 8
+            if left < 0 { break }
+            count += 1
+        }
+        return count
+    }
+
     private func moreMenu(_ actions: [WatchAction]) -> some View {
+        // This menu came out flat grey with the row's glass button style, so it draws its own.
         Menu {
             ForEach(actions) { menuItem($0) }
         } label: {
-            Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
+            Image(systemName: "ellipsis")
+                .frame(width: 40, height: 28)
+                .contentShape(Capsule())
         }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
         .menuIndicator(.hidden)
+        .glassEffect(.regular.interactive(), in: .capsule)
         .fixedSize()
         .help("More actions")
+        .accessibilityLabel("More actions")
     }
 
     @ViewBuilder
@@ -309,15 +351,21 @@ struct WatchActionRow<LikeDislike: View>: View {
 
 /// An action button's icon and text, or the icon alone when that setting is on.
 private struct ActionLabel: View {
+    /// One height for every label, so a tall symbol or a short one can't change a button's.
+    static let height: CGFloat = 16
+
     let title: String
     let symbol: String
     let iconOnly: Bool
 
     var body: some View {
-        if iconOnly {
-            Label(title, systemImage: symbol).labelStyle(.iconOnly)
-        } else {
-            Label(title, systemImage: symbol).labelStyle(.titleAndIcon)
+        Group {
+            if iconOnly {
+                Label(title, systemImage: symbol).labelStyle(.iconOnly)
+            } else {
+                Label(title, systemImage: symbol).labelStyle(.titleAndIcon)
+            }
         }
+        .frame(height: Self.height)
     }
 }
