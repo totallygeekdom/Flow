@@ -43,6 +43,8 @@ struct VideoDetailView: View {
     @AppStorage("shortsContentEnabled") private var shortsEnabled = true
     /// Whether the page is wide enough for a side column, where the download choices go.
     @State private var hasRoomBeside = false
+    /// Scrolled away from the top, so the title bar has the page under it.
+    @State private var scrolled = false
     @State private var comments = CommentsStore()
     /// How deep this page sits in the navigation stack, to tell when it's been popped.
     @State private var pageDepth = Int.max
@@ -69,7 +71,7 @@ struct VideoDetailView: View {
                 if appState.isVideoFullscreen {
                     fullScreen(height: geometry.size.height)
                 } else {
-                    page(size: geometry.size)
+                    page(size: geometry.size, titleBar: geometry.safeAreaInsets.top)
                 }
             }
             .onChange(of: geometry.size.width >= 840 && !appState.isVideoFullscreen, initial: true) { _, room in
@@ -214,7 +216,7 @@ struct VideoDetailView: View {
     }
 
     /// One scrolling page, as on the website.
-    private func page(size: CGSize) -> some View {
+    private func page(size: CGSize, titleBar: CGFloat) -> some View {
         let wide = size.width >= 840
         let theater = appState.isTheaterMode
         let opened = openedPanel
@@ -246,8 +248,12 @@ struct VideoDetailView: View {
                 }
             }
             // The page runs on behind a see-through title bar, so the glow carries up into it.
-            // The soft edge fades what's up there enough to keep the title readable.
-            .scrollEdgeEffectStyle(.soft, for: .top)
+            // Once scrolled, a blur of our own keeps the title readable: the hidden toolbar
+            // background takes the system's scroll edge effect with it.
+            .scrollEdgeEffectHidden(true, for: .top)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 4 }
+                action: { _, away in withAnimation(.easeOut(duration: 0.2)) { scrolled = away } }
+            .overlay { TitleBarBlur(height: titleBar).opacity(scrolled ? 1 : 0) }
             .background {
                 if ambientGlow, !theater { PageGlow(anchor: glow) }
             }
@@ -848,6 +854,27 @@ struct VideoDetailView: View {
                 }
             }
         }
+    }
+}
+
+/// A blur as tall as the title bar, fading out just below it.
+private struct TitleBarBlur: View {
+    let height: CGFloat
+    private static let fade: CGFloat = 16
+
+    var body: some View {
+        Rectangle()
+            .fill(.regularMaterial)
+            .mask {
+                LinearGradient(stops: [.init(color: .black, location: 0),
+                                       .init(color: .black, location: height / (height + Self.fade)),
+                                       .init(color: .clear, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .frame(height: height + Self.fade)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea(.container, edges: .top)
+            .allowsHitTesting(false)
     }
 }
 
