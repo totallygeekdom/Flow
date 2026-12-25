@@ -37,6 +37,20 @@ public struct AndroidBackup: Sendable {
         brainJSON = try archive.data(for: Self.brainName).map { String(decoding: $0, as: UTF8.self) }
     }
 
+    /// Opens a master backup zip, or the `app_data.json` Android (or this app) writes on its own.
+    public init(file data: Data) throws {
+        guard data.first == UInt8(ascii: "{") else {
+            self = try AndroidBackup(zip: data)
+            return
+        }
+        rawAppData = data
+        appData = try JSONDecoder().decode(AppData.self, from: data)
+        // Some other JSON file decodes too, into nothing.
+        if appData.viewHistory == nil, appData.subscriptions == nil, appData.playlists == nil, appData.settings == nil {
+            throw BackupError.notAFlowBackup
+        }
+    }
+
     // MARK: The JSON, field for field
 
     public struct AppData: Codable, Sendable {
