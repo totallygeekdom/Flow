@@ -54,7 +54,9 @@ struct ContentView: View {
             // Each section gets its own navigation stack, so clicking a video
             // pushes the video page and the back button returns to the list.
             Group {
-                if keepsPagesAlive {
+                // Only Library so far: its pages put their titles and toolbars away when covered,
+                // and nothing there keeps playing behind another page.
+                if keepsPagesAlive && appState.selectedSection == .library {
                     PageStack(navigation: appState, destinations: MainDestinations()) { sectionPage }
                 } else {
                     NavigationStack(path: $appState.path) {
