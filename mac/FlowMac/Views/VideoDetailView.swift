@@ -605,28 +605,41 @@ struct VideoDetailView: View {
         let watchPageLikes = playerController.info?.video.id == shown.id ? playerController.likeCount ?? 0 : 0
         let likes = watchPageLikes > 0 ? watchPageLikes : (showVoteCounts ? votes?.likes ?? 0 : 0)
         let dislikes = showVoteCounts ? votes?.dislikes ?? 0 : 0
-        return ControlGroup {
+        // One glass capsule split in two, as tall as the buttons beside it.
+        return HStack(spacing: 0) {
             Button {
                 library.toggleLike(shown, description: playerController.info?.description)
             } label: {
                 Label(likes > 0 ? compact(likes) : (liked ? "Liked" : "Like"),
                       systemImage: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
                     .labelStyle(.titleAndIcon)
+                    .padding(.horizontal, 12)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
             }
             .help(liked ? "Remove Like" : "Like")
+            Divider().frame(height: 16)
             Button {
                 library.toggleDislike(shown, description: playerController.info?.description)
             } label: {
-                if dislikes > 0 {
-                    Label(compact(dislikes), systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown")
-                        .labelStyle(.titleAndIcon)
-                } else {
-                    Label("Dislike", systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown")
-                        .labelStyle(.iconOnly)
+                Group {
+                    if dislikes > 0 {
+                        Label(compact(dislikes), systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                            .labelStyle(.titleAndIcon)
+                    } else {
+                        Label("Dislike", systemImage: disliked ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                            .labelStyle(.iconOnly)
+                    }
                 }
+                .padding(.horizontal, 12)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
             }
             .help(disliked ? "Remove Dislike" : "Dislike")
         }
+        .buttonStyle(.plain)
+        .frame(height: 28)
+        .glassEffect(.regular.interactive(), in: .capsule)
         .fixedSize()
     }
 
