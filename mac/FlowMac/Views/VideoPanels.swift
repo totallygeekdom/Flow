@@ -12,12 +12,21 @@ enum VideoPanel: Equatable {
     case liveChat
     case collaborators
     case download
-    case sleepTimer
-    case settings(PlayerSettingsPage)
 }
 
 enum PlayerSettingsPage: Equatable {
     case main, quality, speed, captions, audio, equalizer, sleepTimer, note
+    /// The groups behind the short first page, as YouTube keeps its own menu short.
+    case playback, sound, display
+
+    /// Where the back button leads.
+    var parent: PlayerSettingsPage {
+        switch self {
+        case .audio, .equalizer: .sound
+        case .note: .playback
+        default: .main
+        }
+    }
 }
 
 /// The heading every side panel shares: its title, and the button that closes it.
@@ -75,18 +84,6 @@ private struct PanelRow: View {
     }
 }
 
-struct SleepTimerSidePanel: View {
-    var onClose: () -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            PanelHeader(title: "Sleep Timer", onClose: onClose)
-            Divider()
-            ScrollView { SleepTimerPanel(inSidePanel: true) }
-        }
-    }
-}
-
 /// Android's player settings sheet: quality, speed, captions and picture in picture.
 struct PlayerSettingsPanel: View {
     let page: PlayerSettingsPage
@@ -108,7 +105,7 @@ struct PlayerSettingsPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: title, onBack: page == .main ? nil : { open(.main) }, onClose: onClose)
+            PanelHeader(title: title, onBack: page == .main ? nil : { open(page.parent) }, onClose: onClose)
             Divider()
             ScrollView {
                 VStack(spacing: 0) { rows }
@@ -127,6 +124,9 @@ struct PlayerSettingsPanel: View {
         case .equalizer: "Equalizer"
         case .sleepTimer: "Sleep Timer"
         case .note: "Note"
+        case .playback: "Playback"
+        case .sound: "Audio"
+        case .display: "Display"
         }
     }
 
@@ -168,6 +168,12 @@ struct PlayerSettingsPanel: View {
             }
         case .equalizer:
             EqualizerView().padding(12)
+        case .playback:
+            playbackRows
+        case .sound:
+            soundRows
+        case .display:
+            displayRows
         case .sleepTimer:
             SleepTimerPanel(inSidePanel: true)
         case .note:
@@ -181,27 +187,27 @@ struct PlayerSettingsPanel: View {
         controller.audioTrackID.map { $0 == track.id } ?? track.isDefault
     }
 
-    /// Android's player settings, in its order.
+    /// The first page is what you change most; every other Android setting is one step behind it.
     @ViewBuilder
     private var mainRows: some View {
+        PanelRow(title: "Quality", value: "\(controller.maxHeight)p", opensPage: true) { open(.quality) }
+        PanelRow(title: "Playback Speed", value: rateLabel(controller.rate), opensPage: true) { open(.speed) }
+        if !controller.captionTracks.isEmpty {
+            PanelRow(title: "Subtitles", value: controller.selectedCaption?.name ?? "Off", opensPage: true) {
+                open(.captions)
+            }
+        }
+        PanelRow(title: "Sleep Timer", opensPage: true) { open(.sleepTimer) }
+        Divider().padding(.vertical, 4)
+        PanelRow(title: "Playback", opensPage: true) { open(.playback) }
+        PanelRow(title: "Audio", opensPage: true) { open(.sound) }
+        PanelRow(title: "Display", opensPage: true) { open(.display) }
+    }
+
+    @ViewBuilder
+    private var playbackRows: some View {
         @Bindable var controller = controller
 
-        section("Video")
-        PanelRow(title: "Quality", value: "\(controller.maxHeight)p", opensPage: true) { open(.quality) }
-        PanelRow(title: "Save Frame") { Task { await controller.saveFrame() } }
-        if let message = controller.frameMessage {
-            Text(message)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 12)
-                .task(id: message) {
-                    try? await Task.sleep(for: .seconds(3))
-                    if !Task.isCancelled { controller.frameMessage = nil }
-                }
-        }
-
-        section("Playback")
-        PanelRow(title: "Playback Speed", value: rateLabel(controller.rate), opensPage: true) { open(.speed) }
         switchRow("Loop Video", isOn: $controller.isLooping)
         switchRow("Autoplay Next", isOn: $controller.autoplay)
             .disabled(controller.isLooping)
@@ -211,9 +217,7 @@ struct PlayerSettingsPanel: View {
                 set: { if $0 == controller.isSponsorBlockOffForVideo { controller.toggleSponsorBlockForVideo() } }
             ))
         }
-
         if personalNotes, videoNotes, let info = controller.info, !info.isLive {
-            section("Note")
             let stamp = Video.format(seconds: controller.currentTime) ?? "0:00"
             PanelRow(title: "Note at \(stamp)", opensPage: true) {
                 let existing = library.data.videoNotes[info.video.id] ?? ""
@@ -221,15 +225,30 @@ struct PlayerSettingsPanel: View {
                 open(.note)
             }
         }
+        PanelRow(title: controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture") {
+            controller.togglePictureInPicture()
+        }
+        PanelRow(title: "Save Frame") { Task { await controller.saveFrame() } }
+        if let message = controller.frameMessage {
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .task(id: message) {
+                    try? await Task.sleep(for: .seconds(3))
+                    if !Task.isCancelled { controller.frameMessage = nil }
+                }
+        }
+    }
 
+    @ViewBuilder
+    private var soundRows: some View {
         if !audioTracks.isEmpty {
-            section("Audio")
             PanelRow(title: "Audio Track", value: audioTracks.first(where: isChosen)?.name, opensPage: true) {
                 open(.audio)
             }
         }
-
-        section("Audio Effects")
         PanelRow(title: "Equalizer", value: AudioEffects.shared.equalizer.enabled ? nil : "Off", opensPage: true) {
             open(.equalizer)
         }
@@ -247,23 +266,15 @@ struct PlayerSettingsPanel: View {
             Text("Stable volume isn't available for this video")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
         }
+    }
 
-        if !controller.captionTracks.isEmpty {
-            section("Captions")
-            PanelRow(title: "Subtitles", value: controller.selectedCaption?.name ?? "Off", opensPage: true) {
-                open(.captions)
-            }
-        }
+    @ViewBuilder
+    private var displayRows: some View {
+        @Bindable var controller = controller
 
-        section("Controls")
-        PanelRow(title: controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture") {
-            controller.togglePictureInPicture()
-        }
-        PanelRow(title: "Sleep Timer", opensPage: true) { open(.sleepTimer) }
-
-        section("Display")
         switchRow("Ambient Mode", isOn: $ambientMode)
         switchRow("Ambient Glow", isOn: $ambientGlow)
         switchRow("Zoom to Fill Screen", isOn: $zoomToFill)
@@ -277,7 +288,7 @@ struct PlayerSettingsPanel: View {
                 .frame(minHeight: 160)
             Button("Save") {
                 if let video = controller.info?.video { library.setNote(noteDraft, on: video) }
-                open(.main)
+                open(.playback)
             }
             .keyboardShortcut(.defaultAction)
         }

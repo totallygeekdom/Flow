@@ -28,6 +28,7 @@ struct VideoDetailView: View {
     @AppStorage("videoQueueOpen") private var queueOpen = true
     /// Android's "Live chat" setting, on by default.
     @AppStorage("liveChatEnabled") private var liveChatEnabled = true
+    @State private var glow = GlowAnchor()
     @State private var chat = LiveChatModel()
     /// The side panel that's open, if any.
     @State private var panel: VideoPanel?
@@ -243,6 +244,9 @@ struct VideoDetailView: View {
             // The page runs on behind a see-through title bar, so the glow carries up into it.
             // The soft edge fades what's up there enough to keep the title readable.
             .scrollEdgeEffectStyle(.soft, for: .top)
+            .background {
+                if ambientGlow, !theater { PageGlow(anchor: glow) }
+            }
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     }
@@ -256,16 +260,7 @@ struct VideoDetailView: View {
                 watchPlayer(proxy: proxy, side: wide, theater: false)
                     .frame(height: playerHeight)
                     .thumbnailShape()
-                    .background {
-                        if ambientGlow {
-                            GeometryReader { box in
-                                AmbientPicture(softEdges: true, opacity: 0.7)
-                                    .frame(width: box.size.width * AmbientPicture.glowReach.width,
-                                           height: box.size.height * AmbientPicture.glowReach.height)
-                                    .position(x: box.size.width / 2, y: box.size.height / 2)
-                            }
-                        }
-                    }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { glow.player = $0 }
             }
             if playerController.requestedID == video.id, !playerController.isLoading,
                premiere == nil, let message = playerController.errorMessage {
@@ -377,9 +372,6 @@ struct VideoDetailView: View {
                 ScrollView { CollaboratorList(collaborators: playerController.collaborators) }
             }
         case .download: DownloadSheet(video: shown) { panel = nil }.id(video.id)
-        case .sleepTimer: SleepTimerSidePanel { panel = nil }
-        case .settings(let page):
-            PlayerSettingsPanel(page: page, open: { panel = .settings($0) }, onClose: { panel = nil })
         }
     }
 
@@ -557,7 +549,7 @@ struct VideoDetailView: View {
         Button { commentsOpen = true } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(comments.countText ?? "Comments").font(.headline)
+                    Text(comments.title).font(.headline)
                     Spacer()
                     Image(systemName: "chevron.down")
                 }
@@ -578,7 +570,7 @@ struct VideoDetailView: View {
     private var commentsSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 20) {
-                Text(comments.countText ?? "Comments").font(.title3.bold())
+                Text(comments.title).font(.title3.bold())
                 if comments.sorts.count > 1 {
                     Menu {
                         ForEach(Array(comments.sortTitles.enumerated()), id: \.offset) { index, title in
