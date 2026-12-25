@@ -54,7 +54,7 @@ struct ShortsPanel: View {
                 sortMenu
             }
             // Escape closes the panel too.
-            IconButton("Close (Esc)", systemImage: "xmark", action: close)
+            IconButton("Close", systemImage: "xmark", shortcut: "Esc", action: close)
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
                 .keyboardShortcut(.cancelAction)
