@@ -39,9 +39,19 @@ extension PlayerController {
 
     /// Called as the video plays: skips, mutes or announces, and keeps the button and seek bar current.
     func sponsorBlockTick() {
-        guard let loaded = info, loaded.video.id == requestedID, !loaded.isLive else { return }
+        guard let loaded = info, loaded.video.id == requestedID, !loaded.isLive, sponsorLookIsDue else { return }
+        sponsorAskedAt = currentTime
         apply(sponsorBlock.tick(at: currentTime))
         refreshSponsorState()
+    }
+
+    /// Whether to ask the shared engine now. Asked four times a second, it held up the main
+    /// thread (waiting on Kotlin's garbage collector), so away from any segment it's once a
+    /// second, or at once after a jump of that much. The rules themselves stay in the engine.
+    private var sponsorLookIsDue: Bool {
+        // The opening, where segments have only just loaded and an intro starts at once.
+        if currentTime < 10 || abs(currentTime - sponsorAskedAt) >= 1 { return true }
+        return sponsorSegments.contains { currentTime > $0.start - 2 && currentTime < $0.end + 2 }
     }
 
     /// For a seek into a segment that's skipped automatically: where to land instead.
