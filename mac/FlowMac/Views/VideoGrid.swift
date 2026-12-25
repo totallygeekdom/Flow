@@ -113,12 +113,26 @@ private struct CardFeedback: View {
                 }
                 if showWatched { WatchedButton(video: video, labelHeight: CardFeedback.labelHeight) }
             }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.capsule)
-            .controlSize(.small)
+            .buttonStyle(CardButtonStyle())
             .lineLimit(1)
             .clickable()
         }
+    }
+}
+
+/// A flat capsule for the buttons on a card. Not glass: every card has its own buttons, and a
+/// scrolling grid of glass is slow to draw. Glass stays for toolbars, bars and panels.
+private struct CardButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(Color.primary.opacity(configuration.isPressed ? 0.18 : 0.08), in: Capsule())
+            .opacity(isEnabled ? 1 : 0.4)
+            .contentShape(Capsule())
     }
 }
 
