@@ -48,7 +48,7 @@ struct BackGesture: ViewModifier {
         engine.log = { line in Self.logger.notice("\(line, privacy: .public)") }
         Self.logger.notice("back gesture installed")
 
-        box.monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .otherMouseUp, .swipe]) { event in
+        box.monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .otherMouseUp, .swipe, .leftMouseDown, .rightMouseDown]) { event in
             handle(event) ? nil : event
         }
     }
@@ -68,6 +68,10 @@ struct BackGesture: ViewModifier {
             return false
         }
         switch event.type {
+        case .leftMouseDown, .rightMouseDown:
+            // The click may open a page: picture this one while it's still up.
+            appState.picturePage(in: event.window)
+            return false
         case .otherMouseUp where event.buttonNumber == 3:
             // Button 4 on most mice ("back"); AppKit counts from 0.
             return back(event)

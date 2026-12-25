@@ -48,6 +48,7 @@ struct SettingsView: View {
                 detail(SettingsPage.named(pageID)).id(pageID)
                     .navigationDestination(for: String.self) { subpage(SettingsPage.named($0)) }
             }
+            .background { PageCamera().ignoresSafeArea(.container, edges: .top) }
         }
         .environment(navigation)
         .backGesture(navigation)
@@ -91,6 +92,8 @@ struct SettingsView: View {
         pageID = page.parent ?? page.id
         navigation.path = NavigationPath()
         guard page.parent != nil else { return }
+        // Jumping from search: the parent page was never on screen, so there's no picture of it.
+        navigation.snapshots.clear()
         navigation.path.append(page.id)
     }
 

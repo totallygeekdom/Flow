@@ -1,13 +1,10 @@
 import AppKit
 import SwiftUI
 
-/// Slides a pushed page with a back swipe, over the plain window background.
+/// Slides a pushed page with a back swipe, with the page before it showing underneath.
 ///
 /// This has to sit on each page itself: on macOS the navigation stack's pages are hosted
 /// by AppKit, and an `.offset` around the whole stack changes nothing you can see.
-///
-/// Nothing draws the page you came from: photographing it on the way out (`cacheDisplay`)
-/// laid out and rendered the whole page on every click, which froze the app for a moment.
 struct SwipeBackPage: ViewModifier {
     /// A video page leaves as Android's player does: its video shrinks into the mini player.
     var isVideo = false
@@ -34,6 +31,7 @@ struct SwipeBackPage: ViewModifier {
             }
             .opacity(1 - min(progress / 0.3, 1))
             .offset(x: collapsing ? 0 : appState.swipeOffset, y: 27 * progress)
+            .background { PageUnderneath() }
             // The page's own width, without the sidebar, is how far it has to slide.
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { appState.pageWidth = $0 }
             .onAppear {
@@ -52,4 +50,36 @@ struct SwipeBackPage: ViewModifier {
                 }
             }
     }
+}
+
+/// The page you came from, as it looked when you left it (see `PageSnapshots`).
+private struct PageUnderneath: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        if appState.isSliding {
+            Color(nsColor: .windowBackgroundColor)
+                // At its own size: a window resized since then crops it rather than stretching it.
+                .overlay(alignment: .topLeading) {
+                    if let image = appState.pageBelow { Image(nsImage: image) }
+                }
+                .clipped()
+                .ignoresSafeArea(.container, edges: .top)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Lies behind the navigation stack, the same size as its pages, to say which part of the
+/// window a page's picture is cut from.
+struct PageCamera: NSViewRepresentable {
+    @Environment(AppState.self) private var appState
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        appState.snapshots.area = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {}
 }
