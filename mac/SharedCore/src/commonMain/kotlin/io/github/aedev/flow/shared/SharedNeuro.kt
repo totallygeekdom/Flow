@@ -1,6 +1,12 @@
 package io.github.aedev.flow.shared
 
 import io.github.aedev.flow.data.model.Video
+import io.github.aedev.flow.data.recommendation.ContentVector
+import io.github.aedev.flow.data.recommendation.TimeBucket
+import io.github.aedev.flow.shared.compat.R
+import io.github.aedev.flow.ui.screens.settings.taste.EngineDetails
+import io.github.aedev.flow.ui.screens.settings.taste.tasteGroups
+import io.github.aedev.flow.ui.screens.settings.taste.tastePicks
 import io.github.aedev.flow.data.recommendation.BrainRevision
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.data.recommendation.NeuroTopicCatalog
@@ -27,6 +33,11 @@ import kotlinx.serialization.json.JsonObject
 object SharedNeuro {
     private const val TASTE_MIN_SPECIFICITY = 0.3
     private const val TASTE_CHANNEL_COUNT = 10
+    private const val TASTE_GROUP_COUNT = 8
+    private const val TASTE_MATURE_INTERACTIONS = 250f
+    private const val TASTE_BREADTH_TOPICS = 50f
+    private const val QUICK_SEARCH_COUNT = 6
+    private const val QUICK_SEARCH_MIN_SPECIFICITY = 0.5
     private val lock = Mutex()
     private var context: Context? = null
 
@@ -133,28 +144,73 @@ object SharedNeuro {
             if (name.isNotEmpty()) FlowNeuroEngine.addBlockedTopic(requireContext(), name)
         }
 
-    /** Your taste's "Channels it favours" and "Engine details". */
+    /**
+     * Everything Android's Your taste shows from the video engine, worked out as its
+     * TasteViewModel does.
+     */
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun tasteDetails(): SharedTasteDetails =
+    suspend fun tasteDetails(blockedChannelIds: List<String>): SharedTasteDetails =
         lock.withLock {
-            val brain = FlowNeuroEngine.getBrainSnapshot()
+            val brain = FlowNeuroEngine.getSavedBrainSnapshot()
+            val persona = FlowNeuroEngine.getPersona(brain)
+            val picked = FlowNeuroEngine.pickKeys(brain)
+            val clusters = runCatching { FlowNeuroEngine.interestClusters(brain) }.getOrDefault(emptyList())
+            val engine = EngineDetails.of(brain)
             SharedTasteDetails(
+                personaTitle = R.text(persona.titleRes),
+                personaDescription = R.text(persona.descriptionRes),
+                personaIcon = persona.icon,
+                maturity = (brain.totalInteractions / TASTE_MATURE_INTERACTIONS).coerceIn(0f, 1f),
+                profile = traits(brain.globalVector),
+                now = traits(brain.timeVectors[TimeBucket.current()] ?: ContentVector()),
+                picks =
+                    tastePicks(brain, FlowNeuroEngine.pickKeysByLabel(brain))
+                        .map { SharedTasteTopic(it.id, it.label, it.evidence) },
+                groups =
+                    tasteGroups(brain, clusters, picked, FlowNeuroEngine::specificity, TASTE_GROUP_COUNT).map { group ->
+                        SharedTasteGroup(
+                            group.id, group.label, group.share, group.evidence,
+                            group.members.map { SharedTasteTopic(it.id, it.label, it.evidence) },
+                        )
+                    },
                 channelsFavoured =
                     brain.channelScores.entries
-                        .filter { it.key !in brain.blockedChannels }
+                        .filter { it.key !in brain.blockedChannels && it.key !in blockedChannelIds }
                         .sortedByDescending { it.value }
                         .take(TASTE_CHANNEL_COUNT)
                         .map { SharedTasteChannel(it.key, "", it.value) },
-                interactions = brain.totalInteractions,
-                topics = brain.interests.topics.size,
-                channels = brain.channelScores.size,
-                history = brain.watchHistoryMap.size,
-                feedMemory = brain.feedHistory.size,
-                suppressed = brain.suppressedVideoIds.size + brain.suppressedChannels.size,
-                shortsSeen = brain.seenShortsHistory.size,
-                recentQueries = brain.recentQueryTokens.takeLast(5).reversed().map { it.joinToString(" ") },
+                interactions = engine.interactions,
+                topics = engine.topics,
+                channels = engine.channels,
+                history = engine.history,
+                feedMemory = engine.feedMemory,
+                suppressed = engine.suppressed,
+                shortsSeen = engine.shortsSeen,
+                recentQueries = engine.recentQueries,
+                starterSearches = engine.starters,
             )
         }
+
+    /** The searches Discover channels offers: your picks, then what you watch most. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun channelSearches(): List<String> =
+        lock.withLock {
+            val brain = FlowNeuroEngine.getBrainSnapshot()
+            (brain.preferredTopics + brain.globalVector.topics.entries.sortedByDescending { it.value }.map { it.key })
+                .filterNot { it in brain.blockedTopics || FlowNeuroEngine.specificity(it) < QUICK_SEARCH_MIN_SPECIFICITY }
+                .distinct()
+                .take(QUICK_SEARCH_COUNT)
+        }
+
+    /** The radar's five traits in Android's order: pacing, complexity, duration, live, breadth. */
+    private fun traits(vector: ContentVector): List<Float> =
+        listOf(
+            vector.pacing.toFloat(),
+            vector.complexity.toFloat(),
+            vector.duration.toFloat(),
+            vector.isLive.toFloat(),
+            (vector.topics.size / TASTE_BREADTH_TOPICS).coerceIn(0f, 1f),
+        )
 
     /** The categories of topics the Interests page offers. */
     val topicCatalog: List<SharedTopicCategory> =
@@ -235,7 +291,21 @@ class SharedRevision internal constructor(
 /** A channel in Your taste; [name] is empty when only the id is known. [score] is from 0 to 1. */
 class SharedTasteChannel(val id: String, val name: String, val score: Double)
 
+/** A learned interest or a pick; [evidence] counts the watches, likes and searches behind it. */
+class SharedTasteTopic(val id: String, val label: String, val evidence: Int)
+
+/** Interests that go together; [share] is its weight against the strongest group, 0..1. */
+class SharedTasteGroup(val id: String, val label: String, val share: Float, val evidence: Int, val members: List<SharedTasteTopic>)
+
 class SharedTasteDetails(
+    val personaTitle: String,
+    val personaDescription: String,
+    val personaIcon: String,
+    val maturity: Float,
+    val profile: List<Float>,
+    val now: List<Float>,
+    val picks: List<SharedTasteTopic>,
+    val groups: List<SharedTasteGroup>,
     val channelsFavoured: List<SharedTasteChannel>,
     val interactions: Int,
     val topics: Int,
@@ -245,6 +315,7 @@ class SharedTasteDetails(
     val suppressed: Int,
     val shortsSeen: Int,
     val recentQueries: List<String>,
+    val starterSearches: List<String>,
 )
 
 class SharedTopicPreferences(val interests: List<String>, val blocked: List<String>)
