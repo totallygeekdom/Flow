@@ -48,8 +48,6 @@ struct SettingsView: View {
                 detail(SettingsPage.named(pageID)).id(pageID)
                     .navigationDestination(for: String.self) { subpage(SettingsPage.named($0)) }
             }
-            // Photographs the page you leave, to show underneath while you swipe back to it.
-            .background { PageCamera().ignoresSafeArea(.container, edges: .top) }
         }
         .environment(navigation)
         .backGesture(navigation)
@@ -93,12 +91,7 @@ struct SettingsView: View {
         pageID = page.parent ?? page.id
         navigation.path = NavigationPath()
         guard page.parent != nil else { return }
-        // Jumping from search: the screen isn't showing the parent page yet, so a picture
-        // taken now would be the wrong one to reveal on the way back.
-        let camera = navigation.capturePage
-        navigation.capturePage = nil
         navigation.path.append(page.id)
-        navigation.capturePage = camera
     }
 
     /// A page opened from a row on another page. Its Back button is ours rather than the stack's,
