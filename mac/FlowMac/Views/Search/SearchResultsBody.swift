@@ -256,7 +256,6 @@ private struct SearchStripView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Divider()
             if let title = strip.kind == .shorts ? "Shorts" : strip.title {
                 Text(title).font(.title3.weight(.semibold))
             }
@@ -265,8 +264,8 @@ private struct SearchStripView: View {
             case .videos: videos
             case .posts: posts
             }
-            Divider()
         }
+        .padding(.vertical, 8)
     }
 
     private var shorts: some View {

@@ -57,7 +57,7 @@ struct HomeOfflineView: View {
         } description: {
             Text(message)
         } actions: {
-            Button("Retry", action: retry)
+            Button("Retry", action: retry).emptyStateButton()
         }
     }
 }

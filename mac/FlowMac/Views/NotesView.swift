@@ -69,7 +69,6 @@ struct NotesView: View {
                         .opacity(listShows ? 1 : 0)
                         .disabled(!listShows)
                         .accessibilityHidden(!listShows)
-                    if twoPane { Divider() }
                     if let open {
                         detail(open)
                     } else if twoPane {
@@ -354,8 +353,11 @@ struct NotesView: View {
                     reordering = true
                 }
             }
-            .padding(10)
-            .background(.bar)
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .glassEffect()
+            .padding(12)
         } else if !deleted.isEmpty {
             HStack {
                 Text(deleted.count == 1 ? "1 note deleted" : "\(deleted.count) notes deleted")

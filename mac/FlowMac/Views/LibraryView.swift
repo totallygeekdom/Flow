@@ -336,23 +336,7 @@ struct PlaylistsView: View {
         let owned = ownership == .saved ? []
             : order.sorted(library.data.userPlaylists.filter { $0.name != LibraryData.savedShortsName })
         let saved = ownership == .owned ? [] : order.sorted(library.data.savedPlaylists)
-        VStack(spacing: 0) {
-            HStack {
-                Picker("Show", selection: $ownership) {
-                    ForEach(Ownership.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .controlSize(.large)
-                .labelsHidden()
-                .fixedSize()
-                Picker("Sort", selection: $library.listOrder) {
-                    ForEach(PlaylistListOrder.allCases) { Text(title(of: $0)).tag($0) }
-                }
-                .fixedSize()
-                .help(order == .custom ? "Drag playlists in the list to reorder them" : "Sort playlists")
-                Spacer()
-            }
-            .padding()
+        Group {
             if owned.isEmpty && saved.isEmpty {
                 ContentUnavailableView("No playlists found", systemImage: "list.and.film")
                     .frame(maxHeight: .infinity)
@@ -399,6 +383,25 @@ struct PlaylistsView: View {
                     .padding([.horizontal, .bottom])
                 }
             }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .topBar {
+            HStack {
+                Picker("Show", selection: $ownership) {
+                    ForEach(Ownership.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .controlSize(.large)
+                .labelsHidden()
+                .fixedSize()
+                FilterMenu(title: order == .custom ? "Drag playlists in the list to reorder them" : "Sort playlists",
+                           current: title(of: order), selection: $library.listOrder) {
+                    ForEach(PlaylistListOrder.allCases) { Text(title(of: $0)).tag($0) }
+                }
+                Spacer()
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
         }
         .navigationTitle("Playlists")
         .toolbar {
@@ -451,7 +454,7 @@ struct PlaylistsView: View {
             }
         }
         .padding(10)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+        .panelSurface()
     }
 
     @ViewBuilder

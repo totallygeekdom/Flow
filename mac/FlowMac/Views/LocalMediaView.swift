@@ -56,17 +56,17 @@ struct LocalMediaView: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    filterBar(state)
-                    Divider()
-                    if twoPane {
-                        HStack(spacing: 0) {
-                            ScrollView { folderList(state).padding() }.frame(width: 320)
-                            Divider()
-                            content(state, showsFolders: false)
+                    Group {
+                        if twoPane {
+                            HStack(spacing: 0) {
+                                ScrollView { folderList(state).padding() }.frame(width: 320)
+                                content(state, showsFolders: false)
+                            }
+                        } else {
+                            content(state, showsFolders: state.listsFolders)
                         }
-                    } else {
-                        content(state, showsFolders: state.listsFolders)
                     }
+                    .topBar { filterBar(state) }
                     if selecting { selectionBar(state) }
                 }
             }
@@ -126,6 +126,13 @@ struct LocalMediaView: View {
         }
     }
 
+    private static let sorts = [("DATE_ADDED", "Date added"), ("NAME", "Name"), ("LENGTH", "Length"),
+                                ("SIZE", "Size"), ("RECENTLY_PLAYED", "Recently played")]
+    private static let lengths = [("ANY", "Any length"), ("SHORT", "Under 4 minutes"),
+                                  ("MEDIUM", "4 to 20 minutes"), ("LONG", "Over 20 minutes")]
+    private static let qualities = [("ANY", "Any quality"), ("SD", "SD"), ("HD", "HD"),
+                                    ("FULL_HD", "Full HD"), ("UHD", "4K")]
+
     private func filterBar(_ state: LocalState) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 10) {
@@ -135,30 +142,20 @@ struct LocalMediaView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                Picker("Sort", selection: $sort) {
-                    Text("Date added").tag("DATE_ADDED")
-                    Text("Name").tag("NAME")
-                    Text("Length").tag("LENGTH")
-                    Text("Size").tag("SIZE")
-                    Text("Recently played").tag("RECENTLY_PLAYED")
+                FilterMenu(title: "Sort", current: Self.sorts.first { $0.0 == sort }?.1 ?? "Sort", selection: $sort) {
+                    ForEach(Self.sorts, id: \.0) { Text($0.1).tag($0.0) }
                 }
-                Picker("Length", selection: $length) {
-                    Text("Any length").tag("ANY")
-                    Text("Under 4 minutes").tag("SHORT")
-                    Text("4 to 20 minutes").tag("MEDIUM")
-                    Text("Over 20 minutes").tag("LONG")
+                FilterMenu(title: "Length", current: Self.lengths.first { $0.0 == length }?.1 ?? "Length",
+                           selection: $length) {
+                    ForEach(Self.lengths, id: \.0) { Text($0.1).tag($0.0) }
                 }
-                Picker("Quality", selection: $quality) {
-                    Text("Any quality").tag("ANY")
-                    Text("SD").tag("SD")
-                    Text("HD").tag("HD")
-                    Text("Full HD").tag("FULL_HD")
-                    Text("4K").tag("UHD")
+                FilterMenu(title: "Quality", current: Self.qualities.first { $0.0 == quality }?.1 ?? "Quality",
+                           selection: $quality) {
+                    ForEach(Self.qualities, id: \.0) { Text($0.1).tag($0.0) }
                 }
-                Toggle("Portrait", isOn: $portraitOnly)
-                Toggle("Unwatched", isOn: $unwatchedOnly)
+                FlowChip("Portrait", isSelected: portraitOnly) { portraitOnly.toggle() }
+                FlowChip("Unwatched", isSelected: unwatchedOnly) { unwatchedOnly.toggle() }
             }
-            .toggleStyle(.button)
             .fixedSize()
             .clickable()
             .padding(.horizontal)

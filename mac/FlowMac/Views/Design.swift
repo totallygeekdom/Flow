@@ -89,6 +89,42 @@ extension View {
     }
 }
 
+extension View {
+    /// The button under an empty or failed page.
+    func emptyStateButton() -> some View {
+        buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .clickable()
+    }
+}
+
+/// A choice shown as a glass capsule that opens a menu, in place of a grey pop-up button. The
+/// capsule reads `current`; `title` is its tooltip.
+struct FilterMenu<Value: Hashable, Options: View>: View {
+    let title: String
+    let current: String
+    @Binding var selection: Value
+    @ViewBuilder let options: Options
+
+    var body: some View {
+        Menu {
+            Picker(title, selection: $selection) { options }
+                .pickerStyle(.inline)
+                .labelsHidden()
+        } label: {
+            HStack(spacing: 5) {
+                Text(current)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .pillLabel()
+        }
+        .glassPill()
+        .tooltip(title)
+        .clickable()
+    }
+}
+
 /// A capsule of Liquid Glass that picks a filter; the chosen one is filled with the accent colour.
 struct FlowChip: View {
     let title: String

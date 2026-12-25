@@ -116,7 +116,6 @@ struct ChannelAboutView: View {
                 Text(header.about).selectableText().fixedSize(horizontal: false, vertical: true)
             }
             if !header.links.isEmpty {
-                Divider()
                 Text("Links").font(.headline)
                 ForEach(Array(header.links.enumerated()), id: \.offset) { _, link in
                     if let url = link.url {
@@ -140,7 +139,6 @@ struct ChannelAboutView: View {
                 }
             }
             if !facts.isEmpty {
-                Divider()
                 Text("More info").font(.headline)
                 ForEach(facts, id: \.icon) { fact in
                     HStack(spacing: 14) {

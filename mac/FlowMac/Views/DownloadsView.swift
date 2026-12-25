@@ -142,12 +142,17 @@ struct DownloadsView: View {
         .searchable(text: $search, prompt: "Search downloads")
         .navigationTitle("Downloads")
         .toolbar {
-            Picker("Sort", selection: $sort) {
-                Text("Newest first").tag("NEWEST")
-                Text("Oldest first").tag("OLDEST")
-                Text("Largest first").tag("LARGEST")
-                Text("Title").tag("TITLE")
-                Text("Channel").tag("CHANNEL")
+            Menu {
+                Picker("Sort", selection: $sort) {
+                    Text("Newest first").tag("NEWEST")
+                    Text("Oldest first").tag("OLDEST")
+                    Text("Largest first").tag("LARGEST")
+                    Text("Title").tag("TITLE")
+                    Text("Channel").tag("CHANNEL")
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label("Sort downloads", systemImage: "arrow.up.arrow.down")
             }
             .help("Sort downloads")
             IconButton("Select all downloads", systemImage: "checklist") {
