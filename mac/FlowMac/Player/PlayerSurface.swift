@@ -64,7 +64,10 @@ final class PlayerLayerView: NSView {
         settling = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled, let self, let window = self.window else { return }
-            self.onVisibilityChange?(window.occlusionState.contains(.visible))
+            // macOS also calls a window unseen while it animates into full screen or to a new
+            // size. That isn't leaving: Android only floats the video when you leave the app.
+            let left = window.isMiniaturized || NSApp.isHidden || !NSApp.isActive
+            self.onVisibilityChange?(window.occlusionState.contains(.visible) || !left)
         }
     }
 

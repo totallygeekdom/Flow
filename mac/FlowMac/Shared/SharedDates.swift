@@ -43,7 +43,7 @@ enum DateFormatChoice: String, CaseIterable {
     }
 }
 
-extension Video {
+extension FlowCore.Video {
     /// The upload date as Settings > Appearance > Date & Time Display asks for it.
     func dateText(_ context: DateContext) -> String? {
         let relative = publishedText(relative: true)

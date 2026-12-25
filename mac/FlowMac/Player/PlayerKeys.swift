@@ -6,10 +6,14 @@ import FlowCore
 /// is showing: Space or K plays and pauses (held, it plays faster), J L and ← → skip, ↑ ↓ volume,
 /// 0–9 jump, F full screen, Esc leaves it, C captions, ⇧N ⇧P next and previous, ⇧. ⇧, speed.
 /// Save frame and Tab to related videos aren't here.
+///
+/// The mini player takes Space and K only. Android's takes none, but on a Mac the video
+/// still in the corner is the one you'd expect Space to pause.
 struct PlayerKeys: NSViewRepresentable {
     let controller: PlayerController
     let appState: AppState
-    let videoID: String
+    /// The video whose page this is; nil for the mini player.
+    let videoID: String?
 
     func makeNSView(context: Context) -> KeyView {
         KeyView()
@@ -28,7 +32,7 @@ struct PlayerKeys: NSViewRepresentable {
     final class KeyView: NSView {
         var controller: PlayerController?
         var appState: AppState?
-        var videoID = ""
+        var videoID: String?
 
         private var monitor: Any?
         /// The held Space or K: nil when up, then whether holding it sped the video up.
@@ -66,11 +70,13 @@ struct PlayerKeys: NSViewRepresentable {
                 return true
             }
             guard let window, event.window === window, window.attachedSheet == nil, !isHiddenOrHasHiddenAncestor,
-                  !AppLock.shared.locked, controller.requestedID == videoID,
+                  !AppLock.shared.locked,
+                  videoID == nil ? controller.showsMiniPlayer : controller.requestedID == videoID,
                   event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
                   (window.firstResponder as? NSTextView)?.isEditable != true else { return false }
             let shift = event.modifierFlags.contains(.shift)
             let typed = event.charactersIgnoringModifiers?.lowercased() ?? ""
+            if videoID == nil, shift || (event.keyCode != 49 && typed != "k") { return false }
 
             switch event.keyCode {
             case 49:  // Space
@@ -80,8 +86,8 @@ struct PlayerKeys: NSViewRepresentable {
             case 126: controller.volume = min(1, controller.volume + 0.05)
             case 125: controller.volume = max(0, controller.volume - 0.05)
             case 53:  // Escape
-                if window.styleMask.contains(.fullScreen) {
-                    window.toggleFullScreen(nil)
+                if appState?.isVideoFullscreen == true {
+                    appState?.setVideoFullscreen(false)
                 } else if appState?.isTheaterMode == true {
                     appState?.isTheaterMode = false
                 } else {
@@ -101,7 +107,7 @@ struct PlayerKeys: NSViewRepresentable {
                     case "k": return hold(event)
                     case "j": controller.skipBack()
                     case "l": controller.skipForward()
-                    case "f": if !event.isARepeat { window.toggleFullScreen(nil) }
+                    case "f": if !event.isARepeat, let appState { appState.setVideoFullscreen(!appState.isVideoFullscreen) }
                     case "c": if !event.isARepeat { toggleCaptions() }
                     default:
                         guard let tenth = Int(typed), (0...9).contains(tenth), controller.duration > 0 else { return false }

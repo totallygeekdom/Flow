@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import FlowCore
 import UniformTypeIdentifiers
@@ -5,22 +6,51 @@ import UniformTypeIdentifiers
 extension SettingsPage {
     static let backup = SettingsPage(
         id: "backup", title: "Backup & restore", symbol: "externaldrive",
-        settings: [BackupSettingsView.importBackup]
+        settings: [
+            BackupSettingsView.masterBackup, BackupSettingsView.appDataBackup, BackupSettingsView.engineBackup,
+            BackupSettingsView.importBackup, BackupSettingsView.frequency, BackupSettingsView.backupType,
+            BackupSettingsView.folder, BackupSettingsView.lastRun,
+        ]
     ) { BackupSettingsView() }
 }
 
-/// Settings > Backup & restore: bring in a backup from Flow on Android, or undo the last one.
+/// Settings > Backup & restore: save a backup, bring one in from Flow on Android, or back up on a schedule.
 struct BackupSettingsView: View {
     static let importBackup = SettingInfo("Import from Android", keywords: ["master backup", "restore", "undo"])
+    static let masterBackup = SettingInfo("Master Backup", "App data and the video engine in one file", keywords: ["export", "save"])
+    static let appDataBackup = SettingInfo(
+        "App Data Backup", "Your subscriptions, watch history, playlists, and settings", keywords: ["export", "json"])
+    static let engineBackup = SettingInfo(
+        "Engine Profile", "What the recommendations have learned about you", keywords: ["export", "brain", "taste"])
+    static let frequency = SettingInfo("Schedule", keywords: ["automatic", "daily", "weekly", "monthly"])
+    static let backupType = SettingInfo("Backup Type", keywords: ["automatic"])
+    static let folder = SettingInfo("Backup Folder", keywords: ["automatic"])
+    static let lastRun = SettingInfo("Last Backup", keywords: ["automatic", "back up now"])
 
     @Environment(LibraryModel.self) private var library
     @Environment(PlayerController.self) private var playerController
     @State private var importer = BackupImporter()
     @State private var choosingFile = false
     @State private var confirmingUndo = false
+    @AppStorage("autoBackupFrequency") private var schedule = "NONE"
+    @AppStorage("autoBackupType") private var type = BackupKind.appData.rawValue
+    @AppStorage("autoBackupFolder") private var folderBookmark: Data?
+    @AppStorage("autoBackupLastRun") private var lastBackup = 0.0
+    @State private var isBackingUp = false
+    @State private var exportError: String?
 
     var body: some View {
         Form {
+            Section {
+                exportRow(Self.masterBackup, .master)
+                exportRow(Self.appDataBackup, .appData)
+                exportRow(Self.engineBackup, .engine)
+            } header: {
+                Text("Export")
+            } footer: {
+                Text("Your phone restores these in Flow's settings. It takes past searches, blocked channels and what the recommendations learned from the file, replacing its own. Downloads stay on this Mac, and saved YouTube playlists go without their video lists.")
+                    .foregroundStyle(.secondary)
+            }
             Section {
                 LabeledContent {
                     Button("Choose Backup…") { choosingFile = true }
@@ -29,8 +59,10 @@ struct BackupSettingsView: View {
                     SettingLabel(Self.importBackup)
                 }
                 .id(Self.importBackup.title)
+            } header: {
+                Text("Import")
             } footer: {
-                Text("On your phone, make a master backup in Flow's settings and copy the zip to this Mac. You choose what to import before anything changes.")
+                Text("On your phone, make a master backup in Flow's settings and copy the file to this Mac. You choose what to import before anything changes.")
                     .foregroundStyle(.secondary)
             }
             if let undoable = importer.undoable {
@@ -38,8 +70,9 @@ struct BackupSettingsView: View {
                 Button("Undo Last Import…", role: .destructive) { confirmingUndo = true }
                     .disabled(importer.isWorking)
             }
+            automaticBackups
         }
-        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.zip]) { result in
+        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.zip, .json]) { result in
             switch result {
             case .success(let url): Task { await importer.open(url) }
             case .failure(let error): importer.errorMessage = error.localizedDescription
@@ -47,6 +80,9 @@ struct BackupSettingsView: View {
         }
         .sheet(item: $importer.opened) { opened in
             BackupImportSheet(importer: importer, opened: opened)
+        }
+        .alert("Backup failed", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {} message: {
+            Text(exportError ?? "")
         }
         .confirmationDialog("Undo the last import?", isPresented: $confirmingUndo, presenting: importer.undoable) { _ in
             Button("Undo Import", role: .destructive) {
@@ -61,13 +97,90 @@ struct BackupSettingsView: View {
         }
     }
 
+    private func exportRow(_ info: SettingInfo, _ kind: BackupKind) -> some View {
+        LabeledContent {
+            Button("Export…") { export(kind) }
+                .disabled(isBackingUp)
+        } label: {
+            SettingLabel(info)
+        }
+        .id(info.title)
+    }
+
+    private var automaticBackups: some View {
+        Section {
+            SettingPicker(Self.frequency, selection: $schedule) {
+                Text("None").tag("NONE")
+                Text("Daily").tag("DAILY")
+                Text("Weekly").tag("WEEKLY")
+                Text("Monthly").tag("MONTHLY")
+            }
+            SettingPicker(Self.backupType, selection: $type) {
+                Text("App Data").tag(BackupKind.appData.rawValue)
+                Text("Engine Profile").tag(BackupKind.engine.rawValue)
+                Text("Master Backup").tag(BackupKind.master.rawValue)
+            }
+            LabeledContent {
+                Text(folderBookmark.flatMap { AutoBackup.folder(from: $0) }?.lastPathComponent ?? "No folder selected")
+                Button("Pick Folder…") { pickFolder() }
+            } label: {
+                SettingLabel(Self.folder)
+            }
+            .id(Self.folder.title)
+            LabeledContent {
+                Text(lastBackup > 0
+                    ? Date(timeIntervalSince1970: lastBackup).formatted(date: .abbreviated, time: .shortened)
+                    : "No backup yet")
+                Button("Back Up Now") { backUpNow() }
+                    .disabled(folderBookmark == nil || isBackingUp)
+            } label: {
+                SettingLabel(Self.lastRun)
+            }
+            .id(Self.lastRun.title)
+        } header: {
+            Text("Automated Backups")
+        } footer: {
+            Text("Each backup replaces the previous one in the folder. A scheduled one is made while Flow is open.")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func export(_ kind: BackupKind) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = kind.fileName(at: .now)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        work { try await BackupExporter.data(kind, library: library.data).write(to: url, options: .atomic) }
+    }
+
+    private func pickFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.prompt = "Choose"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        work { try AutoBackup.choose(url) }
+    }
+
+    private func backUpNow() {
+        work { try await AutoBackup.run(library.data) }
+    }
+
+    private func work(_ job: @escaping @MainActor () async throws -> Void) {
+        isBackingUp = true
+        Task {
+            do { try await job() } catch { exportError = error.localizedDescription }
+            isBackingUp = false
+        }
+    }
+
     private func errorShown(when active: Bool) -> Binding<Bool> {
         Binding(get: { active && importer.errorMessage != nil }, set: { if !$0 { importer.errorMessage = nil } })
     }
 }
 
 /// Lets you pick what to import, then says what happened.
-private struct BackupImportSheet: View {
+struct BackupImportSheet: View {
     @Environment(LibraryModel.self) private var library
     @Environment(PlayerController.self) private var playerController
     @Environment(\.dismiss) private var dismiss

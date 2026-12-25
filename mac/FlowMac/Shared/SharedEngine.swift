@@ -52,13 +52,13 @@ enum SharedEngine {
     }
 
     /// YouTube refused to serve this stream, so the next player request asks a different client.
-    static func moreRelated(_ continuation: String) async throws -> (videos: [CoreVideo], continuation: String?, shelves: [RelatedShelf]) {
+    static func moreRelated(_ continuation: String) async throws -> (videos: [CoreVideo], continuation: String?, shelves: [FlowCore.RelatedShelf]) {
         let page = try await FlowYouTube.shared.moreRelated(continuation: continuation)
         return (page.videos.map(video(from:)), page.continuation, page.shelves.map(shelf(from:)))
     }
 
-    private static func shelf(from shared: SharedRelatedShelf) -> RelatedShelf {
-        let content: RelatedShelf.Content = shared.playlist.map { list in
+    private static func shelf(from shared: SharedRelatedShelf) -> FlowCore.RelatedShelf {
+        let content: FlowCore.RelatedShelf.Content = shared.playlist.map { list in
             .playlist(CorePlaylist(
                 id: list.id,
                 title: list.title,

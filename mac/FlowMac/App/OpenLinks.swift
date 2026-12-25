@@ -39,6 +39,7 @@ final class LinkOpener: NSObject {
                 NSSound.beep()
                 return
             }
+            appState.setVideoFullscreen(false)
             // Android's "Shared links": offer choices first, so what's playing isn't lost.
             if case .video(let id, false) = submission, asks {
                 appState.sharedLink = (try? await SharedEngine.player(videoId: id))?.video

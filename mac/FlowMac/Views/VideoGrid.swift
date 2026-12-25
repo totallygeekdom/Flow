@@ -55,30 +55,34 @@ struct VideoGridCell: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            NavigationLink(value: video) {
-                if asRow {
-                    VideoRow(video: video, badge: badge).frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    VideoCard(video: video, badge: badge, reason: reason)
+            // As on Android, a list row has no rating buttons, only the watched mark at its end.
+            HStack(alignment: .top) {
+                NavigationLink(value: video) {
+                    if asRow {
+                        VideoRow(video: video, badge: badge).frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        VideoCard(video: video, badge: badge, reason: reason)
+                    }
                 }
-            }
-            .buttonStyle(.plain)
-            .simultaneousGesture(TapGesture().onEnded {
-                if let seconds = preview?.openAt(video.id) { playerController.previewHandoff = (video.id, seconds) }
-            })
-            .overlay(alignment: .top) {
-                if let preview, preview.activeID == video.id, preview.showsVideo {
-                    // Over the thumbnail only; clicks outside the controls still open the video.
-                    Color.clear
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .allowsHitTesting(false)
-                        .overlay { HomePreviewControls(preview: preview, touches: previewTouches) }
+                .buttonStyle(.plain)
+                .simultaneousGesture(TapGesture().onEnded {
+                    if let seconds = preview?.openAt(video.id) { playerController.previewHandoff = (video.id, seconds) }
+                })
+                .overlay(alignment: .top) {
+                    if let preview, preview.activeID == video.id, preview.showsVideo {
+                        // Over the thumbnail only; clicks outside the controls still open the video.
+                        Color.clear
+                            .aspectRatio(16 / 9, contentMode: .fit)
+                            .allowsHitTesting(false)
+                            .overlay { HomePreviewControls(preview: preview, touches: previewTouches) }
+                    }
                 }
+                .onContinuousHover { _ in
+                    if preview?.activeID == video.id { previewTouches += 1 }
+                }
+                if asRow { RowWatchedButton(video: video) }
             }
-            .onContinuousHover { _ in
-                if preview?.activeID == video.id { previewTouches += 1 }
-            }
-            CardFeedback(video: video)
+            if !asRow { CardFeedback(video: video) }
         }
         .contextMenu { VideoMenuItems(video: video) }
     }
@@ -103,20 +107,43 @@ private struct CardFeedback: View {
                         Label("Not interested", systemImage: "hand.thumbsdown").frame(maxWidth: .infinity)
                     }
                 }
-                if showWatched {
-                    let watched = library.data.isWatched(video.id)
-                    Button { library.menuSetWatched(true, video: video) } label: {
-                        Image(systemName: watched ? "eye.fill" : "eye")
-                    }
-                    .disabled(watched)
-                    .help("Mark watched")
-                }
+                if showWatched { WatchedButton(video: video) }
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.capsule)
             .controlSize(.small)
             .lineLimit(1)
             .clickable()
+        }
+    }
+}
+
+/// Android's eye: marks a video watched. It can't be undone from here.
+private struct WatchedButton: View {
+    let video: Video
+    @Environment(LibraryModel.self) private var library
+
+    var body: some View {
+        let watched = library.data.isWatched(video.id)
+        Button { library.menuSetWatched(true, video: video) } label: {
+            Image(systemName: watched ? "eye.fill" : "eye")
+        }
+        .disabled(watched)
+        .tooltip("Mark watched")
+    }
+}
+
+/// The eye at the end of a list row, when Settings turns it on.
+private struct RowWatchedButton: View {
+    let video: Video
+    @AppStorage("videoCardMarkWatchedEnabled") private var showWatched = false
+
+    var body: some View {
+        if showWatched {
+            WatchedButton(video: video)
+                .buttonStyle(.borderless)
+                .clickable()
+                .padding(.top, 8)
         }
     }
 }
@@ -156,7 +183,7 @@ struct VideoCard: View {
 
     var body: some View {
         let deArrow = deArrow
-        _ = (dateMode, dateFormat, listsDateMode)
+        let _ = (dateMode, dateFormat, listsDateMode)
         let badged = dearrowBadge && (deArrow?.title != nil
             || (deArrow?.isDeArrowImage == true && shownImage == deArrow?.imageURL))
         VStack(alignment: .leading, spacing: 8) {

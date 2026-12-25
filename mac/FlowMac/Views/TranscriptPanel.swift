@@ -119,7 +119,7 @@ struct TranscriptPanel: View {
             .overlay(alignment: .bottom) {
                 if !following, query.isEmpty, active != nil {
                     Button("Sync to video", systemImage: "arrow.down.to.line") { following = true }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .clickable()
                         .help("Follow the video again")
                         .padding(8)

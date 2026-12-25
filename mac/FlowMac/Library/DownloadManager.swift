@@ -231,7 +231,7 @@ final class DownloadManager {
         return { [weak self] in
             guard let self else { return }
             for file in moved { try? FileManager.default.moveItem(at: file.to, to: file.from) }
-            items.append(contentsOf: gone.filter { item in !items.contains { $0.id == item.id } })
+            items.append(contentsOf: gone.filter { item in !self.items.contains { $0.id == item.id } })
             items.sort { $0.date > $1.date }
             for index in collections.indices {
                 collections[index].excluded.subtract(excluded[collections[index].id] ?? [])

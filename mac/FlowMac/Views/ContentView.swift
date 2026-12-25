@@ -20,10 +20,11 @@ struct ContentView: View {
 
         NavigationSplitView(columnVisibility: Binding(
             // Theater mode hides the sidebar on top of whatever you chose; leaving it restores your choice.
-            get: { appState.isTheaterMode ? .detailOnly : sidebarVisibility },
+            get: { appState.isTheaterMode || appState.isVideoFullscreen ? .detailOnly : sidebarVisibility },
             set: { newValue in
-                if appState.isTheaterMode {
+                if appState.isTheaterMode || appState.isVideoFullscreen {
                     if newValue != .detailOnly {
+                        appState.setVideoFullscreen(false)
                         appState.isTheaterMode = false
                         sidebarVisibility = newValue
                     }
@@ -206,6 +207,9 @@ struct ContentView: View {
         }
         // Two-finger swipe right and the mouse back button go back a page.
         .backGesture(appState)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in
+            appState.windowLeftFullscreen()
+        }
     }
 }
 

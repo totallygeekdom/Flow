@@ -160,6 +160,15 @@ object SharedNeuro {
     val topicCatalog: List<SharedTopicCategory> =
         NeuroTopicCatalog.TOPIC_CATEGORIES.map { SharedTopicCategory(it.name, it.topics) }
 
+    /** Whether Android would open its first-run setup: nothing picked and hardly anything learned yet. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun needsOnboarding(): Boolean = lock.withLock { FlowNeuroEngine.needsOnboarding() }
+
+    /** The end of first-run setup. [topics] are in the order picked, which decides their weight. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun completeOnboarding(topics: List<String>): Unit =
+        lock.withLock { FlowNeuroEngine.completeOnboarding(requireContext(), LinkedHashSet(topics)) }
+
     @Throws(Throwable::class, CancellationException::class)
     suspend fun totalInteractions(): Int = lock.withLock { FlowNeuroEngine.getBrainSnapshot().totalInteractions }
 

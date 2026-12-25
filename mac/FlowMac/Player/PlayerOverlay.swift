@@ -181,7 +181,11 @@ struct PlayerOverlay: View {
                        systemImage: appState.isTheaterMode ? "rectangle.inset.filled.and.person.filled" : "rectangle.inset.filled") {
                 appState.isTheaterMode.toggle()
             }
-            IconButton("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right") { toggleFullScreen() }
+            IconButton(appState.isVideoFullscreen ? "Exit Full Screen" : "Full Screen",
+                       systemImage: appState.isVideoFullscreen ? "arrow.down.right.and.arrow.up.left"
+                           : "arrow.up.left.and.arrow.down.right") {
+                appState.setVideoFullscreen(!appState.isVideoFullscreen)
+            }
         }
         .font(.system(size: 13, weight: .medium))
         .pill()
@@ -676,10 +680,6 @@ struct PlayerOverlay: View {
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }
-    }
-
-    private func toggleFullScreen() {
-        NSApp.keyWindow?.toggleFullScreen(nil)
     }
 
     private func volumeIcon(_ volume: Float) -> String {
