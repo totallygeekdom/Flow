@@ -895,16 +895,14 @@ extension View {
     }
 }
 
-/// In full screen the pop-up's own window, arrow and all, takes the dark, see-through look of
-/// the More menu beside it instead of the pale popover material.
+/// In full screen the pop-up, arrow and all, is see-through like the More menu beside it. The
+/// window itself is dark there, which the pop-up takes on.
 private struct MenuGlass: ViewModifier {
     let on: Bool
 
     func body(content: Content) -> some View {
         if on {
-            content
-                .presentationBackground(.ultraThinMaterial)
-                .preferredColorScheme(.dark)
+            content.presentationBackground(.ultraThinMaterial)
         } else {
             content
         }
