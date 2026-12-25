@@ -406,6 +406,7 @@ struct ListeningWindowView: View {
                     }
                 }
             }
+            if let video { videoItems(video) }
             if hasQueue, let video, let removal = library.removal(of: video, from: controller.queue.source) {
                 Button(removal.label, role: .destructive, action: removal.action)
             }
@@ -424,6 +425,32 @@ struct ListeningWindowView: View {
         .fixedSize()
         .tooltip("More")
         .popover(isPresented: $showsSleepTimer) { SleepTimerPanel() }
+    }
+
+    /// The rows of `VideoMenuItems` that make sense with no page to go to, plus the video page's
+    /// Dislike: Like has its own button only in the large size.
+    @ViewBuilder
+    private func videoItems(_ video: Video) -> some View {
+        Divider()
+        Menu("Save to Playlist") { SaveMenuItems(video: video) }
+        Button(library.isLiked(video) ? "Remove Like" : "Like") {
+            library.toggleLike(video, description: controller.info?.description)
+        }
+        Button(library.isDisliked(video) ? "Remove Dislike" : "Dislike") {
+            library.toggleDislike(video, description: controller.info?.description)
+        }
+        if !LocalMedia.isLocal(video.id) {
+            Button("I Want More Like This") { library.menuInterested(video) }
+            Button("Not Interested") { library.menuNotInterested(video) }
+            if let link = URL(string: "https://www.youtube.com/watch?v=\(video.id)") {
+                Divider()
+                ShareLink("Share…", item: VideoShare.text(for: video, link: link))
+                Button("Copy Video Link") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(link.absoluteString, forType: .string)
+                }
+            }
+        }
     }
 
     private var transport: some View {
@@ -668,6 +695,9 @@ private struct ListeningQueue: View {
         }
         Divider()
         Menu("Save to Playlist") { SaveMenuItems(video: row.video) }
+        if !LocalMedia.isLocal(row.video.id) {
+            Button("Not Interested") { library.menuNotInterested(row.video) }
+        }
     }
 }
 
