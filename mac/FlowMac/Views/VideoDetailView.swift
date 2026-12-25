@@ -69,6 +69,8 @@ struct VideoDetailView: View {
                 if appState.isVideoFullscreen {
                     player(openPanel: nil, openComments: nil)
                         .ignoresSafeArea()
+                        // SwiftUI's own hiding, below, leaves the strip on a pushed page.
+                        .background(HideWindowToolbar())
                 } else {
                     page(size: geometry.size)
                 }
@@ -770,6 +772,41 @@ struct VideoDetailView: View {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Takes the window's toolbar, and so the whole title bar strip in full screen, away while this
+/// is on the page, and puts it back when it goes, however full screen was left.
+private struct HideWindowToolbar: NSViewRepresentable {
+    func makeNSView(context: Context) -> Hider { Hider() }
+    func updateNSView(_ view: Hider, context: Context) { view.hide() }
+    static func dismantleNSView(_ view: Hider, coordinator: ()) { view.restore() }
+
+    final class Hider: NSView {
+        private weak var hiddenIn: NSWindow?
+        private var entered: NSObjectProtocol?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            hiddenIn = window
+            hide()
+            // AppKit shows the toolbar again as the window finishes going full screen.
+            entered = NotificationCenter.default.addObserver(
+                forName: NSWindow.didEnterFullScreenNotification, object: window, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.hide() }
+            }
+        }
+
+        func hide() { hiddenIn?.toolbar?.isVisible = false }
+
+        func restore() {
+            if let entered { NotificationCenter.default.removeObserver(entered) }
+            entered = nil
+            hiddenIn?.toolbar?.isVisible = true
+            hiddenIn = nil
         }
     }
 }
