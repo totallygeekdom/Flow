@@ -11,16 +11,17 @@ import FlowCore
 /// It's an AppKit window rather than a SwiftUI `Window` scene. macOS draws its window buttons,
 /// rounded corners and shadow; they sit where Apple's do because the window has an empty toolbar,
 /// and the "…" and glass capsule are a title bar accessory beside them so they take clicks. It
-/// has two sizes it snaps between when dragged, and grows downwards for the queue.
+/// has a small and an artwork layout it snaps between, at any width, and grows downwards for the
+/// queue.
 @MainActor
 final class ListeningWindow: NSObject, NSWindowDelegate {
     static let shared = ListeningWindow()
-    /// Apple Music's MiniPlayer at its narrowest, the same width in both sizes.
-    static let width: CGFloat = 320
+    /// One width for both layouts, dragged and remembered, from Apple Music's narrowest up.
+    static let minWidth: CGFloat = 320
+    static let maxWidth: CGFloat = 960
+    static let widthKey = "listeningWindowWidth"
     static let largeKey = "listeningWindowLarge"
     static let smallHeight: CGFloat = 154
-    /// The large size is the video's 16:9 picture.
-    static let largeHeight = width * 9 / 16
 
     /// The panel's contents, or the controls in its title bar, with the app's models in them;
     /// set once at launch.
@@ -64,6 +65,8 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         panel.onClose = { [weak self] in self?.close(player: player, appState: appState) }
         state.reset()
         state.progress = UserDefaults.standard.bool(forKey: Self.largeKey) ? 1 : 0
+        // Zero when nothing is saved yet, which is raised to the narrowest.
+        state.width = Self.clamped(UserDefaults.standard.double(forKey: Self.widthKey))
         hasFitted = false
         fill(panel, with: content)
         panel.makeKeyAndOrderFront(nil)
@@ -149,13 +152,28 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     /// into each other; letting go settles on the nearer one.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         guard let drag else { return sender.frame.size }
-        // Measured from where the drag began. The width is the same in both sizes, so only
-        // the height says which way it's going.
-        let moved = (frameSize.height - drag.size.height) / (Self.largeHeight - Self.smallHeight)
-        state.progress = min(max(drag.progress + moved, 0), 1)
+        // Measured from where the drag began.
+        let across = frameSize.width - drag.size.width
+        let down = frameSize.height - drag.size.height
+        let startHeight = Self.playerHeight(at: drag.progress, width: drag.size.width)
+        var width = Self.clamped(drag.size.width + across)
+        if drag.progress > 0.5, abs(across) >= 0.5 {
+            // A side or corner of the artwork: it grows and shrinks, always 16:9.
+            let along = down * 16 / 9
+            width = Self.clamped(drag.size.width + (abs(across) > abs(along) ? across : along))
+            state.progress = 1
+        } else {
+            // Otherwise the height picks the layout and the width stays with the pointer. Pulled
+            // past the artwork's own height, the artwork gets bigger.
+            let height = startHeight + down
+            if height > width * 9 / 16 { width = Self.clamped(height * 16 / 9) }
+            let artwork = width * 9 / 16
+            state.progress = min(max((height - Self.smallHeight) / (artwork - Self.smallHeight), 0), 1)
+        }
+        state.width = width
         // Whatever is open under the player keeps its height.
-        let below = drag.size.height - Self.playerHeight(at: drag.progress)
-        return NSSize(width: Self.width, height: Self.playerHeight(at: state.progress) + below)
+        let below = drag.size.height - startHeight
+        return NSSize(width: width, height: Self.playerHeight(at: state.progress, width: width) + below)
     }
 
     func windowWillStartLiveResize(_ notification: Notification) {
@@ -168,13 +186,16 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     func windowDidEndLiveResize(_ notification: Notification) {
         drag = nil
         state.isResizing = false
+        UserDefaults.standard.set(Double(state.width), forKey: Self.widthKey)
         setLarge(state.progress > 0.5)
     }
 
     /// The player part of the window, part way between small (0) and large (1).
-    static func playerHeight(at progress: CGFloat) -> CGFloat {
-        smallHeight + (largeHeight - smallHeight) * progress
+    static func playerHeight(at progress: CGFloat, width: CGFloat) -> CGFloat {
+        smallHeight + (width * 9 / 16 - smallHeight) * progress
     }
+
+    private static func clamped(_ width: CGFloat) -> CGFloat { min(max(width, minWidth), maxWidth) }
 
     /// Animates to one of the two sizes. Stepped here, once for each frame the screen draws, so
     /// the window and the layout move together.
@@ -184,7 +205,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         let from = state.progress
         let to: CGFloat = large ? 1 : 0
         guard from != to, let window, let view = window.contentView else { return }
-        let below = window.frame.height - Self.playerHeight(at: from)
+        let below = window.frame.height - Self.playerHeight(at: from, width: state.width)
         settle = (from, to, below, CACurrentMediaTime())
         let link = view.displayLink(target: self, selector: #selector(step(_:)))
         link.add(to: .main, forMode: .common)
@@ -196,7 +217,8 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         let t = CGFloat(min(max((link.targetTimestamp - settle.start) / 0.28, 0), 1))
         // Ease out: quick off the mark, gentle into place.
         state.progress = settle.from + (settle.to - settle.from) * (1 - pow(1 - t, 3))
-        setSize(NSSize(width: Self.width, height: Self.playerHeight(at: state.progress) + settle.below))
+        let height = Self.playerHeight(at: state.progress, width: state.width) + settle.below
+        setSize(NSSize(width: state.width, height: height))
         if t >= 1 { stopSettling() }
     }
 
@@ -232,7 +254,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     }
 
     private func makeWindow() -> PanelWindow {
-        let window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: Self.width, height: Self.smallHeight),
+        let window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: Self.minWidth, height: Self.smallHeight),
                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                  backing: .buffered, defer: false)
         window.delegate = self
@@ -292,6 +314,8 @@ final class ListeningPanelState {
     var showsVolume = false
     var showsSleepTimer = false
     var showsShare = false
+    /// The width of both layouts.
+    var width = ListeningWindow.minWidth
     /// 0 small, 1 large, in between while being resized.
     var progress: CGFloat = 0
     /// An edge is being dragged.
@@ -327,8 +351,8 @@ struct ListeningWindowView: View {
     private var hasQueue: Bool { controller.queue.isVisible }
     private var showsControls: Bool { state.showsControls }
     private var isLarge: Bool { state.progress > 0.5 }
-    private var playerHeight: CGFloat { ListeningWindow.playerHeight(at: state.progress) }
-    private var width: CGFloat { ListeningWindow.width }
+    private var playerHeight: CGFloat { ListeningWindow.playerHeight(at: state.progress, width: width) }
+    private var width: CGFloat { state.width }
     @Environment(\.colorScheme) private var colorScheme
     /// The video's picture, loaded once for both sizes so changing size never blanks it.
     @State private var picture: NSImage?
@@ -463,8 +487,8 @@ struct ListeningWindowView: View {
                     Picture(image: picture)
                         .blur(radius: 24, opaque: true)
                         .overlay(Color.black.opacity(0.3))
-                        .mask(LinearGradient(stops: [.init(color: .clear, location: 0.05),
-                                                     .init(color: .black, location: 0.4)],
+                        .mask(LinearGradient(stops: [.init(color: .clear, location: blurStart(170, least: 0.05)),
+                                                     .init(color: .black, location: blurStart(115, least: 0.4))],
                                              startPoint: .top, endPoint: .bottom))
                 }
             }
@@ -487,6 +511,11 @@ struct ListeningWindowView: View {
                 }
             }
             .clipped()
+    }
+
+    /// Where on the picture a point this far above its bottom is, as a gradient location.
+    private func blurStart(_ aboveBottom: CGFloat, least: CGFloat) -> CGFloat {
+        max(least, 1 - aboveBottom / playerHeight)
     }
 
     private func likeButton(_ video: Video) -> some View {
