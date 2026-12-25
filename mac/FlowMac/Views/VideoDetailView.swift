@@ -377,7 +377,6 @@ struct VideoDetailView: View {
                 ScrollView { CollaboratorList(collaborators: playerController.collaborators) }
             }
         case .download: DownloadSheet(video: shown) { panel = nil }.id(video.id)
-        case .sleepTimer: SleepTimerSidePanel { panel = nil }
         case .settings(let page):
             PlayerSettingsPanel(page: page, open: { panel = .settings($0) }, onClose: { panel = nil })
         }

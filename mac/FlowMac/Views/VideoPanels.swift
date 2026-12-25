@@ -12,7 +12,6 @@ enum VideoPanel: Equatable {
     case liveChat
     case collaborators
     case download
-    case sleepTimer
     case settings(PlayerSettingsPage)
 }
 
@@ -72,18 +71,6 @@ private struct PanelRow: View {
         }
         .buttonStyle(.plain)
         .clickable()
-    }
-}
-
-struct SleepTimerSidePanel: View {
-    var onClose: () -> Void
-
-    var body: some View {
-        VStack(spacing: 0) {
-            PanelHeader(title: "Sleep Timer", onClose: onClose)
-            Divider()
-            ScrollView { SleepTimerPanel(inSidePanel: true) }
-        }
     }
 }
 

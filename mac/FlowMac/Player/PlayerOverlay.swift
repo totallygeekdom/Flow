@@ -397,9 +397,18 @@ struct PlayerOverlay: View {
                     .popover(isPresented: $showsQueue) { QueuePanel().environment(\.colorScheme, .dark) }
             }
             if let openPanel {
-                Button { openPanel(.settings(.quality)) } label: {
+                // A pop-up at every window size, like the small window's menu.
+                Menu {
+                    Picker("Quality", selection: Binding(get: { controller.maxHeight }, set: { controller.maxHeight = $0 })) {
+                        ForEach(PlayerController.qualityOptions, id: \.self) { Text(verbatim: "\($0)p").tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
                     Text(verbatim: "\(controller.maxHeight)p").font(.caption.weight(.semibold))
                 }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
                 .tooltip("Quality")
                 if fills, hasLiveChat {
                     IconButton("Live Chat", systemImage: "bubble.left.and.bubble.right") { openPanel(.liveChat) }
@@ -442,9 +451,7 @@ struct PlayerOverlay: View {
             }
 
             if sleepTimerButton {
-                Button {
-                    if let openPanel { openPanel(.sleepTimer) } else { showsSleepTimer = true }
-                } label: {
+                Button { showsSleepTimer = true } label: {
                     Image(systemName: controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
                 }
                 .tooltip("Sleep Timer")
