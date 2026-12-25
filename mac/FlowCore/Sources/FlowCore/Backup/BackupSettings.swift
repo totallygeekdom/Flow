@@ -402,6 +402,7 @@ public enum BackupSettings {
         }),
         // Downloads. The download folder is a place on the phone, so it isn't imported.
         .toggle("downloadAskEveryTime", "download_ask_every_time"),
+        .text("downloadDialogStyle", "download_dialog_style"),
         .toggle("downloadOverWifiOnly", "download_over_wifi_only"),
         .toggle("downloadSubtitleFile", "download_subtitle_file"),
         .toggle("downloadsStorageCard", "downloads_storage_card"),

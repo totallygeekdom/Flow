@@ -45,6 +45,8 @@ struct DownloadRequest: Codable, Hashable {
     var subtitle: String?
     var subtitleAutomatic = false
     var subtitleTranslated = false
+    /// A name typed in the Compact sheet, used in place of the video's own.
+    var title: String?
 }
 
 /// The finished files of one download.
@@ -98,7 +100,7 @@ enum DownloadTransfer {
             : choices.formats.first { $0.stream.itag == request.videoItag } ?? choices.video(preferredHeight: request.height)
         let sound = choices.audios.first { $0.itag == request.audioItag && $0.trackId == request.audioTrackId }
             ?? choices.defaultAudio
-        let title = choices.title.isEmpty ? video.title : choices.title
+        let title = request.title ?? (choices.title.isEmpty ? video.title : choices.title)
 
         func save(_ source: URL, as ext: String) throws -> URL {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

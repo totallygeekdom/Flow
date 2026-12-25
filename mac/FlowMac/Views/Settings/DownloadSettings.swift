@@ -6,7 +6,7 @@ extension SettingsPage {
         id: "downloads", title: "Downloads", symbol: "arrow.down.circle",
         settings: [
             DownloadSettings.locationInfo, DownloadSettings.qualityInfo, DownloadSettings.codecInfo, DownloadSettings.askInfo,
-            DownloadSettings.wifiInfo, DownloadSettings.subtitleInfo, DownloadSettings.notificationsInfo,
+            DownloadSettings.styleInfo, DownloadSettings.wifiInfo, DownloadSettings.subtitleInfo, DownloadSettings.notificationsInfo,
             DownloadSettings.additionsInfo, DownloadSettings.openedInfo, DownloadSettings.channelsInfo,
             DownloadSettings.storageInfo, DownloadSettings.confirmInfo, DownloadSettings.concurrentInfo,
             DownloadSettings.threadsInfo, DownloadSettings.findInfo,
@@ -23,6 +23,7 @@ struct DownloadSettings: View {
             ? "Auto takes H.264 where there is one, and AV1 above 1080p"
             : "This Mac can't play AV1, so downloads are H.264, up to 1080p")
     static let askInfo = SettingInfo("Ask every time", "When off, Download uses your download quality")
+    static let styleInfo = SettingInfo("Download menu style", "Classic shows every quality on one screen. Compact has an editable title, menus and a connection count")
     static let wifiInfo = SettingInfo("Download over Wi-Fi only", "Holds downloads on an iPhone hotspot or another metered network")
     static let subtitleInfo = SettingInfo("Subtitle file", "Save captions in your subtitle language beside videos downloaded without the menu")
     static let notificationsInfo = SettingInfo("Download notifications")
@@ -47,6 +48,7 @@ struct DownloadSettings: View {
     @State private var chosen = Set(UserDefaults.standard.stringArray(forKey: "autoDownloadChannels") ?? [])
     @AppStorage("defaultDownloadQuality") private var quality = "720p"
     @AppStorage("downloadAskEveryTime") private var askEveryTime = true
+    @AppStorage("downloadDialogStyle") private var menuStyle = "FULL"
     @AppStorage(DownloadCodec.key) private var codec = "Auto"
     @AppStorage("downloadOverWifiOnly") private var wifiOnly = false
     @AppStorage("downloadSubtitleFile") private var subtitleFile = false
@@ -85,6 +87,10 @@ struct DownloadSettings: View {
                     if DownloadCodec.playsAV1 { Text("AV1").tag("AV1") }
                 }
                 SettingToggle(Self.askInfo, isOn: $askEveryTime)
+                SettingPicker(Self.styleInfo, selection: $menuStyle) {
+                    Text("Classic").tag("FULL")
+                    Text("Compact").tag("COMPACT")
+                }
                 SettingToggle(Self.wifiInfo, isOn: $wifiOnly)
                 SettingToggle(Self.subtitleInfo, isOn: $subtitleFile)
                 SettingToggle(Self.notificationsInfo, isOn: $notifications)

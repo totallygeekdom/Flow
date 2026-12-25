@@ -427,7 +427,8 @@ struct VideoDetailView: View {
         if let opened = openedPanel {
             panelView(opened)
                 .frame(height: panelHeight ?? 440)
-                .panelSurface()
+                .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
+                .glassEffect(.regular, in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
         }
         upNext(asGrid: asGrid)
     }
