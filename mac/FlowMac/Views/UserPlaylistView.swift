@@ -80,25 +80,16 @@ struct UserPlaylistView: View {
         if let playlist {
             let videos = order.sorted(playlist.videos)
             let shown = videos.matchingPlaylistSearch(query)
-            PlaylistPanes {
+            PlaylistPanes(coverURL: playlist.coverURL) {
                 header(playlist, videos: videos)
             } rows: { showsHeader in
                 List {
-                    if showsHeader { header(playlist, videos: videos).padding(.vertical, 8) }
-                    if !playlist.videos.isEmpty {
-                        PlaylistListControls(query: $query, order: $order, isLocal: true)
-                    }
+                    if showsHeader { header(playlist, videos: videos).padding(.vertical, 8).listRowSeparator(.hidden) }
                     if playlist.videos.isEmpty {
-                        switch list {
-                        case .playlist:
-                            Text("Add videos from the Save to Playlist menu on a video.").foregroundStyle(.secondary)
-                        case .watchLater:
-                            Text("Videos you save for later will appear here.").foregroundStyle(.secondary)
-                        case .liked:
-                            Text("Videos you like will appear here.").foregroundStyle(.secondary)
-                        }
+                        emptyState
                     } else if shown.isEmpty {
-                        Text("No results found for \"\(query)\"").foregroundStyle(.secondary)
+                        ContentUnavailableView.search(text: query)
+                            .listRowSeparator(.hidden)
                     }
                     ForEach(shown) { video in
                         row(video, playlist: playlist, videos: videos)
@@ -110,11 +101,14 @@ struct UserPlaylistView: View {
                         reorder(playlist, ids)
                     } : nil)
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
             .safeAreaInset(edge: .bottom) {
                 if selecting { selectionBar(playlist, shown: shown) }
             }
             .navigationTitle(playlist.name)
+            .playlistSearchAndSort(query: $query, order: $order, isLocal: true)
             .toolbar {
                 if !playlist.videos.isEmpty {
                     IconButton(selecting ? "Done selecting" : "Select videos",
@@ -144,18 +138,31 @@ struct UserPlaylistView: View {
         }
     }
 
+    private var emptyState: some View {
+        Group {
+            switch list {
+            case .playlist:
+                ContentUnavailableView("Nothing here yet", systemImage: "list.and.film",
+                                       description: Text("Add videos from the Save to Playlist menu on a video."))
+            case .watchLater:
+                ContentUnavailableView("No Saved Videos", systemImage: "clock",
+                                       description: Text("Videos you save for later will appear here."))
+            case .liked:
+                ContentUnavailableView("No Liked Videos", systemImage: "hand.thumbsup",
+                                       description: Text("Videos you like will appear here."))
+            }
+        }
+        .listRowSeparator(.hidden)
+    }
+
     private func header(_ playlist: UserPlaylist, videos: [Video]) -> some View {
         PlaylistHeader(title: playlist.name, details: "\(playlist.videos.count) videos",
                        about: playlist.description, coverURL: playlist.coverURL) {
             if !videos.isEmpty {
-                HStack {
-                    Button("Play All", systemImage: "play.fill") { play(videos, from: 0, title: playlist.name) }
-                        .buttonStyle(.glassProminent)
-                        .clickable()
-                    Button("Shuffle", systemImage: "shuffle") {
-                        play(videos, from: Int.random(in: videos.indices), title: playlist.name, shuffle: true)
-                    }
-                    .clickable()
+                PlayButtons {
+                    play(videos, from: 0, title: playlist.name)
+                } shuffle: {
+                    play(videos, from: Int.random(in: videos.indices), title: playlist.name, shuffle: true)
                 }
             }
             HStack(spacing: 10) {
@@ -164,8 +171,9 @@ struct UserPlaylistView: View {
                     AddAllMenu(videos: videos)
                     let export = PlaylistExport(name: playlist.name, videos: playlist.videos)
                     ShareLink(item: export, preview: SharePreview(export.fileName)) {
-                        Image(systemName: "square.and.arrow.up")
+                        Image(systemName: "square.and.arrow.up").roundIconLabel()
                     }
+                    .roundGlass()
                     .tooltip("Share")
                     .clickable()
                 }
@@ -178,10 +186,9 @@ struct UserPlaylistView: View {
                         Button("Delete Playlist", role: .destructive) { confirmingDelete = true }
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis").roundIconLabel()
                 }
-                .menuIndicator(.hidden)
-                .fixedSize()
+                .roundGlass()
                 .tooltip("More options")
                 .clickable()
             }
@@ -202,11 +209,12 @@ struct UserPlaylistView: View {
                     Image(systemName: selected.contains(video.id) ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(.tint)
                 }
-                PlaylistRow(number: index + 1, video: video)
+                PlaylistRow(video: video)
             }
         }
         .buttonStyle(.plain)
         .clickable()
+        .listRowSeparator(.hidden)
         .contextMenu {
             VideoMenuItems(video: video) {
                 if order == .manual && list != .liked {
@@ -243,8 +251,11 @@ struct UserPlaylistView: View {
             .disabled(selected.isEmpty)
             .clickable()
         }
-        .padding()
-        .background(.bar)
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .glassEffect()
+        .padding(12)
     }
 
     private func move(_ videoId: String, toStart: Bool, in playlist: UserPlaylist) {

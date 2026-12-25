@@ -1,6 +1,7 @@
 import SwiftUI
 import FlowCore
 import UniformTypeIdentifiers
+import CoreImage.CIFilterBuiltins
 
 /// Android's playlist sort orders, in its menu's order. The raw value is what it stores.
 enum PlaylistOrder: String, CaseIterable, Identifiable {
@@ -79,9 +80,10 @@ struct PlaylistExport: Transferable {
     }
 }
 
-/// Android's tablet playlist page: the cover, title and buttons in a 360-wide pane beside the
-/// videos. A narrow window puts them on top of the list.
+/// Android's tablet playlist page: the cover, title and buttons in a 360-wide rounded pane tinted
+/// from the cover, beside the videos. A narrow window puts them on top of the list.
 struct PlaylistPanes<Header: View, Rows: View>: View {
+    let coverURL: URL?
     @ViewBuilder let header: Header
     /// Given the header when it belongs at the top of the list.
     @ViewBuilder let rows: (_ showsHeader: Bool) -> Rows
@@ -93,13 +95,45 @@ struct PlaylistPanes<Header: View, Rows: View>: View {
             // of their List while the window was being resized crashed the app.
             HStack(spacing: 0) {
                 if wide {
-                    ScrollView { header.padding(24) }
+                    ScrollView { header.padding(20) }
                         .frame(width: 360)
-                    Divider()
+                        .background { ArtworkTint(url: coverURL) }
+                        .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
+                        .padding([.leading, .vertical], 12)
                 }
                 rows(!wide)
             }
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+    }
+}
+
+/// The cover's average colour, washed over the header pane, as Android tints it.
+private struct ArtworkTint: View {
+    let url: URL?
+    @State private var color: Color?
+
+    var body: some View {
+        Rectangle()
+            .fill(color.map { AnyShapeStyle($0.opacity(0.22)) } ?? AnyShapeStyle(.quaternary.opacity(0.5)))
+            .task(id: url) { color = await Self.average(of: url) }
+    }
+
+    private static func average(of url: URL?) async -> Color? {
+        guard let url, let (data, _) = try? await URLSession.shared.data(from: url),
+              let image = CIImage(data: data) else { return nil }
+        let filter = CIFilter.areaAverage()
+        filter.inputImage = image
+        filter.extent = image.extent
+        guard let output = filter.outputImage else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        CIContext().render(output, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                           format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        let average = NSColor(srgbRed: Double(pixel[0]) / 255, green: Double(pixel[1]) / 255,
+                              blue: Double(pixel[2]) / 255, alpha: 1)
+        // An average comes out muddy, so it is made a little stronger.
+        return Color(hue: average.hueComponent, saturation: min(1, average.saturationComponent * 1.6),
+                     brightness: max(0.5, average.brightnessComponent))
     }
 }
 
@@ -125,6 +159,7 @@ struct PlaylistHeader<Actions: View>: View {
                     }
                 }
                 .thumbnailShape()
+                .shadow(color: .black.opacity(0.25), radius: 10, y: 5)
                 .frame(maxWidth: 360)
             Text(title).font(.title.bold())
             if !details.isEmpty { Text(details).foregroundStyle(.secondary) }
@@ -148,53 +183,87 @@ struct AddAllMenu: View {
             if !library.data.userPlaylists.isEmpty { Divider() }
             Button("New Playlist…") { library.nameRequest = PlaylistNameRequest(addingAll: videos) }
         } label: {
-            Image(systemName: "text.badge.plus")
+            Image(systemName: "text.badge.plus").roundIconLabel()
         }
-        .menuIndicator(.hidden)
-        .fixedSize()
+        .roundGlass()
         .tooltip("Add all to playlist")
         .clickable()
     }
 }
 
-/// Search within the playlist and its sort order.
-struct PlaylistListControls: View {
-    @Binding var query: String
-    @Binding var order: PlaylistOrder
-    let isLocal: Bool
-
-    var body: some View {
-        HStack {
-            TextField("Search in playlist", text: $query)
-                .searchCapsule()
-                .frame(maxWidth: 320)
-                .onExitCommand { query = "" }
-            Spacer()
-            Picker("Sort", selection: $order) {
-                ForEach(PlaylistOrder.available(isLocal: isLocal)) { Text($0.title).tag($0) }
-            }
-            .fixedSize()
-            .clickable()
-        }
-    }
-}
-
-/// One numbered video of a playlist.
-struct PlaylistRow: View {
-    let number: Int
-    let video: Video
+/// Play All and Shuffle, sharing the header's width.
+struct PlayButtons: View {
+    let playAll: () -> Void
+    let shuffle: () -> Void
 
     var body: some View {
         HStack(spacing: 10) {
-            Text("\(number)")
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 28, alignment: .trailing)
-            VideoRow(video: video)
-            Spacer(minLength: 0)
+            Button(action: playAll) {
+                Label("Play All", systemImage: "play.fill").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .clickable()
+            Button(action: shuffle) {
+                Label("Shuffle", systemImage: "shuffle").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+            .clickable()
         }
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+    }
+}
+
+/// Search within the playlist and its sort order, both in the title bar.
+private struct PlaylistSearchAndSort: ViewModifier {
+    @Binding var query: String
+    @Binding var order: PlaylistOrder
+    let isLocal: Bool
+    @FocusState private var isSearching: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .searchable(text: $query, placement: .toolbar, prompt: "Search in playlist")
+            .searchFocused($isSearching)
+            .toolbar {
+                Menu {
+                    Picker("Sort", selection: $order) {
+                        ForEach(PlaylistOrder.available(isLocal: isLocal)) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label("Sort", systemImage: "arrow.up.arrow.down")
+                }
+                .menuIndicator(.hidden)
+                .tooltip("Sort: \(order.title)")
+                .clickable()
+            }
+            .background {
+                Button("Find") { isSearching = true }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .hidden()
+            }
+    }
+}
+
+extension View {
+    func playlistSearchAndSort(query: Binding<String>, order: Binding<PlaylistOrder>, isLocal: Bool) -> some View {
+        modifier(PlaylistSearchAndSort(query: query, order: order, isLocal: isLocal))
+    }
+}
+
+/// One video of a playlist. No number or divider, as on Android; the row lights up under the
+/// pointer instead. Flat on purpose: glass on hundreds of rows makes scrolling stutter.
+struct PlaylistRow: View {
+    let video: Video
+    @State private var isHovering = false
+
+    var body: some View {
+        VideoRow(video: video)
+            .padding(.horizontal, 8)
+            .background(.quaternary.opacity(isHovering ? 0.6 : 0), in: .rect(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
+            .onHover { isHovering = $0 }
     }
 }
 

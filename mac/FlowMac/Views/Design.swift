@@ -46,6 +46,21 @@ extension View {
             .fixedSize()
     }
 
+    /// The label of a round icon button, so a row of them comes out the same size.
+    func roundIconLabel() -> some View {
+        frame(width: 36, height: 36).contentShape(Circle())
+    }
+
+    /// A round glass button, menu or share link, drawn the way `glassPill` is. Its label takes
+    /// `roundIconLabel`.
+    func roundGlass() -> some View {
+        menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .fixedSize()
+    }
+
     /// A page's chips or tabs under the title bar. The page scrolls under both as one soft blur;
     /// without `.soft`, macOS draws a line and a hard edge.
     func topBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
