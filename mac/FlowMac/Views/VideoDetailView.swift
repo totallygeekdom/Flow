@@ -419,11 +419,11 @@ struct VideoDetailView: View {
         if width >= 640 {
             HStack(spacing: 16) {
                 channelRow(openList: openCollaborators)
-                actions().frame(maxWidth: .infinity, alignment: .trailing)
+                actions(.trailing)
             }
         } else {
             channelRow(openList: openCollaborators)
-            actions().frame(maxWidth: .infinity, alignment: .leading)
+            actions(.leading)
         }
     }
 
@@ -645,11 +645,12 @@ struct VideoDetailView: View {
 
     private func compact(_ count: Int) -> String { count.formatted(.number.notation(.compactName)) }
 
-    private func actions() -> some View {
+    private func actions(_ alignment: Alignment) -> some View {
         WatchActionRow(
             video: shown,
             isLive: playerController.info?.video.id == shown.id && playerController.info?.isLive == true,
-            likeDislike: likeDislike
+            likeDislike: likeDislike,
+            alignment: alignment
         )
     }
 
