@@ -153,7 +153,7 @@ struct HomeView: View {
             ContentUnavailableView {
                 Label("Couldn't Load This Right Now", systemImage: "wifi.exclamationmark")
             } actions: {
-                Button("Retry") { home.refreshChip() }
+                Button("Retry") { home.refreshChip() }.emptyStateButton()
             }
         case .videos, .mixes:
             GeometryReader { window in
@@ -199,7 +199,7 @@ struct HomeView: View {
             } description: {
                 Text("Search for something and watch a few videos, or subscribe to channels. FlowNeuro learns what you like, right here on your Mac.")
             } actions: {
-                Button("Refresh") { home.refresh() }
+                Button("Refresh") { home.refresh() }.emptyStateButton()
             }
         } else {
             feed

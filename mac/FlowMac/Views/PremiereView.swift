@@ -33,7 +33,7 @@ struct PremiereView: View {
                     }
                 }
             } else {
-                Button("Check again", systemImage: "arrow.clockwise", action: started)
+                Button("Check again", systemImage: "arrow.clockwise", action: started).emptyStateButton()
             }
             if let note { Text(note).font(.caption) }
         }

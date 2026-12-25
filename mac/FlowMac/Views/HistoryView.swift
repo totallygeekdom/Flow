@@ -234,19 +234,15 @@ struct HistoryView: View {
             .controlSize(.large)
             .labelsHidden()
             .fixedSize()
-            Picker("Sort", selection: $oldestFirst) {
+            FilterMenu(title: "Sort", current: oldestFirst ? "Oldest first" : "Newest first", selection: $oldestFirst) {
                 Text("Newest first").tag(false)
                 Text("Oldest first").tag(true)
             }
-            .labelsHidden()
-            .fixedSize()
-            Picker("Year", selection: $year) {
+            FilterMenu(title: "Year", current: year.map { String($0) } ?? "All years", selection: $year) {
                 Text("All years").tag(Int?.none)
                 ForEach(Set(library.data.history.map { Calendar.current.component(.year, from: $0.watchedAt) })
                     .sorted(by: >), id: \.self) { Text(String($0)).tag(Int?.some($0)) }
             }
-            .labelsHidden()
-            .fixedSize()
         }
         .clickable()
     }

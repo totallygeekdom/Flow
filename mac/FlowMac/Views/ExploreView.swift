@@ -80,7 +80,7 @@ private struct ExploreCategoryPage: View {
                 } description: {
                     Text(errorMessage)
                 } actions: {
-                    Button("Try Again") { Task { await load() } }
+                    Button("Try Again") { Task { await load() } }.emptyStateButton()
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -62,7 +62,7 @@ struct ChannelFilterBar: View {
     private func menu(_ group: PageFilterGroup, index: Int) -> some View {
         let active = chosen(index) >= 0 ? chosen(index) : max(group.options.firstIndex(where: \.isSelected) ?? 0, 0)
         let label = group.title.isEmpty && group.options.indices.contains(active) ? group.options[active].label : group.title
-        return Menu(label) {
+        return Menu {
             ForEach(Array(group.options.enumerated()), id: \.offset) { option, value in
                 Button { onFilter(index, option) } label: {
                     if option == active {
@@ -72,10 +72,14 @@ struct ChannelFilterBar: View {
                     }
                 }
             }
+        } label: {
+            HStack(spacing: 5) {
+                Text(label)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .pillLabel()
         }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.capsule)
-        .fixedSize()
+        .glassPill()
         .clickable()
     }
 
