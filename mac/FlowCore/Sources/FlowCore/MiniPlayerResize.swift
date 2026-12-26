@@ -1,4 +1,8 @@
 import Foundation
+#if canImport(CoreGraphics)
+// `CGRect`'s edges come from here on the Mac; on Linux they're in Foundation.
+import CoreGraphics
+#endif
 
 /// The mini player's sizes, and what a dragged edge or corner makes of them. Kept apart from the
 /// window so it can be tested.
