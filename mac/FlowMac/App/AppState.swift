@@ -439,6 +439,13 @@ final class AppState {
         completeBack()
     }
 
+    /// Takes the video's page down at once, with no mini player left behind.
+    func closeVideoPage() {
+        setVideoFullscreen(false)
+        isTheaterMode = false
+        openedVideo = nil
+    }
+
     /// Leaves the current page: theater mode first, then the page itself.
     func goBack() {
         if isVideoFullscreen {

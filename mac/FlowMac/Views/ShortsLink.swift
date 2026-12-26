@@ -46,9 +46,7 @@ extension AppState {
     /// on it, with the feed to follow.
     @MainActor
     func moveToShortsPlayer(_ video: Video, controller: PlayerController) {
-        setVideoFullscreen(false)
-        isTheaterMode = false
-        openedVideo = nil
+        closeVideoPage()
         controller.stop()
         var short = video
         short.isShort = true
