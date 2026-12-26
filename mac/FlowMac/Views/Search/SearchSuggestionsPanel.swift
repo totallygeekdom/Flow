@@ -187,13 +187,14 @@ final class SearchSuggestionWindow {
 
     private var panel: Panel?
     private weak var field: NSView?
-    private var monitor: Any?
     private var observers: [NSObjectProtocol] = []
     private var height: CGFloat = 40
-    /// Called when a click elsewhere, a resize or leaving the app closes the list.
+    /// Called when a resize or leaving the app closes the list.
     var dismissed: () -> Void = {}
 
     var isShown: Bool { panel?.isVisible == true }
+
+    func owns(_ window: NSWindow?) -> Bool { window != nil && window === panel }
 
     func show(under field: NSView, content: () -> SearchSuggestionList) {
         guard let window = field.window else { return }
@@ -205,10 +206,6 @@ final class SearchSuggestionWindow {
         guard !panel.isVisible else { return }
         window.addChildWindow(panel, ordered: .above)
 
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-            MainActor.assumeIsolated { self?.clicked(event) }
-            return event
-        }
         let center = NotificationCenter.default
         for (name, object) in [(NSWindow.didResizeNotification, window as AnyObject?),
                                (NSApplication.didResignActiveNotification, nil)] {
@@ -224,8 +221,6 @@ final class SearchSuggestionWindow {
     }
 
     func hide() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         guard let panel else { return }
@@ -236,14 +231,6 @@ final class SearchSuggestionWindow {
     private func dismiss() {
         hide()
         dismissed()
-    }
-
-    private func clicked(_ event: NSEvent) {
-        guard let field, event.window !== panel else { return }
-        if event.window === field.window, field.bounds.contains(field.convert(event.locationInWindow, from: nil)) {
-            return
-        }
-        dismiss()
     }
 
     private func place() {
