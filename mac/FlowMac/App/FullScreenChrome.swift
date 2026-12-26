@@ -3,9 +3,7 @@ import os
 
 /// While the video is full screen, its window's toolbar holds only the exit button and the
 /// video's title (see VideoLayer), which come and go with the player's controls. A real toolbar
-/// makes way for the window's buttons as it does on every other page. ContentView makes it
-/// dark: SwiftUI writes the window's appearance itself, and fighting it here rewrote it about
-/// 140 times in 19 seconds, leaving light gaps for pop-ups to open in.
+/// makes way for the window's buttons as it does on every other page. The app is dark meanwhile.
 ///
 /// `AppState.isVideoFullscreen` alone decides. It was a view's job before, and a page rebuilt
 /// while full screen could put the toolbar and the light appearance back on top of the video.
@@ -15,9 +13,6 @@ final class FullScreenChrome {
     private static let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen")
     private weak var window: NSWindow?
     private var observers: [NSObjectProtocol] = []
-    /// The window's own appearance from before, usually none: it follows the app's.
-    private var appearanceBefore: NSAppearance?
-
     private var titleBefore = NSWindow.TitleVisibility.visible
     private var showsItems = true
     /// The toolbar items hidden from here, to be shown again.
@@ -36,6 +31,11 @@ final class FullScreenChrome {
         let target = window ?? videoWindow ?? Self.appWindow()
         let step = on ? "hide" : "restore"
         Self.log.notice("\(step, privacy: .public) asked by \(askedBy, privacy: .public); before \(Self.state(target), privacy: .public)")
+        // Dark through the app's appearance, menus and pop-ups included. The window has none of
+        // its own, so there's nothing for SwiftUI to write over, and going back is exact.
+        // SwiftUI's preferredColorScheme stayed dark after its preference was gone.
+        AppTheme.videoIsFullscreen = on
+        AppTheme.apply()
         if on { apply(to: target) } else { restore() }
         Self.log.notice("\(step, privacy: .public) done; after \(Self.state(target), privacy: .public)")
     }
@@ -58,7 +58,6 @@ final class FullScreenChrome {
     private func apply(to target: NSWindow?) {
         guard window == nil, let window = target else { return }
         self.window = window
-        appearanceBefore = window.appearance
         titleBefore = window.titleVisibility
         // SwiftUI and AppKit both show the toolbar again when it suits them, as the window
         // finishes going full screen for one. So it is checked after every update.
@@ -102,13 +101,5 @@ final class FullScreenChrome {
         self.window = nil
         showHidden()
         window.titleVisibility = titleBefore
-        // SwiftUI can leave a window dark after the preference goes. Once, after it has had
-        // its turn, unless full screen is on again by then.
-        let before = appearanceBefore
-        DispatchQueue.main.async { [weak self] in
-            MainActor.assumeIsolated {
-                if self?.window == nil { window.appearance = before }
-            }
-        }
     }
 }
