@@ -13,9 +13,11 @@ import os
 /// screen it lies over that window in the same Space, so macOS has no transition to draw.
 @MainActor
 final class PlayerScreen: NSObject, NSWindowDelegate {
-    /// The full screen page with the app's environment, set by the app at launch.
+    /// The full screen page with the app's environment, set by the app at launch. Given the
+    /// state of the tab whose video it shows.
     static var content: ((AppState) -> AnyView)?
-    /// The tab whose video this is: each window and tab has its own pages.
+
+    /// Set before `open`.
     weak var tab: AppState?
 
     /// `log show --predicate 'category == "fullscreen"' --last 1h` after a failure.
@@ -26,7 +28,6 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
     private weak var source: NSWindow?
     private var picture: PlayerLayerView?
     private var controls: NSView?
-    private let chrome = FullScreenChrome()
     private var onClosed: (() -> Void)?
     private var ownSpace = false
     private var isArriving = false
@@ -47,8 +48,10 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         isLeaving = false
         closeAsked = false
 
-        let window = FreeWindow(contentRect: start,
-                                styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+        // Lying over a full screen window it has no frame at all: square corners to the screen's
+        // edges, and no window buttons, which could only mislead there.
+        let framed: NSWindow.StyleMask = [.titled, .closable, .resizable, .fullSizeContentView]
+        let window = FreeWindow(contentRect: start, styleMask: ownSpace ? framed : .borderless,
                                 backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.titlebarAppearsTransparent = true
@@ -56,11 +59,11 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         window.tabbingMode = .disallowed
         window.animationBehavior = .none
         window.backgroundColor = .black
+        window.hasShadow = ownSpace
         // Dark for as long as it exists, so nothing has to be switched back.
         window.appearance = NSAppearance(named: .darkAqua)
         window.collectionBehavior = ownSpace ? [.fullScreenPrimary] : [.fullScreenAuxiliary]
         window.delegate = self
-
         let content = NSView(frame: CGRect(origin: .zero, size: start.size))
         let picture = PlayerLayerView(frame: content.bounds)
         picture.autoresizingMask = [.width, .height]
@@ -108,9 +111,8 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         }
     }
 
-    /// With the player's controls.
-    func showToolbarItems(_ shown: Bool) {
-        chrome.showToolbarItems(shown)
+    func bringForward() {
+        screenWindow?.makeKeyAndOrderFront(nil)
     }
 
     // MARK: Arriving and leaving
@@ -120,17 +122,17 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         guard let window = screenWindow, let content = window.contentView else { return }
         isArriving = false
         if closeAsked { return close() }
+        tab?.videoIsInPlayerScreen = true
         guard let tab, let root = Self.content?(tab) else { return Self.log.error("player screen has no content") }
-        let host = NSHostingView(rootView: root)
+        // In a Space of its own the green button leaves full screen, so there's no second one.
+        let host = NSHostingView(rootView: root.environment(\.needsExitButton, !ownSpace))
         host.sizingOptions = []
-        host.sceneBridgingOptions = [.toolbars]
         host.frame = content.bounds
         host.autoresizingMask = [.width, .height]
         // Its own picture takes a moment; ours shows until then.
         host.alphaValue = 0
         content.addSubview(host)
         controls = host
-        chrome.set(true, askedBy: "player screen", window: window)
         Task { @MainActor in
             await Self.wait(seconds: 1) { Self.surface(under: host)?.playerLayer.isReadyForDisplay == true }
             host.alphaValue = 1
@@ -140,7 +142,8 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
     /// Down to the bare picture again.
     private func leave() {
         isLeaving = true
-        chrome.set(false, askedBy: "player screen", window: screenWindow)
+        // The page takes its video back while this window still covers it.
+        tab?.videoIsInPlayerScreen = false
         // Joined to the player afresh, as the controls' picture was the newer one.
         if let layer = picture?.playerLayer, let player = layer.player {
             layer.player = nil
@@ -153,6 +156,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
     private func finish() {
         guard let window = screenWindow else { return }
         screenWindow = nil
+        tab?.videoIsInPlayerScreen = false
         picture?.playerLayer.player = nil
         picture = nil
         controls = nil
@@ -230,6 +234,13 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
 
     // MARK: Where things are
 
+    /// The window showing the app, which a pop-up with the keyboard is not.
+    static func appWindow() -> NSWindow? {
+        let preferred = [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 }
+        return (preferred + NSApp.windows).first { $0.toolbar != nil && $0.isVisible }
+            ?? preferred.first
+    }
+
     /// A full screen window's place. A screen with a notch keeps the top strip out of it.
     private static func fullFrame(on screen: NSScreen) -> CGRect {
         var frame = screen.frame
@@ -278,5 +289,18 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
     /// AppKit keeps a titled window under the menu bar, which this one has to cover.
     private final class FreeWindow: NSWindow {
         override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+        // A window with no frame takes neither the keyboard nor ⌘W unless told to.
+        override var canBecomeKey: Bool { true }
+        override var canBecomeMain: Bool { true }
+
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            if !styleMask.contains(.titled), event.charactersIgnoringModifiers == "w",
+               event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command {
+                _ = delegate?.windowShouldClose?(self)
+                return true
+            }
+            return super.performKeyEquivalent(with: event)
+        }
     }
 }

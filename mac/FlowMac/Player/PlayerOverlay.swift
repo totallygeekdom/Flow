@@ -39,6 +39,7 @@ struct PlayerOverlay: View {
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     @Environment(\.isPlayerScreen) private var isPlayerScreen
+    @Environment(\.needsExitButton) private var needsExitButton
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The app's theme: the overlay's body turns dark below this.
     @Environment(\.colorScheme) private var appTheme
@@ -106,12 +107,6 @@ struct PlayerOverlay: View {
             showControls()
         }
         .onAppear { showControls() }
-        // The full screen toolbar's items come and go with the controls.
-        .onChange(of: !isPlayerScreen || isVisible, initial: true) { _, shown in
-            // Only the full screen window's controls speak for its toolbar.
-            if isPlayerScreen { appState.fullScreenControlsShown = shown }
-        }
-        .onDisappear { if isPlayerScreen { appState.fullScreenControlsShown = true } }
         // "Zoom to fill screen" starts full screen zoomed; leaving it goes back to fit.
         .onChange(of: fills, initial: true) { resizeMode = fills && zoomToFill ? 2 : 0 }
         .animation(.easeInOut(duration: 0.25), value: isVisible)
@@ -160,9 +155,10 @@ struct PlayerOverlay: View {
     // MARK: Full screen
 
     /// Full screen, like the Mac's own players: one floating glass bar near the bottom with
-    /// volume, transport, a few buttons and the timeline. Exit and title are in the toolbar.
+    /// volume, transport, a few buttons and the timeline. Exit and title are at the top left.
     private func fullScreenControls(volume: Binding<Float>) -> some View {
         VStack(spacing: 0) {
+            exitRow
             Spacer()
             VStack(alignment: .leading, spacing: 8) {
                 if let chapter = controller.currentChapter {
@@ -176,6 +172,25 @@ struct PlayerOverlay: View {
         .foregroundStyle(.white)
         .buttonStyle(.plain)
         .clickable()
+    }
+
+    /// Drawn here rather than in a window toolbar, so it shows and hides with the rest and can't
+    /// go missing. Kept below the top strip, where macOS takes the clicks.
+    private var exitRow: some View {
+        HStack(spacing: 10) {
+            if needsExitButton {
+                circleButton("arrow.down.right.and.arrow.up.left", label: "Exit Full Screen", shortcut: "Esc",
+                             size: 40) {
+                    appState.setVideoFullscreen(false)
+                }
+            }
+            FullScreenTitle(title: appState.videoTitle, channel: controller.info?.video.channelName ?? "")
+            Spacer(minLength: 0)
+        }
+        .onHover { appState.pointerOnFullScreenTitle = $0 }
+        .onDisappear { appState.pointerOnFullScreenTitle = false }
+        // With the 24 around the controls, clear of that strip.
+        .padding(.top, 20)
     }
 
     private func floatingBar(volume: Binding<Float>) -> some View {

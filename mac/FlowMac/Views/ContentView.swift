@@ -96,7 +96,9 @@ struct ContentView: View {
             appState.open(video)
         }
         .modifier(PlaylistDownloads(tab: appState))
-        .modifier(SharedPopups(tab: appState))
+        // The full screen window presents them while it's up, or they'd open behind it.
+        .modifier(LibraryPrompts(tab: appState, active: !appState.isVideoFullscreen))
+        .overlay(alignment: .bottom) { ActionToastView() }
         // Two-finger swipe right and the mouse back button go back a page.
         .backGesture(appState)
     }
@@ -174,96 +176,6 @@ private struct PlaylistDownloads: ViewModifier {
 /// front tab, not once in every tab.
 ///
 /// Kept in pieces with named bindings: as one chain in `ContentView`, the compiler gave up.
-private struct SharedPopups: ViewModifier {
-    let tab: AppState
-    @Environment(LibraryModel.self) private var library
-    @Environment(DownloadManager.self) private var downloads
-    @State private var playlistName = ""
-
-    private var isFront: Bool { AppTabs.shared.front === tab }
-
-    /// The Download button's sheet, unless a video page is showing the choices itself.
-    private var downloadSheet: Binding<Video?> {
-        Binding(
-            get: {
-                guard isFront, let video = downloads.sheetVideo, video.id != downloads.panelHost else { return nil }
-                return video
-            },
-            set: { downloads.sheetVideo = $0 }
-        )
-    }
-
-    private func ifFront<Value>(_ path: ReferenceWritableKeyPath<LibraryModel, Value?>) -> Binding<Value?> {
-        Binding(
-            get: { isFront ? library[keyPath: path] : nil },
-            set: { library[keyPath: path] = $0 }
-        )
-    }
-
-    private var namePrompt: Binding<Bool> {
-        Binding(
-            get: { isFront && library.nameRequest != nil },
-            set: { if !$0 { library.nameRequest = nil } }
-        )
-    }
-
-    func body(content: Content) -> some View {
-        naming(sheets(content))
-    }
-
-    private func sheets(_ content: Content) -> some View {
-        content
-            .sheet(item: downloadSheet) { video in
-                DownloadSheet(video: video)
-            }
-            // This tab's own, from its player or Settings.
-            .sheet(isPresented: Binding(get: { tab.showsEqualizer }, set: { tab.showsEqualizer = $0 })) {
-                EqualizerSheet(twoPane: true)
-            }
-            // Details, from any video's right-click menu.
-            .sheet(item: ifFront(\.detailsVideo)) { video in
-                VideoDetailsSheet(video: video)
-            }
-            .sheet(item: ifFront(\.collaboratorRequest)) { request in
-                CollaboratorSheet(request: request)
-            }
-            .sheet(item: ifFront(\.aiReportVideo)) { video in
-                AiReportSheet(video: video)
-            }
-            .sheet(item: ifFront(\.noteChannel)) { channel in
-                ChannelNoteSheet(channel: channel)
-            }
-            .newGroupPrompt(for: ifFront(\.newGroupChannel), model: library.subscriptions)
-            .overlay(alignment: .bottom) { ActionToastView() }
-    }
-
-    /// Asks for a playlist's name when something sets `library.nameRequest`.
-    private func naming(_ content: some View) -> some View {
-        content
-            .alert(
-                library.nameRequest?.renaming == nil ? "New Playlist" : "Rename Playlist",
-                isPresented: namePrompt
-            ) {
-                TextField("Name", text: $playlistName)
-                Button("Save") {
-                    let name = playlistName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !name.isEmpty, let request = library.nameRequest {
-                        if let playlist = request.renaming {
-                            library.renamePlaylist(playlist.id, to: name)
-                        } else {
-                            let id = library.createPlaylist(named: name, adding: request.adding)
-                            if !request.addingAll.isEmpty { library.addToPlaylist(request.addingAll, to: id) }
-                        }
-                    }
-                    library.nameRequest = nil
-                }
-                Button("Cancel", role: .cancel) { library.nameRequest = nil }
-            }
-            .onChange(of: library.nameRequest?.id) {
-                playlistName = library.nameRequest?.renaming?.name ?? ""
-            }
-    }
-}
 
 /// Every kind of page that can be opened in the main window.
 private struct MainDestinations: ViewModifier {
