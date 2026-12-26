@@ -172,7 +172,6 @@ struct VideoDetailView: View {
                                closePanel: { closeFullScreenPanel() }))
         .pageSelection()
         .onChange(of: displayTitle, initial: true) { appState.videoTitle = displayTitle }
-        .background(VideoWindowReader { [appState] in appState.videoWindow = $0 })
         // `.task(id:)` runs when the view appears and again if the id changes.
         .onChange(of: chatSource?.token, initial: true) { startChat() }
         .onChange(of: openedPanel == .liveChat) { _, open in chat.setVisible(open) }
@@ -1084,28 +1083,6 @@ private struct AfterSlide<Content: View>: View {
         .task {
             try? await Task.sleep(for: .milliseconds(330))
             withAnimation(.easeOut(duration: 0.12)) { ready = true }
-        }
-    }
-}
-
-/// Says which window the video page is in, for full screen.
-private struct VideoWindowReader: NSViewRepresentable {
-    let found: (NSWindow) -> Void
-
-    func makeNSView(context: Context) -> Reader {
-        let reader = Reader()
-        reader.found = found
-        return reader
-    }
-
-    func updateNSView(_ view: Reader, context: Context) {}
-
-    final class Reader: NSView {
-        var found: ((NSWindow) -> Void)?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let window { found?(window) }
         }
     }
 }

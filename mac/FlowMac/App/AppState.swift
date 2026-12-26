@@ -61,6 +61,7 @@ final class AppState {
             return log.error("no window to take full screen from")
         }
         NSApp.activate()
+        playerScreen.tab = self
         isVideoFullscreen = playerScreen.open(from: window) { [weak self] in self?.isVideoFullscreen = false }
     }
 
