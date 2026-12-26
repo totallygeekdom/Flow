@@ -55,4 +55,37 @@ final class MiniPlayerResizeTests: XCTestCase {
         let small = Resize.dragged(from: from, to: CGSize(width: 320, height: 100))
         XCTAssertEqual(small, Resize.Outcome(width: 320, progress: 0, drawer: 0))
     }
+
+    func testPullingPastTheArtworkOpensTheDrawerFromNothing() {
+        // Opened at no height when the drag starts, from the small player.
+        let from = start(width: 320, progress: 0, drawer: 0, open: true)
+        let atArtwork = Resize.dragged(from: from, to: CGSize(width: 320, height: 180))
+        XCTAssertEqual(atArtwork, Resize.Outcome(width: 320, progress: 1, drawer: 0))
+        let past = Resize.dragged(from: from, to: CGSize(width: 320, height: 430))
+        XCTAssertEqual(past, Resize.Outcome(width: 320, progress: 1, drawer: 250))
+    }
+
+    func testReleaseClosesASliverOfDrawer() {
+        let sliver = Resize.Outcome(width: 320, progress: 1, drawer: 79)
+        XCTAssertEqual(Resize.released(sliver, hasDrawer: true), Resize.Outcome(width: 320, progress: 1, drawer: 0))
+        let kept = Resize.Outcome(width: 320, progress: 1, drawer: 80)
+        XCTAssertEqual(Resize.released(kept, hasDrawer: true), kept)
+    }
+
+    func testReleaseKeepsTheArtworkFromAboutAThird() {
+        for (progress, settled) in [(0.28, 0), (0.45, 1), (0.7, 1)] as [(CGFloat, CGFloat)] {
+            let left = Resize.Outcome(width: 480, progress: progress, drawer: 0)
+            let result = Resize.released(left, hasDrawer: false)
+            XCTAssertEqual(result.progress, settled)
+            XCTAssertEqual(result.width, 480)
+        }
+    }
+
+    func testDrawerToPull() {
+        XCTAssertEqual(Resize.drawerToPull(last: .queue, hasQueue: true, hasTranscript: true), .queue)
+        XCTAssertEqual(Resize.drawerToPull(last: .queue, hasQueue: false, hasTranscript: true), .transcript)
+        XCTAssertEqual(Resize.drawerToPull(last: .transcript, hasQueue: true, hasTranscript: true), .transcript)
+        XCTAssertEqual(Resize.drawerToPull(last: .transcript, hasQueue: true, hasTranscript: false), .queue)
+        XCTAssertNil(Resize.drawerToPull(last: .queue, hasQueue: false, hasTranscript: false))
+    }
 }

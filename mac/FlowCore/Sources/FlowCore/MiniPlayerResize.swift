@@ -12,6 +12,15 @@ public enum MiniPlayerResize {
     public static let smallHeight: CGFloat = 154
     /// How far a corner has to move sideways, while also moving up or down, to change the width.
     public static let sidewaysSlack: CGFloat = 8
+    /// Less of a drawer than this, left when the edge is let go, closes it.
+    public static let minDrawer: CGFloat = 80
+    /// How far from small to the artwork an edge has to be left for the artwork to stay.
+    public static let artworkThreshold: CGFloat = 0.35
+
+    /// What can be under the player.
+    public enum Drawer: String {
+        case queue, transcript
+    }
 
     /// The window as it was when the drag began. `drawer` is 0 when nothing is open.
     public struct Start {
@@ -31,6 +40,10 @@ public enum MiniPlayerResize {
         public var progress: CGFloat
         public var drawer: CGFloat
 
+        public init(width: CGFloat, progress: CGFloat, drawer: CGFloat) {
+            (self.width, self.progress, self.drawer) = (width, progress, drawer)
+        }
+
         /// The whole window's.
         public var height: CGFloat { MiniPlayerResize.playerHeight(at: progress, width: width) + drawer }
     }
@@ -41,6 +54,23 @@ public enum MiniPlayerResize {
     }
 
     public static func clamped(_ width: CGFloat) -> CGFloat { min(max(width, minWidth), maxWidth) }
+
+    /// What pulling the edge down past the artwork opens: the one used last, or the other when
+    /// this video hasn't got that one.
+    public static func drawerToPull(last: Drawer, hasQueue: Bool, hasTranscript: Bool) -> Drawer? {
+        switch last {
+        case .queue: hasQueue ? .queue : hasTranscript ? .transcript : nil
+        case .transcript: hasTranscript ? .transcript : hasQueue ? .queue : nil
+        }
+    }
+
+    /// Where the window settles from where the edge was let go.
+    public static func released(_ outcome: Outcome, hasDrawer: Bool) -> Outcome {
+        var result = outcome
+        result.progress = outcome.progress > artworkThreshold ? 1 : 0
+        if hasDrawer, outcome.drawer < minDrawer { result.drawer = 0 }
+        return result
+    }
 
     /// `proposed` is the size AppKit would give the window, measured from where the drag began.
     public static func dragged(from start: Start, to proposed: CGSize) -> Outcome {
