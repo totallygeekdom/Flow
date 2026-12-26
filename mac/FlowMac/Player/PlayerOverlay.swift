@@ -110,6 +110,8 @@ struct PlayerOverlay: View {
         // "Zoom to fill screen" starts full screen zoomed; leaving it goes back to fit.
         .onChange(of: fills, initial: true) { resizeMode = fills && zoomToFill ? 2 : 0 }
         .animation(.easeInOut(duration: 0.25), value: isVisible)
+        // The bar, and what sits above it, move together as the graph comes and goes.
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: showsGraph)
     }
 
     private func controls(volume: Binding<Float>) -> some View {
@@ -785,8 +787,17 @@ struct PlayerOverlay: View {
                     .offset(y: -(previewHeight + 12))
             }
         }
+        // Above the taller bar.
+        .offset(y: showsGraph ? -Self.graphRoom : 0)
         .allowsHitTesting(false)
     }
+
+    /// The most replayed curve is showing: this video has one and you're on the bar.
+    private var showsGraph: Bool {
+        controller.heatmap != nil && controller.duration > 0 && (isScrubbing || pointerOnBar)
+    }
+
+    private static let graphRoom: CGFloat = 22
 
     private var seekBar: some View {
         HStack(spacing: 10) {
@@ -815,12 +826,12 @@ struct PlayerOverlay: View {
             }
             .background(alignment: .top) {
                 // Only while you're on the bar, as Android draws it only during a scrub. It rests
-                // on the track (5 points down) and is low enough to stay on the bar's glass.
-                if let heatmap = controller.heatmap, controller.duration > 0, isScrubbing || pointerOnBar {
+                // on the track, 5 points down; the bar's glass grows to hold it.
+                if showsGraph, let heatmap = controller.heatmap {
                     HeatmapCurve(heatmap: heatmap, duration: controller.duration,
                                  played: controller.currentTime / controller.duration)
-                        .frame(height: 13)
-                        .offset(y: -8)
+                        .frame(height: 28)
+                        .offset(y: -23)
                         .allowsHitTesting(false)
                         .transition(.opacity)
                 }
@@ -848,6 +859,8 @@ struct PlayerOverlay: View {
         }
         .font(.caption.monospacedDigit().weight(.medium))
         .foregroundStyle(.white.opacity(0.85))
+        // Room above the track, so the bar grows upwards and the track stays under the pointer.
+        .padding(.top, showsGraph ? Self.graphRoom : 0)
         .modifier(SeekRowSurface(bare: appState.isVideoFullscreen))
     }
 
@@ -991,7 +1004,8 @@ private struct SeekRowSurface: ViewModifier {
             content
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
-                .glassBackground(in: Capsule())
+                // A capsule at its usual height, and still the same corners when taller.
+                .glassBackground(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
 }
