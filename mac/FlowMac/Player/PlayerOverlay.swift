@@ -38,6 +38,9 @@ struct PlayerOverlay: View {
     @State private var showsChapters = false
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
+    /// Where the window's buttons are while they show over the full screen video.
+    @State private var windowButtons: WindowButtonsReader.Place?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The app's theme: the overlay's body turns dark below this.
     @Environment(\.colorScheme) private var appTheme
     let title: String
@@ -170,6 +173,11 @@ struct PlayerOverlay: View {
                 .shadow(radius: 4)
                 Spacer()
             }
+            // Beside the window's buttons and level with them while they're showing: the 24 is
+            // the padding round the controls, the 18 half the exit button.
+            .padding(.leading, windowButtons.map { max(0, $0.right + 14 - 24) } ?? 0)
+            .offset(y: windowButtons.map { max(8, $0.middle - 18) - 24 } ?? 0)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: windowButtons)
             Spacer()
             VStack(alignment: .leading, spacing: 8) {
                 if let chapter = controller.currentChapter {
@@ -180,6 +188,7 @@ struct PlayerOverlay: View {
             .frame(maxWidth: 780)
         }
         .padding(24)
+        .background(WindowButtonsReader { windowButtons = $0 })
         .foregroundStyle(.white)
         .buttonStyle(.plain)
         .clickable()

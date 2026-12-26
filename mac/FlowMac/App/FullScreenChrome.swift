@@ -16,6 +16,8 @@ final class FullScreenChrome {
     /// The window's own appearance from before, usually none: it follows the app's.
     private var appearanceBefore: NSAppearance?
 
+    private var titleBefore = NSWindow.TitleVisibility.visible
+
     nonisolated init() {}
 
     /// The window showing the app, which a pop-up with the keyboard is not.
@@ -45,6 +47,7 @@ final class FullScreenChrome {
         guard window == nil, let window = target else { return }
         self.window = window
         appearanceBefore = window.appearance
+        titleBefore = window.titleVisibility
         // SwiftUI and AppKit both show the toolbar again when it suits them, as the window
         // finishes going full screen for one. So it is checked after every update.
         observers = [NSWindow.didEnterFullScreenNotification, NSWindow.didUpdateNotification].map { name in
@@ -58,6 +61,11 @@ final class FullScreenChrome {
     /// Changes only what has drifted: this runs often.
     private func hold() {
         guard let window else { return }
+        // The title would show above the player's own when the window's buttons slide in.
+        if window.titleVisibility != .hidden {
+            Self.log.notice("hiding the window title")
+            window.titleVisibility = .hidden
+        }
         guard window.toolbar?.isVisible == true else { return }
         Self.log.notice("putting back; was \(Self.state(window), privacy: .public)")
         window.toolbar?.isVisible = false
@@ -69,6 +77,7 @@ final class FullScreenChrome {
         guard let window else { return }
         self.window = nil
         window.toolbar?.isVisible = true
+        window.titleVisibility = titleBefore
         // SwiftUI can leave a window dark after the preference goes. Once, after it has had
         // its turn, unless full screen is on again by then.
         let before = appearanceBefore
