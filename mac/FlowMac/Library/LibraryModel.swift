@@ -516,11 +516,9 @@ final class LibraryModel {
     /// Keeps a copy of the library as it was before linking, in "Before Sync" beside it.
     func copyBeforeSync() throws {
         let folder = dataStore.url.deletingLastPathComponent()
-            .appendingPathComponent("Before Sync/\(Int(Date().timeIntervalSince1970))", isDirectory: true)
-        let copy = JSONFileStore<LibraryData>(filename: "library.json", directory: folder)
         // Saving the library itself too, so there is one to find at the next launch.
         try writer.sync {
-            try copy.save(data)
+            try LibraryCopy.beforeSync(data, in: folder)
             try dataStore.save(data)
         }
         // A new membership has no record of what was synced, so nothing can read as removed.

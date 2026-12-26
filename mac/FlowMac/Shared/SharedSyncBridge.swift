@@ -1,48 +1,14 @@
+import FlowCore
 import FlowShared
 import Foundation
-import Security
 
-/// The device's sync keys, in the Keychain. Android keeps them in its Keystore.
+/// Kotlin's view of the keys, which FlowCore keeps in the Keychain.
 final class SyncKeychain: NSObject, SecretSlot {
-    private static let item: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "io.github.aedev.flow.mac.sync",
-        kSecAttrAccount as String: "device-keys",
-    ]
+    private let store = SyncKeyStore()
 
-    /// Nil only when there are no keys. Any other failure throws: answering nil would make new
-    /// keys, which would silently take this Mac out of its group.
-    func read() async throws -> String? {
-        var query = Self.item
-        query[kSecReturnData as String] = true
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data else { throw KeychainError(status: status) }
-        return String(decoding: data, as: UTF8.self)
-    }
+    func read() async throws -> String? { try store.read() }
 
-    func write(value: String) async throws {
-        let data = [kSecValueData as String: Data(value.utf8)]
-        var status = SecItemUpdate(Self.item as CFDictionary, data as CFDictionary)
-        if status == errSecItemNotFound {
-            var new = Self.item.merging(data) { _, value in value }
-            new[kSecAttrLabel as String] = "Flow Mac sync keys"
-            status = SecItemAdd(new as CFDictionary, nil)
-        }
-        guard status == errSecSuccess else { throw KeychainError(status: status) }
-    }
-
-    static func delete() {
-        SecItemDelete(item as CFDictionary)
-    }
-
-    private struct KeychainError: LocalizedError {
-        let status: OSStatus
-        var errorDescription: String? {
-            "The Keychain refused Flow's sync keys: \(SecCopyErrorMessageString(status, nil) as String? ?? "error \(status)")"
-        }
-    }
+    func write(value: String) async throws { try store.write(value) }
 }
 
 /// What Kotlin's sync reads and writes: the library, always on the main actor.

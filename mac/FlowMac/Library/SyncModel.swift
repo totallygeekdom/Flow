@@ -1,3 +1,4 @@
+import FlowCore
 import FlowShared
 import Foundation
 import Observation
@@ -227,7 +228,7 @@ final class SyncModel {
         pendingPush?.cancel()
         do {
             let told = try await shared().leave().boolValue
-            SyncKeychain.delete()
+            SyncKeyStore().delete()
             library.didLeaveSync()
             isLinked = false
             devices = []

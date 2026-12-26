@@ -1,4 +1,3 @@
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 import FlowCore
 
@@ -98,7 +97,7 @@ private struct PairingSheet: View {
                         .buttonStyle(.glassProminent)
                 }
                 .buttonBorderShape(.capsule)
-            } else if let code = sync.pairing?.code, let image = Self.qr(code) {
+            } else if let code = sync.pairing?.code, let image = PairingQR.image(for: code) {
                 Text("Scan this with your phone").font(.headline)
                 Image(decorative: image, scale: 1)
                     .interpolation(.none)
@@ -117,13 +116,5 @@ private struct PairingSheet: View {
         }
         .padding(24)
         .frame(minWidth: 360)
-    }
-
-    private static func qr(_ text: String) -> CGImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        guard let output = filter.outputImage else { return nil }
-        return CIContext().createCGImage(output, from: output.extent)
     }
 }
