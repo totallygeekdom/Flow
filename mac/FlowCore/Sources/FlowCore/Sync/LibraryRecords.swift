@@ -53,8 +53,11 @@ public enum LibraryRecords {
 
     // MARK: - Reading the library
 
+    /// Videos that are files on this Mac stay here, as Android leaves its own out of sync.
+    private static func shared(_ id: String) -> Bool { !id.hasPrefix("local_") }
+
     public static func records(from library: LibraryData) -> [String: [String]] {
-        let history = library.history.map { entry in
+        let history = library.history.filter { shared($0.id) }.map { entry in
             WatchRecord(
                 videoId: entry.id, title: entry.video.title, channelName: entry.video.channelName,
                 channelId: entry.video.channelId ?? "", thumbnailUrl: entry.video.thumbnailURL?.absoluteString ?? "",
@@ -63,7 +66,7 @@ public enum LibraryRecords {
         }
 
         func items(_ videos: [Video], in playlist: String) -> [ItemRecord] {
-            videos.enumerated().map { at, video in
+            videos.filter { shared($0.id) }.enumerated().map { at, video in
                 ItemRecord(
                     videoId: video.id, position: Int64(at),
                     addedAtMs: milliseconds(library.addedDates[LibraryData.addedKey(playlist, video.id)]),
@@ -89,7 +92,7 @@ public enum LibraryRecords {
             PlaylistRecord(syncId: $0.id, origin: "youtube", youtubeId: $0.id, title: $0.title, isUserCreated: false, items: [])
         }
 
-        let liked = library.liked.map { video in
+        let liked = library.liked.filter { shared($0.id) }.map { video in
             LikeRecord(
                 kind: "video", id: video.id, state: "liked", updatedAtMs: milliseconds(library.likedDates[video.id]),
                 title: video.title, channelName: video.channelName, thumbnailUrl: video.thumbnailURL?.absoluteString ?? "")

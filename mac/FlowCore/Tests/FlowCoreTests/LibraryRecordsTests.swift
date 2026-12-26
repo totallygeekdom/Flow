@@ -80,4 +80,17 @@ final class LibraryRecordsTests: XCTestCase {
         XCTAssertEqual(reread.addedDates.keys.sorted(), data.addedDates.keys.sorted())
         XCTAssertEqual(reread.likedDates.keys.sorted(), ["l1"])
     }
+
+    func testFilesOnThisMacAreNeitherSentNorRemoved() {
+        var mac = LibraryData()
+        mac.recordWatch(video("local_1"), at: Date(timeIntervalSince1970: 10))
+        mac.toggleLike(video("local_2"))
+        mac.toggleWatchLater(video("local_3"))
+        let records = LibraryRecords.records(from: mac)
+        XCTAssertFalse(records.values.joined().contains { $0.contains("local_") })
+        LibraryRecords.apply(records, to: &mac)
+        XCTAssertEqual(mac.history.map(\.id), ["local_1"])
+        XCTAssertEqual(mac.liked.map(\.id), ["local_2"])
+        XCTAssertEqual(mac.watchLater.map(\.id), ["local_3"])
+    }
 }
