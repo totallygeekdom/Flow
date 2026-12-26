@@ -910,7 +910,7 @@ extension View {
 }
 
 /// What pops up from the player's controls: in the app's own theme, though the controls are
-/// always dark, and dark and see-through in full screen like the menus beside it.
+/// always dark, and dark in full screen like the menus beside it.
 private struct PlayerPopup: ViewModifier {
     let fullScreen: Bool
     let theme: ColorScheme
@@ -918,15 +918,12 @@ private struct PlayerPopup: ViewModifier {
     func body(content: Content) -> some View {
         // The pop-up inherits the controls' dark scheme and white text, so both are set again.
         // `Color.primary` and not `.primary`, which would mean the inherited white.
-        let themed = content
+        // No background of our own: the pop-up is already the system's glass, and a material
+        // behind the content put a second, heavier blur over it.
+        content
             .modifier(EscapeClosesPopup())
             .environment(\.colorScheme, fullScreen ? .dark : theme)
             .foregroundStyle(Color.primary)
-        if fullScreen {
-            themed.presentationBackground(.ultraThinMaterial)
-        } else {
-            themed
-        }
     }
 }
 
