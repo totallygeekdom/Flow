@@ -77,33 +77,61 @@ struct SearchFieldCover: NSViewRepresentable {
     let covered: Bool
 
     final class Watcher: NSView {
-        var covered = false { didSet { apply() } }
-        private var observer: NSObjectProtocol?
+        var covered = false {
+            didSet {
+                apply()
+                if covered != oldValue { applySoon() }
+            }
+        }
+        private var observers: [NSObjectProtocol] = []
         private var putAway: [NSToolbarItem] = []
+        private var watches: [NSKeyValueObservation] = []
 
         // It's only here to know the window.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-            observer = window.map { window in
+            observers.forEach { NotificationCenter.default.removeObserver($0) }
+            observers = []
+            guard let window else { return }
+            observers = [
                 NotificationCenter.default.addObserver(
                     forName: NSWindow.didUpdateNotification, object: window, queue: .main
-                ) { [weak self] _ in MainActor.assumeIsolated { self?.apply() } }
-            }
+                ) { [weak self] _ in MainActor.assumeIsolated { self?.apply() } },
+                // On a pushed page SwiftUI puts the field in afresh, with no window update to say so.
+                NotificationCenter.default.addObserver(
+                    forName: NSToolbar.willAddItemNotification, object: nil, queue: .main
+                ) { [weak self] _ in MainActor.assumeIsolated { self?.applySoon() } },
+            ]
             apply()
+        }
+
+        /// Now and a few times after: SwiftUI settles the title bar over several turns.
+        private func applySoon() {
+            for delay in [0, 50, 200, 500] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delay)) { [weak self] in
+                    MainActor.assumeIsolated { self?.apply() }
+                }
+            }
         }
 
         private func apply() {
             guard covered else {
+                watches = []
                 putAway.forEach { $0.isHidden = false }
                 putAway = []
                 return
             }
-            for item in window?.toolbar?.items ?? [] where item is NSSearchToolbarItem && !item.isHidden {
-                item.isHidden = true
-                putAway.append(item)
+            for item in window?.toolbar?.items ?? [] where item is NSSearchToolbarItem {
+                if !putAway.contains(where: { $0 === item }) {
+                    putAway.append(item)
+                    // And if SwiftUI shows the same one again.
+                    watches.append(item.observe(\.isHidden) { [weak self] _, _ in
+                        DispatchQueue.main.async { MainActor.assumeIsolated { self?.apply() } }
+                    })
+                }
+                if !item.isHidden { item.isHidden = true }
             }
         }
     }
