@@ -115,6 +115,10 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         }
     }
 
+    func bringForward() {
+        screenWindow?.makeKeyAndOrderFront(nil)
+    }
+
     // MARK: Arriving and leaving
 
     /// The picture is in place: the controls go on top of it.
@@ -122,6 +126,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         guard let window = screenWindow, let content = window.contentView else { return }
         isArriving = false
         if closeAsked { return close() }
+        tab?.videoIsInPlayerScreen = true
         guard let tab, let root = Self.content?(tab) else { return Self.log.error("player screen has no content") }
         // In a Space of its own the green button leaves full screen, so there's no second one.
         let host = NSHostingView(rootView: root.environment(\.needsExitButton, !ownSpace))
@@ -141,6 +146,8 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
     /// Down to the bare picture again.
     private func leave() {
         isLeaving = true
+        // The page takes its video back while this window still covers it.
+        tab?.videoIsInPlayerScreen = false
         // Joined to the player afresh, as the controls' picture was the newer one.
         if let layer = picture?.playerLayer, let player = layer.player {
             layer.player = nil
@@ -153,6 +160,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
     private func finish() {
         guard let window = screenWindow else { return }
         screenWindow = nil
+        tab?.videoIsInPlayerScreen = false
         picture?.playerLayer.player = nil
         picture = nil
         controls = nil

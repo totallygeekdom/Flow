@@ -168,8 +168,13 @@ struct VideoDetailView: View {
             guard playerController.errorMessage != nil, playerController.requestedID == video.id else { return }
             premiere = await SharedUpcoming.premiere(videoId: video.id)
         }
-        .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
-                               closePanel: { closeFullScreenPanel() }))
+        // The keys are the full screen window's while it's up.
+        .background {
+            if !appState.videoIsInPlayerScreen {
+                PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
+                           closePanel: { closeFullScreenPanel() })
+            }
+        }
         .pageSelection()
         .onChange(of: displayTitle, initial: true) { appState.videoTitle = displayTitle }
         // `.task(id:)` runs when the view appears and again if the id changes.
@@ -340,7 +345,7 @@ struct VideoDetailView: View {
                 action: { _, away in withAnimation(.easeOut(duration: 0.2)) { scrolled = away } }
             .overlay { TitleBarBlur(height: titleBar).opacity(scrolled ? 1 : 0) }
             .background {
-                if ambientGlow, !theater { PageGlow(anchor: glow) }
+                if ambientGlow, !theater, !appState.videoIsInPlayerScreen { PageGlow(anchor: glow) }
             }
         }
         .modifier(SeeThroughTitleBar())
@@ -411,31 +416,56 @@ struct VideoDetailView: View {
         )
     }
 
+    private var playingInFullScreen: some View {
+        Button { appState.showPlayerScreen() } label: {
+            VStack(spacing: 8) {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.largeTitle)
+                Text("Playing in full screen")
+                    .font(.headline)
+            }
+            .foregroundStyle(.white.opacity(0.7))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .tooltip("Show the Full Screen Player")
+        .clickable()
+    }
+
     private func player(openPanel: ((VideoPanel) -> Void)?, openComments: (() -> Void)?,
                         glowBehind: Bool = false) -> some View {
-        ZStack {
-            if ambientMode, !glowBehind {
+        // The video is in the full screen window: it isn't drawn twice.
+        let away = appState.videoIsInPlayerScreen && !isPlayerScreen
+        return ZStack {
+            if ambientMode, !glowBehind, !away {
                 AmbientPicture().clipped()
             }
             // Picture in Picture stays with the page's picture, which outlives the full screen one.
             PlayerSurface(playerController: playerController, ownsPictureInPicture: !isPlayerScreen,
                           clearBackground: ambientMode,
                           gravity: [.resizeAspect, .resize, .resizeAspectFill][resizeMode])
-            EndPicture()
-                .modifier(AsideWhileMoving(part: .picture))
-            PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments,
-                          fills: appState.isTheaterMode || isPlayerScreen, resizeMode: $resizeMode)
-                .modifier(AsideWhileMoving(part: .controls))
-            if playerController.showsStats {
-                PlayerStatsView()
-            }
-            if playerController.isLoading {
-                ProgressView().controlSize(.large)
-            } else if let premiere, playerController.requestedID == video.id {
-                PremiereView(premiere: premiere, videoID: video.id) { Task { await playerController.retry() } }
-            } else if let message = playerController.errorMessage {
-                ContentUnavailableView("Can't Play This Video", systemImage: "exclamationmark.triangle", description: Text(message))
-                    .foregroundStyle(.white)
+                // Kept in place while away, to have the picture back the moment it returns.
+                .opacity(away ? 0 : 1)
+            if away {
+                playingInFullScreen
+            } else {
+                EndPicture()
+                    .modifier(AsideWhileMoving(part: .picture))
+                PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments,
+                              fills: appState.isTheaterMode || isPlayerScreen, resizeMode: $resizeMode)
+                    .modifier(AsideWhileMoving(part: .controls))
+                if playerController.showsStats {
+                    PlayerStatsView()
+                }
+                if playerController.isLoading {
+                    ProgressView().controlSize(.large)
+                } else if let premiere, playerController.requestedID == video.id {
+                    PremiereView(premiere: premiere, videoID: video.id) { Task { await playerController.retry() } }
+                } else if let message = playerController.errorMessage {
+                    ContentUnavailableView("Can't Play This Video", systemImage: "exclamationmark.triangle", description: Text(message))
+                        .foregroundStyle(.white)
+                }
             }
         }
         .background(glowBehind ? Color.clear : .black)

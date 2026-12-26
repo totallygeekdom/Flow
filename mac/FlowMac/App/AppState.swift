@@ -28,6 +28,12 @@ final class AppState {
     /// not this: it makes the app full screen and leaves the page as it is.
     private(set) var isVideoFullscreen = false
     @ObservationIgnored private let playerScreen = PlayerScreen()
+    /// The full screen window covers the screen, so the page gives its picture and controls up.
+    /// Set only between arriving and leaving, so neither shows an empty box.
+    var videoIsInPlayerScreen = false
+
+    @MainActor
+    func showPlayerScreen() { playerScreen.bringForward() }
     /// The pointer is on the full screen exit button or title, which keeps them up.
     @ObservationIgnored var pointerOnFullScreenTitle = false
     /// The window the video page is in: a pop-up or the listening window may have the keyboard.
