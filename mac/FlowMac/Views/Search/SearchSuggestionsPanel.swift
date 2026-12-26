@@ -5,79 +5,81 @@ import FlowCore
 /// The list that hangs from the sidebar's search field, as a Mac search field's suggestions do.
 struct SearchSuggestionList: View {
     static let maxHeight: CGFloat = 440
+    /// The bottom line on its own.
+    static let minHeight: CGFloat = 30
 
     let suggester: SearchSuggester
     let activate: (SearchSuggester.Row) -> Void
     let fill: (String) -> Void
     let clear: () -> Void
-    let dictate: () -> Void
-    let heightChanged: (CGFloat) -> Void
+    /// The rows changed height, so the window has to be fitted to them again.
+    let contentChanged: () -> Void
+    /// Only the rows, without the scrolling, for the window to measure.
+    var isMeasuring = false
 
     @AppStorage("deepFlowOnSearch") private var deepFlowOnSearch = false
     @AppStorage("deepFlowActive") private var deepFlow = false
     @State private var hovered: String?
-    @State private var height: CGFloat = 40
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 1) {
-                    // Android's switch above recent searches, when "Show on search" is on.
-                    if deepFlowOnSearch {
-                        Toggle(isOn: Binding(get: { deepFlow }, set: { DeepFlow.setActive($0) })) {
-                            VStack(alignment: .leading) {
-                                Text("Deep Flow Mode")
-                                Text("Pause learning and search history").font(.caption).foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .toggleStyle(.switch)
+        if isMeasuring {
+            content
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    content
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in contentChanged() }
+                }
+                .onChange(of: suggester.selected) { if let id = suggester.selected { proxy.scrollTo(id) } }
+            }
+        }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            // Android's switch above recent searches, when "Show on search" is on.
+            if deepFlowOnSearch {
+                Toggle(isOn: Binding(get: { deepFlow }, set: { DeepFlow.setActive($0) })) {
+                    VStack(alignment: .leading) {
+                        Text("Deep Flow Mode")
+                        Text("Pause learning and search history").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+            }
+            if !suggester.shownRecent.isEmpty {
+                heading("Recent Searches") {
+                    Button("Clear", action: clear)
+                        .buttonStyle(.borderless)
+                        .controlSize(.small)
+                        .tooltip("Clear search history")
+                }
+                ForEach(suggester.shownRecent.map(SearchSuggester.Row.recent)) { row($0) }
+                if suggester.shownRecent.count < suggester.recent.count {
+                    Button("Show all") { suggester.showsAll = true }
+                        .buttonStyle(.borderless)
                         .controlSize(.small)
                         .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                    }
-                    if !suggester.shownRecent.isEmpty {
-                        heading("Recent Searches") {
-                            Button("Clear", action: clear)
-                                .buttonStyle(.borderless)
-                                .controlSize(.small)
-                                .tooltip("Clear search history")
-                        }
-                        ForEach(suggester.shownRecent.map(SearchSuggester.Row.recent)) { row($0) }
-                        if suggester.shownRecent.count < suggester.recent.count {
-                            Button("Show all") { suggester.showsAll = true }
-                                .buttonStyle(.borderless)
-                                .controlSize(.small)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                        }
-                    }
-                    if !suggester.remote.isEmpty {
-                        heading("Suggestions") { EmptyView() }
-                        ForEach(suggester.remote.map(SearchSuggester.Row.suggestion)) { row($0) }
-                    }
-                    HStack {
-                        Text(suggester.rows.isEmpty ? "Type to search, or paste a YouTube link"
-                                                    : "Return to search")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        IconButton("Voice search: speak with macOS Dictation, then press Return",
-                                   systemImage: "mic", action: dictate)
-                            .buttonStyle(.borderless)
-                    }
-                    .padding(.horizontal, 8)
-                    .padding(.top, 4)
-                }
-                .padding(6)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { new in
-                    height = min(new, Self.maxHeight)
-                    heightChanged(height)
+                        .padding(.vertical, 3)
                 }
             }
-            .frame(height: height)
-            .onChange(of: suggester.selected) { if let id = suggester.selected { proxy.scrollTo(id) } }
+            if !suggester.remote.isEmpty {
+                heading("Suggestions") { EmptyView() }
+                ForEach(suggester.remote.map(SearchSuggester.Row.suggestion)) { row($0) }
+            }
+            Text(suggester.typed.isEmpty && suggester.rows.isEmpty ? "Type to search, or paste a YouTube link"
+                                                                   : "Return to search")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
         }
+        .padding(6)
     }
 
     private func heading(_ title: String, @ViewBuilder trailing: () -> some View) -> some View {
@@ -188,7 +190,9 @@ final class SearchSuggestionWindow {
     private var panel: Panel?
     private weak var field: NSView?
     private var observers: [NSObjectProtocol] = []
-    private var height: CGFloat = 40
+    private var content: SearchSuggestionList?
+    /// How far the box drawn around the field reaches beyond it; the list lines up with the box.
+    var margins = NSEdgeInsets()
     /// Called when a resize or leaving the app closes the list.
     var dismissed: () -> Void = {}
 
@@ -199,7 +203,11 @@ final class SearchSuggestionWindow {
     func show(under field: NSView, content: () -> SearchSuggestionList) {
         guard let window = field.window else { return }
         self.field = field
-        if self.panel == nil { self.panel = makePanel(content()) }
+        if self.panel == nil {
+            let list = content()
+            self.content = list
+            self.panel = makePanel(list)
+        }
         guard let panel = self.panel else { return }
         panel.appearance = window.effectiveAppearance
         place()
@@ -215,9 +223,12 @@ final class SearchSuggestionWindow {
         }
     }
 
-    func resize(to new: CGFloat) {
-        height = new
-        place()
+    /// Fits the window to the rows again, after the layout that changed them has finished.
+    func refit() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, isShown else { return }
+            place()
+        }
     }
 
     func hide() {
@@ -235,10 +246,29 @@ final class SearchSuggestionWindow {
 
     private func place() {
         guard let panel, let field, let window = field.window else { return }
-        let anchor = window.convertToScreen(field.convert(field.bounds, to: nil))
+        // Layout goes by the alignment rectangle, which a text field's bounds overhang at the sides.
+        let inner = field.alignmentRect(forFrame: field.bounds)
+        let box = NSRect(x: inner.minX - margins.left, y: inner.minY - margins.top,
+                         width: inner.width + margins.left + margins.right,
+                         height: inner.height + margins.top + margins.bottom)
+        let anchor = window.convertToScreen(field.convert(box, to: nil))
         let width = max(anchor.width, 340)
-        panel.setFrame(NSRect(x: anchor.minX, y: anchor.minY - 6 - height, width: width, height: height), display: true)
+        let top = anchor.minY - 6
+        let height = fittingHeight(width: width)
+        panel.setFrame(NSRect(x: anchor.minX, y: top - height, width: width, height: height), display: true)
+        // Hangs from the top whatever height the window ends up with.
+        panel.setFrameTopLeftPoint(NSPoint(x: anchor.minX, y: top))
         panel.invalidateShadow()
+    }
+
+    /// Measured from a fresh copy of the rows each time. A height reported by the list on screen
+    /// could be out of date or next to nothing, which left a thin strip over the field.
+    private func fittingHeight(width: CGFloat) -> CGFloat {
+        guard var rows = content else { return SearchSuggestionList.minHeight }
+        rows.isMeasuring = true
+        let size = NSHostingController(rootView: rows.frame(width: width))
+            .sizeThatFits(in: NSSize(width: width, height: 10_000))
+        return min(max(size.height.rounded(.up), SearchSuggestionList.minHeight), SearchSuggestionList.maxHeight)
     }
 
     private func makePanel(_ content: SearchSuggestionList) -> Panel {
