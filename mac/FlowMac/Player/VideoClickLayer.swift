@@ -82,7 +82,7 @@ struct VideoClickLayer: View {
             if let forward, seconds > 0 {
                 seek(forward: forward)
             } else {
-                appState.setVideoFullscreen(!appState.isVideoFullscreen)
+                appState.setVideoFullscreen(!appState.isVideoFullscreen, animated: true)
             }
         } else if clicks == 1 {
             controller.togglePlayPause()
