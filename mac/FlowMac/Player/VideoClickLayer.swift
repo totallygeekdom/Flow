@@ -8,6 +8,7 @@ struct VideoClickLayer: View {
     var onPlayPause: () -> Void
 
     @Environment(PlayerController.self) private var controller
+    @Environment(AppState.self) private var appState
     // Android's settings and defaults. 0 seconds turns double-click seek off.
     @AppStorage("doubleTapSeekSeconds") private var seconds = 10
     @AppStorage("doubleTapSeekZone") private var zone = "NORMAL"
@@ -81,7 +82,7 @@ struct VideoClickLayer: View {
             if let forward, seconds > 0 {
                 seek(forward: forward)
             } else {
-                NSApp.keyWindow?.toggleFullScreen(nil)
+                appState.setVideoFullscreen(!appState.isVideoFullscreen)
             }
         } else if clicks == 1 {
             controller.togglePlayPause()

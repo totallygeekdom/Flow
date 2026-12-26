@@ -10,15 +10,31 @@ struct PlayerSurface: NSViewRepresentable {
     let playerController: PlayerController
     /// Only the main video page owns Picture in Picture; the mini player doesn't.
     var ownsPictureInPicture = true
+    /// A Short without Picture in Picture still has to know when its window goes out of sight.
+    var watchesWindow = false
     /// Lets whatever is behind show where the video leaves black bars.
     var clearBackground = false
+    var gravity: AVLayerVideoGravity = .resizeAspect
+    /// Told once the first frame can be seen.
+    var onReady: (() -> Void)?
 
     func makeNSView(context: Context) -> PlayerLayerView {
         let view = PlayerLayerView()
         view.playerLayer.player = playerController.player
-        view.playerLayer.videoGravity = .resizeAspect
+        view.playerLayer.videoGravity = gravity
+        if let onReady {
+            view.readiness = view.playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { layer, _ in
+                guard layer.isReadyForDisplay else { return }
+                Task { @MainActor in onReady() }
+            }
+        }
         if ownsPictureInPicture {
+            view.onShown = { [weak playerController, weak view] in
+                if let view { playerController?.pageSurfaces.add(view) }
+            }
             playerController.pictureInPicture = AVPictureInPictureController(playerLayer: view.playerLayer)
+        }
+        if ownsPictureInPicture || watchesWindow {
             view.onVisibilityChange = { [weak playerController] visible in
                 playerController?.playerWindowChanged(visible: visible)
             }
@@ -27,6 +43,7 @@ struct PlayerSurface: NSViewRepresentable {
     }
 
     func updateNSView(_ view: PlayerLayerView, context: Context) {
+        view.playerLayer.videoGravity = gravity
         view.layer?.backgroundColor = clearBackground ? NSColor.clear.cgColor : NSColor.black.cgColor
     }
 }
@@ -36,11 +53,15 @@ final class PlayerLayerView: NSView {
     /// Told when the window holding the video goes out of sight or comes back: minimized,
     /// hidden, fully covered, or left behind on another Space.
     var onVisibilityChange: ((Bool) -> Void)?
+    /// Told each time the view reaches a window, including on coming back to its page.
+    var onShown: (() -> Void)?
     private var occlusionObserver: NSObjectProtocol?
+    var readiness: NSKeyValueObservation?
     private var settling: Task<Void, Never>?
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window != nil { onShown?() }
         if let occlusionObserver { NotificationCenter.default.removeObserver(occlusionObserver) }
         occlusionObserver = nil
         settling?.cancel()
@@ -58,7 +79,10 @@ final class PlayerLayerView: NSView {
         settling = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled, let self, let window = self.window else { return }
-            self.onVisibilityChange?(window.occlusionState.contains(.visible))
+            // macOS also calls a window unseen while it animates into full screen or to a new
+            // size. That isn't leaving: Android only floats the video when you leave the app.
+            let left = window.isMiniaturized || NSApp.isHidden || !NSApp.isActive
+            self.onVisibilityChange?(window.occlusionState.contains(.visible) || !left)
         }
     }
 
@@ -83,14 +107,33 @@ final class PlayerLayerView: NSView {
 /// AppKit's AirPlay button, which shows the list of nearby AirPlay devices.
 struct AirPlayButton: NSViewRepresentable {
     let player: AVPlayer
+    /// Called as the device list opens, to say what AirPlay can't send.
+    var opened: () -> Void = {}
+    /// In full screen. The device list is macOS's own, so the picker is told as well as the window.
+    var dark = false
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, AVRoutePickerViewDelegate {
+        var opened: () -> Void = {}
+
+        func routePickerViewWillBeginPresentingRoutes(_ routePickerView: AVRoutePickerView) {
+            opened()
+        }
+    }
 
     func makeNSView(context: Context) -> AVRoutePickerView {
         let picker = AVRoutePickerView()
+        context.coordinator.opened = opened
+        picker.delegate = context.coordinator
         picker.player = player
         picker.isRoutePickerButtonBordered = false
         picker.setRoutePickerButtonColor(.white, for: .normal)
         return picker
     }
 
-    func updateNSView(_ picker: AVRoutePickerView, context: Context) {}
+    func updateNSView(_ picker: AVRoutePickerView, context: Context) {
+        picker.appearance = dark ? NSAppearance(named: .darkAqua) : nil
+        context.coordinator.opened = opened
+    }
 }

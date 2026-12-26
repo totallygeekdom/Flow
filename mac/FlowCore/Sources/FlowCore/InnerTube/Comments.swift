@@ -13,6 +13,14 @@ public struct Comment: Identifiable, Hashable, Sendable {
     public var replyCount: Int
     /// Loads the replies; nil when there are none or they can't be loaded.
     public var repliesToken: String?
+    /// Set on the pinned comment: who pinned it, as YouTube words it.
+    public var pinnedText: String?
+    /// The GIF or picture under the text.
+    public var imageURL: URL?
+    public var imageWidth = 0
+    public var imageHeight = 0
+    /// Where the Timed order places the comment, in seconds.
+    public var timedSeconds: Int?
 
     public init(id: String, author: String, authorChannelId: String? = nil, avatarURL: URL? = nil,
                 text: String, publishedText: String? = nil, likeText: String? = nil, replyCount: Int = 0,
@@ -56,6 +64,21 @@ public struct CommentsPage: Sendable {
     }
 }
 
+/// One channel of a collaboration video.
+public struct Collaborator: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var avatarURL: URL?
+    public var subscriberText: String?
+
+    public init(id: String, name: String, avatarURL: URL?, subscriberText: String?) {
+        self.id = id
+        self.name = name
+        self.avatarURL = avatarURL
+        self.subscriberText = subscriberText
+    }
+}
+
 /// What the `next` endpoint gives a video page: Up next, plus the token that
 /// loads its comments (YouTube doesn't send comments with the page itself).
 public struct WatchNext: Sendable {
@@ -67,6 +90,18 @@ public struct WatchNext: Sendable {
     public var likeCount: Int?
     /// "248K subscribers", as the watch page words it.
     public var subscriberText: String?
+    /// Where a stream's chat starts, live or replayed.
+    public var liveChatToken: String?
+    public var chatReplayToken: String?
+    /// The "most replayed" curve over the seek bar.
+    public var heatmap: Heatmap?
+    /// Playlists, Mixes and Shorts shelves listed among the related videos.
+    public var shelves: [RelatedShelf] = []
+    /// The "#tags" above the title, without the "#".
+    public var hashtags: [String] = []
+    /// Where the next page of [related] loads from.
+    public var relatedContinuation: String?
+    public var commentsTurnedOff = false
 
     public init(related: [Video], commentsToken: String?, chapters: [Chapter] = [], likeCount: Int? = nil) {
         self.likeCount = likeCount
@@ -93,5 +128,53 @@ public struct Chapter: Hashable, Sendable, Identifiable {
     /// The chapter playing at `time`: the last one that starts at or before it.
     public static func current(in chapters: [Chapter], at time: Double) -> Chapter? {
         chapters.last { $0.start <= time + 0.5 }
+    }
+}
+
+/// How often each part of a video is replayed.
+public struct Heatmap: Equatable, Sendable {
+    public struct Point: Equatable, Sendable {
+        public var seconds: Double
+        /// 0 to 1.
+        public var intensity: Double
+
+        public init(seconds: Double, intensity: Double) {
+            self.seconds = seconds
+            self.intensity = intensity
+        }
+    }
+
+    public var points: [Point]
+    /// The stretch YouTube labels "Most replayed".
+    public var peak: ClosedRange<Double>?
+    public var peakLabel: String
+
+    public init(points: [Point], peak: ClosedRange<Double>?, peakLabel: String) {
+        self.points = points
+        self.peak = peak
+        self.peakLabel = peakLabel
+    }
+}
+
+/// A playlist card or a Shorts shelf among the related videos, placed after `after` of them.
+public struct RelatedShelf: Identifiable, Sendable {
+    public enum Content: Sendable {
+        case playlist(Playlist, byline: String)
+        case shorts(title: String, [Video])
+    }
+
+    public var after: Int
+    public var content: Content
+
+    public var id: String {
+        switch content {
+        case .playlist(let playlist, _): playlist.id
+        case .shorts(_, let shorts): "shorts-\(after)-\(shorts.first?.id ?? "")"
+        }
+    }
+
+    public init(after: Int, content: Content) {
+        self.after = after
+        self.content = content
     }
 }

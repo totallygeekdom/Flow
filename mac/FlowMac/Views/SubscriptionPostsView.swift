@@ -28,7 +28,7 @@ struct SubscriptionPostsView<Header: View>: View {
                 if failed {
                     VStack(spacing: 8) {
                         Text("Couldn't load community posts").foregroundStyle(.secondary)
-                        Button("Retry") { failed = false }
+                        Button("Retry") { failed = false }.emptyStateButton()
                     }
                     .padding(40)
                 } else if let round = nextRound {

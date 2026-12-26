@@ -51,22 +51,23 @@ struct LocalMediaView: View {
                     Text("Choose the folders whose videos Flow should show. Flow can read MP4, M4V, MOV and 3GP files.")
                 } actions: {
                     Button("Add Folder…") { store.addFolders() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .clickable()
                 }
             } else {
                 VStack(spacing: 0) {
-                    filterBar(state)
-                    Divider()
-                    if twoPane {
-                        HStack(spacing: 0) {
-                            ScrollView { folderList(state).padding() }.frame(width: 320)
-                            Divider()
-                            content(state, showsFolders: false)
+                    Group {
+                        if twoPane {
+                            HStack(spacing: 0) {
+                                ScrollView { folderList(state).padding() }.frame(width: 320)
+                                content(state, showsFolders: false)
+                            }
+                        } else {
+                            content(state, showsFolders: state.listsFolders)
                         }
-                    } else {
-                        content(state, showsFolders: state.listsFolders)
                     }
+                    .oneTitleBarBlur()
+                    .topBar { filterBar(state) }
                     if selecting { selectionBar(state) }
                 }
             }
@@ -126,6 +127,13 @@ struct LocalMediaView: View {
         }
     }
 
+    private static let sorts = [("DATE_ADDED", "Date added"), ("NAME", "Name"), ("LENGTH", "Length"),
+                                ("SIZE", "Size"), ("RECENTLY_PLAYED", "Recently played")]
+    private static let lengths = [("ANY", "Any length"), ("SHORT", "Under 4 minutes"),
+                                  ("MEDIUM", "4 to 20 minutes"), ("LONG", "Over 20 minutes")]
+    private static let qualities = [("ANY", "Any quality"), ("SD", "SD"), ("HD", "HD"),
+                                    ("FULL_HD", "Full HD"), ("UHD", "4K")]
+
     private func filterBar(_ state: LocalState) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 10) {
@@ -135,30 +143,20 @@ struct LocalMediaView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                Picker("Sort", selection: $sort) {
-                    Text("Date added").tag("DATE_ADDED")
-                    Text("Name").tag("NAME")
-                    Text("Length").tag("LENGTH")
-                    Text("Size").tag("SIZE")
-                    Text("Recently played").tag("RECENTLY_PLAYED")
+                FilterMenu(title: "Sort", current: Self.sorts.first { $0.0 == sort }?.1 ?? "Sort", selection: $sort) {
+                    ForEach(Self.sorts, id: \.0) { Text($0.1).tag($0.0) }
                 }
-                Picker("Length", selection: $length) {
-                    Text("Any length").tag("ANY")
-                    Text("Under 4 minutes").tag("SHORT")
-                    Text("4 to 20 minutes").tag("MEDIUM")
-                    Text("Over 20 minutes").tag("LONG")
+                FilterMenu(title: "Length", current: Self.lengths.first { $0.0 == length }?.1 ?? "Length",
+                           selection: $length) {
+                    ForEach(Self.lengths, id: \.0) { Text($0.1).tag($0.0) }
                 }
-                Picker("Quality", selection: $quality) {
-                    Text("Any quality").tag("ANY")
-                    Text("SD").tag("SD")
-                    Text("HD").tag("HD")
-                    Text("Full HD").tag("FULL_HD")
-                    Text("4K").tag("UHD")
+                FilterMenu(title: "Quality", current: Self.qualities.first { $0.0 == quality }?.1 ?? "Quality",
+                           selection: $quality) {
+                    ForEach(Self.qualities, id: \.0) { Text($0.1).tag($0.0) }
                 }
-                Toggle("Portrait", isOn: $portraitOnly)
-                Toggle("Unwatched", isOn: $unwatchedOnly)
+                FlowChip("Portrait", isSelected: portraitOnly) { portraitOnly.toggle() }
+                FlowChip("Unwatched", isSelected: unwatchedOnly) { unwatchedOnly.toggle() }
             }
-            .toggleStyle(.button)
             .fixedSize()
             .clickable()
             .padding(.horizontal)
@@ -170,11 +168,8 @@ struct LocalMediaView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let folder = state.folders.first(where: { $0.id == openFolderId }), !twoPane {
-                    Button { openFolderId = nil } label: { Label(folder.name, systemImage: "chevron.left") }
-                        .buttonStyle(.borderless)
-                        .font(.headline)
-                        .help("Back to all folders")
-                        .clickable()
+                    // Back is in the title bar.
+                    Text(folder.name).font(.title2.bold())
                 }
                 if showsFolders {
                     folderList(state)
@@ -188,6 +183,7 @@ struct LocalMediaView: View {
                                 }
                             }
                         }
+                        .pageRow(margin: twoPane ? 0 : 16)
                     }
                     if state.items.isEmpty {
                         if store.isScanning {
@@ -217,8 +213,15 @@ struct LocalMediaView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding()
+            .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .toolbar {
+            if openFolderId != nil && !twoPane {
+                ToolbarItem(placement: .navigation) {
+                    IconButton("Back to all folders", systemImage: "chevron.left") { openFolderId = nil }
+                }
+            }
         }
     }
 
@@ -238,7 +241,7 @@ struct LocalMediaView: View {
                     }
                     .padding(8)
                     .background(folder.id == openFolderId ? Color.accentColor.opacity(0.2) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 8))
+                                in: .rect(cornerRadius: Design.rowThumbnailRadius, style: .continuous))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -322,8 +325,10 @@ struct LocalMediaView: View {
             .disabled(picked.isEmpty)
         }
         .clickable()
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .glassEffect()
         .padding()
-        .background(.regularMaterial)
     }
 
     private func play(_ files: [LocalFile], from index: Int, shuffle: Bool = false) {

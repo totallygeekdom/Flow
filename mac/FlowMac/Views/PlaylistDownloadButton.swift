@@ -30,16 +30,19 @@ struct PlaylistDownloadButton: View {
             if downloads.collection(id) == nil {
                 Button(loading ? "Loading…" : "Download", systemImage: "arrow.down.circle") { start(videos, whole: true) }
                     .disabled(videos.isEmpty || loading)
+                    .modifier(RoundInHeader(isRound: iconOnly))
                     .tooltip("Save this playlist to watch offline")
                     .clickable()
             } else {
                 let fresh = downloads.newVideos(in: id, from: videos)
                 if !fresh.isEmpty {
                     Button("Download \(fresh.count) New", systemImage: "arrow.down.circle") { start(fresh, whole: false) }
+                        .modifier(RoundInHeader(isRound: iconOnly))
                         .tooltip("Download \(fresh.count) new videos")
                         .clickable()
                 }
                 Button("Remove Downloads…", systemImage: "checkmark.circle") { removing = true }
+                    .modifier(RoundInHeader(isRound: iconOnly))
                     .tooltip("Remove this playlist's downloads")
                     .clickable()
             }
@@ -57,8 +60,11 @@ struct PlaylistDownloadButton: View {
                 }
             }
         }
-        .confirmationDialog("Remove the downloads of \"\(title)\"?", isPresented: $removing) {
-            Button("Move to Trash", role: .destructive) { downloads.removeCollection(id) }
+        .confirmationDialog("Remove \(title)?", isPresented: $removing) {
+            Button("Delete Downloads", role: .destructive) { downloads.removeCollection(id) }
+            Button("Keep Files") { downloads.removeCollection(id, deleteFiles: false) }
+        } message: {
+            Text("Its downloads are deleted too, unless another downloaded playlist holds them.")
         }
     }
 
@@ -85,8 +91,25 @@ private struct PlaylistDownloadLabelStyle: LabelStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 4) {
-            configuration.icon
-            if !iconOnly { configuration.title }
+            if iconOnly {
+                configuration.icon.roundIconLabel()
+            } else {
+                configuration.icon
+                configuration.title
+            }
+        }
+    }
+}
+
+/// On a playlist page the icon sits in a round glass button like the others beside it.
+private struct RoundInHeader: ViewModifier {
+    let isRound: Bool
+
+    func body(content: Content) -> some View {
+        if isRound {
+            content.roundGlass()
+        } else {
+            content
         }
     }
 }

@@ -21,7 +21,8 @@ struct PlaylistLink: View {
             Text(playlist.name)
             Text("\(playlist.videos.count) videos").foregroundStyle(.secondary)
         } icon: {
-            Image(systemName: playlist.name == LibraryData.savedShortsName ? "play.square.stack" : "music.note.list")
+            PlaylistThumbnail(url: playlist.coverURL,
+                              symbol: playlist.name == LibraryData.savedShortsName ? "play.square.stack" : "music.note.list")
         }
         .clickable()
     }
@@ -44,7 +45,11 @@ struct SavedShortsView: View {
                         }
                         .buttonStyle(.plain)
                         .contextMenu {
-                            Button("Remove from Saved Shorts", role: .destructive) { library.toggleSavedShort(short) }
+                            VideoMenuItems(video: short) {
+                                Button("Remove from Saved Shorts", systemImage: "trash", role: .destructive) {
+                                    library.unsaveShort(short)
+                                }
+                            }
                         }
                     }
                 }
@@ -88,10 +93,10 @@ struct HistoryRow: View {
             }
         }
         .contextMenu {
-            QueueMenuItems(video: entry.video)
-            AddToPlaylistMenu(video: entry.video)
-            Button("Remove from History", systemImage: "trash") {
-                if let remove { remove() } else { library.removeFromHistory(entry.id) }
+            VideoMenuItems(video: entry.video) {
+                Button("Remove from History", systemImage: "trash") {
+                    if let remove { remove() } else { library.removeFromHistory(entry.id) }
+                }
             }
         }
     }
@@ -226,21 +231,18 @@ struct HistoryView: View {
                 ForEach(Kind.allCases.filter { shortsEnabled || $0 != .shorts }, id: \.self) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
+            .controlSize(.large)
             .labelsHidden()
             .fixedSize()
-            Picker("Sort", selection: $oldestFirst) {
+            FilterMenu(title: "Sort", current: oldestFirst ? "Oldest first" : "Newest first", selection: $oldestFirst) {
                 Text("Newest first").tag(false)
                 Text("Oldest first").tag(true)
             }
-            .labelsHidden()
-            .fixedSize()
-            Picker("Year", selection: $year) {
+            FilterMenu(title: "Year", current: year.map { String($0) } ?? "All years", selection: $year) {
                 Text("All years").tag(Int?.none)
                 ForEach(Set(library.data.history.map { Calendar.current.component(.year, from: $0.watchedAt) })
                     .sorted(by: >), id: \.self) { Text(String($0)).tag(Int?.some($0)) }
             }
-            .labelsHidden()
-            .fixedSize()
         }
         .clickable()
     }
@@ -278,7 +280,7 @@ struct HistoryView: View {
                 .clickable()
             }
             .padding(10)
-            .background(.regularMaterial, in: Capsule())
+            .glassEffect()
             .padding(.bottom, 8)
             .task(id: entry.id) {
                 try? await Task.sleep(for: .seconds(5))

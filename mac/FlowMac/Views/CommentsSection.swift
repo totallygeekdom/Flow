@@ -10,6 +10,12 @@ import FlowCore
 final class CommentsStore {
     var comments: [Comment] = []
     var countText: String?
+
+    /// Android's "Comments · 45".
+    var title: String {
+        guard let countText, !countText.isEmpty else { return "Comments" }
+        return countText.localizedCaseInsensitiveContains("comment") ? countText : "Comments · \(countText)"
+    }
     var nextToken: String?
     var failed = false
     var isShort = false
@@ -17,6 +23,17 @@ final class CommentsStore {
     /// Which of `sorts` is showing; YouTube starts on Top, its first.
     private(set) var sortIndex = 0
     private var loadedToken: String?
+    var hasLoaded: Bool { loadedToken != nil }
+    /// True while the first page of an order is on its way.
+    private(set) var isLoading = false
+    /// Set when Oldest stopped before reaching the oldest comment.
+    private(set) var cappedNote: String?
+    var isTimed: Bool { sorts.count > 1 && sortIndex == sorts.count + 1 }
+    /// Android's four orders: YouTube's Top and Newest, then Oldest and Timed, built from them.
+    var sortTitles: [String] {
+        let own = sorts.map(\.title)
+        return sorts.count > 1 ? own + ["Oldest", "Timed"] : own
+    }
 
     /// Loads the first page, or keeps what's here when the token hasn't changed.
     func start(_ token: String?) async {
@@ -28,6 +45,7 @@ final class CommentsStore {
         loadedToken = nil
         sorts = []
         sortIndex = 0
+        cappedNote = nil
         guard let token else { return }
         await load(token, first: true)
         if !Task.isCancelled && !failed { loadedToken = token }
@@ -35,15 +53,39 @@ final class CommentsStore {
 
     /// Reads the comments again in another of the section's orders.
     func choose(_ index: Int) async {
-        guard sorts.indices.contains(index), index != sortIndex else { return }
+        guard sortTitles.indices.contains(index), index != sortIndex else { return }
         sortIndex = index
         comments = []
         nextToken = nil
         failed = false
-        await load(sorts[index].token, first: true)
+        cappedNote = nil
+        if sorts.indices.contains(index) {
+            await load(sorts[index].token, first: true)
+            return
+        }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            let top = sorts[0].token, newest = sorts[1].token
+            if index == sorts.count {
+                let read = try await SharedEngine.oldestComments(newestToken: newest, reel: isShort)
+                guard sortIndex == index else { return }
+                comments = read.comments
+                if read.capped { cappedNote = "Showing the oldest of the latest \(read.comments.count) comments" }
+            } else {
+                let found = try await SharedEngine.timedComments(newestToken: newest, topToken: top, reel: isShort)
+                guard sortIndex == index else { return }
+                comments = found
+            }
+        } catch is CancellationError {
+        } catch {
+            if sortIndex == index { failed = true }
+        }
     }
 
     func load(_ token: String, first: Bool) async {
+        if first { isLoading = true }
+        defer { if first { isLoading = false } }
         do {
             let page = isShort ? try await SharedEngine.shortComments(token) : try await SharedEngine.comments(token)
             var seen = Set(comments.map(\.id))
@@ -62,12 +104,15 @@ final class CommentsStore {
     }
 }
 
-/// The comments themselves, for a panel or a section.
+/// The comments themselves, for the video page or the Shorts panel.
 struct CommentsList: View {
     let store: CommentsStore
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 14) {
+            if let note = store.cappedNote {
+                Text(note).font(.caption).foregroundStyle(.secondary)
+            }
             ForEach(store.comments) { CommentRow(comment: $0, isShort: store.isShort) }
             if let nextToken = store.nextToken {
                 LoadMoreRow { await store.load(nextToken, first: false) }
@@ -75,33 +120,6 @@ struct CommentsList: View {
             } else if store.failed {
                 Text("Couldn't load comments.").foregroundStyle(.secondary)
             }
-        }
-    }
-}
-
-/// Comments as a section that folds away, used by the Shorts panel.
-struct CommentsSection: View {
-    let videoId: String
-    let token: String?
-    /// A Short's own comment panel loads through different requests than a watch page's.
-    var isShort = false
-
-    @State private var store = CommentsStore()
-    @State private var isExpanded = true
-
-    var body: some View {
-        if let token {
-            DisclosureGroup(isExpanded: $isExpanded) {
-                CommentsList(store: store)
-                    .padding(.top, 8)
-            } label: {
-                Text(store.countText ?? "Comments").font(.title3.bold())
-            }
-            .task(id: token) {
-                store.isShort = isShort
-                await store.start(token)
-            }
-            .padding(.top, 8)
         }
     }
 }
@@ -130,6 +148,11 @@ struct CommentRow: View {
             .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 4) {
+                if let pinned = comment.pinnedText {
+                    Label(pinned, systemImage: "pin.fill")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                }
                 HStack(spacing: 6) {
                     authorName
                     if let published = comment.publishedText {
@@ -138,8 +161,11 @@ struct CommentRow: View {
                 }
                 .font(.subheadline)
 
-                LinkedText(text: comment.text)
-                    .fixedSize(horizontal: false, vertical: true)
+                TranslatableText(text: comment.text, onlyIfForeign: true)
+
+                if let image = comment.imageURL, comment.imageWidth > 0, comment.imageHeight > 0 {
+                    CommentImageView(url: image, ratio: Double(comment.imageWidth) / Double(comment.imageHeight))
+                }
 
                 HStack(spacing: 12) {
                     if let likes = comment.likeText {

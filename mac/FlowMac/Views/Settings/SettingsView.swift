@@ -8,8 +8,9 @@ import FlowCore
 struct SettingsView: View {
     /// The window reopens on the page you used last, as Apple's guidelines ask.
     @AppStorage("settingsPage") private var pageID = SettingsPage.appearance.id
-    /// The sub-page open on top of the sidebar page, if any.
-    @State private var path: [String] = []
+    /// This window's own page stack, holding the sub-page open on top of the sidebar page. It's
+    /// the type the main window uses, so the back swipe and its sliding pages work here unchanged.
+    @State private var navigation = AppState()
     @State private var query = ""
     @State private var choice: Choice?
     @State private var highlighted: String?
@@ -20,6 +21,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        @Bindable var navigation = navigation
         NavigationSplitView {
             List(selection: $choice) {
                 if query.isEmpty {
@@ -27,7 +29,14 @@ struct SettingsView: View {
                         let group = SettingsPage.groups[index]
                         Section {
                             ForEach(group.pages) { page in
-                                Label(page.title, systemImage: page.symbol).tag(Choice.page(page.id))
+                                Group {
+                                    if page.id == SettingsPage.yourTaste.id {
+                                        PersonaEntryRow()
+                                    } else {
+                                        Label(page.title, systemImage: page.symbol)
+                                    }
+                                }
+                                .tag(Choice.page(page.id))
                             }
                         } header: {
                             if let title = group.title { Text(title) }
@@ -41,14 +50,17 @@ struct SettingsView: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
             .toolbar(removing: .sidebarToggle)
         } detail: {
-            NavigationStack(path: $path) {
+            NavigationStack(path: $navigation.path) {
                 // A new identity per page, so each one starts from the top.
                 detail(SettingsPage.named(pageID)).id(pageID)
-                    .navigationDestination(for: String.self) { detail(SettingsPage.named($0)) }
+                    .navigationDestination(for: String.self) { subpage(SettingsPage.named($0)) }
             }
         }
-        .frame(minWidth: 700, idealWidth: 780, maxWidth: .infinity,
-               minHeight: 460, idealHeight: 600, maxHeight: .infinity)
+        .environment(navigation)
+        .backGesture(navigation)
+        .frame(minWidth: SettingsWindowStyle.minimumSize.width, idealWidth: 780, maxWidth: .infinity,
+               minHeight: SettingsWindowStyle.minimumSize.height, idealHeight: 600, maxHeight: .infinity)
+        .background(SettingsWindowStyle())
         .onAppear { choice = .page(pageID) }
         .onChange(of: choice) { _, choice in open(choice) }
         .onChange(of: query) { _, query in
@@ -84,13 +96,32 @@ struct SettingsView: View {
         }
         let page = SettingsPage.named(id)
         pageID = page.parent ?? page.id
-        path = page.parent == nil ? [] : [page.id]
+        navigation.path = NavigationPath()
+        guard page.parent != nil else { return }
+        navigation.path.append(page.id)
+    }
+
+    /// A page opened from a row on another page. Its Back button is ours rather than the stack's,
+    /// so that it has a tooltip and answers ⌘[.
+    private func subpage(_ page: SettingsPage) -> some View {
+        detail(page)
+            .modifier(SwipeBackPage())
+            .navigationBarBackButtonHidden()
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
+                        navigation.completeBack()
+                    }
+                    .keyboardShortcut("[", modifiers: .command)
+                }
+            }
     }
 
     private func detail(_ page: SettingsPage) -> some View {
         ScrollViewReader { proxy in
             page.content()
                 .formStyle(.grouped)
+                .modifier(ReadableSettingsWidth())
                 .navigationTitle(page.title)
                 .environment(\.highlightedSetting, highlighted)
                 .task(id: highlighted) {

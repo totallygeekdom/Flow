@@ -1,0 +1,27 @@
+<<<<<<< FIND
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+=======
+import io.ktor.http.Url
+>>>>>>>
+<<<<<<< FIND
+    val host: String get() = baseUrl.toHttpUrlOrNull()?.host ?: baseUrl
+=======
+    val host: String get() = runCatching { Url(baseUrl).host }.getOrDefault(baseUrl)
+>>>>>>>
+<<<<<<< FIND
+        fun normalizeUrl(input: String): String? {
+            val url = input.trim().toHttpUrlOrNull() ?: return null
+            if (!url.isHttps || url.query != null || url.fragment != null) return null
+            val text = url.toString()
+            return if (text.endsWith("/")) text else "$text/"
+        }
+=======
+        fun normalizeUrl(input: String): String? {
+            val text = input.trim()
+            if (!text.startsWith("https://", ignoreCase = true) || '?' in text || '#' in text) return null
+            if (text.any { it.isWhitespace() }) return null
+            val host = runCatching { Url(text).host }.getOrNull()
+            if (host.isNullOrBlank()) return null
+            return if (text.endsWith("/")) text else "$text/"
+        }
+>>>>>>>

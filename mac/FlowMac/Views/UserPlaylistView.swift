@@ -1,96 +1,114 @@
 import SwiftUI
 import FlowCore
 
-/// A "Add to Playlist" menu: your playlists with a checkmark on the ones holding `video`,
-/// then "New Playlist…". Works in context menus and as a toolbar-style button.
-struct AddToPlaylistMenu<Label: View>: View {
+/// Android's "Save to" choices as a standard menu: Watch Later, your playlists with a checkmark
+/// on the ones holding `video`, then "New Playlist…". Picking one adds or removes it.
+struct SaveMenuItems: View {
     let video: Video
-    let label: Label
-
     @Environment(LibraryModel.self) private var library
 
-    init(video: Video, label: Label) {
-        self.video = video
-        self.label = label
-    }
-
     var body: some View {
-        Menu {
-            ForEach(library.data.userPlaylists) { playlist in
-                Button {
-                    library.togglePlaylistMembership(video, in: playlist.id)
-                } label: {
-                    if playlist.contains(video.id) {
-                        SwiftUI.Label(playlist.name, systemImage: "checkmark")
-                    } else {
-                        Text(playlist.name)
-                    }
-                }
-            }
-            if !library.data.userPlaylists.isEmpty { Divider() }
-            Button("New Playlist…") { library.nameRequest = PlaylistNameRequest(adding: video) }
-        } label: {
-            label
+        Toggle("Watch Later", isOn: Binding(
+            get: { library.isInWatchLater(video) },
+            set: { _ in library.toggleWatchLater(video) }
+        ))
+        ForEach(library.data.userPlaylists) { playlist in
+            Toggle(playlist.name, isOn: Binding(
+                get: { playlist.contains(video.id) },
+                set: { _ in library.togglePlaylistMembership(video, in: playlist.id) }
+            ))
         }
+        Divider()
+        Button("New Playlist…") { library.nameRequest = PlaylistNameRequest(adding: video) }
     }
 }
 
-extension AddToPlaylistMenu where Label == Text {
-    /// The plain text version, for context menus.
-    init(video: Video) {
-        self.init(video: video, label: Text("Add to Playlist"))
-    }
+/// The lists Android shows on its playlist page that live on this Mac.
+enum LocalList: Hashable {
+    case playlist(String), watchLater, liked
 }
 
-/// A playlist you made: Android's playlist page with search, sort, drag to reorder, selecting
-/// several, downloading, sharing and exporting.
+/// A playlist you made, Watch Later or Liked Videos: Android's playlist page with search, sort,
+/// drag to reorder, selecting several, downloading, sharing and exporting.
 struct UserPlaylistView: View {
-    let playlistId: String
+    let list: LocalList
 
     @Environment(LibraryModel.self) private var library
     @Environment(AppState.self) private var appState
     @Environment(PlayerController.self) private var playerController
     @Environment(DownloadManager.self) private var downloads
     @State private var confirmingDelete = false
+    @State private var editing = false
+    @State private var choosingCover = false
     @State private var query = ""
     @State private var order = PlaylistOrder.manual
     @State private var selecting = false
     @State private var selected: Set<String> = []
 
-    private var playlist: UserPlaylist? { library.data.userPlaylists.first { $0.id == playlistId } }
+    private var playlist: UserPlaylist? {
+        switch list {
+        case .playlist(let id): library.data.userPlaylists.first { $0.id == id }
+        // Android's ids for these two, which is also what their sort order is stored under.
+        case .watchLater: UserPlaylist(id: "watch_later", name: "Watch Later", videos: library.data.watchLater)
+        case .liked: UserPlaylist(id: "liked", name: "Liked Videos", videos: library.data.liked)
+        }
+    }
+
+    /// Only your own playlists can be renamed, given a cover or deleted.
+    private var isPlaylist: Bool { if case .playlist = list { true } else { false } }
+
+    /// Downloads of these two were already filed under their names.
+    private func downloadId(_ playlist: UserPlaylist) -> String { isPlaylist ? playlist.id : playlist.name }
+
+    private var removeTitle: String {
+        switch list {
+        case .playlist: "Remove from Playlist"
+        case .watchLater: "Remove from Watch Later"
+        case .liked: "Remove Like"
+        }
+    }
+
+    private func remove(_ ids: Set<String>, from playlist: UserPlaylist) {
+        switch list {
+        case .playlist: library.removeWithUndo(ids, from: playlist.id)
+        case .watchLater: library.removeFromWatchLater(ids)
+        case .liked: library.removeLikes(ids)
+        }
+    }
 
     var body: some View {
         if let playlist {
             let videos = order.sorted(playlist.videos)
             let shown = videos.matchingPlaylistSearch(query)
-            PlaylistPanes {
+            PlaylistPanes(coverURL: playlist.coverURL) {
                 header(playlist, videos: videos)
             } rows: { showsHeader in
                 List {
-                    if showsHeader { header(playlist, videos: videos).padding(.vertical, 8) }
-                    if !playlist.videos.isEmpty {
-                        PlaylistListControls(query: $query, order: $order, isLocal: true)
-                    }
+                    if showsHeader { header(playlist, videos: videos).padding(.vertical, 8).listRowSeparator(.hidden) }
                     if playlist.videos.isEmpty {
-                        Text("Add videos from the Add to Playlist button on a video.").foregroundStyle(.secondary)
+                        emptyState
                     } else if shown.isEmpty {
-                        Text("No results found for \"\(query)\"").foregroundStyle(.secondary)
+                        ContentUnavailableView.search(text: query)
+                            .listRowSeparator(.hidden)
                     }
                     ForEach(shown) { video in
                         row(video, playlist: playlist, videos: videos)
                     }
                     // Dragging only means something in your own order, with every video on screen.
-                    .onMove(perform: order == .manual && query.isEmpty && !selecting ? { from, to in
+                    .onMove(perform: list != .liked && order == .manual && query.isEmpty && !selecting ? { from, to in
                         var ids = videos.map(\.id)
                         ids.move(fromOffsets: from, toOffset: to)
-                        library.reorderPlaylist(playlist.id, videoIds: ids)
+                        reorder(playlist, ids)
                     } : nil)
                 }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
             .safeAreaInset(edge: .bottom) {
                 if selecting { selectionBar(playlist, shown: shown) }
             }
             .navigationTitle(playlist.name)
+            .playlistSearchAndSort(query: $query, order: $order, isLocal: true)
             .toolbar {
                 if !playlist.videos.isEmpty {
                     IconButton(selecting ? "Done selecting" : "Select videos",
@@ -100,8 +118,13 @@ struct UserPlaylistView: View {
                     }
                 }
             }
-            .onAppear { order = PlaylistOrder.stored(for: playlist.id) }
+            .onAppear {
+                order = PlaylistOrder.stored(for: playlist.id)
+                if list == .watchLater { library.sweepWatchLater() }
+            }
             .onChange(of: order) { order.store(for: playlist.id) }
+            .sheet(isPresented: $editing) { PlaylistEditSheet(playlist: playlist) }
+            .sheet(isPresented: $choosingCover) { PlaylistCoverSheet(playlistId: playlist.id) }
             .confirmationDialog("Delete \"\(playlist.name)\"?", isPresented: $confirmingDelete) {
                 Button("Delete", role: .destructive) {
                     library.deletePlaylist(playlist.id)
@@ -115,41 +138,57 @@ struct UserPlaylistView: View {
         }
     }
 
+    private var emptyState: some View {
+        Group {
+            switch list {
+            case .playlist:
+                ContentUnavailableView("Nothing here yet", systemImage: "list.and.film",
+                                       description: Text("Add videos from the Save to Playlist menu on a video."))
+            case .watchLater:
+                ContentUnavailableView("No Saved Videos", systemImage: "clock",
+                                       description: Text("Videos you save for later will appear here."))
+            case .liked:
+                ContentUnavailableView("No Liked Videos", systemImage: "hand.thumbsup",
+                                       description: Text("Videos you like will appear here."))
+            }
+        }
+        .listRowSeparator(.hidden)
+    }
+
     private func header(_ playlist: UserPlaylist, videos: [Video]) -> some View {
         PlaylistHeader(title: playlist.name, details: "\(playlist.videos.count) videos",
-                       coverURL: playlist.videos.first?.thumbnailURL) {
+                       about: playlist.description, coverURL: playlist.coverURL) {
             if !videos.isEmpty {
-                HStack {
-                    Button("Play All", systemImage: "play.fill") { play(videos, from: 0, title: playlist.name) }
-                        .buttonStyle(.borderedProminent)
-                        .clickable()
-                    Button("Shuffle", systemImage: "shuffle") {
-                        play(videos, from: Int.random(in: videos.indices), title: playlist.name, shuffle: true)
-                    }
-                    .clickable()
+                PlayButtons {
+                    play(videos, from: 0, title: playlist.name)
+                } shuffle: {
+                    play(videos, from: Int.random(in: videos.indices), title: playlist.name, shuffle: true)
                 }
             }
             HStack(spacing: 10) {
                 if !videos.isEmpty {
-                    PlaylistDownloadButton(id: playlist.id, title: playlist.name, videos: playlist.videos, iconOnly: true)
+                    PlaylistDownloadButton(id: downloadId(playlist), title: playlist.name, videos: playlist.videos, iconOnly: true)
                     AddAllMenu(videos: videos)
                     let export = PlaylistExport(name: playlist.name, videos: playlist.videos)
                     ShareLink(item: export, preview: SharePreview(export.fileName)) {
-                        Image(systemName: "square.and.arrow.up")
+                        Image(systemName: "square.and.arrow.up").roundIconLabel()
                     }
+                    .roundGlass()
                     .tooltip("Share")
                     .clickable()
                 }
                 Menu {
                     Button("Export…") { PlaylistExport(name: playlist.name, videos: playlist.videos).save() }
                         .disabled(playlist.videos.isEmpty)
-                    Button("Rename…") { library.nameRequest = PlaylistNameRequest(renaming: playlist) }
-                    Button("Delete Playlist", role: .destructive) { confirmingDelete = true }
+                    if isPlaylist {
+                        Button("Edit Playlist…") { editing = true }
+                        Button("Change Cover…") { choosingCover = true }
+                        Button("Delete Playlist", role: .destructive) { confirmingDelete = true }
+                    }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis").roundIconLabel()
                 }
-                .menuIndicator(.hidden)
-                .fixedSize()
+                .roundGlass()
                 .tooltip("More options")
                 .clickable()
             }
@@ -170,20 +209,21 @@ struct UserPlaylistView: View {
                     Image(systemName: selected.contains(video.id) ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(.tint)
                 }
-                PlaylistRow(number: index + 1, video: video)
+                PlaylistRow(video: video)
             }
         }
         .buttonStyle(.plain)
         .clickable()
+        .listRowSeparator(.hidden)
         .contextMenu {
-            QueueMenuItems(video: video)
-            AddToPlaylistMenu(video: video)
-            if order == .manual {
-                Button("Move to Top") { move(video.id, toStart: true, in: playlist) }
-                Button("Move to Bottom") { move(video.id, toStart: false, in: playlist) }
-            }
-            Button("Remove from Playlist", role: .destructive) {
-                library.removeFromPlaylist([video.id], from: playlist.id)
+            VideoMenuItems(video: video) {
+                if order == .manual && list != .liked {
+                    Button("Move to Top", systemImage: "arrow.up.to.line") { move(video.id, toStart: true, in: playlist) }
+                    Button("Move to Bottom", systemImage: "arrow.down.to.line") { move(video.id, toStart: false, in: playlist) }
+                }
+                Button(removeTitle, systemImage: "text.badge.minus", role: .destructive) {
+                    remove([video.id], from: playlist)
+                }
             }
         }
     }
@@ -204,25 +244,37 @@ struct UserPlaylistView: View {
             .disabled(selected.isEmpty)
             .clickable()
             Button("Remove", systemImage: "trash", role: .destructive) {
-                library.removeFromPlaylist(selected, from: playlist.id)
+                remove(selected, from: playlist)
                 selected = []
                 selecting = false
             }
             .disabled(selected.isEmpty)
             .clickable()
         }
-        .padding()
-        .background(.bar)
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .glassEffect()
+        .padding(12)
     }
 
     private func move(_ videoId: String, toStart: Bool, in playlist: UserPlaylist) {
         var ids = playlist.videos.map(\.id).filter { $0 != videoId }
         ids.insert(videoId, at: toStart ? 0 : ids.count)
-        library.reorderPlaylist(playlist.id, videoIds: ids)
+        reorder(playlist, ids)
+    }
+
+    private func reorder(_ playlist: UserPlaylist, _ ids: [String]) {
+        if list == .watchLater {
+            library.orderWatchLater(ids)
+        } else {
+            library.reorderPlaylist(playlist.id, videoIds: ids)
+        }
     }
 
     private func play(_ videos: [Video], from index: Int, title: String, shuffle: Bool = false) {
         let start = playerController.queue.set(videos, startIndex: index, title: title, shuffle: shuffle)
+        playerController.queue.source = list
         if let start { appState.path.append(start) }
     }
 }

@@ -24,6 +24,8 @@ import io.github.aedev.flow.data.recommendation.FeedExclusions
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.data.shorts.ChannelReelIndex
 import io.github.aedev.flow.data.shorts.spreadChannels
+import io.github.aedev.flow.data.shorts.queue.SubscriptionDeepShortsLoader
+import io.github.aedev.flow.data.model.toVideo
 import io.github.aedev.flow.data.subscriptions.ChannelCollabIndex
 import io.github.aedev.flow.data.subscriptions.ChannelRssClient
 import io.github.aedev.flow.data.subscriptions.ChannelUploadsClient
@@ -160,6 +162,9 @@ class SharedSubscriptionsObserver internal constructor(private val job: Job) {
     fun cancel() = job.cancel()
 }
 
+/** A page of older subscription Shorts; [exhausted] once every channel has been walked. */
+class SharedOlderShorts(val shorts: List<SharedFeedVideo>, val exhausted: Boolean)
+
 /**
  * Android's Subscriptions screen, for the Mac app: its SubscriptionsViewModel over its feed
  * repository. The app hands over the subscriptions, history and blocks, watches the state, and
@@ -199,6 +204,7 @@ object FlowSubscriptions {
         val posts = SubscriptionPostsRepository(repository, feed)
         val blocked = MutableStateFlow(emptySet<String>())
         var postsChannels = emptyList<PostsChannel>()
+        var deepShorts: SubscriptionDeepShortsLoader? = null
         val watched = SubscriptionWatchedVideos(WatchProgressStore(history), preferences, database)
 
         suspend fun exclusions(): FeedExclusions {
@@ -309,6 +315,26 @@ object FlowSubscriptions {
                         (it.isShort && it.channelId !in excluded && !hidden.hides(it) && it.id !in watched)
                 }.sortedByDescending { it.timestamp }
         return spreadChannels(reels, Video::channelId).map(::feedVideo)
+    }
+
+    /**
+     * Android's SubscriptionDeepShortsLoader: older reels from the subscribed channels' own Shorts
+     * tabs, for when the shelf's queue runs out. [restart] begins a new walk for a new queue.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun olderShorts(restart: Boolean): SharedOlderShorts {
+        val engine = engine
+        if (restart) engine.deepShorts = null
+        val loader =
+            engine.deepShorts ?: SubscriptionDeepShortsLoader(
+                subscriptionFeedRepository = engine.feed,
+                subscriptionRepository = engine.repository,
+                playerPreferences = engine.preferences,
+                watchedVideos = engine.watched,
+                exclusions = { engine.exclusions() },
+            ).also { engine.deepShorts = it }
+        val page = loader.more(null)
+        return SharedOlderShorts(page.items.map { feedVideo(it.toVideo()) }, page.exhausted)
     }
 
     /**

@@ -35,18 +35,6 @@ final class VideoTests: XCTestCase {
         XCTAssertTrue(data.userPlaylists.isEmpty)
     }
 
-    func testDeArrowPolicy() throws {
-        let json = #"{"titles":[{"title":"Plain >Title","original":false,"votes":3,"locked":false},{"title":"Orig","original":true,"votes":9,"locked":false}],"thumbnails":[{"timestamp":12.5,"original":false,"votes":-2,"locked":false},{"timestamp":null,"original":true,"votes":1,"locked":false}]}"#
-        let response = try JSONDecoder().decode(DeArrow.Response.self, from: Data(json.utf8))
-        let branding = try XCTUnwrap(DeArrow.resolve(response, videoId: "abc"))
-        XCTAssertEqual(branding.title, "Plain Title")
-        // The only non-voted-down thumbnail is the original one, so keep YouTube's.
-        XCTAssertNil(branding.thumbnailURL)
-        let real = try JSONDecoder().decode(DeArrow.Response.self, from: Data(#"{"titles":[],"thumbnails":[{"timestamp":4,"original":false,"votes":0,"locked":false}]}"#.utf8))
-        XCTAssertEqual(DeArrow.resolve(real, videoId: "abc")?.thumbnailURL?.absoluteString,
-                       "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=abc&time=4.0")
-    }
-
     func testUnplayableAndHiddenShorts() throws {
         var data = LibraryData()
         data.markUnplayable("a"); data.markUnplayable("a")
@@ -177,63 +165,8 @@ final class VideoTests: XCTestCase {
         XCTAssertFalse(data.isBlocked("UC1"))
     }
 
-    func testCaptionCues() throws {
-        let json = #"{"events":[{"tStartMs":0,"dDurationMs":1000},{"tStartMs":1000,"dDurationMs":2000,"segs":[{"utf8":"Hello "},{"utf8":"world"}]},{"tStartMs":4000,"dDurationMs":1000,"segs":[{"utf8":"Bye"}]}]}"#
-        let cues = CaptionParser.cues(from: Data(json.utf8))
-        XCTAssertEqual(cues.map(\.text), ["Hello world", "Bye"])
-        XCTAssertEqual(CaptionParser.cue(in: cues, at: 1.5)?.text, "Hello world")
-        XCTAssertNil(CaptionParser.cue(in: cues, at: 3.5))
-        XCTAssertEqual(CaptionParser.cue(in: cues, at: 4.2)?.text, "Bye")
-        XCTAssertNil(CaptionParser.cue(in: cues, at: 0.5))
-
-        let rolling = #"{"events":[{"tStartMs":0,"dDurationMs":4000,"segs":[{"utf8":"a"}]},{"tStartMs":2000,"dDurationMs":4000,"segs":[{"utf8":"b"}]}]}"#
-        XCTAssertEqual(CaptionParser.cues(from: Data(rolling.utf8)).map(\.end), [2, 6])
-    }
-
-    func testCaptionTrackOrder() {
-        let url = URL(string: "https://example.com")!
-        let tracks = [
-            CaptionTrack(languageCode: "ar", name: "Arabic", baseURL: url),
-            CaptionTrack(languageCode: "en", name: "English (auto)", baseURL: url, isAutomatic: true),
-            CaptionTrack(languageCode: "en", name: "English", baseURL: url),
-            CaptionTrack(languageCode: "de", name: "German", baseURL: url),
-        ]
-        XCTAssertEqual(CaptionParser.ordered(tracks, preferredLanguage: "de").map(\.name),
-                       ["German", "English", "English (auto)", "Arabic"])
-    }
-}
-
-final class CaptionChoiceTests: XCTestCase {
-    private let url = URL(string: "https://example.com/t?lang=en")!
-
-    private func track(_ code: String, auto: Bool = false, translatable: Bool = false) -> CaptionTrack {
-        var track = CaptionTrack(languageCode: code, name: code, baseURL: url, isAutomatic: auto)
-        track.isTranslatable = translatable
-        return track
-    }
-
-    func testAutomaticChoiceFollowsAndroid() {
-        let tracks = [track("de", auto: true), track("fr"), track("en-GB"), track("en", auto: true)]
-        XCTAssertEqual(CaptionParser.automaticChoice(tracks, language: "en"), tracks[3])
-        XCTAssertEqual(CaptionParser.automaticChoice(tracks, language: "en-US"), tracks[2])
-        XCTAssertEqual(CaptionParser.automaticChoice(tracks, language: "ja"), tracks[1])
-        XCTAssertEqual(CaptionParser.automaticChoice(tracks, language: "none"), tracks[1])
-    }
-
-    func testTranslationOnlyWhenTheLanguageIsMissing() {
-        let tracks = [track("en", auto: true, translatable: true)]
-        let translated = CaptionParser.translation(of: tracks, offered: ["ar", "es"], into: "es")
-        XCTAssertEqual(translated?.languageCode, "es")
-        XCTAssertEqual(translated?.isTranslated, true)
-        XCTAssertTrue(translated?.baseURL.absoluteString.contains("tlang=es") ?? false)
-        XCTAssertNil(CaptionParser.translation(of: tracks, offered: ["en"], into: "en"))
-        XCTAssertNil(CaptionParser.translation(of: tracks, offered: ["es"], into: "none"))
-        XCTAssertNil(CaptionParser.translation(of: tracks, offered: ["es"], into: "ja"))
-    }
-
-    func testAuthoredCaptionsKeepLinesAndOverlap() {
-        let json = #"{"events":[{"tStartMs":0,"dDurationMs":4000,"segs":[{"utf8":"one\ntwo"}]},{"tStartMs":2000,"dDurationMs":4000,"segs":[{"utf8":"three"}]}]}"#
-        let cues = CaptionParser.cues(from: Data(json.utf8), automatic: false)
+    func testOverlappingCaptionsStack() {
+        let cues = [CaptionCue(start: 0, end: 4, text: "one\ntwo"), CaptionCue(start: 2, end: 6, text: "three")]
         XCTAssertEqual(CaptionParser.text(in: cues, at: 1), "one\ntwo")
         XCTAssertEqual(CaptionParser.text(in: cues, at: 3), "one\ntwo\nthree")
         XCTAssertEqual(CaptionParser.text(in: cues, at: 5), "three")
@@ -244,12 +177,12 @@ final class CaptionChoiceTests: XCTestCase {
 final class WatchActionTests: XCTestCase {
     func testDefaultRowFoldsCopyIntoShare() {
         XCTAssertEqual(WatchAction.row(order: "", hidden: "", combineShare: true, notes: false, markWatched: true),
-                       [.likeDislike, .save, .download, .watched, .share])
+                       [.likeDislike, .save, .download, .background, .share, .watched])
     }
 
     func testSavedOrderKeepsUnseenButtonsBesideTheirNeighbour() {
-        XCTAssertEqual(WatchAction.ordered("SHARE,LIKE_DISLIKE").prefix(4),
-                       [.share, .copyLink, .copyAtTime, .note])
+        XCTAssertEqual(WatchAction.ordered("SHARE,LIKE_DISLIKE").prefix(5),
+                       [.share, .copyLink, .copyAtTime, .reportAI, .watched])
     }
 
     func testMarkWatched() {

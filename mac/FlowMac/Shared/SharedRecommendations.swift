@@ -63,6 +63,32 @@ enum SharedRecommendations {
         Array(try await started().interests().prefix(limit))
     }
 
+    /// The interest categories Android offers.
+    static var topicCatalog: [(name: String, topics: [String])] {
+        SharedNeuro.shared.topicCatalog.map { (name: $0.name, topics: $0.topics) }
+    }
+
+    static func topicPreferences() async throws -> (interests: [String], blocked: [String]) {
+        let found = try await started().topicPreferences()
+        return (found.interests, found.blocked)
+    }
+
+    static func setInterest(_ topic: String, followed: Bool) async throws {
+        try await started().setInterest(topic: topic, followed: followed)
+    }
+
+    static func setTopicBlocked(_ topic: String, blocked: Bool) async throws {
+        try await started().setTopicBlocked(topic: topic, blocked: blocked)
+    }
+
+    static func needsOnboarding() async throws -> Bool {
+        try await started().needsOnboarding().boolValue
+    }
+
+    static func completeOnboarding(_ topics: [String]) async throws {
+        try await started().completeOnboarding(topics: topics)
+    }
+
     static func totalInteractions() async throws -> Int {
         Int(try await started().totalInteractions().int32Value)
     }
@@ -93,6 +119,34 @@ enum SharedRecommendations {
         try await started().record(video: sharedVideo(video), interaction: .click, percentWatched: 0, description: "")
     }
 
+    /// What one of the video menu's actions taught, so Undo can take it back.
+    struct Lesson: @unchecked Sendable {
+        fileprivate let revision: SharedRevision
+        /// What "Mark as repetitive" rested, when it has a name.
+        var subject: String? { revision.subject }
+    }
+
+    static func turnDown(_ video: CoreVideo) async throws -> Lesson {
+        Lesson(revision: try await started().notInterested(video: sharedVideo(video)))
+    }
+
+    static func rest(_ video: CoreVideo) async throws -> Lesson {
+        Lesson(revision: try await started().repetitive(video: sharedVideo(video)))
+    }
+
+    static func like(_ video: CoreVideo) async throws -> Lesson {
+        Lesson(revision: try await started().recordRevertible(video: sharedVideo(video), interaction: .liked, percentWatched: 0))
+    }
+
+    static func watched(_ video: CoreVideo, played: Double) async throws -> Lesson {
+        Lesson(revision: try await started().recordRevertible(video: sharedVideo(video), interaction: .watched,
+                                                             percentWatched: Float(played)))
+    }
+
+    static func revert(_ lesson: Lesson) async throws {
+        try await started().revert(revision: lesson.revision)
+    }
+
     static func searched(_ query: String) async throws {
         try await started().searched(query: query)
     }
@@ -106,6 +160,50 @@ enum SharedRecommendations {
     static func exportBrain() async throws -> String {
         try await started().exportBrain()
     }
+
+    /// What Your taste shows. The Mac keeps blocked channels in its library, so it says which.
+    static func tasteDetails(blockedChannelIds: [String]) async throws -> TasteDetails {
+        let found = try await started().tasteDetails(blockedChannelIds: blockedChannelIds)
+        func topic(_ topic: SharedTasteTopic) -> TasteTopic {
+            TasteTopic(id: topic.id, label: topic.label, evidence: Int(topic.evidence))
+        }
+        return TasteDetails(
+            persona: TastePersona(title: found.personaTitle, summary: found.personaDescription, icon: found.personaIcon),
+            maturity: Double(found.maturity),
+            profile: found.profile.map { Double($0.floatValue) },
+            now: found.now.map { Double($0.floatValue) },
+            picks: found.picks.map(topic),
+            groups: found.groups.map {
+                TasteGroup(id: $0.id, label: $0.label, share: Double($0.share), evidence: Int($0.evidence),
+                           members: $0.members.map(topic))
+            },
+            favoured: found.channelsFavoured.map { TasteChannel(id: $0.id, name: $0.name, score: $0.score) },
+            counts: [
+                ("Interactions", Int(found.interactions)), ("Topics", Int(found.topics)), ("Channels", Int(found.channels)),
+                ("History", Int(found.history)), ("Feed Memory", Int(found.feedMemory)),
+                ("Suppressed", Int(found.suppressed)), ("Shorts Seen", Int(found.shortsSeen)),
+            ],
+            recentQueries: found.recentQueries,
+            starterSearches: found.starterSearches)
+    }
+
+    /// The searches Discover channels offers.
+    static func channelSearches() async throws -> [String] { try await started().channelSearches() }
+
+    static func neighbourChannels() async throws -> [NeighbourSuggestion] {
+        try await FlowHome.shared.neighbourChannels().map {
+            NeighbourSuggestion(id: $0.id, name: $0.name, pointers: $0.pointerNames)
+        }
+    }
+
+    static func clearNeighbours() async throws { try await FlowHome.shared.clearNeighbours() }
+
+    static func rememberedChannels() async throws -> [TasteChannel] {
+        try await FlowHome.shared.rememberedChannels().map { TasteChannel(id: $0.id, name: $0.name, score: $0.score) }
+    }
+
+    static func forgetChannel(_ id: String) async throws { try await FlowHome.shared.forgetChannel(channelId: id) }
+    static func clearChannelMemory() async throws { try await FlowHome.shared.clearChannelMemory() }
 
     /// Replaces what the engine has learned. False, changing nothing, if `json` isn't a brain.
     static func importBrain(_ json: String) async throws -> Bool {
@@ -136,4 +234,54 @@ private extension CoreInteraction {
         if case .subscribed = self { return true }
         return false
     }
+}
+
+/// A channel as Your taste lists it.
+struct TasteChannel: Identifiable {
+    let id: String
+    let name: String
+    let score: Double
+}
+
+struct TastePersona {
+    let title: String
+    let summary: String
+    let icon: String
+}
+
+/// A learned interest or one of your picks. `evidence` counts the watches, likes and searches behind it.
+struct TasteTopic: Identifiable {
+    let id: String
+    let label: String
+    let evidence: Int
+}
+
+/// Interests that go together. `share` is its weight against the strongest group, 0 to 1.
+struct TasteGroup: Identifiable {
+    let id: String
+    let label: String
+    let share: Double
+    let evidence: Int
+    let members: [TasteTopic]
+}
+
+/// A channel listed next to several of yours, which are its `pointers`.
+struct NeighbourSuggestion: Identifiable {
+    let id: String
+    let name: String
+    let pointers: [String]
+}
+
+/// What Your taste shows about how the engine sees you.
+struct TasteDetails {
+    var persona: TastePersona?
+    var maturity = 0.0
+    var profile: [Double] = []
+    var now: [Double] = []
+    var picks: [TasteTopic] = []
+    var groups: [TasteGroup] = []
+    var favoured: [TasteChannel] = []
+    var counts: [(name: String, value: Int)] = []
+    var recentQueries: [String] = []
+    var starterSearches: [String] = []
 }

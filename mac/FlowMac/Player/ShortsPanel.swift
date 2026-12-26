@@ -14,17 +14,12 @@ struct ShortsPanel: View {
     let close: () -> Void
 
     @Environment(PlayerController.self) private var controller
+    @State private var store = CommentsStore()
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Design.panelRadius, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(kind.rawValue).font(.headline)
-                Spacer()
-                IconButton("Close", systemImage: "xmark", action: close)
-                    .buttonStyle(.plain)
-                    .clickable()
-            }
-            .padding()
+            header
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -37,20 +32,80 @@ struct ShortsPanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .clipShape(shape)
+        .glassEffect(.regular, in: shape)
+        // The Shorts page is dark in either appearance, so its panel is too.
+        .environment(\.colorScheme, .dark)
+        .task(id: commentsSource?.token) {
+            guard kind == .comments, let source = commentsSource else { return }
+            store.isShort = source.isShort
+            await store.start(source.token)
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text(kind.rawValue).font(.headline)
+            if kind == .comments, let count = store.countText, !count.isEmpty {
+                Text(count).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if kind == .comments, store.sorts.count > 1 {
+                sortMenu
+            }
+            // Escape closes the panel too.
+            IconButton("Close", systemImage: "xmark", shortcut: "Esc", action: close)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .keyboardShortcut(.cancelAction)
+                .clickable()
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+    }
+
+    private var sortMenu: some View {
+        Menu {
+            Picker("Sort comments", selection: Binding(
+                get: { store.sortIndex },
+                set: { index in Task { await store.choose(index) } }
+            )) {
+                ForEach(Array(store.sortTitles.enumerated()), id: \.offset) { index, title in
+                    Text(title).tag(index)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label("Sort comments", systemImage: "line.3.horizontal.decrease")
+                .labelStyle(.iconOnly)
+        }
+        .menuIndicator(.hidden)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .fixedSize()
+        .help("Sort comments")
+        .clickable()
+    }
+
+    /// Where the comments come from. A Short's own panel sometimes comes without them: then the
+    /// watch page's are used, as Android does.
+    private var commentsSource: (token: String, isShort: Bool)? {
+        if let token = info?.commentsToken { return (token, true) }
+        if controller.info?.video.id == short.id, let token = controller.commentsToken { return (token, false) }
+        return nil
     }
 
     @ViewBuilder
     private var comments: some View {
         if info?.commentsTurnedOff == true {
             Text("Comments are turned off.").foregroundStyle(.secondary)
-        } else if let token = info?.commentsToken {
-            CommentsSection(videoId: short.id, token: token, isShort: true)
-        } else if controller.info?.video.id == short.id, let token = controller.commentsToken {
-            // The Short's own panel came without them: use the watch page's, as Android does.
-            CommentsSection(videoId: short.id, token: token)
-        } else {
+        } else if commentsSource == nil || store.isLoading {
             ProgressView().frame(maxWidth: .infinity)
+        } else {
+            CommentsList(store: store)
+            if store.hasLoaded, store.comments.isEmpty, store.nextToken == nil, !store.failed {
+                Text("No comments yet.").foregroundStyle(.secondary)
+            }
         }
     }
 

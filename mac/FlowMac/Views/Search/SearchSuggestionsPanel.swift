@@ -1,124 +1,275 @@
+import AppKit
 import SwiftUI
 import FlowCore
 
-/// Your recent searches first (the newest eight until you ask for all), then YouTube's suggestions.
-struct SearchSuggestionsPanel: View {
-    let typed: String
-    let suggestions: [SearchSuggestionRow]
-    let submit: (String) -> Void
-    let pick: (SearchHistoryEntry) -> Void
+/// The list that hangs from the sidebar's search field, as a Mac search field's suggestions do.
+struct SearchSuggestionList: View {
+    static let maxHeight: CGFloat = 440
+
+    let suggester: SearchSuggester
+    let activate: (SearchSuggester.Row) -> Void
     let fill: (String) -> Void
+    let clear: () -> Void
+    let dictate: () -> Void
+    let heightChanged: (CGFloat) -> Void
 
-    @AppStorage("searchHistory") private var stored = ""
-    @AppStorage("searchHistoryEnabled") private var historyEnabled = true
-    @AppStorage("searchHistoryAutoDelete") private var autoDelete = false
-    @AppStorage("searchHistoryRetentionDays") private var retentionDays = 90
-    @State private var showingAll = false
-    @State private var confirmingClear = false
-
-    private var history: [SearchHistoryEntry] {
-        guard historyEnabled else { return [] }
-        return SharedEngine.searchHistory(stored, typed: typed, autoDelete: autoDelete, retentionDays: retentionDays)
-    }
+    @AppStorage("deepFlowOnSearch") private var deepFlowOnSearch = false
+    @AppStorage("deepFlowActive") private var deepFlow = false
+    @State private var hovered: String?
+    @State private var height: CGFloat = 40
 
     var body: some View {
-        let history = history
-        let shown = showingAll ? history : Array(history.prefix(8))
-        // A query already listed from history isn't offered twice.
-        let listed = Set(shown.map { normalized($0.query) })
-        let remote = suggestions.filter { !listed.contains(normalized($0.text)) }
-
-        if history.isEmpty && remote.isEmpty {
-            ContentUnavailableView(
-                "Search YouTube",
-                systemImage: "magnifyingglass",
-                description: Text("Type in the search field in the toolbar and press Return. You can paste a YouTube link too.")
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
+        ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    if !history.isEmpty {
-                        HStack {
-                            Text("Recent Searches").font(.headline).foregroundStyle(.secondary)
-                            Spacer()
-                            Button("Clear search history") { confirmingClear = true }
-                                .buttonStyle(.link)
-                                .clickable()
-                        }
-                        .padding(.horizontal, 8)
-                        ForEach(shown) { entry in
-                            row(systemImage: "clock.arrow.circlepath", imageURL: nil, text: entry.query,
-                                detail: entry.filter?.summary ?? "", action: { pick(entry) }) {
-                                IconButton("Remove", systemImage: "xmark") {
-                                    stored = SharedEngine.removingSearch(stored, id: entry.id)
-                                }
+                VStack(alignment: .leading, spacing: 1) {
+                    // Android's switch above recent searches, when "Show on search" is on.
+                    if deepFlowOnSearch {
+                        Toggle(isOn: Binding(get: { deepFlow }, set: { DeepFlow.setActive($0) })) {
+                            VStack(alignment: .leading) {
+                                Text("Deep Flow Mode")
+                                Text("Pause learning and search history").font(.caption).foregroundStyle(.secondary)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        if shown.count < history.count {
-                            Button("Show all") { showingAll = true }
-                                .buttonStyle(.link)
-                                .clickable()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                    }
+                    if !suggester.shownRecent.isEmpty {
+                        heading("Recent Searches") {
+                            Button("Clear", action: clear)
+                                .buttonStyle(.borderless)
+                                .controlSize(.small)
+                                .tooltip("Clear search history")
+                        }
+                        ForEach(suggester.shownRecent.map(SearchSuggester.Row.recent)) { row($0) }
+                        if suggester.shownRecent.count < suggester.recent.count {
+                            Button("Show all") { suggester.showsAll = true }
+                                .buttonStyle(.borderless)
+                                .controlSize(.small)
                                 .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
                         }
                     }
-                    ForEach(remote, id: \.text) { suggestion in
-                        row(systemImage: "magnifyingglass", imageURL: suggestion.imageURL, text: suggestion.text,
-                            detail: suggestion.detail, action: { submit(suggestion.text) }) {
-                            IconButton("Put in the search field", systemImage: "arrow.up.left") { fill(suggestion.text) }
-                        }
+                    if !suggester.remote.isEmpty {
+                        heading("Suggestions") { EmptyView() }
+                        ForEach(suggester.remote.map(SearchSuggester.Row.suggestion)) { row($0) }
                     }
+                    HStack {
+                        Text(suggester.rows.isEmpty ? "Type to search, or paste a YouTube link"
+                                                    : "Return to search")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        IconButton("Voice search: speak with macOS Dictation, then press Return",
+                                   systemImage: "mic", action: dictate)
+                            .buttonStyle(.borderless)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.top, 4)
                 }
-                .padding()
-                .frame(maxWidth: 720)
-                .frame(maxWidth: .infinity)
-            }
-            .confirmationDialog("Clear Search History?", isPresented: $confirmingClear) {
-                Button("Clear", role: .destructive) {
-                    stored = ""
-                    Recap.searchHistoryCleared()
+                .padding(6)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { new in
+                    height = min(new, Self.maxHeight)
+                    heightChanged(height)
                 }
-            } message: {
-                Text("Permanently delete all search history.")
             }
+            .frame(height: height)
+            .onChange(of: suggester.selected) { if let id = suggester.selected { proxy.scrollTo(id) } }
         }
     }
 
-    private func row(systemImage: String, imageURL: URL?, text: String, detail: String, action: @escaping () -> Void,
-                     @ViewBuilder trailing: () -> some View) -> some View {
-        HStack(spacing: 10) {
-            Button(action: action) {
-                HStack(spacing: 10) {
-                    if let imageURL {
-                        AsyncImage(url: imageURL) { image in
-                            image.resizable().scaledToFill()
-                        } placeholder: {
-                            Circle().fill(.quaternary)
-                        }
-                        .frame(width: 28, height: 28)
-                        .clipShape(Circle())
-                    } else {
-                        Image(systemName: systemImage).foregroundStyle(.secondary).frame(width: 28)
-                    }
-                    VStack(alignment: .leading) {
-                        Text(text).lineLimit(1)
-                        if !detail.isEmpty {
-                            Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
+    private func heading(_ title: String, @ViewBuilder trailing: () -> some View) -> some View {
+        HStack {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Spacer()
+            trailing()
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 4)
+        .padding(.bottom, 2)
+    }
+
+    private func row(_ row: SearchSuggester.Row) -> some View {
+        let isSelected = suggester.selected == row.id
+        return HStack(spacing: 4) {
+            Button { activate(row) } label: {
+                HStack(spacing: 8) {
+                    icon(row)
+                    switch row {
+                    case .recent(let entry):
+                        Text(emphasized(entry.query)).lineLimit(1)
+                        detail(entry.filter?.summary ?? "", isSelected: isSelected)
+                    case .suggestion(let suggestion):
+                        Text(emphasized(suggestion.text)).lineLimit(1)
+                        detail(suggestion.detail, isSelected: isSelected)
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.vertical, 6)
+                .frame(height: 26)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .clickable()
-            trailing().buttonStyle(.borderless).clickable()
+            switch row {
+            case .recent(let entry):
+                IconButton("Remove from recent searches", systemImage: "xmark") { suggester.remove(entry) }
+                    .buttonStyle(.borderless)
+            case .suggestion(let suggestion):
+                IconButton("Put in the search field", systemImage: "arrow.up.left") { fill(suggestion.text) }
+                    .buttonStyle(.borderless)
+            }
         }
+        .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
         .padding(.horizontal, 8)
+        .background(isSelected ? AnyShapeStyle(Color.accentColor)
+                        : AnyShapeStyle(.quaternary.opacity(hovered == row.id ? 1 : 0)),
+                    in: .rect(cornerRadius: 7, style: .continuous))
+        .onHover { over in
+            if over { hovered = row.id } else if hovered == row.id { hovered = nil }
+        }
+        .id(row.id)
     }
 
-    private func normalized(_ query: String) -> String {
-        query.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    @ViewBuilder
+    private func icon(_ row: SearchSuggester.Row) -> some View {
+        switch row {
+        case .recent:
+            Image(systemName: "clock").frame(width: 18)
+        case .suggestion(let suggestion):
+            if let url = suggestion.imageURL {
+                AsyncImage(url: url) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    Circle().fill(.quaternary)
+                }
+                .frame(width: 18, height: 18)
+                .clipShape(Circle())
+            } else {
+                Image(systemName: "magnifyingglass").frame(width: 18)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func detail(_ text: String, isSelected: Bool) -> some View {
+        if !text.isEmpty {
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(isSelected ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.secondary))
+                .lineLimit(1)
+        }
+    }
+
+    /// What you typed stays regular and the rest of the suggestion is bold.
+    private func emphasized(_ text: String) -> AttributedString {
+        var result = AttributedString(text)
+        guard !suggester.typed.isEmpty,
+              let match = result.range(of: suggester.typed, options: [.caseInsensitive, .anchored]) else {
+            return result
+        }
+        result.font = .body.weight(.semibold)
+        result[match].font = .body
+        return result
+    }
+}
+
+/// The window the list lives in. It never takes the keyboard, so typing carries on in the field.
+@MainActor
+final class SearchSuggestionWindow {
+    private final class Panel: NSPanel {
+        override var canBecomeKey: Bool { false }
+    }
+
+    private final class Hosting: NSHostingView<SearchSuggestionList> {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    }
+
+    private var panel: Panel?
+    private weak var field: NSView?
+    private var observers: [NSObjectProtocol] = []
+    private var height: CGFloat = 40
+    /// Called when a resize or leaving the app closes the list.
+    var dismissed: () -> Void = {}
+
+    var isShown: Bool { panel?.isVisible == true }
+
+    func owns(_ window: NSWindow?) -> Bool { window != nil && window === panel }
+
+    func show(under field: NSView, content: () -> SearchSuggestionList) {
+        guard let window = field.window else { return }
+        self.field = field
+        if self.panel == nil { self.panel = makePanel(content()) }
+        guard let panel = self.panel else { return }
+        panel.appearance = window.effectiveAppearance
+        place()
+        guard !panel.isVisible else { return }
+        window.addChildWindow(panel, ordered: .above)
+
+        let center = NotificationCenter.default
+        for (name, object) in [(NSWindow.didResizeNotification, window as AnyObject?),
+                               (NSApplication.didResignActiveNotification, nil)] {
+            observers.append(center.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.dismiss() }
+            })
+        }
+    }
+
+    func resize(to new: CGFloat) {
+        height = new
+        place()
+    }
+
+    func hide() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        guard let panel else { return }
+        panel.parent?.removeChildWindow(panel)
+        panel.orderOut(nil)
+    }
+
+    private func dismiss() {
+        hide()
+        dismissed()
+    }
+
+    private func place() {
+        guard let panel, let field, let window = field.window else { return }
+        let anchor = window.convertToScreen(field.convert(field.bounds, to: nil))
+        let width = max(anchor.width, 340)
+        panel.setFrame(NSRect(x: anchor.minX, y: anchor.minY - 6 - height, width: width, height: height), display: true)
+        panel.invalidateShadow()
+    }
+
+    private func makePanel(_ content: SearchSuggestionList) -> Panel {
+        let panel = Panel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                          backing: .buffered, defer: true)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.isReleasedWhenClosed = false
+
+        // The material a menu has, blurring the page behind the window.
+        let background = NSVisualEffectView()
+        background.material = .menu
+        background.state = .active
+        background.blendingMode = .behindWindow
+        background.wantsLayer = true
+        background.layer?.cornerRadius = 12
+        background.layer?.cornerCurve = .continuous
+        background.layer?.masksToBounds = true
+
+        let hosting = Hosting(rootView: content)
+        hosting.sizingOptions = []
+        hosting.translatesAutoresizingMaskIntoConstraints = false
+        background.addSubview(hosting)
+        NSLayoutConstraint.activate([
+            hosting.leadingAnchor.constraint(equalTo: background.leadingAnchor),
+            hosting.trailingAnchor.constraint(equalTo: background.trailingAnchor),
+            hosting.topAnchor.constraint(equalTo: background.topAnchor),
+            hosting.bottomAnchor.constraint(equalTo: background.bottomAnchor),
+        ])
+        panel.contentView = background
+        return panel
     }
 }

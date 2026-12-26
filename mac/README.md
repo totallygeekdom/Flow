@@ -53,7 +53,6 @@ review and merge. `project.yml` is a short text file that describes the same thi
 | `SectionViews.swift` | `.searchable` | Native toolbar search field |
 | `Settings/` | `NavigationSplitView`, `.searchable`, `@AppStorage` | The Settings window, one file per page. To add a setting, follow the note in `SettingsIndex.swift`. Backup & restore there imports from Android with `.fileImporter` and `.sheet(item:)` |
 | `Video.swift` | `struct`, `Codable`, `Sendable` | Value types that can be saved and passed between threads safely |
-| `InnerTube.swift` | `actor`, `async`/`await`, `URLSession` | A network client whose state is safe to use from many tasks |
 | `JSON.swift` | `enum` with associated values | Reads YouTube's huge responses without a struct for every field |
 | `PlayerController.swift` | `@MainActor`, `AVPlayer`, `MPRemoteCommandCenter` | Playback, media keys and the Now Playing widget |
 | `PlayerSurface.swift` | `NSViewRepresentable`, `AVPlayerLayer` | Hosts AppKit views in SwiftUI; bare video with no built-in controls |

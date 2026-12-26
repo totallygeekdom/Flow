@@ -1,5 +1,7 @@
 package io.github.aedev.flow.shared
 
+import io.github.aedev.flow.player.audio.LoudnessGain
+import io.github.aedev.flow.player.stream.selectAudioVariants
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.innertube.models.YouTubeClient
 import io.github.aedev.flow.innertube.models.YouTubeLocale
@@ -31,12 +33,16 @@ object FlowPlayer {
     suspend fun player(videoId: String): SharedPlayer {
         if (YouTube.visitorData.isNullOrBlank()) mintVisitor()
         var outcome = walk(videoId)
+        var freshVisitorWalled = false
         // A bot wall refuses the visitor, not the video, so ask once more as someone new.
         if (outcome.player == null && PlayabilityVerdict.wallExplains(outcome.reasons)) {
             resetVisitor()
             mintVisitor()
             outcome = walk(videoId)
+            freshVisitorWalled = PlayabilityVerdict.wallExplains(outcome.reasons)
         }
+        outcome.player?.let { it.passedOver = outcome.reasons.joinToString("; ") }
+        outcome.refusal?.let { it.error = playerError(outcome.reasons, freshVisitorWalled, it.refusal.orEmpty()) }
         return outcome.player ?: outcome.refusal ?: throw (outcome.error ?: IllegalStateException("YouTube didn't answer."))
     }
 
@@ -55,12 +61,30 @@ object FlowPlayer {
         YouTube.visitorData = null
     }
 
+    /** Android's "Reset YouTube session": a new visitor, and no client held back. */
+    fun resetSession() {
+        resetVisitor()
+        gates.clear()
+    }
+
+    /**
+     * Android's ClientLadder.preferredStep for the clients that hand out links AVPlayer can read.
+     * Web, mobile web and TV need SABR or decoded links, so they aren't offered on the Mac.
+     */
+    private fun preferredClients(): List<YouTubeClient> =
+        when (KeyValueStore.string("stream_client")) {
+            "visionos_experimental" -> listOf(YouTubeClient.VISIONOS_1_06)
+            "tv_simply" -> listOf(YouTubeClient.TVHTML5_SIMPLY)
+            "android_vr" -> ANDROID_VR
+            else -> emptyList()
+        }
+
     private suspend fun mintVisitor() {
         YouTube.visitorData().getOrNull()?.takeIf { it.isNotBlank() }?.let { YouTube.visitorData = it }
     }
 
     private suspend fun walk(videoId: String): LadderOutcome =
-        walkLadder(gates) { client ->
+        walkLadder(gates, preferredClients()) { client ->
             withTimeoutOrNull(PER_CLIENT_TIMEOUT_MS) {
                 YouTube.player(
                     videoId,
@@ -77,6 +101,8 @@ private val VISITOR_WALLED = setOf("VISIONOS", "ANDROID_VR")
 /** Which clients playback was recently refused for. Android's ClientGateRegistry, without its web tokens. */
 internal class ClientGates(private val time: TimeSource = TimeSource.Monotonic) {
     private val until = ConcurrentHashMap<String, TimeMark>()
+
+    fun clear() = until.clear()
 
     /** True when the refusal counts against the client: an expired link doesn't. */
     fun reportDenied(url: String): Boolean {
@@ -118,6 +144,7 @@ internal class LadderOutcome(
 /** Asks each client in turn until one gives streams AVPlayer can play. [request] is null on a timeout. */
 internal suspend fun walkLadder(
     gates: ClientGates,
+    preferred: List<YouTubeClient> = emptyList(),
     request: suspend (YouTubeClient) -> PlayerResponse?,
 ): LadderOutcome {
     val reasons = mutableListOf<String>()
@@ -182,10 +209,12 @@ internal suspend fun walkLadder(
 
     fun outcome(player: SharedPlayer?) = LadderOutcome(player, reasons, error)
 
+    // The Stream client setting is asked first; a failure falls through to the usual order.
+    ask(preferred.filterNot(gates::isGated), retryTimeout = true)?.let { return outcome(it) }
     ask(FAST_CLIENTS.filterNot(gates::isGated), retryTimeout = true)?.let { return outcome(it) }
     if (live) ask(LIVE_CLIENTS)?.let { return outcome(it) }
-    ask(ANDROID_VR.filterNot(gates::isGated))?.let { return outcome(it) }
-    ask(LAST_RESORT.filterNot(gates::isGated))?.let { return outcome(it) }
+    ask(ANDROID_VR.filterNot { gates.isGated(it) || it in preferred })?.let { return outcome(it) }
+    ask(LAST_RESORT.filterNot { gates.isGated(it) || it in preferred })?.let { return outcome(it) }
     // A client that plays for a minute beats one that plays nothing.
     ask((FAST_CLIENTS + ANDROID_VR + LAST_RESORT).filter(gates::isGated))?.let { return outcome(it) }
     // A wall is no answer about the video: leave it to the caller to retry before reporting it.
@@ -201,8 +230,12 @@ internal fun sharedPlayer(
     val streaming = response.streamingData
     val captions = response.captions?.playerCaptionsTracklistRenderer
     val adaptive = streaming?.adaptiveFormats.orEmpty()
-    // YouTube ships a loudness-flattened (DRC) copy of some audio tracks; take the untouched one.
-    val untouched = adaptive.filter { it.isAudio && !it.isDynamicRangeCompressed }.map { it.itag to it.audioTrack?.id }.toSet()
+    // Audio comes in several copies: Android's usual pick, plus the DRC one "Stable volume" asks for.
+    val usual = adaptive.selectAudioVariants()
+    val stable = adaptive.selectAudioVariants(stable = true).filter { it.isAudio && it.isDynamicRangeCompressed && it !in usual }
+    val audioConfig = response.playerConfig?.audioConfig
+    fun gain(format: PlayerResponse.StreamingData.Format) =
+        LoudnessGain.gainDb(audioConfig, format.loudnessDb, format.trackAbsoluteLoudnessLkfs)?.toDouble() ?: 0.0
     return SharedPlayer(
         userAgent = client.userAgent,
         downloads = SharedDownloadOptions(adaptive),
@@ -222,24 +255,16 @@ internal fun sharedPlayer(
         description = details?.shortDescription.orEmpty(),
         isLive = details?.isLive == true,
         hlsManifestUrl = streaming?.hlsManifestUrl,
-        muxedFormats = streaming?.formats.orEmpty().mapNotNull(::sharedStream),
+        muxedFormats = streaming?.formats.orEmpty().mapNotNull { sharedStream(it, 0.0) },
         adaptiveFormats =
-            adaptive
-                .filterNot { it.isDynamicRangeCompressed && (it.itag to it.audioTrack?.id) in untouched }
-                .mapNotNull(::sharedStream),
-        captionTracks =
-            captions?.captionTracks.orEmpty().mapNotNull { track ->
-                val code = track.languageCode ?: return@mapNotNull null
-                val url = track.baseUrl ?: return@mapNotNull null
-                SharedCaptionTrack(code, track.name?.text ?: code, url, track.kind == "asr", track.isTranslatable == true)
-            },
-        captionTranslationLanguages = captions?.translationLanguages.orEmpty().mapNotNull { it.languageCode },
+            (usual + stable).mapNotNull { format -> sharedStream(format, gain(format)) },
+        loudnessGainDb = LoudnessGain.gainDb(audioConfig, null)?.toDouble() ?: 0.0,
         storyboardSpec = response.storyboards?.playerStoryboardSpecRenderer?.spec,
-    )
+    ).apply { captionRenderer = captions }
 }
 
 // A format without a plain url needs signature decoding, which VISIONOS answers never do.
-private fun sharedStream(format: PlayerResponse.StreamingData.Format): SharedStream? {
+private fun sharedStream(format: PlayerResponse.StreamingData.Format, gainDb: Double): SharedStream? {
     val url = format.url ?: return null
     return SharedStream(
         itag = format.itag,
@@ -251,6 +276,12 @@ private fun sharedStream(format: PlayerResponse.StreamingData.Format): SharedStr
         qualityLabel = format.qualityLabel,
         isDefaultAudioTrack = format.audioTrack?.audioIsDefault ?: true,
         fps = format.fps ?: 0,
+        audioTrackId = format.audioTrack?.id.orEmpty(),
+        audioTrackName = format.audioTrack?.displayName.orEmpty(),
+        isStableVolume = format.isDynamicRangeCompressed,
+        loudnessGainDb = gainDb,
+        sampleRate = format.audioSampleRate ?: 0,
+        contentLength = format.contentLength ?: 0,
     )
 }
 
@@ -274,10 +305,20 @@ class SharedPlayer(
     val hlsManifestUrl: String?,
     val muxedFormats: List<SharedStream>,
     val adaptiveFormats: List<SharedStream>,
-    val captionTracks: List<SharedCaptionTrack>,
-    val captionTranslationLanguages: List<String>,
     val storyboardSpec: String? = null,
-)
+    /** The video's own loudness gain, for streams that carry their sound inside (HLS). */
+    val loudnessGainDb: Double = 0.0,
+) {
+    internal var captionRenderer: PlayerResponse.Captions.PlayerCaptionsTracklistRenderer? = null
+
+    /** Which clients were asked before the one that answered, and why each wouldn't do; for the log. */
+    var passedOver: String = ""
+        internal set
+
+    /** Set alongside [refusal] by [FlowPlayer.player]. */
+    var error: SharedPlayerError? = null
+        internal set
+}
 
 /** [width] and [height] are 0 for audio. */
 class SharedStream(
@@ -291,12 +332,14 @@ class SharedStream(
     val isDefaultAudioTrack: Boolean,
     /** 0 for audio, or when YouTube didn't say. */
     val fps: Int = 0,
-)
-
-class SharedCaptionTrack(
-    val languageCode: String,
-    val name: String,
-    val baseUrl: String,
-    val isAutomatic: Boolean,
-    val isTranslatable: Boolean,
+    /** Set on dubbed videos, which carry one audio stream per language. */
+    val audioTrackId: String = "",
+    val audioTrackName: String = "",
+    /** The range-compressed ("Stable volume") copy of an audio track. */
+    val isStableVolume: Boolean = false,
+    /** How far YouTube's loudness data says to turn this audio down, in dB; 0 when it says nothing. */
+    val loudnessGainDb: Double = 0.0,
+    /** 0 when YouTube didn't say. */
+    val sampleRate: Int = 0,
+    val contentLength: Long = 0,
 )

@@ -4,11 +4,15 @@ import io.github.aedev.flow.innertube.pages.renderer.CommunityCommentsPage
 import io.github.aedev.flow.data.model.Comment
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.innertube.YouTube
+import io.github.aedev.flow.innertube.models.response.ChatReplaySeed
 import io.github.aedev.flow.innertube.models.response.VideoChaptersParser
+import io.github.aedev.flow.innertube.models.response.VideoHeatmapParser
 import io.github.aedev.flow.innertube.models.response.WatchMetadataResponse
 import io.github.aedev.flow.innertube.pages.VideoCommentsSection
 import io.github.aedev.flow.innertube.pages.WatchRelatedEntry
 import io.github.aedev.flow.innertube.pages.WatchRelatedResults
+import io.github.aedev.flow.innertube.pages.toWatchPageHeader
+import io.github.aedev.flow.data.model.RichTextTarget
 import io.github.aedev.flow.innertube.pages.parseYouTubeViewCount
 import io.github.aedev.flow.innertube.pages.relatedContinuationResults
 import io.github.aedev.flow.innertube.pages.channel.ChannelTabContent
@@ -29,6 +33,7 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /** data/comments/CommentsPager.kt. */
 private const val OLDEST_PAGE_LIMIT = 25
+private const val TIMED_PAGE_LIMIT = 8
 
 /**
  * What the Mac app calls. Swift sees each function as `async throws` and gets plain
@@ -88,13 +93,18 @@ object FlowYouTube {
         val related = json.watchRelatedResults(YouTube.locale.hl)
         val section = YouTube.commentsSection(json)
         return SharedWatchNext(
-            related = related.videos().filter { it.id != videoId }.map(::sharedVideo),
+            related = related.laneVideos().filter { it.id != videoId }.map(::sharedVideo).withoutAiChannels(),
+            shelves = related.shelves(videoId, offset = 0),
+            hashtags = hashtags(json, videoId),
             relatedContinuation = related.continuation,
             commentsToken = (section as? VideoCommentsSection.Open)?.token,
             commentsTurnedOff = section is VideoCommentsSection.TurnedOff,
             chapters = VideoChaptersParser.parse(json).map { SharedChapter(it.title, it.startTimeSeconds, it.thumbnailUrl) },
             likeCount = watchPageLikeCount(json),
             subscriberText = watchPageSubscribers(json),
+            liveChatToken = ChatReplaySeed.liveToken(json),
+            chatReplayToken = ChatReplaySeed.token(json),
+            heatmap = sharedHeatmap(json),
         )
     }
 
@@ -113,11 +123,18 @@ object FlowYouTube {
 
     private val watchPageJson = Json { ignoreUnknownKeys = true }
 
+    /** The channels of a collaboration video; one or none for any other video. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun videoCollaborators(videoId: String): List<SharedCollaborator> =
+        YouTube.videoCollaborators(videoId).getOrThrow().map {
+            SharedCollaborator(it.name, it.channelId, it.thumbnailUrl, it.subscriberCountText)
+        }
+
     /** More of the related lane, from [SharedWatchNext.relatedContinuation]. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun moreRelated(continuation: String): SharedVideoPage {
         val related = YouTube.relatedContinuationJson(continuation).getOrThrow().relatedContinuationResults(YouTube.locale.hl)
-        return SharedVideoPage(related.videos().map(::sharedVideo), related.continuation)
+        return SharedVideoPage(related.laneVideos().map(::sharedVideo).withoutAiChannels(), related.continuation, shelves = related.shelves("", offset = 0))
     }
 
     /** A page of comments, from a watch page's comments token or a page's continuation. */
@@ -130,6 +147,54 @@ object FlowYouTube {
             page.totalText,
             page.sortOptions.map { SharedCommentSort(it.title, it.token) },
         )
+    }
+
+    /** A video's comments oldest first: Newest read to its end, or as far as Android goes. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun videoCommentsOldest(newestToken: String, reel: Boolean): SharedOldestComments {
+        val read = readComments(newestToken, OLDEST_PAGE_LIMIT, reel)
+        val (pinned, rest) = read.first.partition { it.isPinned }
+        return SharedOldestComments((pinned + rest.asReversed()).map(::sharedComment), capped = read.second)
+    }
+
+    /**
+     * The comments that point at a time in the video, latest first: YouTube's own Timed list, or
+     * when it gives none, the timed ones among the first pages of Newest and Top.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun videoCommentsTimed(newestToken: String, topToken: String, reel: Boolean): List<SharedComment> {
+        // A Short's own tokens have no Timed list, so, like Android, read its pages instead.
+        var found = if (reel) emptyList() else YouTube.timedComments(newestToken, null).getOrNull().orEmpty()
+        if (found.isEmpty()) {
+            found = readComments(newestToken, TIMED_PAGE_LIMIT, reel).first +
+                readComments(topToken, TIMED_PAGE_LIMIT, reel).first
+        }
+        return found.distinctBy { it.id }
+            .filter { it.timedSeconds() != null }
+            .sortedWith(compareByDescending<Comment> { it.timedSeconds() }.thenByDescending { it.likeCount })
+            .map(::sharedComment)
+    }
+
+    /** Up to [limit] pages, and whether more were left unread. */
+    private suspend fun readComments(token: String, limit: Int, reel: Boolean): Pair<List<Comment>, Boolean> {
+        var comments = emptyList<Comment>()
+        var continuation: String? = token
+        var pages = 0
+        while (continuation != null && pages < limit) {
+            val result =
+                if (reel) {
+                    YouTube.reelComments(continuation, ownVideoId = null)
+                } else {
+                    YouTube.comments(continuation, ownVideoId = null)
+                }
+            // A failure after the first page still shows what was read.
+            val page = result.getOrNull() ?: if (pages == 0) result.getOrThrow() else break
+            comments = (comments + page.comments).distinctBy { it.id }
+            continuation = page.continuation
+            pages++
+            if (page.comments.isEmpty()) continuation = null
+        }
+        return comments to (continuation != null)
     }
 
     /**
@@ -209,7 +274,12 @@ object FlowYouTube {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun shortComments(token: String): SharedCommentPage {
         val page = YouTube.reelComments(token, ownVideoId = null).getOrThrow()
-        return SharedCommentPage(page.comments.map(::sharedComment), page.continuation, page.totalText)
+        return SharedCommentPage(
+            page.comments.map(::sharedComment),
+            page.continuation,
+            page.totalText,
+            page.sortOptions.map { SharedCommentSort(it.title, it.token) },
+        )
     }
 
     /** Replies under a Short's comment, or their next page. */
@@ -355,6 +425,8 @@ class SharedChannelPage(
 
 class SharedPlaylist(val id: String, val title: String, val thumbnailUrl: String, val videoCount: Int)
 
+class SharedCollaborator(val name: String, val channelId: String, val thumbnailUrl: String, val subscriberCountText: String)
+
 class SharedWatchNext(
     val related: List<SharedVideo>,
     val relatedContinuation: String?,
@@ -365,7 +437,39 @@ class SharedWatchNext(
     val chapters: List<SharedChapter> = emptyList(),
     val likeCount: Long? = null,
     val subscriberText: String? = null,
+    /** Where a stream's chat starts; only meaningful while it is live. */
+    val liveChatToken: String? = null,
+    /** Where a finished stream's chat replay starts, or null. */
+    val chatReplayToken: String? = null,
+    /** The "most replayed" curve, or null when the video has none. */
+    val heatmap: SharedHeatmap? = null,
+    /** The playlists, Mixes and Shorts shelves YouTube lists among the related videos. */
+    val shelves: List<SharedRelatedShelf> = emptyList(),
+    /** The "#tags" above the title, without the "#". */
+    val hashtags: List<String> = emptyList(),
 )
+
+class SharedHeatPoint(val seconds: Double, val intensity: Double)
+
+/** [peakStart] and [peakEnd] are both -1 when YouTube marks no stretch. */
+class SharedHeatmap(
+    val points: List<SharedHeatPoint>,
+    val peakStart: Double,
+    val peakEnd: Double,
+    val peakLabel: String,
+)
+
+private fun sharedHeatmap(json: JsonElement): SharedHeatmap? {
+    val heatmap = VideoHeatmapParser.parse(json) ?: return null
+    // Android fills the longest labelled stretch harder than the rest.
+    val peak = heatmap.highlights.maxByOrNull { it.endMs - it.startMs }
+    return SharedHeatmap(
+        points = heatmap.markers.map { SharedHeatPoint(it.startMs / 1000.0, it.intensity.toDouble()) },
+        peakStart = peak?.let { it.startMs / 1000.0 } ?: -1.0,
+        peakEnd = peak?.let { it.endMs / 1000.0 } ?: -1.0,
+        peakLabel = peak?.label.orEmpty(),
+    )
+}
 
 /** One Short in full. A count is -1 when YouTube doesn't give it; an empty string means there's none. */
 class SharedShort(
@@ -405,8 +509,16 @@ class SharedComment(
     val likeCountText: String,
     val replyCount: Int,
     val isPinned: Boolean,
+    /** "Pinned by @name", or "" when YouTube didn't word it. */
+    val pinnedByText: String = "",
     /** Loads this comment's replies through [FlowYouTube.commentReplies]; null when it has none. */
     val repliesToken: String? = null,
+    /** The GIF or picture under the text; "" when there's none. */
+    val imageUrl: String = "",
+    val imageWidth: Int = 0,
+    val imageHeight: Int = 0,
+    /** Where Timed places the comment, in seconds; -1 when it points nowhere in the video. */
+    val timedSeconds: Long = -1,
 )
 
 class SharedPlaylistPage(
@@ -426,6 +538,8 @@ class SharedVideoPage(
     val playlists: List<SharedPlaylist> = emptyList(),
     /** Search's filter menu (upload date, type, duration, sort), first page only. */
     val filterGroups: List<SharedFilterGroup> = emptyList(),
+    /** A related lane's playlists and Shorts shelves, on its further pages. */
+    val shelves: List<SharedRelatedShelf> = emptyList(),
 )
 
 class SharedPostPage(val posts: List<SharedPost>, val continuation: String?)
@@ -487,7 +601,11 @@ class SharedVideo(
     val isLive: Boolean,
     /** The channel's round picture, or "" when the list didn't include it. */
     val channelThumbnailUrl: String = "",
-)
+) {
+    /** A premiere or scheduled stream that hasn't started. */
+    var isUpcoming: Boolean = false
+        internal set
+}
 
 internal fun sharedVideo(video: Video) = SharedVideo(
     id = video.id,
@@ -501,7 +619,7 @@ internal fun sharedVideo(video: Video) = SharedVideo(
     isShort = video.isShort,
     isLive = video.isLive,
     channelThumbnailUrl = video.channelThumbnailUrl,
-)
+).apply { isUpcoming = video.isUpcoming }
 
 internal fun sharedComment(comment: Comment) = SharedComment(
     id = comment.id,
@@ -513,8 +631,68 @@ internal fun sharedComment(comment: Comment) = SharedComment(
     likeCountText = comment.likeCountText,
     replyCount = comment.replyCount,
     isPinned = comment.isPinned,
+    pinnedByText = comment.pinnedByText.orEmpty(),
     repliesToken = comment.continuationToken,
+    imageUrl = comment.image?.url.orEmpty(),
+    imageWidth = comment.image?.width ?: 0,
+    imageHeight = comment.image?.height ?: 0,
+    timedSeconds = comment.timedSeconds() ?: -1,
 )
+
+/** YouTube's own time for the comment, or else the first time its text points at. */
+private fun Comment.timedSeconds(): Long? =
+    timedAtMs?.let { it / 1_000 }
+        ?: richText?.spans
+            ?.filter { it.target is RichTextTarget.Timestamp }
+            ?.minByOrNull { it.start }
+            ?.let { (it.target as RichTextTarget.Timestamp).seconds }
+
+/** A playlist card ([playlist] set) or a Shorts shelf, placed after [after] related videos. */
+class SharedRelatedShelf(
+    val after: Int,
+    val playlist: SharedPlaylist?,
+    /** A card's "Mix • Artist" line, or "". */
+    val byline: String,
+    val shortsTitle: String,
+    val shorts: List<SharedVideo>,
+)
+
+private fun WatchRelatedResults.laneVideos(): List<Video> =
+    entries.flatMap { entry -> (entry as? WatchRelatedEntry.Videos)?.videos?.mapNotNull(::relatedVideo).orEmpty() }
+
+private fun WatchRelatedResults.shelves(videoId: String, offset: Int): List<SharedRelatedShelf> {
+    var position = offset
+    return entries.mapNotNull { entry ->
+        when (entry) {
+            is WatchRelatedEntry.Videos -> {
+                position += entry.videos.mapNotNull(::relatedVideo).count { it.id != videoId }
+                null
+            }
+            is WatchRelatedEntry.PlaylistCard -> SharedRelatedShelf(
+                after = position,
+                playlist = entry.playlist.let { SharedPlaylist(it.id, it.name, it.thumbnailUrl, it.videoCount) },
+                byline = entry.labels.byline.orEmpty(),
+                shortsTitle = "",
+                shorts = emptyList(),
+            )
+            is WatchRelatedEntry.ShortsShelf -> SharedRelatedShelf(
+                after = position,
+                playlist = null,
+                byline = "",
+                shortsTitle = entry.title.orEmpty(),
+                shorts = entry.shorts.filter { it.id != videoId }.map(::sharedVideo).withoutAiChannels(),
+            )
+        }
+    }
+}
+
+private fun hashtags(json: JsonElement, videoId: String): List<String> =
+    json.toWatchPageHeader(videoId).superTitle?.spans
+        ?.mapNotNull { (it.target as? RichTextTarget.Hashtag)?.tag?.removePrefix("#") }
+        .orEmpty()
+
+/** Android drops AI-list channels from suggestions, as from its feeds. */
+private fun List<SharedVideo>.withoutAiChannels() = filterNot { FlowAiList.blocks(it.channelId, it.channelName) }
 
 /** The related lane's videos, Shorts shelves included, in YouTube's order. */
 private fun WatchRelatedResults.videos(): List<Video> =

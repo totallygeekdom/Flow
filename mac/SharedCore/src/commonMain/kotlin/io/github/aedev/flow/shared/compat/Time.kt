@@ -1,6 +1,9 @@
 // The little of java.time and java.util.Date the shared feed code uses.
 package io.github.aedev.flow.shared.compat
 
+// Swift would otherwise see this as a second `Duration`.
+@OptIn(kotlin.experimental.ExperimentalObjCName::class)
+@kotlin.native.ObjCName("FlowCompatDuration")
 class Duration private constructor(private val millis: Long) {
     fun toMillis(): Long = millis
 

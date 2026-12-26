@@ -32,6 +32,10 @@ struct ShortPage: View {
         .clipped()
     }
 
+    /// Android's "Shorts Picture-in-Picture", off by default.
+    @AppStorage("shortsPipEnabled") private var shortsPip = false
+    @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
+
     var body: some View {
         let height = size.height - 32
         let width = height * 9 / 16
@@ -62,7 +66,11 @@ struct ShortPage: View {
     private var picture: some View {
         ZStack {
             if isActive {
-                PlayerSurface(playerController: controller, ownsPictureInPicture: false)
+                // Ambient mode: what a square or wide Short leaves empty shows the glow behind,
+                // as on Android, instead of black bars.
+                PlayerSurface(playerController: controller, ownsPictureInPicture: shortsPip, watchesWindow: true,
+                              clearBackground: ambientMode)
+                    .overlay { CaptionLayer(controlsVisible: false) }
                 // Black (the player's own background) stays over the player until frames are really
                 // playing, so there's no flash of the previous Short or of a differently framed picture.
                 if !controller.hasShownFrames { Color.black.transition(.opacity) }

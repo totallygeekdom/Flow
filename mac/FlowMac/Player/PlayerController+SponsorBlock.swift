@@ -17,11 +17,41 @@ extension PlayerController {
         refreshSponsorState()
     }
 
+    var submittableSponsorCategories: [String] { sponsorBlock.submittableCategories }
+
+    /// Sends a new segment under this install's own id, then reads the video's segments again.
+    func submitSponsorSegment(start: Double, end: Double, category: String) async -> Bool {
+        guard let video = info?.video else { return false }
+        let defaults = UserDefaults.standard
+        var userId = defaults.string(forKey: "sbUserId") ?? ""
+        if userId.isEmpty {
+            userId = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            defaults.set(userId, forKey: "sbUserId")
+        }
+        let accepted = await sponsorBlock.submit(videoId: video.id, start: start, end: end,
+                                                 category: category, userId: userId)
+        if accepted, info?.video.id == video.id {
+            sponsorBlock.reset()
+            sponsorBlock.load(video.id)
+        }
+        return accepted
+    }
+
     /// Called as the video plays: skips, mutes or announces, and keeps the button and seek bar current.
     func sponsorBlockTick() {
-        guard let loaded = info, loaded.video.id == requestedID, !loaded.isLive else { return }
+        guard let loaded = info, loaded.video.id == requestedID, !loaded.isLive, sponsorLookIsDue else { return }
+        sponsorAskedAt = currentTime
         apply(sponsorBlock.tick(at: currentTime))
         refreshSponsorState()
+    }
+
+    /// Whether to ask the shared engine now. Asked four times a second, it held up the main
+    /// thread (waiting on Kotlin's garbage collector), so away from any segment it's once a
+    /// second, or at once after a jump of that much. The rules themselves stay in the engine.
+    private var sponsorLookIsDue: Bool {
+        // The opening, where segments have only just loaded and an intro starts at once.
+        if currentTime < 10 || abs(currentTime - sponsorAskedAt) >= 1 { return true }
+        return sponsorSegments.contains { currentTime > $0.start - 2 && currentTime < $0.end + 2 }
     }
 
     /// For a seek into a segment that's skipped automatically: where to land instead.

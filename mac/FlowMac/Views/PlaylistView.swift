@@ -27,7 +27,7 @@ struct PlaylistView: View {
     private var ordered: [Video] { order.sorted(videos) }
 
     var body: some View {
-        PlaylistPanes {
+        PlaylistPanes(coverURL: shown.thumbnailURL ?? videos.first?.thumbnailURL) {
             header
         } rows: { showsHeader in
             // A ScrollView with a lazy stack, like the channel page, rather than a List: the
@@ -37,10 +37,11 @@ struct PlaylistView: View {
                     if showsHeader { header.padding([.horizontal, .bottom]) }
                     content
                 }
-                .padding(.vertical)
+                .padding(.vertical, 8)
             }
         }
         .navigationTitle(shown.title)
+        .playlistSearchAndSort(query: $query, order: $order, isLocal: false)
         .onAppear { order = PlaylistOrder.stored(for: playlist.id) }
         .onChange(of: order) { order.store(for: playlist.id) }
         // A sort or a search needs the whole list, as on Android.
@@ -57,6 +58,7 @@ struct PlaylistView: View {
                 var details = page.playlist
                 details.thumbnailURL = details.thumbnailURL ?? playlist.thumbnailURL
                 loaded = details
+                library.refreshSaved(details)
                 videos = page.videos
                 continuation = page.continuation
             } catch {
@@ -73,22 +75,19 @@ struct PlaylistView: View {
         return PlaylistHeader(title: shown.title, details: details,
                               coverURL: shown.thumbnailURL ?? videos.first?.thumbnailURL) {
             if !videos.isEmpty {
-                HStack {
-                    Button("Play All", systemImage: "play.fill") { play(from: 0) }
-                        .buttonStyle(.borderedProminent)
-                        .clickable()
-                    Button("Shuffle", systemImage: "shuffle") {
-                        play(from: Int.random(in: videos.indices), shuffle: true)
-                    }
-                    .clickable()
+                PlayButtons {
+                    play(from: 0)
+                } shuffle: {
+                    play(from: Int.random(in: videos.indices), shuffle: true)
                 }
             }
             HStack(spacing: 10) {
                 Button {
                     library.toggleSaved(shown)
                 } label: {
-                    Image(systemName: library.isSaved(shown) ? "bookmark.fill" : "bookmark")
+                    Image(systemName: library.isSaved(shown) ? "bookmark.fill" : "bookmark").roundIconLabel()
                 }
+                .roundGlass()
                 .tooltip(library.isSaved(shown) ? "Remove from Library" : "Save to Library")
                 .clickable()
                 if !videos.isEmpty {
@@ -99,17 +98,23 @@ struct PlaylistView: View {
                     AddAllMenu(videos: videos)
                 }
                 if let link = URL(string: "https://www.youtube.com/playlist?list=\(playlist.id)") {
-                    ShareLink(item: link) { Image(systemName: "square.and.arrow.up") }
+                    ShareLink(item: link) { Image(systemName: "square.and.arrow.up").roundIconLabel() }
+                        .roundGlass()
                         .tooltip("Share")
                         .clickable()
                 }
                 if !videos.isEmpty {
-                    IconButton("Export playlist", systemImage: "square.and.arrow.down.on.square") {
+                    Button {
                         Task {
                             await loadAll()
                             PlaylistExport(name: shown.title, videos: videos).save()
                         }
+                    } label: {
+                        Image(systemName: "square.and.arrow.down.on.square").roundIconLabel()
                     }
+                    .roundGlass()
+                    .tooltip("Export playlist")
+                    .accessibilityLabel("Export playlist")
                     .clickable()
                 }
             }
@@ -123,27 +128,24 @@ struct PlaylistView: View {
         } else if let errorMessage {
             LoadFailed(title: "Couldn't Load Playlist", message: errorMessage) { attempt += 1 }
         } else {
-            PlaylistListControls(query: $query, order: $order, isLocal: false)
-                .padding([.horizontal, .bottom])
             let all = ordered
             let found = all.matchingPlaylistSearch(query)
             if (order != .manual || !query.isEmpty) && continuation != nil && !nextPageFailed {
                 ProgressView("Loading all videos…").frame(maxWidth: .infinity).padding()
             } else if found.isEmpty && !query.isEmpty {
-                Text("No results found for \"\(query)\"").foregroundStyle(.secondary).padding()
+                ContentUnavailableView.search(text: query)
             }
             ForEach(found) { video in
                 let index = all.firstIndex { $0.id == video.id } ?? 0
                 Button { play(from: index) } label: {
-                    PlaylistRow(number: index + 1, video: video)
+                    PlaylistRow(video: video)
                 }
                 .buttonStyle(.plain)
                 .clickable()
                 .contextMenu {
-                    QueueMenuItems(video: video)
-                    AddToPlaylistMenu(video: video)
+                    VideoMenuItems(video: video)
                 }
-                .padding(.horizontal)
+                .padding(.horizontal, 8)
             }
             if let token = continuation {
                 if nextPageFailed {

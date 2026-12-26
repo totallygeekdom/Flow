@@ -11,6 +11,13 @@ final class SponsorBlockEngine {
     }
 
     func load(_ videoId: String) { shared.load(videoId: videoId) }
+    var submittableCategories: [String] { shared.submittableCategories }
+
+    func submit(videoId: String, start: Double, end: Double, category: String, userId: String) async -> Bool {
+        let accepted = try? await shared.submit(videoId: videoId, startSeconds: Float(start), endSeconds: Float(end),
+                                                category: category, userId: userId)
+        return accepted?.boolValue == true
+    }
     func reset() { shared.reset() }
 
     var segments: [SponsorSegment] { shared.segments.map(Self.segment) }

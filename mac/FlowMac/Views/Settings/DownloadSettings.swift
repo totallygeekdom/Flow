@@ -6,10 +6,10 @@ extension SettingsPage {
         id: "downloads", title: "Downloads", symbol: "arrow.down.circle",
         settings: [
             DownloadSettings.locationInfo, DownloadSettings.qualityInfo, DownloadSettings.codecInfo, DownloadSettings.askInfo,
-            DownloadSettings.wifiInfo, DownloadSettings.subtitleInfo, DownloadSettings.notificationsInfo,
+            DownloadSettings.styleInfo, DownloadSettings.wifiInfo, DownloadSettings.subtitleInfo, DownloadSettings.notificationsInfo,
             DownloadSettings.additionsInfo, DownloadSettings.openedInfo, DownloadSettings.channelsInfo,
             DownloadSettings.storageInfo, DownloadSettings.confirmInfo, DownloadSettings.concurrentInfo,
-            DownloadSettings.threadsInfo,
+            DownloadSettings.threadsInfo, DownloadSettings.findInfo,
         ]
     ) { DownloadSettings() }
 }
@@ -23,6 +23,7 @@ struct DownloadSettings: View {
             ? "Auto takes H.264 where there is one, and AV1 above 1080p"
             : "This Mac can't play AV1, so downloads are H.264, up to 1080p")
     static let askInfo = SettingInfo("Ask every time", "When off, Download uses your download quality")
+    static let styleInfo = SettingInfo("Download menu style", "Classic shows every quality on one screen. Compact has an editable title, menus and a connection count")
     static let wifiInfo = SettingInfo("Download over Wi-Fi only", "Holds downloads on an iPhone hotspot or another metered network")
     static let subtitleInfo = SettingInfo("Subtitle file", "Save captions in your subtitle language beside videos downloaded without the menu")
     static let notificationsInfo = SettingInfo("Download notifications")
@@ -34,6 +35,7 @@ struct DownloadSettings: View {
     static let concurrentInfo = SettingInfo("Downloads at once")
     static let threadsInfo = SettingInfo("Connections per download")
     static let locationInfo = SettingInfo("Download location")
+    static let findInfo = SettingInfo("Find earlier downloads", "Add videos in the download folders that aren't listed")
 
     @Environment(DownloadManager.self) private var downloads
     @Environment(LibraryModel.self) private var library
@@ -46,6 +48,7 @@ struct DownloadSettings: View {
     @State private var chosen = Set(UserDefaults.standard.stringArray(forKey: "autoDownloadChannels") ?? [])
     @AppStorage("defaultDownloadQuality") private var quality = "720p"
     @AppStorage("downloadAskEveryTime") private var askEveryTime = true
+    @AppStorage("downloadDialogStyle") private var menuStyle = "FULL"
     @AppStorage(DownloadCodec.key) private var codec = "Auto"
     @AppStorage("downloadOverWifiOnly") private var wifiOnly = false
     @AppStorage("downloadSubtitleFile") private var subtitleFile = false
@@ -55,6 +58,7 @@ struct DownloadSettings: View {
     @AppStorage("concurrentDownloads") private var concurrent = 3
     @AppStorage("downloadThreads") private var threads = 3
     @AppStorage(DownloadFolder.pathKey) private var chosenPath = ""
+    @State private var findResult: String?
 
     var body: some View {
         Form {
@@ -83,6 +87,10 @@ struct DownloadSettings: View {
                     if DownloadCodec.playsAV1 { Text("AV1").tag("AV1") }
                 }
                 SettingToggle(Self.askInfo, isOn: $askEveryTime)
+                SettingPicker(Self.styleInfo, selection: $menuStyle) {
+                    Text("Classic").tag("FULL")
+                    Text("Compact").tag("COMPACT")
+                }
                 SettingToggle(Self.wifiInfo, isOn: $wifiOnly)
                 SettingToggle(Self.subtitleInfo, isOn: $subtitleFile)
                 SettingToggle(Self.notificationsInfo, isOn: $notifications)
@@ -129,6 +137,23 @@ struct DownloadSettings: View {
             Section("Downloads screen") {
                 SettingToggle(Self.storageInfo, isOn: $storageCard)
                 SettingToggle(Self.confirmInfo, isOn: $confirmDelete)
+            }
+            Section("Library") {
+                LabeledContent {
+                    Button(downloads.isSearchingFiles ? "Searching…" : "Search") {
+                        Task {
+                            let found = await downloads.findEarlier()
+                            findResult = found > 0 ? DownloadsView.found(found)
+                                : "No downloads from an earlier install were found"
+                        }
+                    }
+                    .disabled(downloads.isSearchingFiles)
+                    .clickable()
+                } label: {
+                    SettingLabel(Self.findInfo)
+                    if let findResult { Text(findResult) }
+                }
+                .id(Self.findInfo.title)
             }
             Section("Performance") {
                 Stepper(value: $concurrent, in: 1...5) {

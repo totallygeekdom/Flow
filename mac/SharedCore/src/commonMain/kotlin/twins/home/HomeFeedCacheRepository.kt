@@ -97,6 +97,20 @@ class HomeFeedCacheRepository(context: Context) {
             }
     }
 
+    /** The Shorts feed's unserved reels: one bucket, replaced whole on every save. */
+    suspend fun saveShortsReserve(items: List<CachedHomeVideo>, now: Long = io.github.aedev.flow.shared.compat.System.currentTimeMillis()) {
+        val added =
+            items.distinctBy { it.video.id }.take(SHORTS_RESERVE_CAP).mapIndexed { index, item ->
+                CacheRow(BUCKET_SHORTS_RESERVE, item.source, item.relatedSeedId, index, now, now + SHORTS_RESERVE_TTL_MS, StoredVideo.of(item.video))
+            }
+        write { rows -> rows.filterNot { it.bucket == BUCKET_SHORTS_RESERVE } + added }
+    }
+
+    suspend fun loadShortsReserve(filters: HomeFeedCacheFilters, now: Long = io.github.aedev.flow.shared.compat.System.currentTimeMillis()): List<CachedHomeVideo> =
+        read(now) { rows ->
+            filterCachedHomeVideos(rows.filter { it.bucket == BUCKET_SHORTS_RESERVE }.sortedBy { it.order }.map { it.toCached() }, filters)
+        }
+
     suspend fun loadReservePage(
         filters: HomeFeedCacheFilters,
         now: Long = io.github.aedev.flow.shared.compat.System.currentTimeMillis(),
@@ -196,12 +210,20 @@ class HomeFeedCacheRepository(context: Context) {
     suspend fun clearAll() = write { emptyList() }
 
     companion object {
+        private val open = HashMap<String, HomeFeedCacheRepository>()
+
+        /** One instance per folder: Home and Shorts share the file, so they must share its rows. */
+        fun of(context: Context): HomeFeedCacheRepository = open.getOrPut(context.filesDir.toString()) { HomeFeedCacheRepository(context) }
+
         const val SOURCE_SUBS = "SUBS"
         const val SOURCE_RELATED = "RELATED"
         const val SOURCE_DISCOVERY = "DISCOVERY"
         const val SOURCE_LAST_FEED = "LAST_FEED"
 
         private const val BUCKET_LAST_FEED = "LAST_FEED"
+        private const val BUCKET_SHORTS_RESERVE = "SHORTS_RESERVE"
+        private const val SHORTS_RESERVE_CAP = 120
+        private const val SHORTS_RESERVE_TTL_MS = 12L * 60L * 60L * 1000L
         private const val BUCKET_RESERVE = "RESERVE"
         private const val BUCKET_RELATED = "RELATED"
         private const val BUCKET_VIDEO_META = "VIDEO_META"

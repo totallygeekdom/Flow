@@ -41,6 +41,11 @@ val flowNeuroFiles = listOf(
     "io/github/aedev/flow/data/contentfilter/aislist/AiListFormats.kt",
     "io/github/aedev/flow/data/contentfilter/aislist/AiHandle.kt",
     "io/github/aedev/flow/data/contentfilter/aislist/ChannelHandleIndex.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListSource.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListEnvelope.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListUpdater.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiListStore.kt",
+    "io/github/aedev/flow/data/contentfilter/aislist/AiHideTally.kt",
     "io/github/aedev/flow/data/images/ImageSizeSteps.kt",
     "io/github/aedev/flow/data/music/model/**",
     "io/github/aedev/flow/data/images/MusicArtwork.kt",
@@ -153,11 +158,13 @@ val subscriptionFiles = listOf(
     "io/github/aedev/flow/data/community/PostAge.kt",
     "io/github/aedev/flow/data/backup/NewPipeSubscriptionCodec.kt",
     "io/github/aedev/flow/data/engagement/FeedInvalidationBus.kt",
+    "io/github/aedev/flow/data/engagement/HiddenPositions.kt",
     "io/github/aedev/flow/data/local/WatchedThreshold.kt",
     "io/github/aedev/flow/data/local/entity/CacheEntities.kt",
     "io/github/aedev/flow/data/local/entity/SubscriptionGroupEntity.kt",
     "io/github/aedev/flow/data/model/SubscriptionGroup.kt",
     "io/github/aedev/flow/player/stream/PlayabilityVerdict.kt",
+    "io/github/aedev/flow/player/quality/LiveQualitySelection.kt",
 )
 
 /** The video queue: what plays next and what the queue panel shows. SharedQueue is its Swift-facing facade. */
@@ -189,6 +196,12 @@ val downloadFiles = listOf(
     "io/github/aedev/flow/data/video/downloader/work/DownloadWaits.kt",
     "io/github/aedev/flow/data/video/downloader/work/DownloadQueue.kt",
     "io/github/aedev/flow/player/stream/AudioVariantPolicy.kt",
+    "io/github/aedev/flow/player/audio/LoudnessGain.kt",
+    "io/github/aedev/flow/data/audio/eq/EqModels.kt",
+    "io/github/aedev/flow/data/audio/eq/EqLimits.kt",
+    "io/github/aedev/flow/data/audio/eq/EqFilterMath.kt",
+    "io/github/aedev/flow/data/audio/eq/BuiltInEqPresets.kt",
+    "io/github/aedev/flow/data/audio/eq/EqStateOps.kt",
     "io/github/aedev/flow/player/stream/VideoCodecUtils.kt",
     "io/github/aedev/flow/ui/components/shared/DownloadSheetChoices.kt",
 )
@@ -255,6 +268,59 @@ val frameStepFiles = listOf(
     "io/github/aedev/flow/player/FrameStepPolicy.kt",
 )
 
+// Captions: which tracks Android offers, which it opens on and what it shows from them. FlowCaptions is the facade.
+val captionFiles =
+    listOf(
+        "player/stream/ResolvedCaption.kt",
+        "player/stream/CaptionUrlFallback.kt",
+        "player/subtitle/SubtitleChoice.kt",
+        "player/subtitle/AudioCaptions.kt",
+        "player/subtitle/RollingCaptionText.kt",
+        "data/video/downloader/subtitle/SrtText.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
+// DeArrow: what Android asks, how it reads the answer and what a card then shows. FlowDeArrow is the facade.
+val deArrowFiles =
+    listOf(
+        "data/model/DeArrowContent.kt",
+        "data/repository/DeArrowBrandingPolicy.kt",
+        "data/repository/DeArrowRepository.kt",
+        "data/repository/SharedLookups.kt",
+        "ui/components/shared/card/CardThumbnailPolicy.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
+// The transcript: Android's reading of a caption track, its chapter headings and track choice.
+val transcriptFiles =
+    listOf(
+        "data/transcript/VideoTranscript.kt",
+        "player/renderer/subtitle/Srv3Document.kt",
+        "player/stream/CaptionTrackResolver.kt",
+        "ui/components/videoplayer/sheet/TranscriptItems.kt",
+        "ui/components/videoplayer/sheet/TranscriptText.kt",
+        "ui/screens/player/state/TranscriptTrackChoice.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
+// Live chat and chat replay: Android's polling, pacing and reading of the messages.
+val liveChatFiles =
+    listOf(
+        "data/model/LiveChatMessage.kt",
+        "data/repository/LiveChatRepository.kt",
+        "ui/screens/player/LiveChatController.kt",
+        "ui/screens/player/ChatReplayController.kt",
+        "ui/screens/player/ChatReplayTimeline.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
+// The Shorts feed: Android's four lanes, their quotas and what each asks YouTube for.
+val shortsFeedFiles =
+    listOf(
+        "data/shorts/feed/*.kt",
+        "data/shorts/ShortsFeedRepository.kt",
+        "data/shorts/ChannelShortsFeed.kt",
+        "data/shorts/queue/ShortsQueueLoader.kt",
+        "data/shorts/queue/SubscriptionDeepShortsLoader.kt",
+        "data/model/ShortVideo.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -276,6 +342,7 @@ val sharedFiles = listOf(
     // What FlowPlayer's fallbacks between clients decide with.
     "io/github/aedev/flow/player/stream/PlayabilityVerdict.kt",
     "io/github/aedev/flow/player/stream/LiveDetectionRules.kt",
+    "io/github/aedev/flow/player/stream/UpcomingPremiereProbe.kt",
     "io/github/aedev/flow/player/error/StreamDenialClassifier.kt",
     "io/github/aedev/flow/data/profile/StoreScope.kt",
     // Android's Home mixing: pure Kotlin, so the Mac builds the same page.
@@ -326,7 +393,13 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/home/chips/HomeChip.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipPolicies.kt",
     "io/github/aedev/flow/ui/screens/home/chips/HomeChipFeeds.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + frameStepFiles + subscriptionFiles
+) + listOf(
+    "io/github/aedev/flow/data/wellbeing/DailyLimitPolicy.kt",
+    // Your taste: which interests Android lists, how it groups them, and its engine counts.
+    "io/github/aedev/flow/ui/screens/settings/taste/TasteTopics.kt",
+    "io/github/aedev/flow/ui/screens/settings/taste/EngineDetails.kt",
+    "io/github/aedev/flow/innertube/models/YouTubeContentLanguages.kt",
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + captionFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles
 
 
 /**
@@ -358,6 +431,8 @@ val compatImports = mapOf(
     "androidx.lifecycle.SavedStateHandle" to "io.github.aedev.flow.shared.compat.SavedStateHandle",
     "com.google.gson.annotations.SerializedName" to "io.github.aedev.flow.shared.compat.SerializedName",
     "android.util.Log" to "io.github.aedev.flow.shared.compat.Log",
+    "androidx.media3.common.text.Cue" to "io.github.aedev.flow.shared.compat.Cue",
+    "androidx.media3.extractor.text.CuesWithTiming" to "io.github.aedev.flow.shared.compat.CuesWithTiming",
     "java.util.ArrayDeque" to "io.github.aedev.flow.shared.compat.ArrayDeque",
     "java.util.Base64" to "io.github.aedev.flow.shared.compat.Base64",
     "java.util.Locale" to "io.github.aedev.flow.shared.compat.Locale",

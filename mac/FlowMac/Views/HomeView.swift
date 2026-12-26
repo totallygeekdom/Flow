@@ -4,7 +4,7 @@ import FlowCore
 /// Home, laid out like Android's on a tablet: a grid of up to three columns, with the Continue
 /// Watching and Shorts rows after the first full row.
 struct HomeView: View {
-    @Environment(\.isSwipeUnderlay) private var isSwipeUnderlay
+    @AppStorage("deepFlowActive") private var deepFlow = false
     @Environment(LibraryModel.self) private var library
     @AppStorage("homeSubscriptionsEnabled") private var subscriptionsOnHome = true
     @AppStorage("homeShortsShelfEnabled") private var shortsShelf = true
@@ -19,7 +19,10 @@ struct HomeView: View {
     @State private var showsRefreshFailed = false
     @State private var network = OnlineMonitor()
     @State private var preview = HomePreviewModel()
-    @State private var cardFrames: [String: CGRect] = [:]
+    /// Where the cards are, and which have been on screen. Neither is observed, so that
+    /// scrolling doesn't redraw Home.
+    @State private var cardFrames = CardFrames()
+    @State private var seenTimer = SeenTimer()
     @State private var viewportHeight: CGFloat = 0
     @AppStorage("feedAutoplay") private var feedAutoplay = "OFF"
     @Environment(PlayerController.self) private var playerController
@@ -40,24 +43,31 @@ struct HomeView: View {
     private var onAll: Bool { state.selectedChip == "all" }
 
     var body: some View {
-        VStack(spacing: 0) {
+        Group {
+            if !feedEnabled {
+                ContentUnavailableView("Home Feed Disabled", systemImage: "house.slash",
+                                       description: Text("Personalized recommendations are turned off. You can turn them on again in Settings > Feeds & content."))
+            } else if onAll {
+                content
+            } else {
+                chipContent
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // A safe-area bar lets the feed scroll underneath, with the system's soft edge.
+        .topBar {
             if feedEnabled && state.chips.count > 1 {
                 HomeChipRow(chips: state.chips, selected: state.selectedChip) { home.selectChip($0) }
             }
-            Group {
-                if !feedEnabled {
-                    ContentUnavailableView("Home Feed Disabled", systemImage: "house.slash",
-                                           description: Text("Personalized recommendations are turned off. You can turn them on again in Settings > Feeds & content."))
-                } else if onAll {
-                    content
-                } else {
-                    chipContent
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("Home")
         .toolbar {
+            if deepFlow {
+                Button { DeepFlow.setActive(false) } label: {
+                    Label("Deep Flow", systemImage: "eye.slash.fill")
+                }
+                .help("Deep Flow is on: nothing is learned. Click to turn it off")
+            }
             Button { refresh() } label: {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }
@@ -66,11 +76,10 @@ struct HomeView: View {
             .disabled(!feedEnabled || (onAll ? state.isLoading || state.isRefreshing : state.isRefreshingChip))
         }
         .onAppear {
-            guard !isSwipeUnderlay, feedEnabled else { return }
+            guard feedEnabled else { return }
             library.showHome()
         }
         .onDisappear {
-            guard !isSwipeUnderlay else { return }
             preview.release()
             home.hide()
         }
@@ -80,11 +89,10 @@ struct HomeView: View {
         }
         .onChange(of: watchedThreshold) { library.updateHome() }
         .environment(preview)
-        .onChange(of: cardFrames) { updatePreview() }
         .onChange(of: previewsAllowed) { updatePreview() }
         // Cards already on screen stay put when the connection returns; an empty page tries again.
         .onChange(of: network.isOnline) {
-            if network.isOnline && state.cards.isEmpty && !isSwipeUnderlay && feedEnabled { home.refresh() }
+            if network.isOnline && state.cards.isEmpty && feedEnabled { home.refresh() }
         }
         .onChange(of: feedEnabled) {
             if feedEnabled { library.showHome() } else { home.hide() }
@@ -107,7 +115,7 @@ struct HomeView: View {
                     }
                 }
                 .padding(12)
-                .background(.regularMaterial, in: Capsule())
+                .glassEffect()
                 .padding()
             }
         }
@@ -145,7 +153,7 @@ struct HomeView: View {
             ContentUnavailableView {
                 Label("Couldn't Load This Right Now", systemImage: "wifi.exclamationmark")
             } actions: {
-                Button("Retry") { home.refreshChip() }
+                Button("Retry") { home.refreshChip() }.emptyStateButton()
             }
         case .videos, .mixes:
             GeometryReader { window in
@@ -155,7 +163,7 @@ struct HomeView: View {
                             ForEach(state.mixes) { MixCard(mix: $0) }
                         } else {
                             ForEach(state.chipVideos) { video in
-                                VideoGridCell(video: video, showsNotInterested: true, asRow: isList)
+                                VideoGridCell(video: video, asRow: isList)
                                     .onAppear { home.chipCardShown(video.id) }
                             }
                         }
@@ -191,7 +199,7 @@ struct HomeView: View {
             } description: {
                 Text("Search for something and watch a few videos, or subscribe to channels. FlowNeuro learns what you like, right here on your Mac.")
             } actions: {
-                Button("Refresh") { home.refresh() }
+                Button("Refresh") { home.refresh() }.emptyStateButton()
             }
         } else {
             feed
@@ -207,13 +215,13 @@ struct HomeView: View {
                 ScrollView {
                     VStack(spacing: 20) {
                         Color.clear.frame(height: 0).id("top")
-                            .onGeometryChange(for: Bool.self) { $0.frame(in: .named("home")).minY >= -1 } action: { isAtTop = $0 }
                         LazyVGrid(columns: grid, spacing: 20) {
                             ForEach(state.cards.prefix(columns)) { card($0) }
                         }
                         .scrollTargetLayout()
                         if !state.continueWatchingIds.isEmpty {
-                            ContinueWatchingRow(ids: state.continueWatchingIds, cardWidth: min(max(width / 2.6, 260), 380))
+                            // Smaller than a feed card, so the row reads as a shelf of its own.
+                            ContinueWatchingRow(ids: state.continueWatchingIds, cardWidth: min(max(width / 5, 230), 290))
                         }
                         if shortsShelf && !state.shorts.isEmpty {
                             HomeShortsRow(shorts: state.shorts)
@@ -226,9 +234,19 @@ struct HomeView: View {
                     }
                     .padding(16)
                 }
+                .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 }
+                    action: { _, atTop in isAtTop = atTop }
                 .coordinateSpace(name: "home")
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
-                .onPreferenceChange(PreviewFrames.self) { cardFrames = $0 }
+                .onPreferenceChange(PreviewFrames.self) {
+                    cardFrames.all = $0
+                    updatePreview()
+                }
+                // One watcher for the whole feed; one on every card made scrolling stutter.
+                .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
+                    seenTimer.visible(ids) { home.cardSeen($0) }
+                }
+                .onDisappear { seenTimer.visible([]) { _ in } }
                 .scrollPosition(id: position(of: "all"))
                 // Android: choosing Home again scrolls up; already at the top, it refreshes.
                 .onChange(of: appState.homeReselects) {
@@ -246,7 +264,7 @@ struct HomeView: View {
                         } label: {
                             Label("New videos", systemImage: "arrow.up")
                         }
-                        .modifier(GlassProminentButton())
+                        .buttonStyle(.glassProminent)
                         .padding(.top, 8)
                     }
                 }
@@ -256,16 +274,16 @@ struct HomeView: View {
 
     /// No preview behind the main player, in another window's shadow or in the list layout.
     private var previewsAllowed: Bool {
-        feedAutoplay != "OFF" && feedEnabled && onAll && !isList && !isSwipeUnderlay
+        feedAutoplay != "OFF" && feedEnabled && onAll && !isList
             && windowState != .inactive && !playerController.isPlaying
     }
 
     private func updatePreview() {
-        preview.layout(cardFrames, height: viewportHeight, allowed: previewsAllowed)
+        preview.layout(cardFrames.all, height: viewportHeight, allowed: previewsAllowed)
     }
 
     private func card(_ card: HomeSnapshot.Card) -> some View {
-        VideoGridCell(video: card.video, showsNotInterested: true,
+        VideoGridCell(video: card.video,
                       reason: card.fromChannelMemory ? "From a channel you watch" : nil, asRow: isList)
             .help(card.why)
             .background {
@@ -276,7 +294,6 @@ struct HomeView: View {
                 }
             }
             .onAppear { home.cardAppeared(card.id) }
-            .modifier(SeenAfterASecond { home.cardSeen(card.id) })
     }
 
     private static func canPreview(_ video: Video) -> Bool {
@@ -314,12 +331,12 @@ private struct HomeChipRow: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(chips) { chip in
-                    Toggle(chip.label, isOn: Binding(get: { chip.key == selected }, set: { _ in select(chip.key) }))
-                        .toggleStyle(.button)
-                        .buttonBorderShape(.capsule)
-                        .help("Show \(chip.label) on Home")
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    ForEach(chips) { chip in
+                        FlowChip(chip.label, isSelected: chip.key == selected) { select(chip.key) }
+                            .help("Show \(chip.label) on Home")
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -348,15 +365,10 @@ private struct MixCard: View {
                             Rectangle().fill(.quaternary)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .thumbnailShape()
                     .overlay(alignment: .bottomTrailing) {
                         Label("\(mix.videos.count)", systemImage: "list.and.film")
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
-                            .foregroundStyle(.white)
-                            .padding(6)
+                            .thumbnailBadge()
                     }
                 Text(title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
                 Text(mix.seed.channelName).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -373,22 +385,40 @@ private struct MixCard: View {
     }
 }
 
+private final class CardFrames {
+    var all: [String: CGRect] = [:]
+}
+
+/// The feed's version of `SeenAfterASecond`, told all the cards on screen at once.
+@MainActor
+private final class SeenTimer {
+    private var waiting: [String: Task<Void, Never>] = [:]
+
+    func visible(_ ids: [String], seen: @escaping (String) -> Void) {
+        let now = Set(ids)
+        for (id, task) in waiting where !now.contains(id) {
+            task.cancel()
+            waiting[id] = nil
+        }
+        // A card that stays on screen keeps its finished task, so it counts once.
+        for id in now where waiting[id] == nil {
+            waiting[id] = Task {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                seen(id)
+            }
+        }
+    }
+}
+
 /// Android counts a card as seen once it has been at least half on screen for a second.
 struct SeenAfterASecond: ViewModifier {
     var seen: () -> Void
     @State private var visible = false
 
     func body(content: Content) -> some View {
-        if #available(macOS 15, *) {
-            content
-                .onScrollVisibilityChange(threshold: 0.5) { visible = $0 }
-                .task(id: visible) { await record() }
-        } else {
-            content
-                .onAppear { visible = true }
-                .onDisappear { visible = false }
-                .task(id: visible) { await record() }
-        }
+        content
+            .onScrollVisibilityChange(threshold: 0.5) { visible = $0 }
+            .task(id: visible) { await record() }
     }
 
     private func record() async {
@@ -428,26 +458,58 @@ private struct ContinueWatchingRow: View {
 
     var body: some View {
         let entries = ids.compactMap { id in library.data.history.first { $0.id == id } }
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             RowHeading(title: "Continue Watching", systemImage: "play.circle.fill", section: .library)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 10) {
+                LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(entries) { entry in
-                        NavigationLink(value: entry.video) { card(entry) }
-                            .buttonStyle(.plain)
-                            .contextMenu {
-                                Button("Remove from History") { library.removeFromHistory(entry.id) }
-                            }
+                        ContinueWatchingCard(entry: entry, width: cardWidth)
                     }
                 }
             }
+            .pageRow()
         }
+        .padding(.vertical, 14)
+        // A tinted band from one edge of the page to the other. A rounded box would cut the row
+        // off before it could slide under the sidebar.
+        .padding(.horizontal, 16)
+        .background(Color.accentColor.opacity(0.1))
+        .padding(.horizontal, -16)
+    }
+}
+
+private struct ContinueWatchingCard: View {
+    let entry: HistoryEntry
+    let width: CGFloat
+    @Environment(LibraryModel.self) private var library
+    @State private var isHovering = false
+
+    var body: some View {
+        NavigationLink(value: entry.video) { card }
+            .buttonStyle(.plain)
+            .contextMenu {
+                VideoMenuItems(video: entry.video) {
+                    Button("Remove from History", systemImage: "trash") { library.removeFromHistory(entry.id) }
+                }
+            }
+            // Beside the link rather than inside it, so a click here doesn't open the video.
+            .overlay(alignment: .topTrailing) {
+                IconButton("Remove from History", systemImage: "xmark") { library.removeFromHistory(entry.id) }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.circle)
+                    .controlSize(.small)
+                    .clickable()
+                    .padding(6)
+                    .opacity(isHovering ? 1 : 0)
+            }
+            .onHover { isHovering = $0 }
     }
 
-    private func card(_ entry: HistoryEntry) -> some View {
+    private var card: some View {
         VStack(alignment: .leading, spacing: 6) {
+            // A fixed size: left to fit, a two-line title would shrink the picture.
             Color.clear
-                .aspectRatio(16 / 9, contentMode: .fit)
+                .frame(width: width, height: (width * 9 / 16).rounded())
                 .overlay {
                     AsyncImage(url: entry.video.thumbnailURL) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
@@ -456,33 +518,23 @@ private struct ContinueWatchingRow: View {
                     }
                 }
                 .overlay(alignment: .bottom) { WatchedBar(videoId: entry.id) }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .thumbnailShape()
                 .overlay(alignment: .bottomTrailing) {
                     // Android shows the time left, not the length.
                     if let duration = entry.video.duration,
                        let left = Video.format(seconds: max(duration - (entry.position ?? entry.progress * duration), 0)) {
                         Text(left)
-                            .font(.caption2.monospacedDigit().weight(.semibold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
-                            .foregroundStyle(.white)
-                            .padding(6)
+                            .thumbnailBadge()
                     }
                 }
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(entry.video.title).font(.callout.weight(.semibold)).lineLimit(2)
-                    Text(entry.video.channelName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Button { library.removeFromHistory(entry.id) } label: { Image(systemName: "xmark") }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .help("Remove from History")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(entry.video.title).font(.callout.weight(.semibold))
+                    .lineLimit(2, reservesSpace: true)
+                    .multilineTextAlignment(.leading)
+                Text(entry.video.channelName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .frame(width: cardWidth)
+        .frame(width: width, alignment: .leading)
         .contentShape(Rectangle())
         .clickable()
     }
@@ -506,17 +558,7 @@ private struct HomeShortsRow: View {
                     }
                 }
             }
-        }
-    }
-}
-
-/// Liquid Glass where the system has it.
-private struct GlassProminentButton: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            content.buttonStyle(.glassProminent)
-        } else {
-            content.buttonStyle(.borderedProminent)
+            .pageRow()
         }
     }
 }

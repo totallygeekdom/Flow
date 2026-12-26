@@ -10,6 +10,7 @@ struct DownloadsView: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(PlayerController.self) private var player
     @Environment(AppState.self) private var appState
+    @Environment(LibraryModel.self) private var library
     @AppStorage("downloadsStorageCard") private var showsStorage = true
     @AppStorage("downloadsConfirmDelete") private var confirmsDelete = true
     @AppStorage("downloadsSort") private var sort = "NEWEST"
@@ -17,6 +18,8 @@ struct DownloadsView: View {
     @State private var selection: Set<String> = []
     @State private var deleting: Set<String> = []
     @State private var confirmingCancelAll = false
+    @State private var cancelling: DownloadManager.Job?
+    @AppStorage(DownloadFolder.pathKey) private var chosenFolder = ""
     /// The downloaded playlist the list is narrowed to.
     @State private var collection: String?
     @State private var removing: DownloadManager.Collection?
@@ -41,18 +44,62 @@ struct DownloadsView: View {
         }
     }
 
+    static func found(_ count: Int) -> String {
+        "Found \(count) download\(count == 1 ? "" : "s") from an earlier install"
+    }
+
+    /// The folder you picked can't be written to any more, as after a reinstall.
+    private var folderIsLost: Bool {
+        !chosenFolder.isEmpty && DownloadFolder.current.path != chosenFolder
+    }
+
+    private var lostFolder: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Choose your download folder again", systemImage: "folder.badge.questionmark").font(.headline)
+            Text("Flow lost access to the folder you picked for downloads. Choose it again to find your earlier downloads and keep saving there.")
+                .foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                Button("Not Now") { chosenFolder = "" }
+                    .buttonStyle(.glass)
+                    .buttonBorderShape(.capsule)
+                    .clickable()
+                Button("Choose Folder…") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseDirectories = true
+                    panel.canChooseFiles = false
+                    guard panel.runModal() == .OK, let url = panel.url else { return }
+                    DownloadFolder.choose(url)
+                    chosenFolder = url.path
+                    Task {
+                        let found = await downloads.findEarlier()
+                        if found > 0 { library.announce(DownloadsView.found(found)) }
+                    }
+                }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .clickable()
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
     var body: some View {
         List(selection: $selection) {
+            if folderIsLost { lostFolder }
             if showsStorage { storage }
             if !downloads.collections.isEmpty { playlists }
             if !downloads.jobs.isEmpty {
                 Section {
-                    ForEach(downloads.jobs) { job in DownloadJobRow(job: job) }
+                    ForEach(downloads.jobs) { job in DownloadJobRow(job: job) { cancelling = job } }
                 } header: {
                     HStack {
                         Text("Downloading")
                         Spacer()
-                        Button("Cancel All") { confirmingCancelAll = true }.buttonStyle(.link)
+                        Button("Cancel All") { confirmingCancelAll = true }
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.capsule)
+                            .controlSize(.small)
                     }
                 }
             }
@@ -65,7 +112,7 @@ struct DownloadsView: View {
                     row(item)
                         .swipeActions {
                             // As on Android, swiping skips the question. The file goes to the Trash.
-                            Button("Delete", role: .destructive) { downloads.remove([item.id]) }
+                            Button("Delete", role: .destructive) { remove([item.id]) }
                         }
                 }
             }
@@ -73,28 +120,45 @@ struct DownloadsView: View {
         .contextMenu(forSelectionType: String.self) { ids in
             let items = downloads.items.filter { ids.contains($0.id) }
             if items.count == 1, let item = items.first {
-                Button("Play") { play(item) }
+                // Android's video menu, with what a downloaded file adds.
+                Button("Play", systemImage: "play") { play(item) }
                 Button("Open in Another App") { downloads.open(item) }
                 Button("Show in Finder") { downloads.reveal(item.id) }
-            }
-            if !items.isEmpty {
+                Divider()
+                VideoMenuItems(video: item.video) {
+                    Button("Delete…", systemImage: "trash", role: .destructive) { delete(ids) }
+                }
+            } else if !items.isEmpty {
                 Button("Delete…", role: .destructive) { delete(ids) }
             }
         } primaryAction: { ids in
             if let item = shown.first(where: { ids.contains($0.id) }) { play(item) }
         }
+        .task {
+            let found = await downloads.findEarlierOnce()
+            if found > 0 { library.announce(DownloadsView.found(found)) }
+        }
         .onDeleteCommand { delete(selection) }
         .searchable(text: $search, prompt: "Search downloads")
         .navigationTitle("Downloads")
         .toolbar {
-            Picker("Sort", selection: $sort) {
-                Text("Newest first").tag("NEWEST")
-                Text("Oldest first").tag("OLDEST")
-                Text("Largest first").tag("LARGEST")
-                Text("Title").tag("TITLE")
-                Text("Channel").tag("CHANNEL")
+            Menu {
+                Picker("Sort", selection: $sort) {
+                    Text("Newest first").tag("NEWEST")
+                    Text("Oldest first").tag("OLDEST")
+                    Text("Largest first").tag("LARGEST")
+                    Text("Title").tag("TITLE")
+                    Text("Channel").tag("CHANNEL")
+                }
+                .pickerStyle(.inline)
+            } label: {
+                Label("Sort downloads", systemImage: "arrow.up.arrow.down")
             }
             .help("Sort downloads")
+            IconButton("Select all downloads", systemImage: "checklist") {
+                selection = selection.count == shown.count ? [] : Set(shown.map(\.id))
+            }
+            .disabled(shown.isEmpty)
             IconButton("Delete selected", systemImage: "trash") { delete(selection) }
                 .disabled(selection.isEmpty)
         }
@@ -102,19 +166,26 @@ struct DownloadsView: View {
             deleting.count == 1 ? "Delete this download?" : "Delete \(deleting.count) downloads?",
             isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })
         ) {
-            Button("Move to Trash", role: .destructive) {
-                downloads.remove(deleting)
-                selection = []
-            }
+            Button("Move to Trash", role: .destructive) { remove(deleting) }
         }
         .confirmationDialog(
-            "Remove the downloads of \"\(removing?.title ?? "")\"?",
+            "Remove \(removing?.title ?? "")?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })
         ) {
-            Button("Move to Trash", role: .destructive) {
-                if let removing { downloads.removeCollection(removing.id) }
-                collection = nil
+            Button("Delete Downloads", role: .destructive) { removeCollection(deleteFiles: true) }
+            Button("Keep Files") { removeCollection(deleteFiles: false) }
+        } message: {
+            Text("Its downloads are deleted too, unless another downloaded playlist holds them.")
+        }
+        .confirmationDialog(
+            "Delete this download?",
+            isPresented: Binding(get: { cancelling != nil }, set: { if !$0 { cancelling = nil } })
+        ) {
+            Button("Delete", role: .destructive) {
+                if let cancelling { downloads.cancel(cancelling.id) }
             }
+        } message: {
+            Text("\(cancelling?.video.title ?? "") will be removed from this device.")
         }
         .confirmationDialog("Cancel every unfinished download?", isPresented: $confirmingCancelAll) {
             Button("Cancel Downloads", role: .destructive) { downloads.cancelAll() }
@@ -136,9 +207,19 @@ struct DownloadsView: View {
         if confirmsDelete {
             deleting = ids
         } else {
-            downloads.remove(ids)
-            selection = []
+            remove(ids)
         }
+    }
+
+    private func remove(_ ids: Set<String>) {
+        let undo = downloads.remove(ids)
+        selection = []
+        library.announce(ids.count == 1 ? "Download deleted" : "\(ids.count) downloads deleted", undo: undo)
+    }
+
+    private func removeCollection(deleteFiles: Bool) {
+        if let removing { downloads.removeCollection(removing.id, deleteFiles: deleteFiles) }
+        collection = nil
     }
 
     private var playlists: some View {
@@ -156,7 +237,7 @@ struct DownloadsView: View {
                             .padding(8)
                             .frame(width: 180, alignment: .leading)
                             .background(collection == list.id ? Color.accentColor.opacity(0.25) : Color.primary.opacity(0.06),
-                                        in: RoundedRectangle(cornerRadius: 10))
+                                        in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .contextMenu { Button("Remove Downloads…", role: .destructive) { removing = list } }
@@ -189,11 +270,13 @@ struct DownloadsView: View {
                 Color.primary.opacity(0.08)
             }
             .frame(width: 96, height: 54)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(alignment: .bottom) { WatchedBar(videoId: item.id) }
+            .thumbnailShape(Design.rowThumbnailRadius)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).lineLimit(2)
                 Text(item.channelName).font(.caption).foregroundStyle(.secondary)
-                Text(missing ? "File is missing" : [item.quality, format(item.fileSize)]
+                Text(missing ? "File is missing" : [item.quality, format(item.fileSize),
+                                                    item.date.formatted(.relative(presentation: .named))]
                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -204,6 +287,8 @@ struct DownloadsView: View {
 /// One unfinished download, with its pause, resume, retry and cancel buttons.
 struct DownloadJobRow: View {
     let job: DownloadManager.Job
+    /// Android asks before cancelling a download.
+    var cancel: (() -> Void)?
     @Environment(DownloadManager.self) private var downloads
 
     var body: some View {
@@ -228,7 +313,9 @@ struct DownloadJobRow: View {
             case .finishing: EmptyView()
             default: IconButton("Pause", systemImage: "pause.circle") { downloads.pause(job.id) }
             }
-            IconButton("Cancel download", systemImage: "xmark.circle") { downloads.cancel(job.id) }
+            IconButton("Cancel download", systemImage: "xmark.circle") {
+                if let cancel { cancel() } else { downloads.cancel(job.id) }
+            }
         }
         .buttonStyle(.borderless)
     }

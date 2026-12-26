@@ -12,6 +12,10 @@ struct ContentView: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(NotificationsModel.self) private var notifications
     @State private var playlistName = ""
+    /// The detail column's size, for what floats over it.
+    @State private var detailSize = CGSize.zero
+    /// Settings > Appearance > Notifications button (Android's default: on).
+    @AppStorage("showNotificationsInTopBar") private var showsBell = true
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
 
     var body: some View {
@@ -20,10 +24,11 @@ struct ContentView: View {
 
         NavigationSplitView(columnVisibility: Binding(
             // Theater mode hides the sidebar on top of whatever you chose; leaving it restores your choice.
-            get: { appState.isTheaterMode ? .detailOnly : sidebarVisibility },
+            get: { appState.isTheaterMode || appState.isVideoFullscreen ? .detailOnly : sidebarVisibility },
             set: { newValue in
-                if appState.isTheaterMode {
+                if appState.isTheaterMode || appState.isVideoFullscreen {
                     if newValue != .detailOnly {
+                        appState.setVideoFullscreen(false)
                         appState.isTheaterMode = false
                         sidebarVisibility = newValue
                     }
@@ -34,7 +39,11 @@ struct ContentView: View {
                 }
             }
         )) {
-            List(SidebarItem.allCases, selection: $appState.selectedSection) { item in
+            // Search has no row: it's the field above. While it's open, no row is picked.
+            List(SidebarItem.allCases.filter { $0 != .search }, selection: Binding(
+                get: { appState.selectedSection == .search ? nil : appState.selectedSection },
+                set: { if let section = $0 { appState.selectedSection = section } }
+            )) { item in
                 Label(item.title, systemImage: item.systemImage)
                     .tag(item)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -44,66 +53,13 @@ struct ContentView: View {
                         if appState.selectedSection == item { appState.reselect(item) }
                     })
             }
+            .safeAreaInset(edge: .top, spacing: 0) { SidebarSearchField() }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
             // Each section gets its own navigation stack, so clicking a video
             // pushes the video page and the back button returns to the list.
             NavigationStack(path: $appState.path) {
-                Group {
-                    switch appState.selectedSection {
-                    case .home: HomeView()
-                    case .explore: ExploreView()
-                    case .shorts: ShortsFeedView()
-                    case .subscriptions: SubscriptionsView()
-                    case .search: SearchView()
-                    case .library: LibraryView()
-                    case nil: Text("Select a section")
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .toolbar { NotificationsButton() }
-                .navigationDestination(for: NotificationsRoute.self) { _ in
-                    NotificationsView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: Video.self) { video in
-                    VideoDetailView(video: video).modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: Channel.self) { channel in
-                    ChannelView(channel: channel).modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: Playlist.self) { playlist in
-                    PlaylistView(playlist: playlist).modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: UserPlaylist.self) { playlist in
-                    UserPlaylistView(playlistId: playlist.id).modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: HistoryPage.self) { _ in
-                    HistoryView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: LocalMediaPage.self) { _ in
-                    LocalMediaView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: RecapPage.self) { _ in
-                    RecapView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: NotesPage.self) { _ in
-                    NotesView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: SavedShortsPage.self) { _ in
-                    SavedShortsView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: ChannelPosts.self) { posts in
-                    ChannelPostsView(channel: posts.channel).modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: ExploreSeeAll.self) { seeAll in
-                    ExploreSeeAllView(seeAll: seeAll).modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: DownloadsPage.self) { _ in
-                    DownloadsView().modifier(SwipeBackPage())
-                }
-                .navigationDestination(for: ShortsSelection.self) { selection in
-                    ShortsPlayerView(selection: selection).modifier(SwipeBackPage())
-                }
+                sectionPage.modifier(MainDestinations())
             }
             // Pages with little on them (empty or loading) must still fill the window, or the
             // stack shrinks to fit them and takes the mini player along.
@@ -111,11 +67,23 @@ struct ContentView: View {
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)
             .onChange(of: appState.selectedSection) { appState.path = NavigationPath() }
-            .overlay {
-                MiniPlayer()
-            }
-            .overlay { PlayerNoticeBanner() }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { detailSize = $0 }
         }
+        .overDetail(detailSize) {
+            // A clear base, so these stay in place while the mini player shows nothing.
+            Color.clear
+                .allowsHitTesting(false)
+                // A video page's picture on its way to the mini player, and where it starts from.
+                .background { CollapseAnchor() }
+                .overlay { CollapsingVideo() }
+                .overlay {
+                    MiniPlayer()
+                        .opacity(appState.hidesMiniPlayer ? 0 : 1)
+                        .allowsHitTesting(!appState.hidesMiniPlayer)
+                }
+                .overlay { PlayerNoticeBanner() }
+        }
+        .onChange(of: appState.searchFocusRequest) { sidebarVisibility = .all }
         // Autoplay: swap the finished video's page for the next one, so Back
         // still returns to where you came from. In the mini player, just play it.
         .onChange(of: playerController.autoplayRequest) { _, next in
@@ -147,6 +115,22 @@ struct ContentView: View {
         )) { video in
             DownloadSheet(video: video)
         }
+        // Details, from any video's right-click menu.
+        .sheet(item: Binding(get: { library.detailsVideo }, set: { library.detailsVideo = $0 })) { video in
+            VideoDetailsSheet(video: video)
+        }
+        .sheet(item: Binding(get: { library.collaboratorRequest }, set: { library.collaboratorRequest = $0 })) { request in
+            CollaboratorSheet(request: request)
+        }
+        .sheet(item: Binding(get: { library.aiReportVideo }, set: { library.aiReportVideo = $0 })) { video in
+            AiReportSheet(video: video)
+        }
+        .sheet(item: Binding(get: { library.noteChannel }, set: { library.noteChannel = $0 })) { channel in
+            ChannelNoteSheet(channel: channel)
+        }
+        .newGroupPrompt(for: Binding(get: { library.newGroupChannel }, set: { library.newGroupChannel = $0 }),
+                        model: library.subscriptions)
+        .overlay(alignment: .bottom) { ActionToastView() }
         // Asks for a playlist's name when something sets `library.nameRequest`.
         .alert(
             library.nameRequest?.renaming == nil ? "New Playlist" : "Rename Playlist",
@@ -170,52 +154,91 @@ struct ContentView: View {
         .onChange(of: library.nameRequest?.id) {
             playlistName = library.nameRequest?.renaming?.name ?? ""
         }
+        // Full screen is dark even in a light app, menus and pop-ups included. It has to be asked
+        // of SwiftUI: an appearance set on the window directly is put back within a frame or two.
+        .preferredColorScheme(appState.isVideoFullscreen ? .dark : nil)
         // Two-finger swipe right and the mouse back button go back a page.
         .backGesture(appState)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in
+            appState.windowLeftFullscreen()
+        }
+    }
+
+    /// The chosen section's first page.
+    private var sectionPage: some View {
+        Group {
+            switch appState.selectedSection {
+            case .home: HomeView()
+            case .explore: ExploreView()
+            case .shorts: ShortsFeedView()
+            case .subscriptions: SubscriptionsView()
+            case .search: SearchView()
+            case .library: LibraryView()
+            case nil: Text("Select a section")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The spacer gives the bell its own capsule of glass, apart from the page's buttons.
+        .toolbar {
+            if showsBell {
+                ToolbarSpacer(.fixed)
+                ToolbarItem { NotificationsButton() }
+            }
+        }
     }
 }
 
-/// Slides a pushed page with a back swipe, with the page before it showing underneath.
-///
-/// This has to sit on each page itself: on macOS the navigation stack's pages are hosted
-/// by AppKit, and an `.offset` around the whole stack changes nothing you can see.
-private struct SwipeBackPage: ViewModifier {
-    @Environment(AppState.self) private var appState
-
+/// Every kind of page that can be opened in the main window.
+private struct MainDestinations: ViewModifier {
     func body(content: Content) -> some View {
         content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Opaque only while sliding, so the page looks as usual otherwise.
-            .background(appState.swipeOffset > 0 ? Color(nsColor: .windowBackgroundColor) : .clear)
-            .shadow(color: .black.opacity(appState.swipeOffset > 0 ? 0.25 : 0), radius: 12)
-            .offset(x: appState.swipeOffset)
-            .background { PageUnderneath() }
-            .clipped()
-    }
-}
-
-/// What shows while a back swipe slides the current page away: the section's own page
-/// when you're one level in, which is the usual Home → video case. Deeper (or in
-/// Search, whose results would start blank) it's just the window background.
-private struct PageUnderneath: View {
-    @Environment(AppState.self) private var appState
-
-    var body: some View {
-        if appState.swipeOffset > 0 {
-            ZStack {
-                Color(nsColor: .windowBackgroundColor)
-                if appState.path.count == 1 {
-                    switch appState.selectedSection {
-                    case .home: HomeView()
-                    case .explore: ExploreView()
-                    case .subscriptions: SubscriptionsView()
-                    case .library: LibraryView()
-                    default: EmptyView()
-                    }
-                }
-            }
-            .allowsHitTesting(false)
-            .environment(\.isSwipeUnderlay, true)
+        .navigationDestination(for: Video.self) { video in
+            VideoDetailView(video: video).modifier(SwipeBackPage(isVideo: true))
+        }
+        .navigationDestination(for: Channel.self) { channel in
+            ChannelView(channel: channel).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: Playlist.self) { playlist in
+            PlaylistView(playlist: playlist).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: UserPlaylist.self) { playlist in
+            UserPlaylistView(list: .playlist(playlist.id)).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: HistoryPage.self) { _ in
+            HistoryView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: LocalMediaPage.self) { _ in
+            LocalMediaView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: RecapPage.self) { _ in
+            RecapView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: NotesPage.self) { _ in
+            NotesView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: WatchLaterPage.self) { _ in
+            UserPlaylistView(list: .watchLater).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: LikedVideosPage.self) { _ in
+            UserPlaylistView(list: .liked).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: PlaylistsPage.self) { _ in
+            PlaylistsView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: SavedShortsPage.self) { _ in
+            SavedShortsView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: ChannelPosts.self) { posts in
+            ChannelPostsView(channel: posts.channel).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: ExploreSeeAll.self) { seeAll in
+            ExploreSeeAllView(seeAll: seeAll).modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: DownloadsPage.self) { _ in
+            DownloadsView().modifier(SwipeBackPage())
+        }
+        .navigationDestination(for: ShortsSelection.self) { selection in
+            ShortsPlayerView(selection: selection).modifier(SwipeBackPage())
         }
     }
 }

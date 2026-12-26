@@ -7,8 +7,8 @@ struct WatchActionRow<LikeDislike: View>: View {
     let video: Video
     let isLive: Bool
     let likeDislike: LikeDislike
-    /// Opens "Save to" beside the video. Nil with no side column, so Save is a menu.
-    var openSave: (() -> Void)?
+    /// Which side of its space the row sits on.
+    var alignment: Alignment = .leading
 
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
@@ -20,45 +20,100 @@ struct WatchActionRow<LikeDislike: View>: View {
     @AppStorage("videoNotesEnabled") private var videoNotesEnabled = true
     @AppStorage("notesEnabled") private var personalNotes = true
     private var notesEnabled: Bool { personalNotes && videoNotesEnabled }
+    @Environment(AppState.self) private var appState
+    @AppStorage("aiListReportEnabled") private var reportsAI = false
+    /// The width the row has, and what each button needs, to know how many fit.
+    @State private var rowWidth: CGFloat = 0
+    @State private var buttonWidths: [WatchAction: CGFloat] = [:]
+    /// The choices are open, under the Share button (or More, when Share has folded into it).
+    @State private var sharing = false
     @State private var editingNote = false
     @State private var noteDraft = ""
 
     private var actions: [WatchAction] {
         let row = WatchAction.row(order: order, hidden: hidden, combineShare: combineShare,
-                                  notes: notesEnabled, markWatched: !isLive)
+                                  notes: notesEnabled, markWatched: !isLive,
+                                  reportAI: reportsAI && video.channelId?.isEmpty == false)
         // A file on this Mac has no link and is already here.
         guard LocalMedia.isLocal(video.id) else { return row }
-        return row.filter { ![.download, .copyLink, .copyAtTime, .share].contains($0) }
+        return row.filter { ![.download, .copyLink, .copyAtTime, .share, .reportAI].contains($0) }
     }
 
     var body: some View {
         let actions = actions
+        let shown = fitting(actions)
         // As on YouTube, what doesn't fit goes into a More menu; Android's order is kept.
-        ViewThatFits(in: .horizontal) {
-            ForEach(Array(stride(from: actions.count, through: 0, by: -1)), id: \.self) { shown in
-                HStack(spacing: 8) {
-                    ForEach(actions.prefix(shown)) { button($0) }
-                    if shown < actions.count {
-                        moreMenu(Array(actions.dropFirst(shown)))
-                    }
+        HStack(spacing: 8) {
+            ForEach(actions.prefix(shown)) { action in
+                // Like and Dislike are already one capsule of their own.
+                if action == .likeDislike {
+                    button(action)
+                } else if action == .share {
+                    button(action).glassPill()
+                        .popover(isPresented: $sharing, arrowEdge: .bottom) { shareChoices }
+                } else {
+                    button(action).glassPill()
                 }
-                .fixedSize()
+            }
+            if shown < actions.count {
+                let folded = Array(actions.dropFirst(shown))
+                if folded.contains(.share) {
+                    moreMenu(folded)
+                        .popover(isPresented: $sharing, arrowEdge: .bottom) { shareChoices }
+                } else {
+                    moreMenu(folded)
+                }
             }
         }
-        .controlSize(.large)
+        .fixedSize()
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: alignment)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+        // An unseen copy at its natural size, to measure each button. Its size never follows the
+        // window's, so resizing doesn't lay every possible row out again (that froze the app).
+        .background(alignment: .leading) {
+            HStack(spacing: 8) {
+                ForEach(actions) { action in
+                    button(action)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { buttonWidths[action] = $0 }
+                }
+            }
+            .fixedSize()
+            .hidden()
+            .accessibilityHidden(true)
+        }
+        // For the unseen copy too: plain labels, so it measures what the visible row draws.
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .clickable()
         .popover(isPresented: $editingNote) { noteEditor }
+    }
+
+    /// How many buttons, from the first, fit beside the More menu.
+    private func fitting(_ actions: [WatchAction]) -> Int {
+        let widths = actions.map { buttonWidths[$0] ?? 0 }
+        if widths.reduce(0, +) + 8 * CGFloat(max(actions.count - 1, 0)) <= rowWidth { return actions.count }
+        var left = rowWidth - 48  // the More button
+        var count = 0
+        for width in widths {
+            left -= width + 8
+            if left < 0 { break }
+            count += 1
+        }
+        return count
     }
 
     private func moreMenu(_ actions: [WatchAction]) -> some View {
         Menu {
             ForEach(actions) { menuItem($0) }
         } label: {
-            Label("More", systemImage: "ellipsis").labelStyle(.iconOnly)
+            Image(systemName: "ellipsis")
+                .frame(width: 16)
+                .pillLabel()
         }
-        .menuIndicator(.hidden)
-        .fixedSize()
+        .glassPill()
         .help("More actions")
+        .accessibilityLabel("More actions")
     }
 
     @ViewBuilder
@@ -72,18 +127,16 @@ struct WatchActionRow<LikeDislike: View>: View {
                 library.toggleDislike(video, description: playerController.info?.description)
             }
         case .save:
-            if let openSave {
-                Button("Save…", action: openSave)
-            } else {
-                Menu("Save") { saveItems }
-            }
+            Menu("Save to Playlist") { SaveMenuItems(video: video) }
         case .download:
             if downloads.isDownloaded(video.id) {
                 Button("Show Downloaded File") { downloads.reveal(video.id) }
             } else {
-                switch downloads.states[video.id] {
-                case .downloading, .preparing, .finishing:
+                switch downloads.state(of: video.id) {
+                case .downloading, .preparing, .finishing, .queued, .waiting:
                     Button("Cancel Download") { downloads.cancel(video.id) }
+                case .paused:
+                    Button("Resume Download") { downloads.resume(video.id) }
                 case .failed:
                     Button("Retry Download") { downloads.retry(video) }
                 case nil:
@@ -94,13 +147,18 @@ struct WatchActionRow<LikeDislike: View>: View {
             let watched = library.data.isWatched(video.id)
             Button(watched ? "Mark Unwatched" : "Mark Watched") { library.setWatched(!watched, video: video) }
         case .share:
-            Menu("Share") { shareItems }
+            // The picker can't open from inside a menu, so this opens the choices at More.
+            Button("Share…") { Task { sharing = true } }
         case .copyLink:
             Button("Copy Link") { copy(link()) }
+        case .background:
+            Button("Play in Background", action: playInBackground)
         case .copyAtTime:
             Button("Copy Link at Current Time") { copy(link(at: currentSecond ?? 0)) }
         case .note:
             Button(library.data.videoNotes[video.id] == nil ? "Add Note" : "Note") { openNote() }
+        case .reportAI:
+            Button("Report AI Channel…") { library.aiReportVideo = video }
         }
     }
 
@@ -110,12 +168,7 @@ struct WatchActionRow<LikeDislike: View>: View {
         case .likeDislike:
             likeDislike
         case .save:
-            if let openSave {
-                Button(action: openSave) { saveLabel }
-                    .help("Save to Watch Later or a playlist")
-            } else {
-                saveMenu
-            }
+            saveMenu
         case .download:
             downloadButton
         case .watched:
@@ -136,27 +189,24 @@ struct WatchActionRow<LikeDislike: View>: View {
                 .help("Copy a link that starts where you are")
         case .note:
             noteButton
+        case .background:
+            Button(action: playInBackground) { label("Background", "headphones") }
+                .help("Keep listening in the mini player, without the picture")
+        case .reportAI:
+            Button { library.aiReportVideo = video } label: { label("Report AI", "flag") }
+                .help("Report this channel to AiSList")
         }
+    }
+
+    /// Android's Background button: carry on as sound only, here in the listening window.
+    private func playInBackground() {
+        guard playerController.info?.video.id == video.id else { return }
+        if !playerController.isPlaying { playerController.togglePlayPause() }
+        ListeningWindow.shared.open(player: playerController, appState: appState)
     }
 
     private func label(_ title: String, _ symbol: String) -> some View {
         ActionLabel(title: title, symbol: symbol, iconOnly: iconOnly)
-    }
-
-    @ViewBuilder
-    private var saveItems: some View {
-        Toggle("Watch Later", isOn: Binding(
-            get: { library.isInWatchLater(video) },
-            set: { _ in library.toggleWatchLater(video) }
-        ))
-        ForEach(library.data.userPlaylists) { playlist in
-            Toggle(playlist.name, isOn: Binding(
-                get: { playlist.contains(video.id) },
-                set: { _ in library.togglePlaylistMembership(video, in: playlist.id) }
-            ))
-        }
-        Divider()
-        Button("New Playlist…") { library.nameRequest = PlaylistNameRequest(adding: video) }
     }
 
     private var saveLabel: some View {
@@ -166,7 +216,7 @@ struct WatchActionRow<LikeDislike: View>: View {
 
     private var saveMenu: some View {
         Menu {
-            saveItems
+            SaveMenuItems(video: video)
         } label: {
             saveLabel
         }
@@ -214,32 +264,48 @@ struct WatchActionRow<LikeDislike: View>: View {
                 Text(title).monospacedDigit()
                 Image(systemName: "xmark")
             }
+            .pillLabel()
         }
         .help("Cancel download")
     }
 
-    @ViewBuilder
-    private var shareItems: some View {
-        Button("Copy Link") { copy(link()) }
-        if !isLive, !video.isShort, let second = currentSecond, second >= 1 {
-            Button("Copy Link at \(timeText(second))") { copy(link(at: second)) }
+    /// Android's Share choices, or the system's Share alone when the copies have their own
+    /// buttons. A popover and not a menu: the system picker opens at the ShareLink it came
+    /// from, which a menu takes away as it closes.
+    private var shareChoices: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if combineShare {
+                Button { copy(link()); sharing = false } label: {
+                    Label("Copy Link", systemImage: "link").pillLabel()
+                }
+                .glassPill()
+                if !isLive, !video.isShort {
+                    // Its own view, so only this item follows the clock and not the whole row.
+                    CopyAtTimeItem(videoId: video.id) { second in
+                        copy(link(at: second))
+                        sharing = false
+                    }
+                    .glassPill()
+                }
+            }
+            systemShare(Label("Share…", systemImage: "square.and.arrow.up").pillLabel())
+                .glassPill()
         }
-        ShareLink("Share…", item: URL(string: link())!)
+        .clickable()
+        .padding(12)
+    }
+
+    private func systemShare(_ label: some View) -> some View {
+        ShareLink(item: URL(string: link())!, preview: SharePreview(video.title)) { label }
     }
 
     @ViewBuilder
     private var shareButton: some View {
         if combineShare {
-            Menu {
-                shareItems
-            } label: {
-                label("Share", "square.and.arrow.up")
-            }
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Share")
+            Button { sharing.toggle() } label: { label("Share", "square.and.arrow.up") }
+                .help("Share")
         } else {
-            ShareLink(item: URL(string: link())!) { label("Share", "square.and.arrow.up") }
+            systemShare(label("Share", "square.and.arrow.up"))
                 .help("Share")
         }
     }
@@ -280,6 +346,23 @@ struct WatchActionRow<LikeDislike: View>: View {
         .padding(12)
     }
 
+    private struct CopyAtTimeItem: View {
+        let videoId: String
+        let copy: (Int) -> Void
+        @Environment(PlayerController.self) private var controller
+
+        var body: some View {
+            let second = controller.info?.video.id == videoId ? Int(controller.currentTime) : 0
+            if second >= 1 {
+                let text = Duration.seconds(second)
+                    .formatted(.time(pattern: second >= 3600 ? .hourMinuteSecond : .minuteSecond))
+                Button { copy(second) } label: {
+                    Label("Copy Link at \(text)", systemImage: "timer").pillLabel()
+                }
+            }
+        }
+    }
+
     private var currentSecond: Int? {
         playerController.info?.video.id == video.id ? Int(playerController.currentTime) : nil
     }
@@ -288,13 +371,8 @@ struct WatchActionRow<LikeDislike: View>: View {
         "https://www.youtube.com/watch?v=\(video.id)" + (second.map { "&t=\($0)s" } ?? "")
     }
 
-    private func timeText(_ seconds: Int) -> String {
-        Duration.seconds(seconds).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
-    }
-
     private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        library.copyLink(text, atTime: text.contains("&t="))
     }
 }
 
@@ -305,10 +383,13 @@ private struct ActionLabel: View {
     let iconOnly: Bool
 
     var body: some View {
-        if iconOnly {
-            Label(title, systemImage: symbol).labelStyle(.iconOnly)
-        } else {
-            Label(title, systemImage: symbol).labelStyle(.titleAndIcon)
+        Group {
+            if iconOnly {
+                Label(title, systemImage: symbol).labelStyle(.iconOnly)
+            } else {
+                Label(title, systemImage: symbol).labelStyle(.titleAndIcon)
+            }
         }
+        .pillLabel()
     }
 }

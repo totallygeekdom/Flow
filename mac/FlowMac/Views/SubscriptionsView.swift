@@ -4,13 +4,15 @@ import FlowCore
 /// Android's Subscriptions screen as its tablet version lays it out: Quick access, the group
 /// chips, the refresh status, the Shorts shelf and the feed.
 struct SubscriptionsView: View {
-    @Environment(\.isSwipeUnderlay) private var isSwipeUnderlay
     @Environment(\.scenePhase) private var scenePhase
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
     @AppStorage("subsSearchOpensGlobal") private var searchOpensGlobal = false
     @State private var isManaging = false
+    /// The title bar's search field.
+    @State private var query = ""
+    @FocusState private var isSearching: Bool
     @State private var showsPosts = false
     /// Raised by Refresh in the Posts view, to fetch them again.
     @State private var postsReload = 0
@@ -34,7 +36,11 @@ struct SubscriptionsView: View {
                     description: Text("Subscribe to channels to see their latest videos here")
                 )
             } else if isManaging {
-                SubscriptionsManageView { isManaging = false }
+                SubscriptionsManageView(query: $query) {
+                    query = ""
+                    isSearching = false
+                    isManaging = false
+                }
             } else if showsPosts && state.showsPostsChip {
                 SubscriptionPostsView(scope: state.postsScope, reload: postsReload) { header }
             } else {
@@ -46,26 +52,47 @@ struct SubscriptionsView: View {
         .sheet(item: $notedChannel) { ChannelNoteSheet(channel: $0) }
         .newGroupPrompt(for: $newGroupChannel, model: library.subscriptions)
         .toolbar {
-            IconButton("Toggle View Mode", systemImage: state.isGrid ? "list.bullet" : "square.grid.2x2") {
-                model.toggleViewMode()
-            }
-            IconButton(searchOpensGlobal ? "Search" : "Search Subscriptions", systemImage: "magnifyingglass") {
-                if searchOpensGlobal { appState.selectedSection = .search } else { isManaging = true }
-            }
-            IconButton("Refresh", systemImage: "arrow.clockwise", shortcut: "⌘R") {
-                if showsPosts && state.showsPostsChip {
-                    model.forgetCachedPosts()
-                    postsReload += 1
-                } else {
-                    model.refreshEverything()
+            // The channel list brings its own buttons.
+            if !(isManaging && !library.data.subscriptions.isEmpty) {
+                IconButton("Toggle View Mode", systemImage: state.isGrid ? "list.bullet" : "square.grid.2x2") {
+                    model.toggleViewMode()
                 }
+                IconButton("Refresh", systemImage: "arrow.clockwise", shortcut: "⌘R") {
+                    if showsPosts && state.showsPostsChip {
+                        model.forgetCachedPosts()
+                        postsReload += 1
+                    } else {
+                        model.refreshEverything()
+                    }
+                }
+                .keyboardShortcut("r", modifiers: .command)
+                .disabled(state.isLoading)
             }
-            .keyboardShortcut("r", modifiers: .command)
-            .disabled(state.isLoading)
+        }
+        // A full field while there's room; macOS folds it into a button in a narrow window.
+        .searchable(text: $query, placement: .toolbar,
+                    prompt: searchOpensGlobal ? "Search YouTube" : "Search subscriptions")
+        .searchFocused($isSearching)
+        // As Android's search button does: opens your channel list, or, with "search opens
+        // global" on, searches all of YouTube.
+        .onChange(of: isSearching) { if isSearching && !searchOpensGlobal { isManaging = true } }
+        .onChange(of: query) { if !query.isEmpty && !searchOpensGlobal { isManaging = true } }
+        .onSubmit(of: .search) {
+            let typed = query.trimmingCharacters(in: .whitespaces)
+            guard searchOpensGlobal, !typed.isEmpty else { return }
+            query = ""
+            appState.pendingSearch = typed
+            appState.selectedSection = .search
+        }
+        // ⌘F goes to the field.
+        .background {
+            Button("Find") { isSearching = true }
+                .keyboardShortcut("f", modifiers: .command)
+                .hidden()
         }
         // Android checks for stale channels on opening, and every three minutes while you stay.
         .task(id: "\(state.refreshesWhenOpened) \(scenePhase == .active)") {
-            guard !isSwipeUnderlay, scenePhase == .active else { return }
+            guard scenePhase == .active else { return }
             await model.screenShown()
             while state.refreshesWhenOpened, !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(180))
@@ -85,7 +112,6 @@ struct SubscriptionsView: View {
                     refreshStatus
                     if state.showsShortsShelf && !state.shorts.isEmpty {
                         shortsShelf
-                        Divider()
                     }
                     videos
                 }
@@ -98,7 +124,7 @@ struct SubscriptionsView: View {
                     } label: {
                         Label("New videos", systemImage: "arrow.up")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .buttonBorderShape(.capsule)
                     .padding(.top, 8)
                     .clickable()
@@ -127,18 +153,17 @@ struct SubscriptionsView: View {
                 }
                 .padding(.horizontal)
             }
-            Divider()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     if state.showsPostsChip {
-                        chip("Posts", isSelected: showsPosts) { showsPosts.toggle() }
+                        FlowChip("Posts", isSelected: showsPosts) { showsPosts.toggle() }
                         Divider().frame(height: 18)
                     }
                     if state.showsAllChip {
-                        chip("All", isSelected: state.selectedChip == nil) { model.selectGroup(nil) }
+                        FlowChip("All", isSelected: state.selectedChip == nil) { model.selectGroup(nil) }
                     }
                     ForEach(state.chips) { group in
-                        chip(group.isUngrouped ? "Ungrouped" : group.name, isSelected: state.selectedChip == group.name) {
+                        FlowChip(group.isUngrouped ? "Ungrouped" : group.name, isSelected: state.selectedChip == group.name) {
                             model.selectGroup(group.name)
                         }
                     }
@@ -206,20 +231,6 @@ struct SubscriptionsView: View {
         .clickable()
     }
 
-    private func chip(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.callout)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .background(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary), in: Capsule())
-                .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-        }
-        .buttonStyle(.plain)
-        .clickable()
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
     // MARK: Refresh
 
     private var errorCard: some View {
@@ -238,14 +249,14 @@ struct SubscriptionsView: View {
                     Button("Copy logs") { model.copyFailureReport() }
                     Button("Dismiss") { model.dismissFailedChannels() }
                     Button("Retry") { model.retryFailedChannels() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                 }
                 .padding(.top, 4)
             }
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+        .panelSurface()
         .padding(.horizontal)
         .padding(.vertical, 4)
     }
@@ -310,7 +321,7 @@ struct SubscriptionsView: View {
             var queue = await model.shortsQueue(startingAt: short.id)
             if !queue.contains(where: { $0.id == short.id }) { queue = shelf }
             guard let index = queue.firstIndex(where: { $0.id == short.id }) else { return }
-            appState.path.append(ShortsSelection(shorts: queue, index: index))
+            appState.path.append(ShortsSelection(shorts: queue, index: index, fromSubscriptions: true))
         }
     }
 
@@ -326,7 +337,7 @@ struct SubscriptionsView: View {
             LazyVStack(alignment: .leading, spacing: 4) {
                 ForEach(state.videos) { video in
                     NavigationLink(value: video) {
-                        VideoRow(video: video, badge: state.badges[video.id], showsDate: true)
+                        VideoRow(video: video, badge: state.badges[video.id])
                     }
                     .buttonStyle(.plain)
                     .contextMenu { VideoMenuItems(video: video) }

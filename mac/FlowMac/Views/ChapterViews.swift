@@ -74,7 +74,7 @@ struct ChaptersPanel: View {
                 Spacer(minLength: 0)
             }
             .padding(8)
-            .background(isCurrent ? Color.accentColor.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 10))
+            .background(isCurrent ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: Design.rowThumbnailRadius, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -97,11 +97,11 @@ struct ChaptersPanel: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
-                    .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 4))
+                    .background(.black.opacity(0.7), in: Capsule())
                     .padding(3)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .thumbnailShape(Design.rowThumbnailRadius)
     }
 }
 

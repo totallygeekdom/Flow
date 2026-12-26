@@ -12,8 +12,9 @@ extension SettingsPage {
             PlaybackSettings.customSpeeds, PlaybackSettings.speedSlider, PlaybackSettings.holdSpeed,
             PlaybackSettings.autoPip, PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage,
             PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
-            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.shortsMode,
-            PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.airPlayButton,
+            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.commentGifs, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.normalizeVolume, PlaybackSettings.stableVolume, PlaybackSettings.skipSilence, PlaybackSettings.equalizer, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
+            PlaybackSettings.shortsPictureInPicture,
+            PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.airPlayButton, PlaybackSettings.soundOnlyButton,
             PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
             PlaybackSettings.sleepTimerButton, PlaybackSettings.speedIndicator,
             PlaybackSettings.commentsButton, PlaybackSettings.sponsorBlockButton,
@@ -42,15 +43,32 @@ struct PlaybackSettings: View {
     static let autoPip = SettingInfo("Auto Picture-in-Picture", "Switch to picture-in-picture when you leave the app", keywords: ["pip"])
     static let autoCaptions = SettingInfo("Turn Captions On Automatically", "Turn on captions in your preferred language", keywords: ["subtitles"])
     static let subtitleLanguage = SettingInfo("Preferred Subtitle Language", "Captions open in this language when available. Otherwise Flow translates an existing track.", keywords: ["captions"])
+    static let audioLanguage = SettingInfo("Preferred Audio Language", "Dubbed videos start in this language when they have it", keywords: ["dub", "track"])
+    static let hashtags = SettingInfo("Hashtags Above Title", "Show a video's hashtags over its title")
+    static let relatedCollections = SettingInfo("Playlists and Shorts in Related", "Show playlists, Mixes and Shorts shelves among related videos")
+    static let normalizeVolume = SettingInfo("Normalize volume", "Turn loud videos down to the same level, like youtube.com", keywords: ["loudness", "audio"])
+    static let skipSilence = SettingInfo("Skip Silence", "Skip parts with no audio", keywords: ["audio"])
+    static let equalizer = SettingInfo("Equalizer", "Presets and bands", keywords: ["audio", "bass", "preamp"])
+    static let stableVolume = SettingInfo("Stable volume", "Even out loud and quiet parts", keywords: ["drc", "audio"])
+    static let titleLines = SettingInfo("Video Title Lines", "Maximum number of lines for the title under a video")
     static let subtitleStyle = SettingInfo("Subtitle Customization", "How captions look", keywords: ["font size", "color", "captions", "bold"])
     static let relatedVideos = SettingInfo("Show related videos", "Display related videos below the video player", keywords: ["up next"])
     static let actionButtons = SettingInfo("Action buttons", "Choose and order the buttons under a video", keywords: ["share", "like", "download", "save", "copy link", "note", "icon-only"])
     static let comments = SettingInfo("Comments", "Show comments under videos")
     static let commentsPreview = SettingInfo("Comments preview", "In a narrow window, fold comments to the latest one until you open them")
+    static let commentGifs = SettingInfo("Comment GIFs", "Show the GIFs and pictures in comments")
+    static let liveChat = SettingInfo("Live chat", "Show the chat of live streams and its replay")
     static let shortsMode = SettingInfo("Shorts Playback Mode")
+    static let shortsBackground = SettingInfo("Shorts Background Play",
+                                              "Continue playing Shorts when app is in background")
+    static let shortsPictureInPicture = SettingInfo("Shorts Picture-in-Picture",
+                                                    "Keep the Short in a floating window when you leave")
+    static let shortsContinue = SettingInfo("Continue with recommendations",
+                                            "Keep playing recommended Shorts when a queue ends")
     static let shortsInterval = SettingInfo("Next Short after", keywords: ["shorts", "auto scroll"])
     static let shortsSpeed = SettingInfo("Shorts speed")
-    static let airPlayButton = SettingInfo("AirPlay Button", "Show the AirPlay button on the video player overlay", keywords: ["cast"])
+    static let airPlayButton = SettingInfo("AirPlay Button", "Show the AirPlay button on the video player. It sends only the sound of most videos.", keywords: ["cast"])
+    static let soundOnlyButton = SettingInfo("Mini Player Button", "Show the headphones button that opens the listening window")
     static let captionsButton = SettingInfo("Closed Captions Button", "Show CC button on the video player overlay")
     static let pipButton = SettingInfo("Picture-in-Picture Button", "Show PiP button on the video player overlay")
     static let autoplayButton = SettingInfo("Autoplay Toggle", "Show autoplay toggle on the video player overlay")
@@ -85,11 +103,25 @@ struct PlaybackSettings: View {
     @AppStorage("showRelatedVideos") private var showRelatedVideos = true
     @AppStorage("commentsEnabled") private var commentsEnabled = true
     @AppStorage("commentsPreviewEnabled") private var commentsPreviewEnabled = true
+    @AppStorage("liveChatEnabled") private var liveChatEnabled = true
     @AppStorage("shortsPlaybackMode") private var shortsPlaybackMode = "loop"
     @AppStorage("shortsAutoScrollSeconds") private var shortsAutoScrollSeconds = 10
+    @AppStorage("shortsQueueContinuesIntoFeed") private var shortsContinue = true
+    @AppStorage("shortsBackgroundPlay") private var shortsBackgroundPlay = false
+    @AppStorage("shortsPipEnabled") private var shortsPip = false
     @AppStorage("overlayCastEnabled") private var airPlayButton = true
     @AppStorage("overlayCcEnabled") private var captionsButton = false
     @AppStorage("overlayPipEnabled") private var pipButton = false
+    @AppStorage("preferredAudioLanguage") private var preferredAudioLanguage = "original"
+    @AppStorage("videoTitleMaxLines") private var titleLines = 1
+    @AppStorage("videoVolumeNormalization") private var normalizeVolume = true
+    @AppStorage("videoStableVolume") private var stableVolume = false
+    @AppStorage("skipSilenceEnabled") private var skipSilence = false
+    @State private var editingEqualizer = false
+    @AppStorage("commentGifsEnabled") private var commentGifs = true
+    @AppStorage("hashtagsAboveTitle") private var hashtagsAboveTitle = true
+    @AppStorage("showRelatedCollections") private var showRelatedCollections = true
+    @AppStorage("overlayAudioOnlyEnabled") private var soundOnlyButton = true
     @AppStorage("overlayAutoplayEnabled") private var autoplayButton = false
     @AppStorage("overlaySleepTimerEnabled") private var sleepTimerButton = true
     @AppStorage("overlaySpeedIndicatorEnabled") private var speedIndicator = false
@@ -190,7 +222,33 @@ struct PlaybackSettings: View {
     }
 
     private var captionsSection: some View {
+        Group {
+        Section("Audio effects") {
+            SettingToggle(Self.normalizeVolume, isOn: $normalizeVolume)
+            SettingToggle(Self.stableVolume, isOn: $stableVolume)
+            SettingToggle(Self.skipSilence, isOn: $skipSilence)
+            LabeledContent {
+                Button("Edit…") { editingEqualizer = true }
+            } label: {
+                SettingLabel(Self.equalizer)
+            }
+            .id(Self.equalizer.title)
+            .sheet(isPresented: $editingEqualizer) {
+                VStack(alignment: .trailing) {
+                    ScrollView { EqualizerView().padding() }
+                    Button("Done") { editingEqualizer = false }
+                        .keyboardShortcut(.defaultAction)
+                        .padding([.horizontal, .bottom])
+                }
+                .frame(width: 420, height: 520)
+            }
+        }
+
         Section("Language and captions") {
+            SettingPicker(Self.audioLanguage, selection: $preferredAudioLanguage) {
+                Text("Original").tag("original")
+                ForEach(Self.languages, id: \.code) { Text($0.name).tag($0.code) }
+            }
             SettingToggle(Self.autoCaptions, isOn: $autoEnableSubtitles)
             SettingPicker(Self.subtitleLanguage, selection: $preferredSubtitleLanguage) {
                 Text("No preference").tag("none")
@@ -203,11 +261,21 @@ struct PlaybackSettings: View {
             }
             .id(Self.subtitleStyle.title)
         }
+        }
     }
 
     private var watchPageSection: some View {
         Section("Watch page") {
+            SettingPicker(Self.titleLines, selection: $titleLines) {
+                Text("1").tag(1)
+                Text("2").tag(2)
+                Text("3").tag(3)
+                Text("Unlimited").tag(0)
+            }
             SettingToggle(Self.relatedVideos, isOn: $showRelatedVideos)
+            SettingToggle(Self.relatedCollections, isOn: $showRelatedCollections)
+                .disabled(!showRelatedVideos)
+            SettingToggle(Self.hashtags, isOn: $hashtagsAboveTitle)
             LabeledContent {
                 Button("Choose…") { editingButtons = true }
             } label: {
@@ -217,6 +285,9 @@ struct PlaybackSettings: View {
             SettingToggle(Self.comments, isOn: $commentsEnabled)
             SettingToggle(Self.commentsPreview, isOn: $commentsPreviewEnabled)
                 .disabled(!commentsEnabled)
+            SettingToggle(Self.commentGifs, isOn: $commentGifs)
+                .disabled(!commentsEnabled)
+            SettingToggle(Self.liveChat, isOn: $liveChatEnabled)
         }
     }
 
@@ -224,6 +295,9 @@ struct PlaybackSettings: View {
         // Lets `$player.…` bind to the player, so a change applies to the video that's playing.
         @Bindable var player = player
         return Section("Shorts player") {
+            SettingToggle(Self.shortsContinue, isOn: $shortsContinue)
+            SettingToggle(Self.shortsBackground, isOn: $shortsBackgroundPlay)
+            SettingToggle(Self.shortsPictureInPicture, isOn: $shortsPip)
             SettingPicker(Self.shortsMode, selection: $shortsPlaybackMode) {
                 ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
             }
@@ -240,6 +314,7 @@ struct PlaybackSettings: View {
     private var buttonsSection: some View {
         Section("Player buttons") {
             SettingToggle(Self.airPlayButton, isOn: $airPlayButton)
+            SettingToggle(Self.soundOnlyButton, isOn: $soundOnlyButton)
             SettingToggle(Self.captionsButton, isOn: $captionsButton)
             SettingToggle(Self.pipButton, isOn: $pipButton)
             SettingToggle(Self.autoplayButton, isOn: $autoplayButton)

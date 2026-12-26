@@ -1,50 +1,43 @@
+import AppKit
 import SwiftUI
 import FlowCore
 
-/// Search: your recent searches and YouTube's suggestions while you type, then the filter chips over
-/// the results, like Android's search screen on a tablet.
+/// Search results with the filter chips over them, like Android's search screen on a tablet. The
+/// field, recent searches and suggestions are in the sidebar (`SidebarSearchField`).
 struct SearchView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(AppState.self) private var appState
-    @State private var suggestions: [SearchSuggestionRow] = []
     @State private var showingFilters = false
     /// Android's stored value means "list" despite its name. Unset, the layout follows Home's.
     @AppStorage("searchIsGridMode") private var listChoice: Bool?
     @AppStorage("homeViewMode") private var homeViewMode = "GRID"
     private var isListMode: Bool { listChoice ?? (homeViewMode == "LIST") }
-    @AppStorage("searchSuggestionsEnabled") private var suggestionsEnabled = true
 
     private var search: SearchModel { appState.search }
-    private var typed: String { appState.searchText.trimmingCharacters(in: .whitespaces) }
-    /// Editing the field brings the suggestions back over a finished search.
-    private var isTyping: Bool { search.query.isEmpty || typed != search.query }
 
     var body: some View {
-        @Bindable var appState = appState
-
         Group {
-            if isTyping {
-                SearchSuggestionsPanel(
-                    typed: typed,
-                    suggestions: suggestions,
-                    submit: { submit($0) },
-                    pick: { entry in
-                        appState.searchText = entry.query
-                        submit(entry.query, filter: entry.filter)
-                    },
-                    fill: { appState.searchText = $0 }
-                )
+            if search.query.isEmpty {
+                ContentUnavailableView("Search YouTube", systemImage: "magnifyingglass",
+                                       description: Text("Type in the search field in the sidebar and press Return."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                VStack(spacing: 0) {
-                    SearchFilterBar(filter: search.filter) { search.apply($0, library: library) }
-                    SearchResultsBody(isListMode: isListMode) { submit($0) }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                SearchResultsBody(isListMode: isListMode) { submit($0) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .topBar {
+                        SearchFilterBar(filter: search.filter) { search.apply($0, library: library) }
+                    }
             }
         }
         .navigationTitle(search.query.isEmpty ? "Search" : search.query)
         .toolbar {
-            if !isTyping {
+            ToolbarItem {
+                Button(action: dictate) {
+                    Label("Voice Search", systemImage: "mic")
+                }
+                .tooltip("Voice search: speak with macOS Dictation, then press Return")
+            }
+            if !search.query.isEmpty {
                 ToolbarItemGroup {
                     Button {
                         showingFilters = true
@@ -68,49 +61,24 @@ struct SearchView: View {
                 }
             }
         }
-        .searchable(text: $appState.searchText, placement: .toolbar)
-        .onSubmit(of: .search) { submit(appState.searchText) }
-        // Waits for a pause in typing, and drops the request for text you've since changed.
-        .task(id: typed) {
-            guard suggestionsEnabled, typed.count >= 2, typed != search.query else {
-                suggestions = []
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(280))
-            guard !Task.isCancelled else { return }
-            let found = await SharedEngine.searchSuggestions(for: typed)
-            if !Task.isCancelled, let found { suggestions = found }
-        }
-        .alert(search.notice ?? "", isPresented: Binding(get: { search.notice != nil }, set: { if !$0 { search.notice = nil } })) {
-            Button("OK", role: .cancel) {}
+        .onChange(of: appState.pendingSearch, initial: true) {
+            guard let query = appState.pendingSearch else { return }
+            appState.pendingSearch = nil
+            submit(query)
         }
     }
 
-    /// Runs typed text as a search, or opens it when it's a YouTube link.
-    private func submit(_ raw: String, filter: QueryFilter? = nil) {
-        let text = raw.trimmingCharacters(in: .whitespaces)
-        guard !text.isEmpty else { return }
-        Task {
-            switch await SharedEngine.submission(text) {
-            case .search(let query):
-                suggestions = []
-                appState.searchText = query
-                search.submit(query, filter: filter, library: library)
-            case .video(let id, let isShort):
-                var video = (try? await SharedEngine.player(videoId: id))?.video ?? Video(id: id, title: "", channelName: "")
-                video.isShort = isShort
-                if isShort {
-                    appState.path.append(ShortsSelection(shorts: [video], index: 0))
-                } else {
-                    appState.path.append(video)
-                }
-            case .playlist(let id):
-                appState.path.append(Playlist(id: id, title: "Playlist"))
-            case .channel(let id):
-                appState.path.append(Channel(id: id, name: ""))
-            case .unsupported:
-                search.notice = "Flow can't open this kind of link"
-            }
+    /// Android opens the system's speech recogniser; on the Mac that is Dictation, typing into the
+    /// search field.
+    private func dictate() {
+        appState.focusSearch()
+        // The field has to be editing before Dictation has somewhere to type.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
         }
+    }
+
+    private func submit(_ text: String) {
+        Task { await appState.submitSearch(text, library: library) }
     }
 }

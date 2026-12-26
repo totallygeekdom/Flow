@@ -5,10 +5,17 @@ import FlowCore
 struct QueueMenuItems: View {
     let video: Video
     @Environment(PlayerController.self) private var controller
+    @Environment(LibraryModel.self) private var library
 
     var body: some View {
-        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { controller.addToQueueNext(video) }
-        Button("Add to Queue", systemImage: "text.badge.plus") { controller.addToQueue(video) }
+        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
+            controller.addToQueueNext(video)
+            library.announce("Will play next")
+        }
+        Button("Add to Queue", systemImage: "text.badge.plus") {
+            controller.addToQueue(video)
+            library.announce("Added to queue")
+        }
     }
 }
 
@@ -27,7 +34,7 @@ struct QueueColumn: View {
                     folded
                 }
             }
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
+            .panelSurface()
         }
     }
 
@@ -129,7 +136,7 @@ struct QueuePanel: View {
                                     Button("Remove from Queue", role: .destructive) { controller.removeFromQueue(at: row.index) }
                                 }
                                 Divider()
-                                AddToPlaylistMenu(video: row.video)
+                                Menu("Save to Playlist") { SaveMenuItems(video: row.video) }
                             }
                     }
                     .onMove { source, destination in
@@ -211,7 +218,7 @@ private struct QueueThumbnail: View {
             Rectangle().fill(.quaternary)
         }
         .frame(width: width, height: width * 9 / 16)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .thumbnailShape(Design.rowThumbnailRadius)
     }
 }
 

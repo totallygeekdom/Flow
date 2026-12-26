@@ -59,23 +59,26 @@ struct NotesView: View {
         Group {
             if reordering {
                 reorderList(shown)
-            } else if twoPane {
+            } else {
+                // The list stays where it is at every width, only shrunk away behind an open note
+                // in a narrow window. Removing a List while the window is resized crashed the app.
+                let listShows = twoPane || open == nil
                 HStack(spacing: 0) {
-                    list(shown, open: open?.id).frame(width: 360)
-                    Divider()
+                    list(shown, open: twoPane ? open?.id : nil)
+                        .frame(width: twoPane ? 360 : listShows ? nil : 0)
+                        .opacity(listShows ? 1 : 0)
+                        .disabled(!listShows)
+                        .accessibilityHidden(!listShows)
                     if let open {
                         detail(open)
-                    } else {
+                    } else if twoPane {
                         ContentUnavailableView("Pick a note to read it here", systemImage: "note.text")
                     }
                 }
-            } else if let open {
-                detail(open)
-            } else {
-                list(shown, open: nil)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .oneTitleBarBlur()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .safeAreaInset(edge: .bottom) { bottomBar(shown) }
         .navigationTitle(reordering ? "Reorder notes" : "Notes")
@@ -116,6 +119,7 @@ struct NotesView: View {
                 ForEach(Filter.allCases, id: \.self) { Text($0.rawValue) }
             }
             .pickerStyle(.segmented)
+            .controlSize(.large)
             .labelsHidden()
             if notes.isEmpty {
                 if library.data.notes.isEmpty {
@@ -171,7 +175,7 @@ struct NotesView: View {
                     HStack {
                         ForEach(times) { time in
                             Button(clock(time.seconds), systemImage: "play.fill") { play(note, at: time.seconds) }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.glass)
                                 .controlSize(.small)
                                 .help("Play from \(clock(time.seconds))")
                                 .clickable()
@@ -190,7 +194,7 @@ struct NotesView: View {
             Color.secondary.opacity(0.2)
         }
         .frame(width: width, height: 45)
-        .clipShape(RoundedRectangle(cornerRadius: note.kind == .channel ? 22.5 : 6))
+        .thumbnailShape(note.kind == .channel ? 22.5 : Design.rowThumbnailRadius)
     }
 
     private func title(_ note: Note) -> String {
@@ -207,10 +211,6 @@ struct NotesView: View {
         let times = NoteTime.all(in: note)
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if !twoPane {
-                    Button("All notes", systemImage: "chevron.left") { openKey = nil }
-                        .buttonStyle(.link)
-                }
                 if note.kind == .video {
                     Button { play(note, at: nil) } label: {
                         AsyncImage(url: note.info.thumbnailURL) { image in
@@ -220,7 +220,7 @@ struct NotesView: View {
                         }
                         .aspectRatio(16 / 9, contentMode: .fit)
                         .frame(maxWidth: 420)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .thumbnailShape()
                     }
                     .buttonStyle(.plain)
                     .help("Play")
@@ -254,10 +254,10 @@ struct NotesView: View {
                 HStack {
                     if note.kind == .video {
                         Button("Resume", systemImage: "play.fill") { play(note, at: nil) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.glassProminent)
                     } else {
                         Button("Open Channel", systemImage: "person.crop.circle") { openChannel(note) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.glassProminent)
                     }
                     Button("Edit", systemImage: "square.and.pencil") {
                         draft = note.text
@@ -304,6 +304,13 @@ struct NotesView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .toolbar {
+            if !twoPane {
+                ToolbarItem(placement: .navigation) {
+                    IconButton("All notes", systemImage: "chevron.left") { openKey = nil }
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -347,8 +354,11 @@ struct NotesView: View {
                     reordering = true
                 }
             }
-            .padding(10)
-            .background(.bar)
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .glassEffect()
+            .padding(12)
         } else if !deleted.isEmpty {
             HStack {
                 Text(deleted.count == 1 ? "1 note deleted" : "\(deleted.count) notes deleted")
@@ -358,7 +368,7 @@ struct NotesView: View {
                 }
             }
             .padding(10)
-            .background(.regularMaterial, in: Capsule())
+            .glassEffect()
             .padding(.bottom, 8)
             .task(id: deleted.map(\.id)) {
                 try? await Task.sleep(for: .seconds(8))

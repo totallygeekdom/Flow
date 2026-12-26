@@ -7,23 +7,39 @@ import FlowCore
 struct ExploreView: View {
     // @AppStorage saves the choice in UserDefaults, so Explore reopens where you left it.
     @AppStorage("exploreCategory") private var category: ExploreCategory = .live
+    @AppStorage("exploreStartCategory") private var startCategory = "LAST"
+    @State private var openedOnStart = false
 
     var body: some View {
         ExploreCategoryPage(category: category)
             // A new id gives each category a fresh page (and a fresh load).
             .id(category)
+            .onAppear {
+                // "Open Explore on": once per visit, not on the way back from a video.
+                guard !openedOnStart else { return }
+                openedOnStart = true
+                if let start = ExploreCategory(rawValue: startCategory.lowercased()) { category = start }
+            }
+            // The categories sit under the toolbar, as on Android. In the toolbar they were too
+            // wide for a small window, and macOS hid the toolbar's items behind ">>".
+            .topBar { categoryBar }
             .navigationTitle("Explore")
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Picker("Category", selection: $category) {
-                        ForEach(ExploreCategory.allCases) { category in
-                            Label(category.title, systemImage: category.systemImage).tag(category)
-                        }
+    }
+
+    /// Scrolls sideways when the window is too narrow for every category.
+    private var categoryBar: some View {
+        ScrollView(.horizontal) {
+            GlassEffectContainer {
+                HStack(spacing: 8) {
+                    ForEach(ExploreCategory.allCases) { item in
+                        FlowChip(item.title, isSelected: item == category) { category = item }
                     }
-                    .pickerStyle(.segmented)
-                    .labelStyle(.titleOnly)
                 }
             }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+        }
+        .scrollIndicators(.never)
     }
 }
 
@@ -64,7 +80,7 @@ private struct ExploreCategoryPage: View {
                 } description: {
                     Text(errorMessage)
                 } actions: {
-                    Button("Try Again") { Task { await load() } }
+                    Button("Try Again") { Task { await load() } }.emptyStateButton()
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -100,7 +116,8 @@ private struct ShelfRow: View {
                 Spacer()
                 if let params = shelf.moreParams {
                     NavigationLink("See All", value: ExploreSeeAll(category: category, title: shelf.title, moreParams: params))
-                        .buttonStyle(.link)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.capsule)
                 }
             }
             .padding(.horizontal)

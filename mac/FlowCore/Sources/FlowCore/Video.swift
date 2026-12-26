@@ -21,6 +21,14 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
     /// Stored as an optional so library files saved before this field existed still load.
     private var shortFlag: Bool?
 
+    private var liveFlag: Bool?
+
+    /// Live now, or a premiere or stream still to come.
+    public var isLiveOrUpcoming: Bool {
+        get { liveFlag ?? false }
+        set { liveFlag = newValue ? true : nil }
+    }
+
     /// A YouTube Short (vertical, under a minute or so).
     public var isShort: Bool {
         get { shortFlag ?? false }

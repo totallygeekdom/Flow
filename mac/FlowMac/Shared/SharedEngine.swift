@@ -1,4 +1,5 @@
 import Foundation
+import VideoToolbox
 import FlowCore
 import FlowShared
 
@@ -6,9 +7,20 @@ import FlowShared
 /// compiled for the Mac (see mac/SharedCore). Kotlin `suspend` functions show up
 /// in Swift as `async throws`, so calling them looks like any other Swift API.
 ///
-/// It's the app's only YouTube engine for browsing: search, related videos, comments,
-/// playlists, channels, Shorts, Explore and Home recommendations all go through it.
-/// (FlowCore's own client still does the Subscriptions RSS feed.)
+/// It's the app's only YouTube engine: search, related videos, comments,
+/// playlists, channels, Shorts, Explore, Home recommendations and Subscriptions all go through it.
+/// YouTube won't play a video, in the words Android's player uses.
+struct PlayerRefusal: LocalizedError {
+    let title: String
+    let hint: String
+    /// A new YouTube session may get past it.
+    let offersSessionReset: Bool
+    /// It will still be refused later, so lists can hide the video.
+    let lasting: Bool
+
+    var errorDescription: String? { title }
+}
+
 enum SharedEngine {
     // MARK: Calls views use
 
@@ -23,11 +35,55 @@ enum SharedEngine {
             },
             likeCount: next.likeCount.map { Int($0.int64Value) }
         )
+        found.relatedContinuation = next.relatedContinuation
+        found.commentsTurnedOff = next.commentsTurnedOff
         found.subscriberText = next.subscriberText
+        found.shelves = next.shelves.map(shelf(from:))
+        found.hashtags = next.hashtags
+        found.liveChatToken = next.liveChatToken
+        found.chatReplayToken = next.chatReplayToken
+        found.heatmap = next.heatmap.map { map in
+            Heatmap(
+                points: map.points.map { Heatmap.Point(seconds: $0.seconds, intensity: $0.intensity) },
+                peak: map.peakEnd > map.peakStart && map.peakStart >= 0 ? map.peakStart...map.peakEnd : nil,
+                peakLabel: map.peakLabel
+            )
+        }
         return found
     }
 
     /// YouTube refused to serve this stream, so the next player request asks a different client.
+    static func moreRelated(_ continuation: String) async throws -> (videos: [CoreVideo], continuation: String?, shelves: [FlowCore.RelatedShelf]) {
+        let page = try await FlowYouTube.shared.moreRelated(continuation: continuation)
+        return (page.videos.map(video(from:)), page.continuation, page.shelves.map(shelf(from:)))
+    }
+
+    private static func shelf(from shared: SharedRelatedShelf) -> FlowCore.RelatedShelf {
+        let content: FlowCore.RelatedShelf.Content = shared.playlist.map { list in
+            .playlist(CorePlaylist(
+                id: list.id,
+                title: list.title,
+                videoCount: list.videoCount > 0 ? Int(list.videoCount) : nil,
+                thumbnailURL: URL(string: list.thumbnailUrl)
+            ), byline: shared.byline)
+        } ?? .shorts(title: shared.shortsTitle, shared.shorts.map(video(from:)))
+        return RelatedShelf(after: Int(shared.after), content: content)
+    }
+
+    static func collaborators(videoId: String) async -> [Collaborator] {
+        let found = (try? await FlowYouTube.shared.videoCollaborators(videoId: videoId)) ?? []
+        return found.map {
+            Collaborator(
+                id: $0.channelId, name: $0.name, avatarURL: URL(string: $0.thumbnailUrl),
+                subscriberText: $0.subscriberCountText.isEmpty ? nil : $0.subscriberCountText
+            )
+        }
+    }
+
+    static func resetSession() {
+        FlowPlayer.shared.resetSession()
+    }
+
     static func reportRefused(_ streamURL: URL) {
         FlowPlayer.shared.reportRefused(streamUrl: streamURL.absoluteString)
     }
@@ -37,10 +93,37 @@ enum SharedEngine {
         FlowPlayer.shared.resetVisitor()
     }
 
+    static func hlsMaster(_ url: URL, userAgent: String) async -> String? {
+        try? await FlowHls.shared.master(url: url.absoluteString, userAgent: userAgent)
+    }
+
+    /// The HLS master playlist with only the chosen quality in it; nil when it can't be cut down.
+    static func pinnedPlaylist(_ master: String, quality: Int, live: Bool) -> PinnedHls? {
+        FlowHls.shared.pin(master: master, target: Int32(quality), live: live, decoders: decoders)
+    }
+
+    static func hlsQualities(_ master: String) -> [HlsQuality] {
+        FlowHls.shared.qualities(master: master, decoders: decoders)
+    }
+
+    /// Apple Silicon decodes VP9 once asked to; AV1 only from the M3 on.
+    private static let decoders: HlsDecoders = {
+        VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9)
+        return HlsDecoders(vp9: VTIsHardwareDecodeSupported(kCMVideoCodecType_VP9),
+                           av1: VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1))
+    }()
+
     /// Everything needed to play a video: details, stream URLs and the caption list.
     static func player(videoId: String) async throws -> CorePlayerInfo {
         let answer = try await FlowPlayer.shared.player(videoId: videoId)
-        if let refusal = answer.refusal { throw InnerTubeError.unplayable(reason: refusal) }
+        if let refusal = answer.refusal {
+            guard let error = answer.error else { throw InnerTubeError.unplayable(reason: refusal) }
+            throw PlayerRefusal(
+                title: error.title, hint: error.hint,
+                offersSessionReset: error.offersSessionReset, lasting: error.lasting
+            )
+        }
+        let captions = SharedCaptions.tracks(from: answer)
         let video = CoreVideo(
             id: answer.videoId,
             title: answer.title,
@@ -57,17 +140,13 @@ enum SharedEngine {
             hlsManifestURL: answer.hlsManifestUrl.flatMap(URL.init(string:)),
             muxedFormats: answer.muxedFormats.compactMap(format(from:)),
             adaptiveFormats: answer.adaptiveFormats.compactMap(format(from:)),
-            captionTracks: answer.captionTracks.compactMap { track in
-                guard let url = URL(string: track.baseUrl) else { return nil }
-                var caption = CoreCaptionTrack(languageCode: track.languageCode, name: track.name,
-                                               baseURL: url, isAutomatic: track.isAutomatic)
-                caption.isTranslatable = track.isTranslatable
-                return caption
-            },
-            captionTranslationLanguages: answer.captionTranslationLanguages
+            captionTracks: captions.tracks
         )
+        info.automaticCaption = captions.automatic
         info.storyboardSpec = answer.storyboardSpec
+        info.loudnessGainDb = answer.loudnessGainDb
         info.userAgent = answer.userAgent
+        info.passedOver = answer.passedOver
         return info
     }
 
@@ -83,7 +162,13 @@ enum SharedEngine {
             qualityLabel: stream.qualityLabel,
             isDefaultAudioTrack: stream.isDefaultAudioTrack
         )
+        format.isStableVolume = stream.isStableVolume
+        format.loudnessGainDb = stream.loudnessGainDb
         format.fps = stream.fps > 0 ? Int(stream.fps) : nil
+        format.audioTrackID = stream.audioTrackId.isEmpty ? nil : stream.audioTrackId
+        format.audioTrackName = stream.audioTrackName.isEmpty ? nil : stream.audioTrackName
+        format.sampleRate = stream.sampleRate > 0 ? Int(stream.sampleRate) : nil
+        format.contentLength = stream.contentLength > 0 ? stream.contentLength : nil
         return format
     }
 
@@ -92,10 +177,15 @@ enum SharedEngine {
         return commentsPage(from: try await FlowYouTube.shared.comments(token: token))
     }
 
-    /// The Shorts feed, or its next stretch. Always the shared engine: FlowCore has no Shorts feed.
-    static func shortsFeed(continuation: String? = nil) async throws -> (shorts: [CoreVideo], continuation: String?) {
-        let page = try await FlowYouTube.shared.shortsFeed(continuation: continuation)
-        return (page.videos.map(video(from:)), page.continuation)
+    static func oldestComments(newestToken: String, reel: Bool = false) async throws -> (comments: [CoreComment], capped: Bool) {
+        let result = try await FlowYouTube.shared.videoCommentsOldest(newestToken: newestToken, reel: reel)
+        let page = SharedCommentPage(comments: result.comments, continuation: nil, totalText: nil, sorts: [])
+        return (commentsPage(from: page).comments, result.capped)
+    }
+
+    static func timedComments(newestToken: String, topToken: String, reel: Bool = false) async throws -> [CoreComment] {
+        let found = try await FlowYouTube.shared.videoCommentsTimed(newestToken: newestToken, topToken: topToken, reel: reel)
+        return commentsPage(from: SharedCommentPage(comments: found, continuation: nil, totalText: nil, sorts: [])).comments
     }
 
     /// A channel's community posts, or the next page. Always the shared engine.
@@ -183,8 +273,8 @@ enum SharedEngine {
 
     private static func commentsPage(from page: SharedCommentPage) -> CoreCommentsPage {
         var result = CoreCommentsPage(
-            comments: page.comments.map { shared in
-                CoreComment(
+            comments: page.comments.map { shared -> CoreComment in
+                var comment = CoreComment(
                     id: shared.id,
                     author: shared.author,
                     authorChannelId: shared.authorChannelId.isEmpty ? nil : shared.authorChannelId,
@@ -195,6 +285,16 @@ enum SharedEngine {
                     replyCount: Int(shared.replyCount),
                     repliesToken: shared.repliesToken
                 )
+                if !shared.imageUrl.isEmpty {
+                    comment.imageURL = URL(string: shared.imageUrl)
+                    comment.imageWidth = Int(shared.imageWidth)
+                    comment.imageHeight = Int(shared.imageHeight)
+                }
+                if shared.timedSeconds >= 0 { comment.timedSeconds = Int(shared.timedSeconds) }
+                if shared.isPinned {
+                    comment.pinnedText = shared.pinnedByText.isEmpty ? "Pinned by creator" : shared.pinnedByText
+                }
+                return comment
             },
             countText: page.totalText,
             continuation: page.continuation
@@ -253,7 +353,7 @@ enum SharedEngine {
     }
 
     static func video(from shared: SharedVideo) -> CoreVideo {
-        CoreVideo(
+        var video = CoreVideo(
             id: shared.id,
             title: shared.title,
             channelName: shared.channelName,
@@ -265,5 +365,7 @@ enum SharedEngine {
             publishedText: shared.uploadDate.isEmpty ? nil : shared.uploadDate,
             isShort: shared.isShort
         )
+        video.isLiveOrUpcoming = shared.isLive || shared.isUpcoming
+        return video
     }
 }

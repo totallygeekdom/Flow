@@ -49,7 +49,7 @@ struct SearchResultsBody: View {
                     }
                     footer
                 }
-                .padding()
+                .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             }
@@ -131,7 +131,7 @@ struct SearchResultsBody: View {
                         ForEach(block) { item in
                             switch item {
                             case .video(let video):
-                                VideoGridCell(video: video, showsNotInterested: true, asRow: isListMode)
+                                VideoGridCell(video: video, asRow: isListMode)
                             case .playlist(let playlist):
                                 NavigationLink(value: playlist) {
                                     PlaylistCard(playlist: playlist, fillsWidth: !isListMode)
@@ -211,7 +211,7 @@ private struct SearchChannelCard: View {
             }
         }
         .padding(14)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
+        .panelSurface()
     }
 
     private var details: String {
@@ -256,7 +256,6 @@ private struct SearchStripView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Divider()
             if let title = strip.kind == .shorts ? "Shorts" : strip.title {
                 Text(title).font(.title3.weight(.semibold))
             }
@@ -265,8 +264,8 @@ private struct SearchStripView: View {
             case .videos: videos
             case .posts: posts
             }
-            Divider()
         }
+        .padding(.vertical, 8)
     }
 
     private var shorts: some View {
@@ -280,6 +279,7 @@ private struct SearchStripView: View {
                 }
             }
         }
+        .pageRow()
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -287,7 +287,7 @@ private struct SearchStripView: View {
     private var videos: some View {
         let collapsed = strip.collapsedCount ?? strip.videos.count
         ForEach(expanded ? strip.videos : Array(strip.videos.prefix(collapsed))) { video in
-            VideoGridCell(video: video, showsNotInterested: true, asRow: isWide)
+            VideoGridCell(video: video, asRow: isWide)
         }
         if strip.videos.count > collapsed {
             Button(expanded ? "Show less" : "Show more", systemImage: expanded ? "chevron.up" : "chevron.down") {
@@ -306,6 +306,7 @@ private struct SearchStripView: View {
                 }
             }
         }
+        .pageRow()
         .fixedSize(horizontal: false, vertical: true)
     }
 }

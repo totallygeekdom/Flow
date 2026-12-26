@@ -2,18 +2,19 @@ import SwiftUI
 import FlowCore
 import FlowShared
 
-/// The page the bell in the toolbar opens.
-struct NotificationsRoute: Hashable {}
-
-/// The toolbar's bell, with the number of unread notifications.
+/// The toolbar's bell, with the number of unread notifications. It opens the list in a popover.
 struct NotificationsButton: View {
     @Environment(AppState.self) private var appState
     @Environment(NotificationsModel.self) private var notifications
+    @Environment(LibraryModel.self) private var library
+    @Environment(DownloadManager.self) private var downloads
+    @Environment(PlayerController.self) private var player
+    @State private var isOpen = false
 
     var body: some View {
         let unread = notifications.unreadCount
         Button {
-            appState.path.append(NotificationsRoute())
+            isOpen.toggle()
         } label: {
             Image(systemName: "bell")
                 .overlay(alignment: .topTrailing) {
@@ -28,12 +29,26 @@ struct NotificationsButton: View {
                 }
         }
         .tooltip("Notifications")
+        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+            NotificationsPanel(close: { isOpen = false })
+                .environment(appState)
+                .environment(notifications)
+                .environment(library)
+                .environment(downloads)
+                .environment(player)
+        }
+        // A clicked macOS notification opens its video, so the list gets out of the way.
+        .onChange(of: notifications.videoToOpen) { _, video in
+            if video != nil { isOpen = false }
+        }
     }
 }
 
 /// Android's notifications list: New, Today, Yesterday, Last 7 days, Earlier, with a channel's
 /// uploads gathered into one row.
-struct NotificationsView: View {
+private struct NotificationsPanel: View {
+    let close: () -> Void
+
     private typealias Item = NotificationsModel.Item
 
     private enum Bucket: Int, CaseIterable {
@@ -58,7 +73,8 @@ struct NotificationsView: View {
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
     @Environment(NotificationsModel.self) private var notifications
-    /// What was unread when the page opened; it stays marked new for the visit.
+    @Environment(DownloadManager.self) private var downloads
+    /// What was unread when the list opened; it stays marked new for the visit.
     @State private var newIds: Set<Int32>?
     @State private var expanded: Set<String> = []
     @State private var removed: [SharedNotification] = []
@@ -66,50 +82,25 @@ struct NotificationsView: View {
     @State private var message: String?
 
     var body: some View {
-        Group {
-            if notifications.items.isEmpty {
+        VStack(spacing: 0) {
+            header
+            Divider()
+            if confirmClear {
+                clearConfirmation
+            } else if notifications.items.isEmpty {
                 ContentUnavailableView {
                     Label("Peace and quiet", systemImage: "bell")
                 } description: {
                     Text("You're all caught up! New updates from your subscriptions will appear here.")
                 } actions: {
-                    SettingsLink { Text("Notification settings") }
+                    settingsLink { Text("Notification settings") }
                 }
+                .frame(maxHeight: .infinity)
             } else {
-                List {
-                    ForEach(Bucket.allCases, id: \.self) { bucket in
-                        let lines = lines(in: bucket)
-                        if !lines.isEmpty {
-                            Section(bucket.title) {
-                                ForEach(lines) { line in
-                                    if line.items.count > 1 {
-                                        group(line, bucket)
-                                    } else if let item = line.items.first {
-                                        row(item, bucket)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                list
             }
         }
-        .navigationTitle("Notifications")
-        .toolbar {
-            SettingsLink { Image(systemName: "gearshape") }
-                .tooltip("Notification settings")
-            if !notifications.items.isEmpty {
-                IconButton("Clear all notifications", systemImage: "trash") { confirmClear = true }
-            }
-        }
-        .confirmationDialog("Clear all notifications?", isPresented: $confirmClear) {
-            Button("Clear all", role: .destructive) {
-                removed = []
-                notifications.clear()
-            }
-        } message: {
-            Text(notifications.items.count == 1 ? "1 notification will be removed." : "\(notifications.items.count) notifications will be removed.")
-        }
+        .frame(width: 440, height: 540)
         .overlay(alignment: .bottom) { banner }
         .task {
             if newIds == nil {
@@ -117,6 +108,83 @@ struct NotificationsView: View {
             }
             await notifications.opened()
         }
+        // A right-click menu can ask for a sheet or a name, which the main window shows.
+        .onChange(of: needsWindow) { _, needed in
+            if needed { close() }
+        }
+    }
+
+    private var needsWindow: Bool {
+        library.detailsVideo != nil || library.collaboratorRequest != nil || library.aiReportVideo != nil
+            || library.noteChannel != nil || library.newGroupChannel != nil || library.nameRequest != nil
+            || downloads.sheetVideo != nil
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            Text("Notifications").font(.headline)
+            Spacer()
+            settingsLink { Image(systemName: "gearshape") }
+                .tooltip("Notification settings")
+            if !notifications.items.isEmpty {
+                IconButton("Clear all notifications", systemImage: "trash") { confirmClear = true }
+            }
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    /// Opens Settings on its Notifications page, as Android's gear does.
+    private func settingsLink<Content: View>(@ViewBuilder label: () -> Content) -> some View {
+        SettingsLink(label: label)
+            .simultaneousGesture(TapGesture().onEnded {
+                UserDefaults.standard.set(SettingsPage.notifications.id, forKey: "settingsPage")
+            })
+    }
+
+    /// Asked inside the popover: a separate dialog can close the popover under it.
+    private var clearConfirmation: some View {
+        VStack(spacing: 12) {
+            Text("Clear all notifications?").font(.headline)
+            Text(notifications.items.count == 1 ? "1 notification will be removed." : "\(notifications.items.count) notifications will be removed.")
+                .foregroundStyle(.secondary)
+            HStack {
+                Button("Cancel", role: .cancel) { confirmClear = false }
+                    .buttonStyle(.glass)
+                    .keyboardShortcut(.cancelAction)
+                Button("Clear all", role: .destructive) {
+                    removed = []
+                    notifications.clear()
+                    confirmClear = false
+                }
+                .buttonStyle(.glassProminent)
+                .tint(.red)
+            }
+            .buttonBorderShape(.capsule)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var list: some View {
+        List {
+            ForEach(Bucket.allCases, id: \.self) { bucket in
+                let lines = lines(in: bucket)
+                if !lines.isEmpty {
+                    Section(bucket.title) {
+                        ForEach(lines) { line in
+                            if line.items.count > 1 {
+                                group(line, bucket)
+                            } else if let item = line.items.first {
+                                row(item, bucket)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .listStyle(.inset)
+        .scrollContentBackground(.hidden)
     }
 
     @ViewBuilder
@@ -190,10 +258,8 @@ struct NotificationsView: View {
             HStack(spacing: 12) {
                 thumbnail(line.items[0].thumbnailURL)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(line.items[0].channelName).font(.headline)
-                    Text("\(line.items.count) new videos · \(time(line.items[0].date, bucket))")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    Text("\(line.items.count) new videos").font(.body.weight(bucket == .new ? .semibold : .regular))
+                    meta(line.items[0], bucket)
                 }
                 Spacer()
                 IconButton("Remove", systemImage: "xmark") { removed = notifications.delete(line.items) }
@@ -204,18 +270,32 @@ struct NotificationsView: View {
         }
     }
 
+    private func meta(_ item: Item, _ bucket: Bucket) -> some View {
+        HStack(spacing: 6) {
+            if bucket == .new {
+                Circle().fill(.tint).frame(width: 7, height: 7).accessibilityLabel("New")
+            }
+            Text("\(item.channelName) · \(time(item.date, bucket))")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
+
     private func row(_ item: Item, _ bucket: Bucket) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Button {
+                close()
                 Task { appState.path.append(await notifications.video(for: item)) }
             } label: {
                 HStack(spacing: 12) {
                     thumbnail(item.thumbnailURL)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(item.title).font(.headline).lineLimit(2)
-                        Text("\(item.channelName) · \(time(item.date, bucket))")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                        VideoTitle(videoId: item.videoId, fallback: item.title)
+                            .font(.body.weight(bucket == .new ? .semibold : .regular))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        meta(item, bucket)
                     }
                     Spacer(minLength: 0)
                 }
@@ -229,10 +309,14 @@ struct NotificationsView: View {
                 .buttonStyle(.borderless)
         }
         .padding(.vertical, 4)
-        .contextMenu {
-            Button("Save to Watch Later") { save(item) }
-            Button("Delete") { removed = notifications.delete([item]) }
-        }
+        .modifier(NotificationMenu(
+            item: item,
+            openChannel: { channel in
+                close()
+                appState.path.append(channel)
+            },
+            delete: { removed = notifications.delete([item]) }
+        ))
         .swipeActions(edge: .trailing) {
             Button("Delete", role: .destructive) { removed = notifications.delete([item]) }
         }
@@ -257,6 +341,29 @@ struct NotificationsView: View {
     private func thumbnail(_ url: URL?) -> some View {
         AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.2) }
             .frame(width: 96, height: 54)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .thumbnailShape(Design.rowThumbnailRadius)
+    }
+}
+
+/// Android's long press: the video's usual actions, with Delete at the end.
+private struct NotificationMenu: ViewModifier {
+    let item: NotificationsModel.Item
+    let openChannel: (CoreChannel) -> Void
+    let delete: () -> Void
+
+    @Environment(NotificationsModel.self) private var notifications
+    /// The feed's copy, which knows the channel and length the notification doesn't.
+    @State private var stored: CoreVideo?
+
+    func body(content: Content) -> some View {
+        content
+            .contextMenu {
+                VideoMenuItems(video: stored ?? CoreVideo(id: item.videoId, title: item.title,
+                                                          channelName: item.channelName, thumbnailURL: item.thumbnailURL)) {
+                    Button("Delete", systemImage: "trash", role: .destructive, action: delete)
+                }
+                .environment(\.openChannel, openChannel)
+            }
+            .task(id: item.videoId) { stored = await notifications.video(for: item) }
     }
 }

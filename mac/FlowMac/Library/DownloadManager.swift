@@ -205,19 +205,81 @@ final class DownloadManager {
 
     func open(_ item: Item) { NSWorkspace.shared.open(URL(fileURLWithPath: item.path)) }
 
-    /// Takes finished downloads out of the list and moves their files to the Trash.
-    func remove(_ ids: Set<String>) {
-        for item in items where ids.contains(item.id) {
+    /// Takes finished downloads out of the list and moves their files to the Trash. Returns Undo,
+    /// which puts both back.
+    @discardableResult
+    func remove(_ ids: Set<String>) -> () -> Void {
+        let gone = items.filter { ids.contains($0.id) }
+        var moved: [(from: URL, to: URL)] = []
+        for item in gone {
             for path in [item.path, item.subtitlePath].compactMap({ $0 }) {
-                try? FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
+                let file = URL(fileURLWithPath: path)
+                var trashed: NSURL?
+                try? FileManager.default.trashItem(at: file, resultingItemURL: &trashed)
+                if let trashed = trashed as URL? { moved.append((file, trashed)) }
             }
         }
         items.removeAll { ids.contains($0.id) }
         // Deleting one video of a downloaded playlist leaves it out from then on.
+        var excluded: [String: Set<String>] = [:]
         for index in collections.indices {
-            collections[index].excluded.formUnion(ids.intersection(collections[index].videoIds))
+            let fresh = ids.intersection(collections[index].videoIds).subtracting(collections[index].excluded)
+            collections[index].excluded.formUnion(fresh)
+            excluded[collections[index].id] = fresh
         }
         save()
+        return { [weak self] in
+            guard let self else { return }
+            for file in moved { try? FileManager.default.moveItem(at: file.to, to: file.from) }
+            items.append(contentsOf: gone.filter { item in !self.items.contains { $0.id == item.id } })
+            items.sort { $0.date > $1.date }
+            for index in collections.indices {
+                collections[index].excluded.subtract(excluded[collections[index].id] ?? [])
+            }
+            save()
+        }
+    }
+
+    // MARK: Earlier downloads
+
+    private(set) var isSearchingFiles = false
+    @ObservationIgnored private var hasScanned = false
+
+    /// The Downloads page looks once a launch, as Android's does.
+    func findEarlierOnce() async -> Int {
+        hasScanned ? 0 : await findEarlier()
+    }
+
+    /// Records the media files in the download folders that aren't listed; how many there were.
+    /// A download whose file had gone missing is pointed at the one found.
+    func findEarlier() async -> Int {
+        guard !isSearchingFiles else { return 0 }
+        isSearchingFiles = true
+        hasScanned = true
+        defer { isSearchingFiles = false }
+        let folders = [DownloadFolder.current, DownloadFolder.standard]
+        let found = await Task.detached { DownloadRecovery.files(in: folders) }.value
+        var recovered = 0
+        for url in found {
+            let known = Set(items.map { URL(fileURLWithPath: $0.path).standardizedFileURL.path })
+            guard !known.contains(url.standardizedFileURL.path),
+                  let item = await DownloadRecovery.item(for: url) else { continue }
+            if let index = items.firstIndex(where: { $0.id == item.id }) {
+                // A second copy of a video that is still there stays unlisted.
+                guard !FileManager.default.fileExists(atPath: items[index].path) else { continue }
+                items[index].path = item.path
+            } else if jobs.contains(where: { $0.id == item.id }) {
+                continue
+            } else {
+                items.append(item)
+            }
+            recovered += 1
+        }
+        if recovered > 0 {
+            items.sort { $0.date > $1.date }
+            save()
+        }
+        return recovered
     }
 
     // MARK: Playlists
@@ -249,9 +311,11 @@ final class DownloadManager {
 
     /// Forgets a downloaded playlist and moves its videos to the Trash, except those another
     /// downloaded playlist also has.
-    func removeCollection(_ id: String) {
+    /// With `deleteFiles` off, only the playlist is forgotten; its videos stay downloaded.
+    func removeCollection(_ id: String, deleteFiles: Bool = true) {
         guard let gone = collection(id) else { return }
         collections.removeAll { $0.id == id }
+        guard deleteFiles else { return save() }
         let kept = Set(collections.flatMap(\.videoIds))
         let ids = Set(gone.videoIds).subtracting(kept)
         ids.forEach(discard)

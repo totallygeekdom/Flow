@@ -12,6 +12,9 @@ interface XmlPullParser {
 
     fun next(): Int
 
+    /** The text of a [TEXT] event. */
+    val text: String
+
     /** The text inside the current element, leaving the parser on its end tag. */
     fun nextText(): String
 
@@ -48,7 +51,8 @@ private class SimpleXmlParser : XmlPullParser {
 
     /** Set after a self-closing tag, whose end tag comes next. */
     private var closing = false
-    private var text = ""
+    override var text = ""
+        private set
 
     override var eventType = XmlPullParser.START_DOCUMENT
         private set

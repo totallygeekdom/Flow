@@ -8,6 +8,10 @@ struct SleepTimerPanel: View {
     @Environment(PlayerController.self) private var controller
     @AppStorage("sleepTimerCloseAppOnExpiry") private var closeApp = false
     @State private var minutes = 30.0
+    /// The number is only a text field once clicked, so the pop-up doesn't open with the keyboard
+    /// in it, where Space would no longer pause.
+    @State private var typingMinutes = false
+    @FocusState private var minutesFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -26,14 +30,36 @@ struct SleepTimerPanel: View {
             } else {
                 HStack {
                     ForEach([10, 15, 30, 45, 60, 90], id: \.self) { preset in
-                        Button("\(preset)") { minutes = Double(preset) }
-                            .tint(Int(minutes) == preset ? .accentColor : nil)
+                        if Int(minutes) == preset {
+                            Button("\(preset)") { minutes = Double(preset) }.buttonStyle(.glassProminent)
+                        } else {
+                            Button("\(preset)") { minutes = Double(preset) }.buttonStyle(.glass)
+                        }
                     }
                 }
                 HStack {
-                    Slider(value: $minutes, in: 5...120, step: 1)
-                    TextField("Custom time", value: $minutes, format: .number.precision(.fractionLength(0)))
-                        .frame(width: 52)
+                    // No `step:`, which would draw a tick for every minute.
+                    Slider(value: Binding(get: { minutes }, set: { minutes = $0.rounded() }), in: 5...120) {
+                        Text("Minutes")
+                    }
+                    .labelsHidden()
+                    Group {
+                        if typingMinutes {
+                            TextField("Custom time", value: $minutes, format: .number.precision(.fractionLength(0)))
+                                .textFieldStyle(.plain)
+                                .multilineTextAlignment(.center)
+                                .focused($minutesFocused)
+                                .onAppear { minutesFocused = true }
+                                .onSubmit { typingMinutes = false }
+                        } else {
+                            Button("\(Int(minutes))") { typingMinutes = true }
+                                .buttonStyle(.plain)
+                                .help("Type a custom time")
+                        }
+                    }
+                    .monospacedDigit()
+                    .frame(width: 52, height: 24)
+                    .background(Color.primary.opacity(0.1), in: .capsule)
                     Text("min")
                 }
                 Toggle("Close app when timer ends", isOn: $closeApp)
@@ -41,7 +67,7 @@ struct SleepTimerPanel: View {
                     Button("Start") {
                         controller.startSleepTimer(minutes: min(max(Int(minutes), 1), 1440), closeApp: closeApp)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     Button("End of video") { controller.startSleepTimerAtEndOfVideo(closeApp: closeApp) }
                 }
             }
@@ -107,7 +133,7 @@ struct AutoplayCountdownView: View {
                 Rectangle().fill(.quaternary)
             }
             .frame(width: 192, height: 108)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .thumbnailShape(Design.rowThumbnailRadius)
             VStack(spacing: 2) {
                 Text(countdown.next.title).font(.callout.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
                 Text(countdown.next.channelName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -116,12 +142,12 @@ struct AutoplayCountdownView: View {
             HStack {
                 Button("Cancel") { controller.cancelCountdown() }
                 Button("Restart") { controller.restartFromCountdown() }
-                Button("Play now") { controller.skipCountdown() }.buttonStyle(.borderedProminent)
+                Button("Play now") { controller.skipCountdown() }.buttonStyle(.glassProminent)
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
         }
         .frame(width: 260)
         .padding(18)
-        .glassBackground(in: RoundedRectangle(cornerRadius: 16))
+        .glassBackground(in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
     }
 }

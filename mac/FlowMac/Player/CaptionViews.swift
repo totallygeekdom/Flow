@@ -169,7 +169,7 @@ struct CaptionLayer: View {
                 let picture = pictureRect(in: geometry.size)
                 // Android sizes captions for a phone; grow them with a bigger picture.
                 let scale = max(1, picture.width / 850)
-                let isFullscreen = appState.isTheaterMode || NSApp.keyWindow?.styleMask.contains(.fullScreen) == true
+                let isFullscreen = appState.isTheaterMode || appState.isVideoFullscreen
                 let padding = isFullscreen ? style.fullscreenPadding : style.bottomPadding
                 let atTop = padding == CaptionStyle.top
                 // Above the controls while they show, and never out of the picture's top.

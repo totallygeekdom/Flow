@@ -12,9 +12,14 @@ struct GoCommands: Commands {
             Button("Back") { appState.completeBack() }
                 .keyboardShortcut("[", modifiers: .command)
                 .disabled(!appState.canGoBack)
+            // A page with a filter of its own (Subscriptions, a playlist) takes ⌘F for that.
+            Button("Search YouTube") { appState.focusSearch() }
+                .keyboardShortcut("f", modifiers: .command)
             Divider()
             ForEach(SidebarItem.allCases) { item in
                 Button(item.title) {
+                    // Search is a field, not a page to switch to.
+                    if item == .search { return appState.focusSearch() }
                     // Choosing the section you're in goes back to its first page; on Home's, it scrolls up or refreshes.
                     if appState.selectedSection == item { appState.reselect(item) }
                     appState.selectedSection = item

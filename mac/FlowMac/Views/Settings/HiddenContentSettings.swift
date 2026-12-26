@@ -4,19 +4,37 @@ import FlowCore
 extension SettingsPage {
     static let hiddenContent = SettingsPage(
         id: "hidden_content", title: "Hidden from you", symbol: "nosign", parent: "taste",
-        settings: [HiddenContentSettings.blocked, HiddenContentSettings.hiddenShorts]
+        settings: [HiddenContentSettings.topics, HiddenContentSettings.blocked, HiddenContentSettings.hiddenShorts,
+                   HiddenContentSettings.allowedAI]
     ) { HiddenContentSettings() }
 }
 
-/// Blocked channels, and channels whose Shorts you asked not to see.
+/// Blocked topics and channels, and channels whose Shorts you asked not to see.
 struct HiddenContentSettings: View {
+    static let topics = SettingInfo("Blocked topics", keywords: ["unblock"])
     static let blocked = SettingInfo("Blocked channels", keywords: ["unblock"])
     static let hiddenShorts = SettingInfo("Shorts hidden from")
 
+    static let allowedAI = SettingInfo("Allowed AI channels", keywords: ["AiSList", "Hide again"])
+
     @Environment(LibraryModel.self) private var library
+    @AppStorage("aiListAllowed") private var aiAllowed = ""
+
+    @State private var blockedTopics: [String] = []
 
     var body: some View {
         Form {
+            if !blockedTopics.isEmpty {
+                Section(Self.topics.title) {
+                    ForEach(blockedTopics, id: \.self) { topic in
+                        LabeledContent(topic) {
+                            Button("Unblock") { unblock(topic) }
+                                .help("Unblock \(topic)")
+                        }
+                    }
+                }
+                .id(Self.topics.title)
+            }
             Section(Self.blocked.title) {
                 if library.data.blockedChannels.isEmpty {
                     Text("No blocked channels. Right-click a video and choose Block Channel.")
@@ -39,6 +57,30 @@ struct HiddenContentSettings: View {
                 }
                 .id(Self.hiddenShorts.title)
             }
+            let allowed = SharedAiList.allowedChannels(aiAllowed)
+            if !allowed.isEmpty {
+                Section(Self.allowedAI.title) {
+                    ForEach(allowed) { channel in
+                        LabeledContent(channel.name) {
+                            Button("Hide Again") { library.aiList.disallow(channel.id) }
+                                .help("Hide \(channel.name) again")
+                        }
+                    }
+                }
+                .id(Self.allowedAI.title)
+            }
+        }
+        .task { await reload() }
+    }
+
+    private func reload() async {
+        blockedTopics = (try? await SharedRecommendations.topicPreferences().blocked) ?? []
+    }
+
+    private func unblock(_ topic: String) {
+        Task {
+            try? await SharedRecommendations.setTopicBlocked(topic, blocked: false)
+            await reload()
         }
     }
 }

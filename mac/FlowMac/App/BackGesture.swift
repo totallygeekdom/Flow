@@ -38,10 +38,10 @@ struct BackGesture: ViewModifier {
         guard box.monitor == nil else { return }
         let engine = box.engine
         let appState = appState
-        engine.canGoBack = { appState.canGoBack }
-        engine.isTheaterMode = { appState.isTheaterMode }
+        engine.canGoBack = { appState.canGoBack && !appState.isFinishingBack }
+        engine.isTheaterMode = { appState.isTheaterMode || appState.isVideoFullscreen }
         engine.pageWidth = { Double(appState.pageWidth) }
-        engine.setOffset = { appState.swipeOffset = CGFloat($0) }
+        engine.setOffset = { appState.dragPage(to: CGFloat($0)) }
         engine.complete = { appState.completeBack() }
         engine.cancel = { appState.cancelBack() }
         engine.leaveTheaterMode = { appState.goBack() }
@@ -75,7 +75,6 @@ struct BackGesture: ViewModifier {
             // Three-finger "swipe between pages", if the user set that.
             return back(event)
         case .scrollWheel:
-            appState.pageWidth = event.window?.contentView?.bounds.width ?? appState.pageWidth
             // With natural scrolling the delta follows the fingers; otherwise it's flipped.
             let dx = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
             let sample = ScrollSample(
@@ -92,8 +91,7 @@ struct BackGesture: ViewModifier {
     }
 
     private func back(_ event: NSEvent) -> Bool {
-        guard appState.canGoBack || appState.isTheaterMode else { return false }
-        appState.pageWidth = event.window?.contentView?.bounds.width ?? appState.pageWidth
+        guard appState.canGoBack || appState.isTheaterMode || appState.isVideoFullscreen else { return false }
         appState.completeBack()
         return true
     }
@@ -111,12 +109,14 @@ struct BackGesture: ViewModifier {
     /// True when the pointer is over a row that scrolls sideways and isn't at its start yet,
     /// so the swipe belongs to that row (like Safari).
     private static func isOverSidewaysScrollView(_ event: NSEvent) -> Bool {
-        guard let root = event.window?.contentView,
-              var view = root.hitTest(root.convert(event.locationInWindow, from: nil)) else { return false }
+        // `hitTest` wants the point in the *superview's* coordinates. SwiftUI's views count
+        // from the top, so converting into `root` itself looked at the mirrored height.
+        guard let root = event.window?.contentView, let frame = root.superview,
+              var view = root.hitTest(frame.convert(event.locationInWindow, from: nil)) else { return false }
         while true {
             if let scroll = view as? NSScrollView, let document = scroll.documentView,
                document.frame.width > scroll.contentView.bounds.width + 1 {
-                return scroll.contentView.bounds.origin.x > 1
+                return scroll.contentView.bounds.origin.x + scroll.contentInsets.left > 1
             }
             guard let parent = view.superview else { return false }
             view = parent

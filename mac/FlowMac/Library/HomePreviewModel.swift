@@ -144,14 +144,9 @@ final class HomePreviewModel {
         // translation. They start on only when your language matched.
         let preferred = UserDefaults.standard.string(forKey: "preferredSubtitleLanguage") ?? "none"
         let system = Locale.current.language.languageCode?.identifier ?? "en"
-        var tracks = CaptionParser.ordered(info.captionTracks, preferredLanguage: preferred != "none" ? preferred : system)
-        if let translated = CaptionParser.translation(
-            of: info.captionTracks, offered: info.captionTranslationLanguages, into: preferred
-        ) {
-            tracks.append(translated)
-        }
-        let match = CaptionParser.bestMatch(in: tracks, language: preferred)
-        captionTrack = match ?? CaptionParser.bestMatch(in: tracks, language: system) ?? tracks.first { !$0.isTranslated }
+        let tracks = info.captionTracks
+        let match = SharedCaptions.bestMatch(in: tracks, language: preferred)
+        captionTrack = match ?? SharedCaptions.bestMatch(in: tracks, language: system) ?? tracks.first { !$0.isTranslated }
         hasCaptions = captionTrack != nil
         captionsOn = hasCaptions && (captionsChoice ?? (match != nil))
         if captionsOn { loadCaptions() }
@@ -161,8 +156,8 @@ final class HomePreviewModel {
         guard cues.isEmpty, captionTask == nil, let track = captionTrack else { return }
         captionTask = Task {
             // A caption that fails to load must not stop the video.
-            guard let (data, _) = try? await URLSession.shared.data(from: track.jsonURL), !Task.isCancelled else { return }
-            cues = CaptionParser.cues(from: data, automatic: track.isAutomatic)
+            guard let loaded = await SharedCaptions.cues(of: track), !Task.isCancelled else { return }
+            cues = loaded
         }
     }
 

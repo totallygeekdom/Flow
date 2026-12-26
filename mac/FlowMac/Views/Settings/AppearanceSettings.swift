@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import FlowCore
 
 extension SettingsPage {
@@ -6,34 +7,68 @@ extension SettingsPage {
         id: "appearance", title: "Appearance", symbol: "paintpalette",
         settings: [
             AppearanceSettings.playerAppearance, AppearanceSettings.homeViewMode, AppearanceSettings.cardsPerRow,
-            AppearanceSettings.cardActions, AppearanceSettings.cardMarkWatched,
+            AppearanceSettings.cardActions, AppearanceSettings.cardMarkWatched, AppearanceSettings.theme,
+            AppearanceSettings.watchProgress, AppearanceSettings.dateTime, AppearanceSettings.palette, AppearanceSettings.libraryPreviews,
+            AppearanceSettings.playlistCards, AppearanceSettings.notificationsButton,
         ]
     ) { AppearanceSettings() }
 }
 
 struct AppearanceSettings: View {
     static let playerAppearance = SettingInfo("Player Appearance", "Seek bar, ambient mode and mini player")
+    static let theme = SettingInfo("Theme", "Light, dark, or the same as your Mac", keywords: ["dark mode", "follow system"])
+    static let watchProgress = SettingInfo("Show watch progress", "A bar on thumbnails for videos you've started")
+    static let dateTime = SettingInfo("Date & Time Display", "Relative or exact upload dates")
+    static let palette = SettingInfo("Palettes", "The accent colour of one of Flow's themes", keywords: ["theme", "colour", "color"])
+    static let libraryPreviews = SettingInfo("Library previews", "Show a row of items under each Library section")
+    static let playlistCards = SettingInfo("Playlist cards", "Show compact playlists as cards")
+    static let notificationsButton = SettingInfo("Notifications button", "Show the bell in the top bar",
+                                                 keywords: ["notifications", "bell", "inbox", "top bar", "hide"])
     static let homeViewMode = SettingInfo("Home Display Mode", "Grid or list on Home")
     static let cardsPerRow = SettingInfo("Cards per row", "Auto fits the window. Pick a number to fix it.",
                                          keywords: ["columns", "grid", "layout"])
     static let cardActions = SettingInfo("Video card like & dislike buttons", "Like and dislike buttons on cards to tune your feed")
     static let cardMarkWatched = SettingInfo("Video card mark as watched button", "An eye button on cards to mark videos as watched")
 
+    @AppStorage("appThemeMode") private var themeMode = "SYSTEM"
+    @AppStorage("appPalette") private var palette = "SYSTEM"
+    @AppStorage("showWatchProgress") private var showWatchProgress = true
     @AppStorage("homeViewMode") private var viewMode = "GRID"
     @AppStorage("homeFeedColumns") private var feedColumns = FeedColumns.auto.rawValue
     @AppStorage("videoCardActionsEnabled") private var cardActions = false
     @AppStorage("videoCardMarkWatchedEnabled") private var cardMarkWatched = false
+    @AppStorage("libraryShelfPreviews") private var libraryPreviews = true
+    @AppStorage("playlistCompactCards") private var playlistCards = false
+    @AppStorage("showNotificationsInTopBar") private var notificationsButton = true
 
     var body: some View {
         Form {
             Section {
                 SettingLink(Self.playerAppearance, page: SettingsPage.playerAppearance.id)
             }
+            Section("Theme") {
+                SettingPicker(Self.theme, selection: $themeMode) {
+                    Text("Follow system").tag("SYSTEM")
+                    Text("Light").tag("LIGHT")
+                    Text("Dark").tag("DARK")
+                }
+                .onChange(of: themeMode) { AppTheme.apply() }
+                SettingPicker(Self.palette, selection: $palette) {
+                    Text("System accent colour").tag("SYSTEM")
+                    ForEach(ThemePalette.all) { Text($0.name).tag($0.id) }
+                }
+            }
+            Section {
+                SettingLink(Self.dateTime, page: SettingsPage.dateTime.id)
+            }
             Section("Layout") {
                 SettingPicker(Self.homeViewMode, selection: $viewMode) {
                     Text("Grid").tag("GRID")
                     Text("List").tag("LIST")
                 }
+                SettingToggle(Self.libraryPreviews, isOn: $libraryPreviews)
+                SettingToggle(Self.playlistCards, isOn: $playlistCards)
+                SettingToggle(Self.notificationsButton, isOn: $notificationsButton)
                 SettingPicker(Self.cardsPerRow, selection: $feedColumns) {
                     ForEach(FeedColumns.allCases, id: \.rawValue) { columns in
                         Text(columns.fixedCount.map(String.init) ?? "Auto").tag(columns.rawValue)
@@ -43,7 +78,20 @@ struct AppearanceSettings: View {
             Section("Video cards") {
                 SettingToggle(Self.cardActions, isOn: $cardActions)
                 SettingToggle(Self.cardMarkWatched, isOn: $cardMarkWatched)
+                SettingToggle(Self.watchProgress, isOn: $showWatchProgress)
             }
+        }
+    }
+}
+
+/// Settings' light or dark choice, for every window. The palette tints the window (see ThemePalettes).
+@MainActor
+enum AppTheme {
+    static func apply() {
+        NSApp.appearance = switch UserDefaults.standard.string(forKey: "appThemeMode") {
+        case "LIGHT": NSAppearance(named: .aqua)
+        case "DARK": NSAppearance(named: .darkAqua)
+        default: nil
         }
     }
 }

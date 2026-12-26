@@ -13,6 +13,16 @@ public struct StreamFormat: Sendable, Hashable {
     public let isDefaultAudioTrack: Bool
     /// Frames per second, for video.
     public var fps: Int?
+    /// Set on dubbed videos, which carry one audio stream per language.
+    public var audioTrackID: String?
+    public var audioTrackName: String?
+    /// The range-compressed ("Stable volume") copy of an audio track.
+    public var isStableVolume = false
+    /// How far YouTube's loudness data says to turn this audio down, in dB (0 or less).
+    public var loudnessGainDb = 0.0
+    /// Samples a second and the file's size in bytes, when YouTube says.
+    public var sampleRate: Int?
+    public var contentLength: Int64?
 
     public init(itag: Int, url: URL, mimeType: String, bitrate: Int, width: Int?, height: Int?,
                 qualityLabel: String?, isDefaultAudioTrack: Bool) {
@@ -24,6 +34,14 @@ public struct StreamFormat: Sendable, Hashable {
         self.height = height
         self.qualityLabel = qualityLabel
         self.isDefaultAudioTrack = isDefaultAudioTrack
+    }
+
+    /// The number in "1080p", as in the shared engine's FlowHls: the short side of the picture,
+    /// or what a wide picture's length stands for.
+    public var qualityClass: Int? {
+        guard let height else { return nil }
+        guard let width else { return height }
+        return max(min(width, height), Int((Double(max(width, height)) * 9 / 16).rounded()))
     }
 
     public var isVideo: Bool { mimeType.hasPrefix("video/") }
@@ -48,6 +66,12 @@ public enum PlaybackSource: Sendable, Equatable {
     case muxed(StreamFormat)
 }
 
+public struct AudioTrackChoice: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+    public var isDefault: Bool
+}
+
 /// The parts of a player response the app uses.
 public struct PlayerInfo: Sendable {
     public var video: Video
@@ -58,15 +82,22 @@ public struct PlayerInfo: Sendable {
     public var adaptiveFormats: [StreamFormat]
     /// Subtitle tracks, when the video has any and the response lists them.
     public var captionTracks: [CaptionTrack] = []
-    public var captionTranslationLanguages: [String] = []
+    /// The track Android turns on by itself for this video.
+    public var automaticCaption: URL?
     /// The stream URLs have to be fetched with the user agent of the client that was given them.
     public var userAgent = ""
     /// YouTube's description of the preview pictures shown while seeking.
     public var storyboardSpec: String?
+    /// Why YouTube clients asked earlier weren't used, for the log; empty when the first one did.
+    public var passedOver = ""
+    /// The HLS master playlist's text, once fetched: what the stream really offers.
+    public var hlsMaster: String?
+    /// The video's own loudness gain in dB, for streams that carry their sound inside (HLS).
+    public var loudnessGainDb = 0.0
 
     public init(video: Video, description: String, isLive: Bool, hlsManifestURL: URL?,
                 muxedFormats: [StreamFormat], adaptiveFormats: [StreamFormat],
-                captionTracks: [CaptionTrack] = [], captionTranslationLanguages: [String] = []) {
+                captionTracks: [CaptionTrack] = []) {
         self.video = video
         self.description = description
         self.isLive = isLive
@@ -74,25 +105,60 @@ public struct PlayerInfo: Sendable {
         self.muxedFormats = muxedFormats
         self.adaptiveFormats = adaptiveFormats
         self.captionTracks = captionTracks
-        self.captionTranslationLanguages = captionTranslationLanguages
     }
 
     /// Chooses what to play, preferring HLS, then the best separate streams
     /// at or below `maxHeight`, then a muxed file.
-    public func bestSource(maxHeight: Int = 1080) -> PlaybackSource? {
+    public func bestSource(maxHeight: Int = 1080, audioTrack: String? = nil, stableVolume: Bool = false) -> PlaybackSource? {
         if let hlsManifestURL { return .hls(hlsManifestURL) }
 
         let videos = adaptiveFormats.filter { $0.isVideo && $0.isAVFoundationCompatible }
         let audios = adaptiveFormats.filter { $0.isAudio && $0.isAVFoundationCompatible }
-        let fitting = videos.filter { ($0.height ?? 0) <= maxHeight }
+        let fitting = videos.filter { ($0.qualityClass ?? 0) <= maxHeight }
         let bestVideo = (fitting.isEmpty ? videos : fitting).max {
             (($0.height ?? 0), $0.bitrate) < (($1.height ?? 0), $1.bitrate)
         }
-        let defaultAudios = audios.filter(\.isDefaultAudioTrack)
-        let bestAudio = (defaultAudios.isEmpty ? audios : defaultAudios).max { $0.bitrate < $1.bitrate }
+        let chosen = audios.filter { audioTrack != nil && $0.audioTrackID == audioTrack }
+        let preferred = chosen.isEmpty ? audios.filter(\.isDefaultAudioTrack) : chosen
+        let tracks = preferred.isEmpty ? audios : preferred
+        // "Stable volume" takes the compressed copy when the track has one.
+        let wanted = tracks.filter { $0.isStableVolume == stableVolume }
+        let bestAudio = (wanted.isEmpty ? tracks : wanted).max { $0.bitrate < $1.bitrate }
         if let bestVideo, let bestAudio { return .separate(video: bestVideo, audio: bestAudio) }
 
         return bestMuxed.map(PlaybackSource.muxed)
+    }
+
+    /// The pictures to try, best first, when `picture` won't play: one for each quality under it.
+    public func lowerPictures(than picture: StreamFormat) -> [StreamFormat] {
+        let lower = adaptiveFormats.filter {
+            $0.isVideo && $0.isAVFoundationCompatible && ($0.qualityClass ?? 0) < (picture.qualityClass ?? 0)
+        }
+        return Dictionary(grouping: lower) { $0.qualityClass ?? 0 }
+            .sorted { $0.key > $1.key }
+            .compactMap { $0.value.max { $0.bitrate < $1.bitrate } }
+    }
+
+    /// The dub to start with for Android's "Preferred audio language" (a code such as "de", or
+    /// "original"); nil leaves the video's own.
+    public func preferredAudioTrack(language: String) -> String? {
+        guard language != "original", !language.isEmpty else { return nil }
+        return audioTracks.first { $0.id.hasPrefix("\(language).") || $0.id.hasPrefix("\(language)-") }?.id
+    }
+
+    /// The languages a dubbed video can be heard in, the original first. Empty when there's only
+    /// one, or when the stream can't be switched (HLS and single files).
+    public var audioTracks: [AudioTrackChoice] {
+        guard hlsManifestURL == nil else { return [] }
+        var seen = Set<String>()
+        let found = adaptiveFormats
+            .filter { $0.isAudio && $0.isAVFoundationCompatible }
+            .sorted { $0.isDefaultAudioTrack && !$1.isDefaultAudioTrack }
+            .compactMap { format -> AudioTrackChoice? in
+                guard let id = format.audioTrackID, seen.insert(id).inserted else { return nil }
+                return AudioTrackChoice(id: id, name: format.audioTrackName ?? id, isDefault: format.isDefaultAudioTrack)
+            }
+        return found.count > 1 ? found : []
     }
 
     /// The highest quality single file with both video and audio.

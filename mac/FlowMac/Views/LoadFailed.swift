@@ -12,7 +12,7 @@ struct LoadFailed: View {
         } description: {
             Text(message)
         } actions: {
-            Button("Try Again", action: retry).clickable()
+            Button("Try Again", action: retry).emptyStateButton()
         }
     }
 }

@@ -27,14 +27,11 @@ struct SearchFilterBar: View {
     }
 
     private func chip(_ label: String, on: Bool, _ edit: @escaping (inout QueryFilter) -> Void) -> some View {
-        Toggle(label, isOn: Binding(get: { on }, set: { _ in
+        FlowChip(label, isSelected: on) {
             var new = filter
             edit(&new)
             change(new)
-        }))
-        .toggleStyle(.button)
-        .buttonBorderShape(.capsule)
-        .clickable()
+        }
     }
 }
 

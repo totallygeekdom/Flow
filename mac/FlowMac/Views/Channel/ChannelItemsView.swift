@@ -88,7 +88,7 @@ struct ChannelHomeShelves: View {
 
     var body: some View {
         if shelves.isEmpty {
-            Text("Nothing here yet.").foregroundStyle(.secondary).padding(40).frame(maxWidth: .infinity)
+            ContentUnavailableView("Nothing here yet.", systemImage: "rectangle.stack")
         } else {
             LazyVStack(alignment: .leading, spacing: 24) {
                 ForEach(shelves) { shelf in
@@ -103,7 +103,7 @@ struct ChannelHomeShelves: View {
                     }
                 }
             }
-            .padding()
+            .padding(16)
         }
     }
 
@@ -145,6 +145,7 @@ struct ChannelHomeShelves: View {
                     }
                 }
             }
+            .pageRow()
         }
     }
 
