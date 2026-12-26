@@ -1,11 +1,12 @@
-// A finished video: what a second picture of its player, like the one that travels to the mini
-// player, has to show. Runs in an invisible window, with a short clip it makes itself.
-// Run from mac/ with `sh scripts/ended-check/run.sh`.
+// The picture that travels between the video's page and the mini player: for a paused, playing and
+// finished video, from a file and streamed, whether the frame on screen can be had (the app's own
+// FrameGrab.swift) and how soon a second layer on the player has one of its own. Runs in an
+// invisible window. Run from mac/ with `sh scripts/ended-check/run.sh`.
 
 import AppKit
 import AVFoundation
 
-/// Writes a one-second white clip, long enough to play to its end.
+/// Writes a three-second white clip.
 func makeClip() async throws -> URL {
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
     let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
@@ -19,7 +20,7 @@ func makeClip() async throws -> URL {
     writer.add(input)
     writer.startWriting()
     writer.startSession(atSourceTime: .zero)
-    for frame in 0..<30 {
+    for frame in 0..<90 {
         while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
         var buffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(nil, adaptor.pixelBufferPool!, &buffer)
@@ -43,28 +44,67 @@ func makeClip() async throws -> URL {
     return layer
 }
 
+@MainActor func pause(_ seconds: Double) async {
+    try? await Task.sleep(for: .seconds(seconds))
+}
+
+@MainActor var failures = 0
+
+@MainActor func run(_ name: String, _ url: URL, _ state: String, in window: NSWindow) async {
+    let player = AVPlayer(url: url)
+    player.isMuted = true
+    let page = surface(player, in: window)
+    for _ in 0..<100 where player.currentItem?.status != .readyToPlay { await pause(0.1) }
+    player.play()
+    await pause(1)
+    switch state {
+    case "paused":
+        player.pause()
+        await pause(3)
+    case "finished":
+        if let length = player.currentItem?.duration.seconds, length.isFinite, length > 5 {
+            await player.seek(to: CMTime(seconds: length - 2, preferredTimescale: 600))
+        }
+        await pause(5)
+    default:
+        break
+    }
+    let still = page.displayedFrame()
+    let second = surface(player, in: window)
+    var waited = 0
+    while !second.isReadyForDisplay, waited < 2000 {
+        await pause(0.016)
+        waited += 16
+    }
+    let own = second.isReadyForDisplay ? "after \(waited) ms" : "never (2 s)"
+    let size = still.map { "\($0.width)x\($0.height)" } ?? "none"
+    // Something has to be there to draw: the frame on screen, or soon one of its own.
+    let drawable = still != nil || (second.isReadyForDisplay && waited <= 240)
+    if !drawable { failures += 1 }
+    print("\(drawable ? "ok  " : "FAIL") \(name), \(state): frame on screen \(size), second layer's own \(own), "
+          + "at \(Int(player.currentTime().seconds))s, rate \(player.rate)")
+    player.pause()
+    window.contentView?.subviews.forEach { $0.removeFromSuperview() }
+}
+
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 Task { @MainActor in
     let clip = try await makeClip()
+    // Apple's public sample stream.
+    let stream = URL(string: "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8")!
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 180),
                           styleMask: [.titled], backing: .buffered, defer: false)
     window.alphaValue = 0
     window.ignoresMouseEvents = true
     window.orderFrontRegardless()
-    let player = AVPlayer(url: clip)
-    player.isMuted = true
-    let page = surface(player, in: window)
-    player.play()
-    try await Task.sleep(for: .seconds(3))
-    print("finished: \(player.timeControlStatus == .paused), at \(player.currentTime().seconds)s")
-    print("page's picture ready: \(page.isReadyForDisplay)")
-    let second = surface(player, in: window)
-    try await Task.sleep(for: .milliseconds(240))
-    print("second picture ready within 240 ms: \(second.isReadyForDisplay)")
-    try await Task.sleep(for: .seconds(2))
-    print("second picture ready after 2 s more: \(second.isReadyForDisplay)")
+    for (name, url) in [("file", clip), ("streamed", stream)] {
+        for state in ["paused", "playing", "finished"] {
+            await run(name, url, state, in: window)
+        }
+    }
     try? FileManager.default.removeItem(at: clip)
-    exit(0)
+    print(failures == 0 ? "all passed" : "\(failures) FAILED")
+    exit(failures == 0 ? 0 : 1)
 }
 app.run()

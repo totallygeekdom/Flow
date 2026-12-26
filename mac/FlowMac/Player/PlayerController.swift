@@ -283,6 +283,8 @@ final class PlayerController {
     static let qualityOptions = [2160, 1440, 1080, 720, 480, 360]
 
     /// The video pages' own pictures, for the shrink into the mini player.
+    /// Every picture of the player but the moving one, to take the frame on screen from.
+    @ObservationIgnored let surfaces = NSHashTable<PlayerLayerView>.weakObjects()
     @ObservationIgnored let pageSurfaces = NSHashTable<PlayerLayerView>.weakObjects()
     /// Set by `PlayerSurface` once the video layer exists.
     @ObservationIgnored var pictureInPicture: AVPictureInPictureController? {

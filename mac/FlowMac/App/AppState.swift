@@ -150,6 +150,11 @@ final class AppState {
     private(set) var hidesMiniPlayer = false
     /// The moving picture has its first frame.
     private(set) var isCopyReady = false
+    /// The frame that was on screen when the move began, under the moving picture until (if ever)
+    /// that has one of its own.
+    private(set) var collapseStill: CGImage?
+    /// Set by `CollapseAnchor`.
+    @ObservationIgnored var frameOnScreen: (() -> CGImage?)?
     /// The video's page is on its way out, so its Back button goes.
     private(set) var isLeavingVideo = false
     /// On the way from the mini player to the page.
@@ -187,8 +192,15 @@ final class AppState {
         }
         collapseFrom = frame
         hidesMiniPlayer = true
+        takeStill()
         // A drag doesn't wait for the picture itself, so the time limit on it is started here.
         Task { @MainActor in await waitForCopy() }
+    }
+
+    /// With the frame in hand the picture can move at once, instead of after its own first one.
+    private func takeStill() {
+        collapseStill = frameOnScreen?()
+        if collapseStill != nil { copyBecameReady() }
     }
 
     /// The moving picture can be seen now.
@@ -298,6 +310,9 @@ final class AppState {
         isExpanding = true
         collapseProgress = 1
         collapseFrom = .zero
+        takeStill()
+        // The picture is already in its place, so the mini player goes in the same moment.
+        if collapseStill != nil { hidesMiniPlayer = true }
         Task { @MainActor in await grow(into: video) }
     }
 
@@ -310,14 +325,19 @@ final class AppState {
         var found: CGRect?
         for _ in 0..<40 {
             try? await Task.sleep(for: .milliseconds(16))
+            // One picture on screen: the page's own waits for the moving one to arrive.
+            setPageVideoHidden?(true)
             let frame = videoToCollapse?(true)?.offsetBy(dx: 0, dy: -Self.pageDrop * collapseProgress)
             if let frame, frame == found { break }
             found = frame
         }
         if let found {
             collapseFrom = found
+            setPageVideoHidden?(true)
             await animate(Self.growing) { collapseProgress = 0 }
         }
+        // The page's picture comes back under the moving one, which then fades off it.
+        setPageVideoHidden?(false)
         await animate(.easeOut(duration: 0.2)) {
             collapseProgress = 0
             copyOpacity = 0
@@ -343,6 +363,7 @@ final class AppState {
         swipeOffset = 0
         isSliding = false
         collapseFrom = nil
+        collapseStill = nil
         collapseProgress = 0
         copyOpacity = 1
         hidesMiniPlayer = false

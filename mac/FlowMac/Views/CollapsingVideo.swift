@@ -21,9 +21,15 @@ struct CollapsingVideo: View {
                 let ready = appState.isCopyReady || appState.isExpanding
                 let t = ready ? appState.collapseProgress : 0
                 ZStack {
-                    PlayerSurface(playerController: controller, ownsPictureInPicture: false,
-                                  clearBackground: !appState.isCopyReady,
-                                  onReady: { appState.copyBecameReady() })
+                    ZStack {
+                        if let still = appState.collapseStill {
+                            Color.black
+                            Image(decorative: still, scale: 1).resizable().scaledToFit()
+                        }
+                        PlayerSurface(playerController: controller, ownsPictureInPicture: false,
+                                      clearBackground: appState.collapseStill != nil || !appState.isCopyReady,
+                                      onReady: { appState.copyBecameReady() })
+                    }
                         .frame(width: from.width + (to.width - from.width) * t,
                                height: from.height + (to.height - from.height) * t)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -67,6 +73,12 @@ struct CollapseAnchor: NSViewRepresentable {
             } else {
                 controller?.pageSurfaces.allObjects.forEach { $0.playerLayer.opacity = 1 }
             }
+        }
+        appState.frameOnScreen = { [weak space, weak controller] in
+            controller?.surfaces.allObjects.lazy
+                .filter { $0.window != nil && $0.window === space?.window && !$0.bounds.isEmpty }
+                .compactMap { $0.playerLayer.displayedFrame() }
+                .first
         }
         appState.videoToCollapse = { [weak space, weak controller] quietly in
             // Only a video that will be in the mini player afterwards: loaded, with its
