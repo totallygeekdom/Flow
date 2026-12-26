@@ -12,8 +12,8 @@ struct ContentView: View {
     @Environment(DownloadManager.self) private var downloads
     @Environment(NotificationsModel.self) private var notifications
     @State private var playlistName = ""
-    /// A trial of `PageStack`, off unless set by hand.
-    @AppStorage("keepPagesAlive") private var keepsPagesAlive = false
+    /// The detail column's size, for what floats over it.
+    @State private var detailSize = CGSize.zero
     /// Settings > Appearance > Notifications button (Android's default: on).
     @AppStorage("showNotificationsInTopBar") private var showsBell = true
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
@@ -58,15 +58,8 @@ struct ContentView: View {
         } detail: {
             // Each section gets its own navigation stack, so clicking a video
             // pushes the video page and the back button returns to the list.
-            Group {
-                // Only Library so far: it's the one first page that puts its title away.
-                if keepsPagesAlive && appState.selectedSection == .library {
-                    PageStack(navigation: appState, destinations: MainDestinations()) { sectionPage }
-                } else {
-                    NavigationStack(path: $appState.path) {
-                        sectionPage.modifier(MainDestinations())
-                    }
-                }
+            NavigationStack(path: $appState.path) {
+                sectionPage.modifier(MainDestinations())
             }
             // Pages with little on them (empty or loading) must still fill the window, or the
             // stack shrinks to fit them and takes the mini player along.
@@ -74,13 +67,17 @@ struct ContentView: View {
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)
             .onChange(of: appState.selectedSection) { appState.path = NavigationPath() }
-            .overlay {
-                MiniPlayer()
-            }
-            // A video page's picture on its way to the mini player, and where it starts from.
-            .background { CollapseAnchor() }
-            .overlay { CollapsingVideo() }
-            .overlay { PlayerNoticeBanner() }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { detailSize = $0 }
+        }
+        .overDetail(detailSize) {
+            // A clear base, so these stay in place while the mini player shows nothing.
+            Color.clear
+                .allowsHitTesting(false)
+                // A video page's picture on its way to the mini player, and where it starts from.
+                .background { CollapseAnchor() }
+                .overlay { MiniPlayer() }
+                .overlay { CollapsingVideo() }
+                .overlay { PlayerNoticeBanner() }
         }
         .onChange(of: appState.searchFocusRequest) { sidebarVisibility = .all }
         // Autoplay: swap the finished video's page for the next one, so Back
@@ -175,12 +172,10 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The spacer gives the bell its own capsule of glass, apart from the page's buttons.
-        .pageChrome { page in
-            page.toolbar {
-                if showsBell {
-                    ToolbarSpacer(.fixed)
-                    ToolbarItem { NotificationsButton() }
-                }
+        .toolbar {
+            if showsBell {
+                ToolbarSpacer(.fixed)
+                ToolbarItem { NotificationsButton() }
             }
         }
     }

@@ -1,6 +1,6 @@
 // Is the mini player drawn over an opened page? Tries several ways of laying it over the stack,
 // in an invisible window, without taking the screen. Run from mac/ with
-// `sh scripts/pagestack-check/run.sh`.
+// `sh scripts/overlay-check/run.sh`.
 //
 // Yellow is the stand-in for the mini player. For each step it says whether a click there would
 // reach it ("on top") and what colour is drawn there.
@@ -14,6 +14,7 @@ enum Layout: String, CaseIterable {
     case grouped   // the stack made into one group, then overlaid
     case split     // over the whole split view
     case pages     // on every page itself
+    case app       // the app's own `overDetail`
 }
 
 final class YellowView: NSView {}
@@ -27,6 +28,16 @@ struct Yellow: NSViewRepresentable {
     }
 
     func updateNSView(_ view: YellowView, context: Context) {}
+}
+
+/// Lies over the pages and lets clicks through, as the app's `CollapseAnchor` does.
+struct Anchor: NSViewRepresentable {
+    final class Space: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> Space { Space() }
+    func updateNSView(_ view: Space, context: Context) {}
 }
 
 struct Player: View {
@@ -54,8 +65,13 @@ struct Page: View {
                 }
                 .listStyle(.plain)
                 .background(Color.green)
+            } else if number == 0 {
+                NavigationLink(value: 1) {
+                    Color.red.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             } else {
-                (number == 0 ? Color.red : Color.green).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Color.green.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .overlay { if layout == .pages { Player() } }
@@ -65,6 +81,7 @@ struct Page: View {
 struct Harness: View {
     @Bindable var state: State_
     let layout: Layout
+    @State private var detailSize = CGSize.zero
 
     private var stack: some View {
         NavigationStack(path: $state.path) {
@@ -84,9 +101,16 @@ struct Harness: View {
             case .zstack: ZStack { stack.zIndex(0); Player().zIndex(1) }
             case .grouped: stack.compositingGroup().overlay { Player() }
             case .split, .pages: stack
+            case .app: stack.onGeometryChange(for: CGSize.self) { $0.size } action: { detailSize = $0 }
             }
         }
-        split.overlay { if layout == .split { Player() } }
+        if layout == .app {
+            split.overDetail(detailSize) {
+                Color.clear.allowsHitTesting(false).background { Anchor() }.overlay { Player() }
+            }
+        } else {
+            split.overlay { if layout == .split { Player() } }
+        }
     }
 }
 
@@ -125,11 +149,24 @@ struct Harness: View {
         let picture = CGPoint(x: size.width - 96, y: size.height - 61)
         let click = NSPoint(x: size.width - 96, y: host.isFlipped ? size.height - 61 : 61)
         let hit = host.hitTest(host.superview.map { host.convert(click, to: $0) } ?? click)
-        print("\(layout.rawValue): \(step): on top \(hit is YellowView), drawn \(colour(host, picture))"
+        // Elsewhere a click must still reach the page.
+        let middle = host.hitTest(NSPoint(x: size.width / 2, y: size.height / 2))
+        print("\(layout.rawValue): \(step): middle click blocked \(middle is YellowView), on top \(hit is YellowView), drawn \(colour(host, picture))"
               + " (hit \(hit.map { String(describing: type(of: $0)) } ?? "nothing"))")
     }
 
     report("first page")
+    // A real click in the middle of the first page must still open its link.
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        if let event = NSEvent.mouseEvent(
+            with: type, location: NSPoint(x: 450, y: 300), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { window.sendEvent(event) }
+    }
+    await pause()
+    report("after a click in the middle, path \(state.path)")
+    state.path = []
+    await pause()
     for number in [1, 4] {
         state.path = [number]
         await pause()
