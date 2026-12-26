@@ -1,6 +1,5 @@
 import SwiftUI
 import FlowCore
-import FlowShared
 
 /// A video's comments, loaded a page at a time.
 ///
@@ -28,7 +27,7 @@ final class CommentsStore {
     /// True while the first page of an order is on its way.
     private(set) var isLoading = false
     /// Reads the Timed list, while that's the order.
-    private var timed: SharedTimedComments?
+    private var timed: TimedCommentsReader?
     private(set) var timedHasMore = false
     private(set) var isLoadingMore = false
     /// Android reads eight pages of each order, then two more per "Load more comments".
@@ -82,7 +81,7 @@ final class CommentsStore {
                 comments = read.comments
                 if read.capped { cappedNote = "Showing the oldest of the latest \(read.comments.count) comments" }
             } else {
-                let reader = SharedTimedComments(newestToken: newest, topToken: top, reel: isShort)
+                let reader = TimedCommentsReader(newestToken: newest, topToken: top, reel: isShort)
                 timed = reader
                 try await walk(reader, steps: Self.timedSteps)
             }
@@ -105,11 +104,11 @@ final class CommentsStore {
     }
 
     /// Shows each step as it comes. Another order or video drops the reader, which ends this.
-    private func walk(_ reader: SharedTimedComments, steps: Int) async throws {
+    private func walk(_ reader: TimedCommentsReader, steps: Int) async throws {
         isLoadingMore = true
         defer { if timed === reader { isLoadingMore = false } }
         for _ in 0..<steps {
-            let found = try await SharedEngine.timedComments(reader)
+            let found = try await reader.step()
             guard timed === reader, !Task.isCancelled else { return }
             comments = found
             isLoading = false

@@ -6,6 +6,11 @@ enum Language {
     /// Sends the chosen content language with every YouTube request.
     static func apply() { FlowLanguage.shared.apply() }
 
+    /// A video's title in its own language, or nil when YouTube won't say.
+    static func originalTitle(videoId: String) async -> String? {
+        try? await FlowOriginalTitles.shared.title(videoId: videoId)
+    }
+
     /// YouTube's content languages with their own names, as Android lists them.
     static var contentLanguages: [(tag: String, name: String)] {
         FlowLanguage.shared.contentLanguages.map { tag in

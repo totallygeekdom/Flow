@@ -1,6 +1,5 @@
 import AVFoundation
 import SwiftUI
-import FlowShared
 import FlowCore
 import os
 
@@ -163,7 +162,7 @@ struct VideoDetailView: View {
         }
         .task(id: "\(video.id) \(originalTitles)") {
             guard originalTitles, !LocalMedia.isLocal(video.id) else { return }
-            originalTitle = (video.id, try? await FlowOriginalTitles.shared.title(videoId: video.id))
+            originalTitle = (video.id, await Language.originalTitle(videoId: video.id))
         }
         .task(id: "\(video.id) \(dearrowEnabled)") {
             guard dearrowEnabled, !LocalMedia.isLocal(video.id) else { return }

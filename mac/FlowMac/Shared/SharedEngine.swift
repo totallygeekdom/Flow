@@ -177,16 +177,14 @@ enum SharedEngine {
         return commentsPage(from: try await FlowYouTube.shared.comments(token: token))
     }
 
+    static func coreComments(_ found: [SharedComment]) -> [CoreComment] {
+        commentsPage(from: SharedCommentPage(comments: found, continuation: nil, totalText: nil, sorts: [])).comments
+    }
+
     static func oldestComments(newestToken: String, reel: Bool = false) async throws -> (comments: [CoreComment], capped: Bool) {
         let result = try await FlowYouTube.shared.videoCommentsOldest(newestToken: newestToken, reel: reel)
         let page = SharedCommentPage(comments: result.comments, continuation: nil, totalText: nil, sorts: [])
         return (commentsPage(from: page).comments, result.capped)
-    }
-
-    /// The next step of Android's Timed list: all of it so far, latest first.
-    static func timedComments(_ reader: SharedTimedComments) async throws -> [CoreComment] {
-        let found = try await reader.step()
-        return commentsPage(from: SharedCommentPage(comments: found, continuation: nil, totalText: nil, sorts: [])).comments
     }
 
     /// A channel's community posts, or the next page. Always the shared engine.
@@ -368,5 +366,23 @@ enum SharedEngine {
         )
         video.isLiveOrUpcoming = shared.isLive || shared.isUpcoming
         return video
+    }
+}
+
+/// Android's Timed list, read a step at a time. Kotlin's types stay in this folder: beside
+/// FlowCore's they make names like `Comment` ambiguous.
+@MainActor
+final class TimedCommentsReader {
+    private let reader: SharedTimedComments
+
+    init(newestToken: String, topToken: String, reel: Bool) {
+        reader = SharedTimedComments(newestToken: newestToken, topToken: topToken, reel: reel)
+    }
+
+    var hasMore: Bool { reader.hasMore }
+
+    /// All of it so far, latest first.
+    func step() async throws -> [CoreComment] {
+        SharedEngine.coreComments(try await reader.step())
     }
 }
