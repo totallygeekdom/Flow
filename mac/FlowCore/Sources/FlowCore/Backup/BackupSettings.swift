@@ -360,6 +360,12 @@ public enum BackupSettings {
             }
         },
         .toggle("showWatchProgress", "show_watch_progress"),
+        .choice("appIcon", "app_icon_suffix", [
+            ".IconFlowRed", ".IconFlowLight", ".IconFlowPlay", ".IconAmoled", ".IconMonochrome", ".IconGhost",
+            ".IconDynamic", ".IconMaterialSky", ".IconMaterialMint", ".IconExpressiveScallop",
+            ".IconExpressiveSegmented", ".IconExpressivePlay", ".IconExpressiveSky", ".IconExpressiveMint",
+            ".IconExpressiveCookie", ".IconExpressiveOval", ".IconExpressivePill",
+        ]),
         .choice("dateDisplayMode", "date_display_mode", ["RELATIVE", "EXACT", "BOTH"]),
         .choice("dateFormatStyle", "date_format_style",
                 ["SYSTEM", "MMM_D_YYYY", "D_MMM_YYYY", "ISO", "DMY_SLASH", "MDY_SLASH"]),

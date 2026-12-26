@@ -100,6 +100,7 @@ private struct TabRoot: View {
             .modifier(OpenedFromOutside(appState: appState, player: playerController, library: library))
             .modifier(FirstRunSetup(library: library, player: playerController, notifications: notifications))
             .task { AppTheme.apply() }
+            .modifier(FollowsAppIcon())
             .task { Language.apply() }
             .wellbeing(playerController, tab: appState)
             .appLockable()
