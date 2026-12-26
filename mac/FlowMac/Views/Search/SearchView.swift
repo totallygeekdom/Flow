@@ -21,8 +21,6 @@ struct SearchView: View {
     private var isTyping: Bool { search.query.isEmpty || typed != search.query }
 
     var body: some View {
-        @Bindable var appState = appState
-
         Group {
             if isTyping {
                 SearchSuggestionsPanel(
@@ -75,8 +73,6 @@ struct SearchView: View {
                 }
             }
         }
-        .searchable(text: $appState.searchText, placement: .toolbar)
-        .onSubmit(of: .search) { submit(appState.searchText) }
         .onChange(of: appState.pendingSearch, initial: true) {
             guard let query = appState.pendingSearch else { return }
             appState.pendingSearch = nil
@@ -101,10 +97,11 @@ struct SearchView: View {
     /// Android opens the system's speech recogniser; on the Mac that is Dictation, typing into the
     /// search field.
     private func dictate() {
-        let field = NSApp.keyWindow?.toolbar?.items.compactMap { $0 as? NSSearchToolbarItem }.first
-        field?.beginSearchInteraction()
+        appState.focusSearch()
         // The field has to be editing before Dictation has somewhere to type.
-        DispatchQueue.main.async { NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
+        }
     }
 
     /// Runs typed text as a search, or opens it when it's a YouTube link.
