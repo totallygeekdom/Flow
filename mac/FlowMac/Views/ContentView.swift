@@ -150,6 +150,9 @@ struct ContentView: View {
         .onChange(of: library.nameRequest?.id) {
             playlistName = library.nameRequest?.renaming?.name ?? ""
         }
+        // Full screen is dark even in a light app, menus and pop-ups included. It has to be asked
+        // of SwiftUI: an appearance set on the window directly is put back within a frame or two.
+        .preferredColorScheme(appState.isVideoFullscreen ? .dark : nil)
         // Two-finger swipe right and the mouse back button go back a page.
         .backGesture(appState)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in

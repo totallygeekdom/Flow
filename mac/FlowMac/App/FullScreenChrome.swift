@@ -1,9 +1,9 @@
 import AppKit
 import os
 
-/// While the video is full screen, keeps its window without a toolbar and dark, so that menus
-/// and pop-ups (windows of their own, which don't see SwiftUI's colour scheme) match the player
-/// even in a light app.
+/// While the video is full screen, keeps its window without a toolbar. ContentView makes it
+/// dark: SwiftUI writes the window's appearance itself, and fighting it here rewrote it about
+/// 140 times in 19 seconds, leaving light gaps for pop-ups to open in.
 ///
 /// `AppState.isVideoFullscreen` alone decides. It was a view's job before, and a page rebuilt
 /// while full screen could put the toolbar and the light appearance back on top of the video.
@@ -58,11 +58,9 @@ final class FullScreenChrome {
     /// Changes only what has drifted: this runs often.
     private func hold() {
         guard let window else { return }
-        if window.appearance?.name != .darkAqua || window.toolbar?.isVisible == true {
-            Self.log.notice("putting back; was \(Self.state(window), privacy: .public)")
-        }
-        if window.appearance?.name != .darkAqua { window.appearance = NSAppearance(named: .darkAqua) }
-        if window.toolbar?.isVisible == true { window.toolbar?.isVisible = false }
+        guard window.toolbar?.isVisible == true else { return }
+        Self.log.notice("putting back; was \(Self.state(window), privacy: .public)")
+        window.toolbar?.isVisible = false
     }
 
     private func restore() {
@@ -70,7 +68,14 @@ final class FullScreenChrome {
         observers = []
         guard let window else { return }
         self.window = nil
-        window.appearance = appearanceBefore
         window.toolbar?.isVisible = true
+        // SwiftUI can leave a window dark after the preference goes. Once, after it has had
+        // its turn, unless full screen is on again by then.
+        let before = appearanceBefore
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                if self?.window == nil { window.appearance = before }
+            }
+        }
     }
 }
