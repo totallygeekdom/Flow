@@ -47,6 +47,7 @@ struct ShortsPlayerView: View {
     @State private var pageID = UUID()
     /// Keyboard focus, so the keys reach this page without a click first.
     @FocusState private var isFocused: Bool
+    @Environment(\.coveringTitle) private var covering
 
     init(selection: ShortsSelection, source: ShortsSource? = nil) {
         self.selection = selection
@@ -74,14 +75,9 @@ struct ShortsPlayerView: View {
         // One glow for the whole page, not one for each Short: up behind the title bar, and
         // behind the side panel so it shows around it.
         .background {
-            ZStack(alignment: .top) {
+            ZStack {
                 Color.black
-                if ambientMode {
-                    AmbientPicture().opacity(0.6)
-                    // Keeps the title readable over a bright picture.
-                    LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 90)
-                }
+                if ambientMode { AmbientPicture().opacity(0.6) }
             }
             .ignoresSafeArea(.container, edges: .top)
         }
@@ -110,7 +106,18 @@ struct ShortsPlayerView: View {
         }
         .pageTitle("Shorts")
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .toolbarColorScheme(.dark, for: .windowToolbar)
+        // The window's title follows the app's theme, black over this dark page in light mode,
+        // so the page draws its own. A video over the page brings its title, which stays.
+        .toolbar(removing: covering == nil ? .title : nil)
+        .pageToolbar {
+            ToolbarItem(placement: .navigation) {
+                Text("Shorts")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .padding(.leading, 6)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }
         // In a view of its own: reading the time here would redraw the page four times a second,
@@ -140,20 +147,27 @@ struct ShortsPlayerView: View {
         }
     }
 
-    /// The scrolling Shorts, filling the space below the title bar.
+    /// The scrolling Shorts. They rest below the title bar and pass under it as they scroll.
     private var reel: some View {
         GeometryReader { outer in
-            // The title bar's height is padding here, not a safe area the scroll view has to allow
-            // for: re-placing its Short after a change of size (the comments opening), it counted
-            // that twice and stopped a title bar's height low.
-            pages
-                .padding(.top, outer.safeAreaInsets.top)
+            // The title bar's height is part of each Short's page, not a safe area or a margin the
+            // scroll view has to allow for: re-placing its Short after a change of size (the
+            // comments opening), it counted a safe area twice and stopped that much low.
+            let titleBar = outer.safeAreaInsets.top
+            pages(titleBar: titleBar)
+                // Shades what passes under, so the title reads over any picture.
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: titleBar + 20)
+                        .allowsHitTesting(false)
+                }
                 .ignoresSafeArea(.container, edges: .top)
         }
     }
 
-    private var pages: some View {
+    private func pages(titleBar: CGFloat) -> some View {
         GeometryReader { geometry in
+            let size = CGSize(width: geometry.size.width, height: max(geometry.size.height - titleBar, 0))
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
@@ -163,11 +177,12 @@ struct ShortsPlayerView: View {
                                 info: details[short.id],
                                 isActive: short.id == currentID,
                                 isBoosting: isBoosting,
-                                size: geometry.size,
+                                size: size,
                                 like: { likeOnly(video(for: short)) },
                                 boost: boost,
                                 showDescription: { panel = .description }
                             )
+                            .padding(.top, titleBar)
                             .id(short.id)
                         }
                     }
@@ -178,9 +193,8 @@ struct ShortsPlayerView: View {
                 .contentMargins(.vertical, 0, for: .scrollContent)
                 .scrollPosition(id: $currentID)
                 .scrollIndicators(.hidden)
-                // The Short you've scrolled past must not show behind the title bar.
+                // The shade above does this job; the system's needs a safe area.
                 .scrollEdgeEffectHidden(true, for: .top)
-                .clipped()
                 // Stay lined up on this Short when the window, sidebar or panel changes the size.
                 .onChange(of: geometry.size) {
                     Task { proxy.scrollTo(currentID, anchor: .top) }
