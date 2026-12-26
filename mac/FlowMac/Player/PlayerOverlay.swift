@@ -58,6 +58,8 @@ struct PlayerOverlay: View {
     @State private var menuOpen = false
     @State private var hideTask: Task<Void, Never>?
     @State private var isScrubbing = false
+    /// The pointer is over the seek bar, which keeps the controls up.
+    @State private var pointerOnBar = false
 
     var body: some View {
         @Bindable var controller = controller
@@ -768,8 +770,22 @@ struct PlayerOverlay: View {
         let peak = controller.heatmap.flatMap { map in
             map.peak?.contains(time) == true && !map.peakLabel.isEmpty ? map.peakLabel : nil
         }
-        let parts = [controller.currentChapter?.title, peak].compactMap { $0 }
+        let parts = [Chapter.current(in: controller.chapters, at: time)?.title, peak].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// Android's order from the bar up: the preview pictures, then the time and chapter.
+    private func scrubPreview(at time: Double, fraction: Double) -> some View {
+        let storyboard = storyboard
+        return ZStack(alignment: .top) {
+            ScrubReadout(time: time, chapter: scrubTitle(at: time), segment: segmentAt(time), fraction: fraction)
+                .offset(y: storyboard == nil ? -36 : -(previewHeight + 44))
+            if let storyboard {
+                ScrubPreview(storyboard: storyboard, time: time, fraction: fraction, style: previewStyle)
+                    .offset(y: -(previewHeight + 12))
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     private var seekBar: some View {
@@ -807,22 +823,17 @@ struct PlayerOverlay: View {
             }
             .overlay(alignment: .top) {
                 if isScrubbing {
-                    let fraction = controller.currentTime / max(controller.duration, 1)
-                    // Android's order from the bar up: the preview pictures, then the time and chapter.
-                    ScrubReadout(
-                        time: controller.currentTime,
-                        chapter: scrubTitle(at: controller.currentTime),
-                        segment: segmentAt(controller.currentTime),
-                        fraction: fraction
-                    )
-                    .offset(y: storyboard == nil ? -36 : -(previewHeight + 44))
-                    if let storyboard {
-                        ScrubPreview(storyboard: storyboard, time: controller.currentTime,
-                                     fraction: fraction, style: previewStyle)
-                            .offset(y: -(previewHeight + 12))
-                    }
+                    scrubPreview(at: controller.currentTime,
+                                 fraction: controller.currentTime / max(controller.duration, 1))
                 }
             }
+            // Pointing at the bar shows what's there without going to it.
+            .modifier(ScrubHover(duration: controller.duration, dragging: isScrubbing) { time, fraction in
+                scrubPreview(at: time, fraction: fraction)
+            } hovering: { over in
+                pointerOnBar = over
+                if !over { showControls() }
+            })
             Button { showsRemaining.toggle() } label: {
                 Text(showsRemaining
                      ? "-" + (Video.format(seconds: max(controller.duration - controller.currentTime, 0)) ?? "0:00")
@@ -860,7 +871,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !menuOpen else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !pointerOnBar, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !menuOpen else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }
@@ -978,6 +989,47 @@ private struct SeekRowSurface: ViewModifier {
                 .padding(.vertical, 9)
                 .glassBackground(in: Capsule())
         }
+    }
+}
+
+/// The preview and a lighter fill under the pointer. Where the pointer is lives here, so that
+/// moving it redraws this and not the whole player.
+private struct ScrubHover<Preview: View>: ViewModifier {
+    let duration: Double
+    let dragging: Bool
+    @ViewBuilder let preview: (_ time: Double, _ fraction: Double) -> Preview
+    let hovering: (Bool) -> Void
+    @State private var fraction: Double?
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .overlay(alignment: .leading) {
+                if let fraction, !dragging {
+                    Capsule().fill(.white.opacity(0.35))
+                        .frame(width: width * fraction, height: 4)
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay(alignment: .top) {
+                if let fraction, !dragging, duration > 0 { preview(duration * fraction, fraction) }
+            }
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let point):
+                    if fraction == nil { hovering(true) }
+                    fraction = min(max(point.x / max(width, 1), 0), 1)
+                case .ended:
+                    fraction = nil
+                    hovering(false)
+                }
+            }
+            // Gone with the controls while the pointer was on it, as for a live stream taking over.
+            .onDisappear {
+                if fraction != nil { hovering(false) }
+                fraction = nil
+            }
     }
 }
 
