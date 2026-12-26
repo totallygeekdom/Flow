@@ -3,12 +3,14 @@ import SwiftUI
 import FlowCore
 import os
 
-/// State shared across the whole app.
+/// Where one window or tab is in the app: its section, pages, back history and search.
 ///
 /// `@Observable` (macOS 14+) makes SwiftUI redraw any view that reads a
 /// property here whenever that property changes. No manual notifications.
 @Observable
 final class AppState {
+    /// Tells tabs apart, for which of them has the player.
+    let tabID = UUID()
     var selectedSection: SidebarItem? = .home
     var searchText = ""
     /// Goes up to put the cursor in the sidebar's search field, showing the sidebar first.
@@ -35,7 +37,7 @@ final class AppState {
     @ObservationIgnored private let fullScreenChrome = FullScreenChrome()
     /// Whether going full screen for the video also took the window there, to be undone after.
     @ObservationIgnored private var tookWindowFullscreen = false
-    /// The window the video page is in: a pop-up or the listening window may have the keyboard.
+    /// This tab's window: a pop-up or the listening window may have the keyboard.
     @ObservationIgnored weak var videoWindow: NSWindow?
     /// Watches for a window that was asked to go full screen and hasn't begun to.
     @ObservationIgnored private var enteringFullScreen: NSObjectProtocol?

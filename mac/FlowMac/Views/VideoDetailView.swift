@@ -58,6 +58,10 @@ struct VideoDetailView: View {
     @State private var lastSize = SizeBox()
     @State private var comments = CommentsStore()
     @State private var pageID = UUID()
+    /// The video this page has taken the player for.
+    @State private var claimed: String?
+    /// Another tab has taken the player since, so this page waits to be asked.
+    private var isAway: Bool { claimed == video.id && playerController.pageOwner != appState.tabID }
     /// Up next loads with the video, so it only shows once this page's video is playing.
     private var related: [Video] {
         showRelated && playerController.info?.video.id == video.id ? library.visible(playerController.related) : []
@@ -148,10 +152,19 @@ struct VideoDetailView: View {
         }
         // "Open videos in fullscreen".
         .onChange(of: playerController.fullscreenRequests, initial: false) {
-            appState.setVideoFullscreen(true)
+            if !isAway { appState.setVideoFullscreen(true) }
         }
         .task(id: video.id) {
-            await playerController.play(video)
+            // Once for each video: coming back to the tab mustn't take the player back.
+            guard claimed != video.id else { return }
+            await playHere()
+        }
+        .onChange(of: isAway) { _, away in
+            playerController.setPage(pageID, visible: !away)
+            if away {
+                appState.setVideoFullscreen(false)
+                appState.isTheaterMode = false
+            }
         }
         .task(id: "\(video.id)\(showVoteCounts)") {
             votes = nil
@@ -164,8 +177,7 @@ struct VideoDetailView: View {
         .onAppear {
             // Again after coming back from another page, which stopped it.
             startChat()
-            playerController.setPage(pageID, visible: true)
-            playerController.openVideoPage = { [weak appState] in appState?.open($0) }
+            playerController.setPage(pageID, visible: !isAway)
             hostDownloads()
         }
         .onDisappear {
@@ -176,6 +188,32 @@ struct VideoDetailView: View {
             // Keeps playing in the mini player.
             playerController.setPage(pageID, visible: false)
         }
+    }
+
+    /// Takes the player for this page and plays its video.
+    private func playHere() async {
+        claimed = video.id
+        playerController.claim(for: appState.tabID)
+        playerController.setPage(pageID, visible: true)
+        await playerController.play(video)
+    }
+
+    /// The video's picture, while another tab has the player.
+    private var awayPlayer: some View {
+        ZStack {
+            Color.black
+            AsyncImage(url: video.thumbnailURL) { image in
+                image.resizable().aspectRatio(contentMode: .fit)
+            } placeholder: {
+                Color.black
+            }
+            .opacity(0.5)
+            Button("Play Here", systemImage: "play.fill") { Task { await playHere() } }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.extraLarge)
+        }
+        .clipped()
     }
 
     /// Takes the download choices for this video while there's a column to put them in. A
@@ -340,8 +378,18 @@ struct VideoDetailView: View {
         )
     }
 
+    @ViewBuilder
     private func player(openPanel: ((VideoPanel) -> Void)?, openComments: (() -> Void)?,
                         glowBehind: Bool = false) -> some View {
+        if isAway {
+            awayPlayer
+        } else {
+            livePlayer(openPanel: openPanel, openComments: openComments, glowBehind: glowBehind)
+        }
+    }
+
+    private func livePlayer(openPanel: ((VideoPanel) -> Void)?, openComments: (() -> Void)?,
+                            glowBehind: Bool) -> some View {
         ZStack {
             if ambientMode, !glowBehind {
                 AmbientPicture().clipped()
@@ -409,7 +457,6 @@ struct VideoDetailView: View {
             }
         }
         .ignoresSafeArea()
-        .background(VideoWindowReader { [appState] in appState.videoWindow = $0 })
     }
 
     /// The width a full screen panel takes from the video, its margins included.
@@ -992,28 +1039,6 @@ private struct PanelSlide: ViewModifier, Animatable {
             let fits = proxy.size.height * aspect
             let scale = min(now, fits) / max(1, min(settled, fits))
             return effect.scaleEffect(scale).offset(x: (now - settled) / 2)
-        }
-    }
-}
-
-/// Says which window the video page is in, for full screen.
-private struct VideoWindowReader: NSViewRepresentable {
-    let found: (NSWindow) -> Void
-
-    func makeNSView(context: Context) -> Reader {
-        let reader = Reader()
-        reader.found = found
-        return reader
-    }
-
-    func updateNSView(_ view: Reader, context: Context) {}
-
-    final class Reader: NSView {
-        var found: ((NSWindow) -> Void)?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let window { found?(window) }
         }
     }
 }

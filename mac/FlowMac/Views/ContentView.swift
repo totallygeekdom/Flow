@@ -1,7 +1,7 @@
 import SwiftUI
 import FlowCore
 
-/// The main window: a sidebar on the left and the selected section on the right.
+/// A main window or tab: a sidebar on the left and the selected section on the right.
 ///
 /// `NavigationSplitView` gives us the standard Mac sidebar for free, including
 /// the toggle button and the translucent sidebar material.
@@ -96,7 +96,7 @@ struct ContentView: View {
         // Autoplay: swap the finished video's page for the next one, so Back
         // still returns to where you came from. In the mini player, just play it.
         .onChange(of: playerController.autoplayRequest) { _, next in
-            guard let next else { return }
+            guard let next, AppTabs.shared.playbackTab === appState else { return }
             playerController.autoplayRequest = nil
             if playerController.isOnVideoPage, appState.openedVideo != nil {
                 appState.replaceOpenedVideo(next)
@@ -106,43 +106,48 @@ struct ContentView: View {
         }
         // A clicked macOS notification opens its video.
         .onChange(of: notifications.videoToOpen) { _, video in
-            guard let video else { return }
+            guard let video, isFront else { return }
             notifications.videoToOpen = nil
             appState.open(video)
         }
         // "Download new items in downloaded playlists", for your own lists.
         .onChange(of: library.data.userPlaylists) { _, lists in
+            guard isFront else { return }
             for list in lists { downloads.playlistChanged(id: list.id, videos: list.videos) }
         }
-        .onChange(of: library.data.watchLater) { _, videos in downloads.playlistChanged(id: "Watch Later", videos: videos) }
-        .onChange(of: library.data.liked) { _, videos in downloads.playlistChanged(id: "Liked Videos", videos: videos) }
+        .onChange(of: library.data.watchLater) { _, videos in
+            if isFront { downloads.playlistChanged(id: "Watch Later", videos: videos) }
+        }
+        .onChange(of: library.data.liked) { _, videos in
+            if isFront { downloads.playlistChanged(id: "Liked Videos", videos: videos) }
+        }
         // The Download button's sheet, for whichever page asked.
         .sheet(item: Binding(
-            get: { downloads.sheetVideo.flatMap { $0.id == downloads.panelHost ? nil : $0 } },
+            get: { frontOnly(downloads.sheetVideo.flatMap { $0.id == downloads.panelHost ? nil : $0 }) },
             set: { downloads.sheetVideo = $0 }
         )) { video in
             DownloadSheet(video: video)
         }
         // Details, from any video's right-click menu.
-        .sheet(item: Binding(get: { library.detailsVideo }, set: { library.detailsVideo = $0 })) { video in
+        .sheet(item: Binding(get: { frontOnly(library.detailsVideo) }, set: { library.detailsVideo = $0 })) { video in
             VideoDetailsSheet(video: video)
         }
-        .sheet(item: Binding(get: { library.collaboratorRequest }, set: { library.collaboratorRequest = $0 })) { request in
+        .sheet(item: Binding(get: { frontOnly(library.collaboratorRequest) }, set: { library.collaboratorRequest = $0 })) { request in
             CollaboratorSheet(request: request)
         }
-        .sheet(item: Binding(get: { library.aiReportVideo }, set: { library.aiReportVideo = $0 })) { video in
+        .sheet(item: Binding(get: { frontOnly(library.aiReportVideo) }, set: { library.aiReportVideo = $0 })) { video in
             AiReportSheet(video: video)
         }
-        .sheet(item: Binding(get: { library.noteChannel }, set: { library.noteChannel = $0 })) { channel in
+        .sheet(item: Binding(get: { frontOnly(library.noteChannel) }, set: { library.noteChannel = $0 })) { channel in
             ChannelNoteSheet(channel: channel)
         }
-        .newGroupPrompt(for: Binding(get: { library.newGroupChannel }, set: { library.newGroupChannel = $0 }),
+        .newGroupPrompt(for: Binding(get: { frontOnly(library.newGroupChannel) }, set: { library.newGroupChannel = $0 }),
                         model: library.subscriptions)
         .overlay(alignment: .bottom) { ActionToastView() }
         // Asks for a playlist's name when something sets `library.nameRequest`.
         .alert(
             library.nameRequest?.renaming == nil ? "New Playlist" : "Rename Playlist",
-            isPresented: Binding(get: { library.nameRequest != nil }, set: { if !$0 { library.nameRequest = nil } })
+            isPresented: Binding(get: { isFront && library.nameRequest != nil }, set: { if !$0 { library.nameRequest = nil } })
         ) {
             TextField("Name", text: $playlistName)
             Button("Save") {
@@ -167,10 +172,18 @@ struct ContentView: View {
         .preferredColorScheme(appState.isVideoFullscreen ? .dark : nil)
         // Two-finger swipe right and the mouse back button go back a page.
         .backGesture(appState)
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
+            // This window, or another tab of it.
+            guard let window = appState.videoWindow, let left = note.object as? NSWindow,
+                  left === window || window.tabbedWindows?.contains(left) == true else { return }
             appState.windowLeftFullscreen()
         }
     }
+
+    /// Pop-ups the whole app shares appear in this window only while it's the front one.
+    private var isFront: Bool { AppTabs.shared.front === appState }
+
+    private func frontOnly<Value>(_ value: Value?) -> Value? { isFront ? value : nil }
 
     /// The chosen section's first page.
     private var sectionPage: some View {
