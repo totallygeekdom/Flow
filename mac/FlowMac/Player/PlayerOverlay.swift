@@ -550,7 +550,7 @@ struct PlayerOverlay: View {
         .help("Chapters")
         .clickable()
         .popover(isPresented: $showsChapters) {
-            ChaptersPanel { showsChapters = false }
+            ChaptersPanel()
                 .frame(width: 360, height: 420)
                 .modifier(popup)
         }
@@ -689,8 +689,7 @@ struct PlayerOverlay: View {
     }
 
     private var settingsPopover: some View {
-        PlayerSettingsPanel(page: settingsPage, root: settingsRoot, open: { settingsPage = $0 },
-                            onClose: { showsSettings = false })
+        PlayerSettingsPanel(page: settingsPage, root: settingsRoot, open: { settingsPage = $0 })
             .frame(width: 320)
             .modifier(popup)
     }
@@ -911,7 +910,7 @@ extension View {
 }
 
 /// What pops up from the player's controls: in the app's own theme, though the controls are
-/// always dark, and dark and see-through in full screen like the menus beside it.
+/// always dark, and dark in full screen like the menus beside it.
 private struct PlayerPopup: ViewModifier {
     let fullScreen: Bool
     let theme: ColorScheme
@@ -919,14 +918,40 @@ private struct PlayerPopup: ViewModifier {
     func body(content: Content) -> some View {
         // The pop-up inherits the controls' dark scheme and white text, so both are set again.
         // `Color.primary` and not `.primary`, which would mean the inherited white.
-        let themed = content
+        // No background of our own: the pop-up is already the system's glass, and a material
+        // behind the content put a second, heavier blur over it.
+        content
+            .modifier(EscapeClosesPopup())
             .environment(\.colorScheme, fullScreen ? .dark : theme)
             .foregroundStyle(Color.primary)
-        if fullScreen {
-            themed.presentationBackground(.ultraThinMaterial)
-        } else {
-            themed
-        }
+    }
+}
+
+/// The player's pop-ups that are open. One may not have the keyboard, and then Esc reaches the
+/// player's window, where it would leave full screen instead.
+@MainActor
+enum OpenPopups {
+    fileprivate static var closers: [(id: UUID, close: () -> Void)] = []
+
+    /// Closes the newest pop-up; false if there is none.
+    static func closeNewest() -> Bool {
+        guard let newest = closers.popLast() else { return false }
+        newest.close()
+        return true
+    }
+}
+
+private struct EscapeClosesPopup: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                let dismiss = dismiss
+                OpenPopups.closers.append((id, { dismiss() }))
+            }
+            .onDisappear { OpenPopups.closers.removeAll { $0.id == id } }
     }
 }
 
