@@ -193,7 +193,7 @@ struct MiniPlayer: View {
         .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { withAnimation(.spring(duration: 0.3)) { appState.isMiniPlayerWide.toggle() } }
-        .onTapGesture { appState.path.append(video) }
+        .onTapGesture { appState.openFromMiniPlayer(video) }
         // SwiftUI's onHover doesn't fire over the video layer; track the mouse in AppKit.
         .background(MouseMoveTracker(onMove: { isHovering = true }, onExit: { isHovering = false }))
         .help("\(video.title) · click to return, drag to move")

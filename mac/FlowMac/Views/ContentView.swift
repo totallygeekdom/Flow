@@ -75,8 +75,12 @@ struct ContentView: View {
                 .allowsHitTesting(false)
                 // A video page's picture on its way to the mini player, and where it starts from.
                 .background { CollapseAnchor() }
-                .overlay { MiniPlayer() }
                 .overlay { CollapsingVideo() }
+                .overlay {
+                    MiniPlayer()
+                        .opacity(appState.hidesMiniPlayer ? 0 : 1)
+                        .allowsHitTesting(!appState.hidesMiniPlayer)
+                }
                 .overlay { PlayerNoticeBanner() }
         }
         .onChange(of: appState.searchFocusRequest) { sidebarVisibility = .all }
