@@ -6,12 +6,47 @@ struct VideoLink<Content: View>: View {
     let video: Video
     @ViewBuilder let content: Content
 
+    @Environment(AppState.self) private var appState
+
     init(_ video: Video, @ViewBuilder content: () -> Content) {
         self.video = video
         self.content = content()
     }
 
     var body: some View {
-        NavigationLink(value: video) { content }
+        Button {
+            appState.open(video)
+        } label: {
+            content.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .clickable()
+    }
+}
+
+/// A `NavigationLink` that also works on the video's page, which has no stack of its own: the page
+/// is added to the one underneath, and the video steps aside into the mini player.
+struct PageLink<Value: Hashable, Content: View>: View {
+    let value: Value
+    @ViewBuilder let content: Content
+
+    @Environment(AppState.self) private var appState
+    @Environment(\.isOverStack) private var isOverStack
+
+    init(_ value: Value, @ViewBuilder content: () -> Content) {
+        self.value = value
+        self.content = content()
+    }
+
+    var body: some View {
+        if isOverStack {
+            Button {
+                appState.path.append(value)
+            } label: {
+                content.contentShape(Rectangle())
+            }
+        } else {
+            NavigationLink(value: value) { content }
+        }
     }
 }

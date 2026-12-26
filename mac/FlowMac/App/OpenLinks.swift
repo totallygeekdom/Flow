@@ -146,6 +146,7 @@ extension OpenedFromOutside {
                 appState.selectedSection = section
                 // Changing section empties the stack, so the page goes on after that.
                 Task {
+                    appState.dismissVideo()
                     appState.path = NavigationPath()
                     if let page { appState.path.append(page) }
                 }

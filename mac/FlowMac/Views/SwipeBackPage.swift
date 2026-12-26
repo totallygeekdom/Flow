@@ -8,48 +8,27 @@ import SwiftUI
 ///
 /// Nothing draws the page you came from: photographing it on the way out (`cacheDisplay`)
 /// laid out and rendered the whole page on every click, which froze the app for a moment.
+/// The video's page isn't pushed at all (`VideoLayer`), so there the page behind is the real one.
 struct SwipeBackPage: ViewModifier {
-    /// A video page leaves as Android's player does: its video shrinks into the mini player.
-    var isVideo = false
-
     @Environment(AppState.self) private var appState
-    /// How deep this page is in the stack.
-    @State private var depth = 0
 
     func body(content: Content) -> some View {
-        // Android: the page under the video is gone by 30% of the way and slides down a little.
-        let progress = isVideo ? appState.collapseProgress : 0
-        let collapsing = isVideo && appState.collapseFrom != nil
+        // With a video over it, a swipe is the video's.
+        let covered = appState.openedVideo != nil
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // A solid backdrop, only while sliding. The shadow goes on this rectangle alone:
             // put on the page, SwiftUI gives every picture and label a shadow of its own.
             .background {
-                if appState.isSliding && !collapsing {
+                if appState.isSliding && !covered {
                     Rectangle()
                         .fill(Color(nsColor: .windowBackgroundColor))
                         .shadow(color: .black.opacity(0.25), radius: 12)
                         .ignoresSafeArea()
                 }
             }
-            .opacity(1 - min(progress / 0.3, 1))
-            .offset(x: collapsing ? 0 : appState.swipeOffset, y: AppState.pageDrop * progress)
+            .offset(x: covered ? 0 : appState.swipeOffset)
             // The page's own width, without the sidebar, is how far it has to slide.
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { appState.pageWidth = $0 }
-            .onAppear {
-                if depth == 0 { depth = appState.path.count }
-                appState.videoPages[depth] = isVideo
-            }
-            // The stack's own Back button would pop without the shrink, so video pages have this one.
-            .navigationBarBackButtonHidden(isVideo)
-            .toolbar {
-                if isVideo {
-                    ToolbarItem(placement: .navigation) {
-                        IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
-                            appState.completeBack()
-                        }
-                    }
-                }
-            }
     }
 }

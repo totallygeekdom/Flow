@@ -116,7 +116,22 @@ final class AppState {
         isVideoFullscreen = false
     }
 
-    var canGoBack: Bool { !path.isEmpty }
+    var canGoBack: Bool { openedVideo != nil || !path.isEmpty }
+
+    /// The video whose page is up, laid over the navigation stack (`VideoLayer`).
+    private(set) var openedVideo: Video? {
+        didSet {
+            let covering = oldValue == nil && openedVideo != nil
+            let gone = openedVideo == nil
+            MainActor.assumeIsolated { [titleBar] in
+                if covering { titleBar.cover() }
+                if gone { titleBar.uncover() }
+            }
+        }
+    }
+    /// Changes each time a video is opened, so each gets a fresh page.
+    private(set) var videoKey = 0
+    @ObservationIgnored let titleBar = TitleBarCover()
 
     /// How far the current page has been dragged to the right by a back swipe (points).
     private(set) var swipeOffset: CGFloat = 0
@@ -136,9 +151,6 @@ final class AppState {
     private(set) var collapseFrom: CGRect?
     /// 0 with the video in the page, 1 with it in the mini player's place.
     private(set) var collapseProgress: CGFloat = 0
-    /// How much of a plain backdrop covers the page under the moving video, so one page can give
-    /// way to another without a jump.
-    private(set) var veil: CGFloat = 0
     private(set) var copyOpacity: CGFloat = 1
     /// The mini player stands aside while the moving picture is on its way to or from its place.
     private(set) var hidesMiniPlayer = false
@@ -148,8 +160,6 @@ final class AppState {
     private(set) var isExpanding = false
     /// Whether the mini player is at its wide size (double-click).
     var isMiniPlayerWide = false
-    /// Which pushed pages are video pages, by how deep each is.
-    @ObservationIgnored var videoPages: [Int: Bool] = [:]
     /// Where the video is now, if this page's video can move; pass true to ask without logging.
     /// Set by `CollapseAnchor`.
     @ObservationIgnored var videoToCollapse: ((Bool) -> CGRect?)?
@@ -157,9 +167,6 @@ final class AppState {
     @ObservationIgnored var setPageVideoHidden: ((Bool) -> Void)?
     /// The size of the space the picture moves in.
     @ObservationIgnored var floatingSize = CGSize.zero
-    /// Where a page's video last was, so the next one can grow to it before its page is there.
-    @ObservationIgnored private var lastVideo: (rect: CGRect, space: CGSize)?
-
     /// How far to drag for the video to reach the mini player.
     private var collapseTravel: CGFloat { pageWidth * 0.5 }
     private var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -167,15 +174,15 @@ final class AppState {
     // Android's two springs: a slower glide with no bounce down, a quicker one up.
     private static let shrinking = Animation.interpolatingSpring(stiffness: 130, damping: 22.8)
     private static let growing = Animation.interpolatingSpring(stiffness: 300, damping: 31)
-    /// `SwipeBackPage` slides a leaving video page down this far.
+    /// `VideoLayer` slides a leaving video page down this far.
     static let pageDrop: CGFloat = 27
 
     private func beginCollapse() {
         // Read with: log show --last 30m --predicate 'category == "backswipe"'
         let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "backswipe")
         guard collapseFrom == nil, !reducesMotion, !isTheaterMode, !isVideoFullscreen,
-              videoPages[path.count] == true else {
-            log.notice("no shrink: depth \(self.path.count), video page \(self.videoPages[self.path.count] == true), theater \(self.isTheaterMode), full screen \(self.isVideoFullscreen), reduce motion \(self.reducesMotion), still moving \(self.collapseFrom != nil)")
+              openedVideo != nil else {
+            log.notice("no shrink: depth \(self.path.count), video page \(self.openedVideo != nil), theater \(self.isTheaterMode), full screen \(self.isVideoFullscreen), reduce motion \(self.reducesMotion), still moving \(self.collapseFrom != nil)")
             return
         }
         guard let frame = videoToCollapse?(false) else {
@@ -184,8 +191,6 @@ final class AppState {
         }
         collapseFrom = frame
         hidesMiniPlayer = true
-        // Scrolled out of sight, it's no guide to where the next page's video will be.
-        if frame.minY >= 0 { lastVideo = (frame, floatingSize) }
     }
 
     /// The moving picture can be seen now.
@@ -217,15 +222,6 @@ final class AppState {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction, changes)
-    }
-
-    /// How many pages Back leaves. As on Android, leaving a video goes to where you were before
-    /// watching, not to the videos watched on the way, so they all close together.
-    private var pagesToLeave: Int {
-        guard videoPages[path.count] == true else { return 1 }
-        var count = 1
-        while count < path.count, videoPages[path.count - count] == true { count += 1 }
-        return count
     }
 
     /// The fingers moved during a back swipe.
@@ -272,18 +268,16 @@ final class AppState {
         }
     }
 
-    /// The page goes at once, so the one you came from is there for the video to travel over.
+    /// The page fades from over the one you came from while its video travels, then goes.
     @MainActor private func shrinkIntoMiniPlayer() async {
         await waitForCopy()
+        let key = videoKey
+        await animate(Self.shrinking) { collapseProgress = 1 }
         withoutAnimation {
-            veil = 1
-            goBack()
+            // Unless another video was opened on the way.
+            if videoKey == key { openedVideo = nil }
             swipeOffset = 0
             isSliding = false
-        }
-        await animate(Self.shrinking) {
-            collapseProgress = 1
-            veil = 0
         }
         // The mini player fades in over the picture, which stays until it has its own.
         withAnimation(.easeOut(duration: 0.15)) { hidesMiniPlayer = false }
@@ -295,31 +289,22 @@ final class AppState {
     /// The mini player was clicked: its video grows into its page.
     func openFromMiniPlayer(_ video: Video) {
         guard !reducesMotion, collapseFrom == nil, !isFinishingBack else {
-            path.append(video)
+            open(video)
             return
         }
         isFinishingBack = true
         isExpanding = true
-        let known = lastVideo.flatMap { $0.space == floatingSize ? $0.rect : nil }
         collapseProgress = 1
-        collapseFrom = known ?? .zero
-        Task { @MainActor in await grow(into: video, known: known) }
+        collapseFrom = .zero
+        Task { @MainActor in await grow(into: video) }
     }
 
-    @MainActor private func grow(into video: Video, known: CGRect?) async {
+    @MainActor private func grow(into video: Video) async {
         await waitForCopy()
         hidesMiniPlayer = true
-        // Over the page you're on if we know where the video will be; else the page comes first.
-        if known != nil {
-            await animate(Self.growing) {
-                collapseProgress = 0
-                veil = 1
-            }
-        } else {
-            await animate(.easeOut(duration: 0.1)) { veil = 1 }
-        }
-        withoutAnimation { path.append(video) }
-        // Wait for the new page's video to stop moving.
+        // Not yet to be seen: the page is clear until the video is most of the way there.
+        withoutAnimation { open(video) }
+        // Wait for its video to stop moving.
         var found: CGRect?
         for _ in 0..<40 {
             try? await Task.sleep(for: .milliseconds(16))
@@ -328,17 +313,11 @@ final class AppState {
             found = frame
         }
         if let found {
-            if known == nil {
-                collapseFrom = found
-                await animate(Self.growing) { collapseProgress = 0 }
-            } else if found != known {
-                await animate(.easeOut(duration: 0.15)) { collapseFrom = found }
-            }
-            if found.minY >= 0 { lastVideo = (found, floatingSize) }
+            collapseFrom = found
+            await animate(Self.growing) { collapseProgress = 0 }
         }
         await animate(.easeOut(duration: 0.2)) {
             collapseProgress = 0
-            veil = 0
             copyOpacity = 0
         }
         settle()
@@ -363,7 +342,6 @@ final class AppState {
         isSliding = false
         collapseFrom = nil
         collapseProgress = 0
-        veil = 0
         copyOpacity = 1
         hidesMiniPlayer = false
         isCopyReady = false
@@ -372,7 +350,8 @@ final class AppState {
 
     /// The section you're in was chosen again: back to its first page, or tell Home.
     func reselect(_ item: SidebarItem) {
-        if !path.isEmpty {
+        if canGoBack {
+            dismissVideo()
             path = NavigationPath()
         } else if item == .home {
             homeReselects += 1
@@ -381,6 +360,7 @@ final class AppState {
 
     /// A search was run: show Search, from its first page.
     func openSearch() {
+        dismissVideo()
         if selectedSection != .search {
             selectedSection = .search
         } else if !path.isEmpty {
@@ -397,7 +377,26 @@ final class AppState {
 
     /// Opens a video's page.
     func open(_ video: Video) {
-        path.append(video)
+        videoKey += 1
+        openedVideo = video
+    }
+
+    /// The next video takes over the page that's up (autoplay, the queue).
+    func replaceOpenedVideo(_ video: Video) {
+        openedVideo = video
+    }
+
+    /// Somewhere else was asked for: the video steps aside into the mini player, as on Android.
+    func dismissVideo() {
+        guard openedVideo != nil else { return }
+        // Still on its way in or out: no second animation on top of the first.
+        guard !isFinishingBack else {
+            openedVideo = nil
+            return
+        }
+        setVideoFullscreen(false)
+        isTheaterMode = false
+        completeBack()
     }
 
     /// Leaves the current page: theater mode first, then the page itself.
@@ -406,8 +405,10 @@ final class AppState {
             setVideoFullscreen(false)
         } else if isTheaterMode {
             isTheaterMode = false
+        } else if openedVideo != nil {
+            openedVideo = nil
         } else if !path.isEmpty {
-            path.removeLast(pagesToLeave)
+            path.removeLast()
         }
     }
 }

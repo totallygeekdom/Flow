@@ -274,7 +274,7 @@ struct HomeView: View {
 
     /// No preview behind the main player, in another window's shadow or in the list layout.
     private var previewsAllowed: Bool {
-        feedAutoplay != "OFF" && feedEnabled && onAll && !isList
+        feedAutoplay != "OFF" && feedEnabled && onAll && !isList && appState.openedVideo == nil
             && windowState != .inactive && !playerController.isPlaying
     }
 

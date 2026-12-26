@@ -34,6 +34,7 @@ struct CollaboratorSheet: View {
         .frame(width: 380, height: 320)
         // Opening a channel closes the sheet.
         .onChange(of: appState.path) { dismiss() }
+        .onChange(of: appState.videoKey) { dismiss() }
         .task {
             let found = await SharedEngine.collaborators(videoId: request.video.id).filter { !$0.id.isEmpty }
             // A byline that only looked like one: the video's own channel.

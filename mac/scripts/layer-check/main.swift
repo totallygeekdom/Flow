@@ -1,5 +1,6 @@
-// A video page laid over the navigation stack: what happens to the title, the toolbar and
-// clicks? Runs in an invisible window. Run from mac/ with `sh scripts/layer-probe/run.sh`.
+// A video page laid over the navigation stack: the app's own TitleBarCover has to swap the
+// title bar and give it back, and clicks and the page behind must survive. Runs in an invisible
+// window. Run from mac/ with `sh scripts/layer-check/run.sh`.
 
 import AppKit
 import SwiftUI
@@ -92,61 +93,43 @@ struct Harness: View {
     }
 }
 
-@MainActor func report(_ step: String, _ window: NSWindow) {
-    print("== \(step)")
-    print("  title '\(window.title)'")
-    let items = window.toolbar?.items ?? []
-    print("  toolbar items \(items.count): " + items.map {
-        "[\($0.label) w\(Int($0.view?.frame.width ?? 0)) visible \($0.isVisible)]"
-    }.joined(separator: " "))
-    for name in ["root", "pushed", "video"] {
-        guard let view = Found.views[name] else { continue }
-        let frame = view.convert(view.bounds, to: nil)
-        print("  \(name): in window \(view.window === window), frame \(NSStringFromRect(frame))")
-    }
-    guard let content = window.contentView else { return }
-    print("  content height \(content.bounds.height), layout height \(window.contentLayoutRect.height)")
-    for (spot, y) in [("middle", content.bounds.midY), ("near the top", content.bounds.maxY - 70)] {
-        var view = content.hitTest(NSPoint(x: 500, y: y))
-        var chain: [String] = []
-        while let next = view, chain.count < 6 {
-            chain.append(next.identifier?.rawValue ?? String(describing: type(of: next)))
-            view = next.superview
-        }
-        print("  click \(spot): \(chain.joined(separator: " < "))")
-    }
+@MainActor var failures = 0
+
+@MainActor func check(_ name: String, _ passed: Bool) {
+    print("\(passed ? "ok  " : "FAIL") \(name)")
+    if !passed { failures += 1 }
 }
 
 @MainActor func pause() async {
     try? await Task.sleep(for: .milliseconds(900))
 }
 
+/// The page's items, without the sidebar's own.
+@MainActor func items(_ window: NSWindow) -> [NSToolbarItem] {
+    (window.toolbar?.items ?? []).filter {
+        let name = $0.itemIdentifier.rawValue.lowercased()
+        return !name.contains("sidebar") && !name.contains("separator")
+    }
+}
+
+@MainActor func clicked(_ window: NSWindow) -> String {
+    var view = window.contentView?.hitTest(NSPoint(x: 500, y: window.contentView!.bounds.midY))
+    while let next = view {
+        if let name = next.identifier?.rawValue, ["root", "pushed", "video"].contains(name) { return name }
+        view = next.superview
+    }
+    return "nothing"
+}
+
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
-/// Hides what was in the title bar before the video opened, leaving the sidebar's own.
-@MainActor func hide(_ before: Set<String>, _ window: NSWindow) {
-    for item in window.toolbar?.items ?? [] {
-        let name = item.itemIdentifier.rawValue
-        if before.contains(name), !name.localizedCaseInsensitiveContains("sidebar"),
-           !name.localizedCaseInsensitiveContains("separator") {
-            item.isHidden = true
-        }
-    }
-    window.title = "forced title"
-}
-
-@MainActor func list(_ window: NSWindow) {
-    for item in window.toolbar?.items ?? [] {
-        print("    \(item.itemIdentifier.rawValue) | \(type(of: item)) | hidden \(item.isHidden)")
-    }
-    print("    subtitle '\(window.subtitle)'")
-}
-
 Task { @MainActor in
     for pushed in [false, true] {
-        print("######## hiding the page's title bar items, pushed page: \(pushed)")
+        let page = pushed ? "pushed" : "root"
+        print("== video opened over the \(page) page")
         Found.views = [:]
         let model = Model()
+        let cover = TitleBarCover()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
                               styleMask: [.titled, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
@@ -155,34 +138,52 @@ Task { @MainActor in
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: Harness(model: model, ownStack: false))
         window.orderFrontRegardless()
+        cover.window = window
         await pause()
         if pushed { model.numbers = [1]; await pause() }
-        report("before the video", window)
-        list(window)
-        let before = Set(window.toolbar?.items.map(\.itemIdentifier.rawValue) ?? [])
+        let before = items(window).filter { !$0.isHidden }.count
+        let behind = Found.views[page]
+
+        cover.cover()
         model.layer = true
+        cover.title = "A video"
         await pause()
-        report("video open", window)
-        list(window)
-        hide(before, window)
-        await pause()
-        report("page's items hidden", window)
-        list(window)
+        let shown = items(window).filter { !$0.isHidden }.count
+        check("only the video's own item is in the title bar (\(shown) shown)", shown == 1)
+        check("the title is the video's ('\(window.title)')", window.title == "A video")
+        check("clicks go to the video", clicked(window) == "video")
+        check("the page behind stays in the window", behind?.window === window)
+
         model.tick += 1
-        await pause()
-        report("after the page underneath changed", window)
-        list(window)
         window.setContentSize(NSSize(width: 1000, height: 700))
         await pause()
-        report("after a resize", window)
-        list(window)
-        for item in window.toolbar?.items ?? [] { item.isHidden = false }
+        check("still so after the page changes and the window resizes",
+              items(window).filter { !$0.isHidden }.count == 1 && window.title == "A video" && window.subtitle.isEmpty)
+
+        cover.uncover()
         model.layer = false
         await pause()
-        report("video closed", window)
-        list(window)
+        let after = items(window).filter { !$0.isHidden }.count
+        check("the page's items come back (\(after) of \(before))", after == before)
+        check("so does its title ('\(window.title)')", window.title == page)
+        check("clicks go to the page", clicked(window) == page)
+        check("it is the same page, not a blank one", behind?.window === window && !behind!.bounds.isEmpty)
+
+        // A page opened from the video: the stack moves on under it, then the video goes.
+        cover.cover()
+        model.layer = true
+        cover.title = "A video"
+        await pause()
+        model.numbers.append(2)
+        await pause()
+        cover.uncover()
+        model.layer = false
+        await pause()
+        check("a page opened from the video has its own title ('\(window.title)')", window.title == "pushed")
+        check("and its items are all shown", items(window).allSatisfy { !$0.isHidden })
         window.close()
     }
-    exit(0)
+    print(failures == 0 ? "all passed" : "\(failures) FAILED")
+    exit(failures == 0 ? 0 : 1)
 }
 app.run()

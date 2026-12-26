@@ -34,12 +34,13 @@ private struct SelectableText: ViewModifier {
 
 private struct PageSelection: ViewModifier {
     @Environment(AppState.self) private var appState
+    @Environment(\.isOverStack) private var isOverStack
     @State private var depth: Int?
     @State private var isHidden = false
 
     func body(content: Content) -> some View {
         content
-            .environment(\.isPageHidden, isHidden)
+            .environment(\.isPageHidden, isHidden || (!isOverStack && appState.openedVideo != nil))
             .onAppear {
                 depth = appState.path.count
                 isHidden = false

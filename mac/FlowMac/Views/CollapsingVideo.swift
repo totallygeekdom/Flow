@@ -21,8 +21,6 @@ struct CollapsingVideo: View {
                 let ready = appState.isCopyReady || appState.isExpanding
                 let t = ready ? appState.collapseProgress : 0
                 ZStack {
-                    Color(nsColor: .windowBackgroundColor)
-                        .opacity(appState.veil)
                     PlayerSurface(playerController: controller, ownsPictureInPicture: false,
                                   clearBackground: !appState.isCopyReady,
                                   onReady: { appState.copyBecameReady() })

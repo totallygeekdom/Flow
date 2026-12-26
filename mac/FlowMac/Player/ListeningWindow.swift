@@ -87,9 +87,8 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         windows.forEach { $0.makeKeyAndOrderFront(nil) }
         // The queue or autoplay may have moved on since: the video page follows.
         if let pageVideoID, let video = player.nowPlaying, video.id != pageVideoID,
-           !appState.path.isEmpty, appState.videoPages[appState.path.count] == true {
-            appState.path.removeLast()
-            appState.open(video)
+           appState.openedVideo != nil {
+            appState.replaceOpenedVideo(video)
         }
         window?.orderOut(nil)
         // Later: this may be running inside one of the panel's own buttons.
@@ -485,6 +484,7 @@ struct ListeningWindowView: View {
         .onChange(of: onTop, initial: true) { ListeningWindow.shared.setOnTop(onTop) }
         // Anything that sends the main window somewhere (a link, a notification, a menu) shows it.
         .onChange(of: appState.path.count) { leave() }
+        .onChange(of: appState.videoKey) { leave() }
         .onChange(of: appState.selectedSection) { leave() }
         .onChange(of: appState.sharedLink?.id) { _, id in if id != nil { leave() } }
         // "New Playlist…" asks for the name in the main window.

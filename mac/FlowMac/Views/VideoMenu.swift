@@ -107,7 +107,7 @@ struct VideoMenuItems<Extra: View>: View {
         if let openChannel {
             Button("Go to Channel", systemImage: "person.crop.circle") { openChannel(channel) }
         } else {
-            NavigationLink(value: channel) { Label("Go to Channel", systemImage: "person.crop.circle") }
+            PageLink(channel) { Label("Go to Channel", systemImage: "person.crop.circle") }
         }
         let subscribed = library.isSubscribed(channel.id)
         Button(subscribed ? "Unsubscribe" : "Subscribe",

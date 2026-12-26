@@ -28,6 +28,7 @@ struct BackGesture: ViewModifier {
         content
             .background(WindowReader { window in
                 box.window = window
+                appState.titleBar.window = window
                 Self.logger.notice("window \(window == nil ? "lost" : "captured", privacy: .public)")
             })
             .onAppear { install() }

@@ -56,8 +56,6 @@ struct VideoDetailView: View {
     @State private var heldSize: CGSize?
     @State private var lastSize = SizeBox()
     @State private var comments = CommentsStore()
-    /// How deep this page sits in the navigation stack, to tell when it's been popped.
-    @State private var pageDepth = Int.max
     @State private var pageID = UUID()
     /// Up next loads with the video, so it only shows once this page's video is playing.
     private var related: [Video] {
@@ -126,7 +124,7 @@ struct VideoDetailView: View {
             if !full, panel == .comments || panel == .description || panel == .queue { panel = nil }
         }
         .pageSelection()
-        .navigationTitle(displayTitle)
+        .onChange(of: displayTitle, initial: true) { appState.titleBar.title = displayTitle }
         // `.task(id:)` runs when the view appears and again if the id changes.
         .onChange(of: chatSource?.token, initial: true) { startChat() }
         .onChange(of: openedPanel == .liveChat) { _, open in chat.setVisible(open) }
@@ -167,15 +165,7 @@ struct VideoDetailView: View {
             startChat()
             playerController.setPage(pageID, visible: true)
             playerController.openVideoPage = { [weak appState] in appState?.open($0) }
-            pageDepth = appState.path.count
             hostDownloads()
-        }
-        // `onDisappear` only fires once the pop animation has finished, which left the mini
-        // player missing for a moment after leaving. Notice the pop as soon as it starts.
-        .onChange(of: appState.path.count) { _, count in
-            if count < pageDepth { playerController.setPage(pageID, visible: false) }
-            // Covered or popped, the panel closes rather than turning into a sheet.
-            if count == pageDepth { hostDownloads() } else { leaveDownloads() }
         }
         .onDisappear {
             chat.stop()
@@ -564,7 +554,7 @@ struct VideoDetailView: View {
                 let channel = Channel(id: channelId, name: shown.channelName)
                 VideoChannelAvatar(video: shown, size: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    NavigationLink(value: channel) {
+                    PageLink(channel) {
                         Text(shown.channelName).font(.headline).lineLimit(1)
                     }
                     .buttonStyle(.plain)
@@ -792,6 +782,7 @@ struct VideoDetailView: View {
 
     private func searchHashtag(_ tag: String) {
         appState.pendingSearch = "#\(tag)"
+        appState.dismissVideo()
         appState.path = NavigationPath()
         appState.selectedSection = .search
     }
@@ -815,7 +806,7 @@ struct VideoDetailView: View {
     private func shelfView(_ shelf: RelatedShelf, margin: CGFloat) -> some View {
         switch shelf.content {
         case .playlist(let playlist, let byline):
-            NavigationLink(value: playlist) {
+            PageLink(playlist) {
                 HStack(spacing: 10) {
                     AsyncImage(url: playlist.thumbnailURL) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
@@ -852,7 +843,7 @@ struct VideoDetailView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(Array(shorts.enumerated()), id: \.element.id) { index, short in
-                                NavigationLink(value: ShortsSelection(shorts: shorts, index: index)) {
+                                PageLink(ShortsSelection(shorts: shorts, index: index)) {
                                     ShortCard(video: short)
                                 }
                                 .buttonStyle(.plain)
