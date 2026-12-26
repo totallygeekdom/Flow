@@ -559,7 +559,7 @@ struct VideoDetailView: View {
                     Button("#\(tag)") { searchHashtag(tag) }
                         .buttonStyle(.plain)
                         .foregroundStyle(.tint)
-                        .help("Search #\(tag)")
+                        .hoverHelp("Search #\(tag)")
                         .clickable()
                 }
             }
@@ -571,7 +571,7 @@ struct VideoDetailView: View {
             .font(.title2.bold())
             .lineLimit(titleLines == 0 ? nil : titleLines)
             .selectableText()
-            .help(displayTitle)
+            .hoverHelp(displayTitle)
         if width >= 640 {
             HStack(spacing: 16) {
                 channelRow(openList: openCollaborators)
@@ -629,7 +629,7 @@ struct VideoDetailView: View {
             if descriptionOpen, hasTranscript {
                 Button("Show transcript") { panel = .transcript }
                     .clickable()
-                    .help("Read along with the captions")
+                    .hoverHelp("Read along with the captions")
             }
             if descriptionText != nil || hasChapters || hasTranscript {
                 Button(descriptionOpen ? "Show less" : "...more") { descriptionOpen.toggle() }
@@ -659,7 +659,7 @@ struct VideoDetailView: View {
         }
         .buttonStyle(.plain)
         .clickable()
-        .help(isReplay ? "Show the chat replay" : "Show the live chat")
+        .hoverHelp(isReplay ? "Show the chat replay" : "Show the live chat")
     }
 
     private var chapterStrip: some View {
@@ -720,7 +720,7 @@ struct VideoDetailView: View {
         }
         .buttonStyle(.plain)
         .clickable()
-        .help("Show comments")
+        .hoverHelp("Show comments")
     }
 
     /// The count and the order.
@@ -740,7 +740,7 @@ struct VideoDetailView: View {
                         .pillLabel()
                 }
                 .glassPill()
-                .help("Sort comments")
+                .hoverHelp("Sort comments")
                 .clickable()
             }
         }
@@ -780,7 +780,7 @@ struct VideoDetailView: View {
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
-            .help(liked ? "Remove Like" : "Like")
+            .hoverHelp(liked ? "Remove Like" : "Like")
             Divider().frame(height: 16)
             Button {
                 library.toggleDislike(shown, description: playerController.info?.description)
@@ -798,7 +798,7 @@ struct VideoDetailView: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
-            .help(disliked ? "Remove Dislike" : "Dislike")
+            .hoverHelp(disliked ? "Remove Dislike" : "Dislike")
         }
         .buttonStyle(.plain)
         .frame(height: 28)

@@ -549,7 +549,7 @@ struct PlayerOverlay: View {
             .pill()
             .contentShape(Capsule())
         }
-        .help("Chapters")
+        .hoverHelp("Chapters")
         .clickable()
         .popover(isPresented: $showsChapters) {
             ChaptersPanel()
@@ -602,7 +602,7 @@ struct PlayerOverlay: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .help(skipButtonLabel(segment))
+                .hoverHelp(skipButtonLabel(segment))
                 .accessibilityLabel(skipButtonLabel(segment))
                 .clickable()
             }

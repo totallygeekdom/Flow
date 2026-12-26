@@ -42,7 +42,7 @@ struct VideoDetailsSheet: View {
                     }
                     .buttonStyle(.plain)
                     .clickable()
-                    .help("Copy \(line.label.lowercased())")
+                    .hoverHelp("Copy \(line.label.lowercased())")
                 }
             }
             .formStyle(.grouped)

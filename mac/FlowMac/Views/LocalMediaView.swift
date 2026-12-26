@@ -93,17 +93,17 @@ struct LocalMediaView: View {
             Button { gridChoice = !asGrid } label: {
                 Image(systemName: asGrid ? "list.bullet" : "square.grid.2x2")
             }
-            .help(asGrid ? "Show as a list" : "Show as a grid")
+            .hoverHelp(asGrid ? "Show as a list" : "Show as a grid")
             Button {
                 selecting.toggle()
                 selected = []
             } label: {
                 Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
             }
-            .help(selecting ? "Stop selecting" : "Select")
+            .hoverHelp(selecting ? "Stop selecting" : "Select")
             .disabled(state.items.isEmpty)
             Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                .help("Rescan")
+                .hoverHelp("Rescan")
             Menu {
                 Button("Add Folder…") { store.addFolders() }
                 if !store.folders.isEmpty {
@@ -123,7 +123,7 @@ struct LocalMediaView: View {
             } label: {
                 Image(systemName: "folder.badge.gearshape")
             }
-            .help("Folders")
+            .hoverHelp("Folders")
         }
     }
 

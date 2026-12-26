@@ -74,7 +74,7 @@ struct ChannelNoteCard: View {
                     }
                     .buttonStyle(.plain)
                     .clickable()
-                    .help("Edit note")
+                    .hoverHelp("Edit note")
                 } else {
                     Button { isEditing = true } label: {
                         Label("Add note", systemImage: "note.text.badge.plus")

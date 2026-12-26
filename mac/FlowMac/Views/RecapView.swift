@@ -440,7 +440,7 @@ struct RecapCalendar: View {
                                        : Color.secondary.opacity(0.12))
                         .frame(height: 30)
                         .overlay(Text("\(number)").font(.caption2))
-                        .help(RecapText.spent(time))
+                        .hoverHelp(RecapText.spent(time))
                 } else {
                     Color.clear.frame(height: 30)
                 }

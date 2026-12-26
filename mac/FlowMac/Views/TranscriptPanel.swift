@@ -84,7 +84,7 @@ struct TranscriptPanel: View {
                     Text(track.map(TranscriptLanguages.name) ?? "Language").lineLimit(1)
                 }
                 .frame(maxWidth: 150)
-                .help("Transcript language")
+                .hoverHelp("Transcript language")
                 .clickable()
             }
         }
@@ -133,7 +133,7 @@ struct TranscriptPanel: View {
                     Button("Sync to video", systemImage: "arrow.down.to.line") { following = true }
                         .buttonStyle(.glassProminent)
                         .clickable()
-                        .help("Follow the video again")
+                        .hoverHelp("Follow the video again")
                         .padding(8)
                 }
             }
@@ -175,7 +175,7 @@ struct TranscriptPanel: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Copy or save the transcript")
+        .hoverHelp("Copy or save the transcript")
         .clickable()
     }
 

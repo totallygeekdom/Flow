@@ -107,7 +107,7 @@ struct NotesView: View {
                 } label: {
                     Label("Sort notes", systemImage: "arrow.up.arrow.down")
                 }
-                .help("Sort notes")
+                .hoverHelp("Sort notes")
                 IconButton("Select notes", systemImage: "checklist") { selecting = true }
             }
         }
@@ -177,7 +177,7 @@ struct NotesView: View {
                             Button(clock(time.seconds), systemImage: "play.fill") { play(note, at: time.seconds) }
                                 .buttonStyle(.glass)
                                 .controlSize(.small)
-                                .help("Play from \(clock(time.seconds))")
+                                .hoverHelp("Play from \(clock(time.seconds))")
                                 .clickable()
                         }
                     }
@@ -223,7 +223,7 @@ struct NotesView: View {
                         .thumbnailShape()
                     }
                     .buttonStyle(.plain)
-                    .help("Play")
+                    .hoverHelp("Play")
                     .clickable()
                 }
                 HStack(alignment: .top, spacing: 12) {
@@ -249,7 +249,7 @@ struct NotesView: View {
                     }
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("More options")
+                    .hoverHelp("More options")
                 }
                 HStack {
                     if note.kind == .video {
@@ -279,7 +279,7 @@ struct NotesView: View {
                         }
                         .buttonStyle(.plain)
                         .clickable()
-                        .help("Play from \(clock(time.seconds))")
+                        .hoverHelp("Play from \(clock(time.seconds))")
                     }
                 }
                 Text("Note").font(.headline)

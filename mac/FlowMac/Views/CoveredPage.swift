@@ -9,6 +9,8 @@ import SwiftUI
 extension EnvironmentValues {
     /// The title of the video lying over the pages, or nil when there's none.
     @Entry var coveringTitle: String? = nil
+    /// True on a page that's covered or left: no tooltips, pointing hand or text selection.
+    @Entry var isPageHidden = false
 }
 
 extension View {
@@ -36,7 +38,12 @@ private struct Covered: ViewModifier {
 
     // Read in here, so a change redraws the page it's on.
     func body(content: Content) -> some View {
-        content.environment(\.coveringTitle, title())
+        let covering = title()
+        content
+            .environment(\.coveringTitle, covering)
+            // Out of reach too: the video lies over it, but hover can get through.
+            .environment(\.isPageHidden, covering != nil)
+            .allowsHitTesting(covering == nil)
     }
 }
 

@@ -68,7 +68,7 @@ struct CollaboratorSheet: View {
                 }
                 .buttonStyle(.plain)
                 .clickable()
-                .help("Don't show \(each.name)")
+                .hoverHelp("Don't show \(each.name)")
             }
         }
     }

@@ -112,7 +112,7 @@ struct WatchActionRow<LikeDislike: View>: View {
                 .pillLabel()
         }
         .glassPill()
-        .help("More actions")
+        .hoverHelp("More actions")
         .accessibilityLabel("More actions")
     }
 
@@ -178,23 +178,23 @@ struct WatchActionRow<LikeDislike: View>: View {
             } label: {
                 label(watched ? "Watched" : "Mark watched", watched ? "eye.fill" : "eye")
             }
-            .help(watched ? "Mark unwatched" : "Mark watched")
+            .hoverHelp(watched ? "Mark unwatched" : "Mark watched")
         case .share:
             shareButton
         case .copyLink:
             Button { copy(link()) } label: { label("Copy link", "link") }
-                .help("Copy link")
+                .hoverHelp("Copy link")
         case .copyAtTime:
             Button { copy(link(at: currentSecond ?? 0)) } label: { label("Copy at time", "timer") }
-                .help("Copy a link that starts where you are")
+                .hoverHelp("Copy a link that starts where you are")
         case .note:
             noteButton
         case .background:
             Button(action: playInBackground) { label("Background", "headphones") }
-                .help("Keep listening in the mini player, without the picture")
+                .hoverHelp("Keep listening in the mini player, without the picture")
         case .reportAI:
             Button { library.aiReportVideo = video } label: { label("Report AI", "flag") }
-                .help("Report this channel to AiSList")
+                .hoverHelp("Report this channel to AiSList")
         }
     }
 
@@ -222,14 +222,14 @@ struct WatchActionRow<LikeDislike: View>: View {
         }
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Save to Watch Later or a playlist")
+        .hoverHelp("Save to Watch Later or a playlist")
     }
 
     @ViewBuilder
     private var downloadButton: some View {
         if downloads.isDownloaded(video.id) {
             Button { downloads.reveal(video.id) } label: { label("Downloaded", "checkmark.circle") }
-                .help("Show the file in Finder")
+                .hoverHelp("Show the file in Finder")
         } else {
             switch downloads.state(of: video.id) {
             case .downloading(let fraction):
@@ -244,13 +244,13 @@ struct WatchActionRow<LikeDislike: View>: View {
                 cancelButton(text, fraction: nil)
             case .paused:
                 Button { downloads.resume(video.id) } label: { label("Resume download", "play.circle") }
-                    .help("Carry on with the paused download")
+                    .hoverHelp("Carry on with the paused download")
             case .failed(let message):
                 Button { downloads.retry(video) } label: { label("Retry download", "exclamationmark.triangle") }
-                    .help(message)
+                    .hoverHelp(message)
             case nil:
                 Button { downloads.start(video) } label: { label("Download", "arrow.down.circle") }
-                    .help("Save this video to watch offline")
+                    .hoverHelp("Save this video to watch offline")
             }
         }
     }
@@ -266,7 +266,7 @@ struct WatchActionRow<LikeDislike: View>: View {
             }
             .pillLabel()
         }
-        .help("Cancel download")
+        .hoverHelp("Cancel download")
     }
 
     /// macOS's share menu. Android's one Share button also offers a link to where you are,
@@ -285,7 +285,7 @@ struct WatchActionRow<LikeDislike: View>: View {
 
     private var shareButton: some View {
         Button { share() } label: { label("Share", "square.and.arrow.up") }
-            .help("Share")
+            .hoverHelp("Share")
     }
 
     private var noteButton: some View {
@@ -293,7 +293,7 @@ struct WatchActionRow<LikeDislike: View>: View {
         return Button { openNote() } label: {
             label(note == nil ? "Add note" : "Note", note == nil ? "note.text.badge.plus" : "note.text")
         }
-        .help(note == nil ? "Add note" : "Edit note")
+        .hoverHelp(note == nil ? "Add note" : "Edit note")
     }
 
     private func openNote() {
