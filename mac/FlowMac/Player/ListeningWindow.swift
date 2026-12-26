@@ -778,6 +778,7 @@ struct ListeningWindowView: View {
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
+                .symbolSwap(symbol)
                 .font(.system(size: size, weight: .medium))
                 .foregroundStyle(isOn == true ? Color.accentColor : .primary.opacity(isOn == nil ? 1 : 0.6))
                 .frame(width: 44, height: 38)
