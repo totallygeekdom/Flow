@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import FlowCore
 
 // Tabs and windows. On the Mac a tab is a window, so each gets its own `AppState` (its section,
 // pages, back history and search), made by `TabRoot`. The library, downloads, notifications and the
