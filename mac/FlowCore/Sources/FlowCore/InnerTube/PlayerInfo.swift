@@ -88,6 +88,8 @@ public struct PlayerInfo: Sendable {
     public var userAgent = ""
     /// YouTube's description of the preview pictures shown while seeking.
     public var storyboardSpec: String?
+    /// The HLS master playlist's text, once fetched: what the stream really offers.
+    public var hlsMaster: String?
     /// The video's own loudness gain in dB, for streams that carry their sound inside (HLS).
     public var loudnessGainDb = 0.0
 

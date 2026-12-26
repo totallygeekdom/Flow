@@ -574,6 +574,8 @@ final class PlayerController {
                     throw InnerTubeError.noPlayableStream
                 }
                 source = best
+                await Self.loadMaster(of: best, into: &info)
+                guard ticket == request else { return }
                 streamQuality = heightCap
                 item = try await Self.makeItem(for: best, fallback: info, quality: heightCap)
                 if case .hls = best { await Self.preferAudio(language, on: item) }
@@ -936,6 +938,14 @@ final class PlayerController {
     /// Only what this video offers in a form the Mac can play, best first.
     var qualityChoices: [QualityChoice] {
         guard let info, info.video.id == requestedID else { return [] }
+        // Over HLS the playlist says, and it goes above 1080p where the Mac can decode that.
+        let offered = info.hlsMaster.map(SharedEngine.hlsQualities) ?? []
+        if !offered.isEmpty {
+            return offered.map { entry in
+                let side = Int(entry.quality), fps = Int(entry.frameRate)
+                return QualityChoice(height: side, label: fps > 30 ? "\(side)p\(fps)" : "\(side)p")
+            }
+        }
         let videos = info.adaptiveFormats.filter { $0.isVideo && $0.isAVFoundationCompatible && $0.height != nil }
         return Dictionary(grouping: videos) { $0.qualityClass ?? 0 }
             .sorted { $0.key > $1.key }
@@ -981,6 +991,8 @@ final class PlayerController {
         do {
             var fresh = try await SharedEngine.player(videoId: info.video.id)
             guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume) else { return }
+            await Self.loadMaster(of: source, into: &fresh)
+            guard ticket == request else { return }
             let cap = heightCap
             let item = try await Self.makeItem(for: source, fallback: fresh, quality: cap)
             guard ticket == request else { return }
@@ -1058,13 +1070,20 @@ final class PlayerController {
     /// Android's "Stable volume", off by default.
     static var stableVolume: Bool { UserDefaults.standard.bool(forKey: "videoStableVolume") }
 
+    /// Fetches what an HLS stream really offers, for the quality menu and for holding a quality.
+    private static func loadMaster(of source: PlaybackSource, into info: inout PlayerInfo) async {
+        guard case .hls(let url) = source else { return }
+        info.hlsMaster = await SharedEngine.hlsMaster(url, userAgent: info.userAgent)
+    }
+
     /// `quality` is the chosen one, or `.max` for Auto.
     private static func makeItem(for source: PlaybackSource, fallback info: PlayerInfo, quality: Int) async throws -> AVPlayerItem {
         switch source {
         case .hls(let url):
             if quality != .max {
                 // Android stays on the quality you chose and waits for it rather than stepping down.
-                if let pinned = await SharedEngine.pinnedPlaylist(url, userAgent: info.userAgent, quality: quality, live: info.isLive) {
+                if let master = info.hlsMaster,
+                   let pinned = SharedEngine.pinnedPlaylist(master, quality: quality, live: info.isLive) {
                     let asset = PinnedPlaylist.asset(pinned.playlist, userAgent: info.userAgent)
                     if (try? await asset.load(.isPlayable)) == true {
                         qualityLog.notice("\(info.video.id, privacy: .public): asked \(quality)p, playing only \(pinned.quality)p")
