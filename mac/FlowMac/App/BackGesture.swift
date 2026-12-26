@@ -75,6 +75,7 @@ struct BackGesture: ViewModifier {
             // Three-finger "swipe between pages", if the user set that.
             return back(event)
         case .scrollWheel:
+            guard !appState.isPointerOnMiniPlayer else { return false }
             // With natural scrolling the delta follows the fingers; otherwise it's flipped.
             let dx = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
             let sample = ScrollSample(

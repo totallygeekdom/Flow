@@ -161,6 +161,8 @@ final class AppState {
     private(set) var isExpanding = false
     /// Whether the mini player is at its wide size (double-click).
     var isMiniPlayerWide = false
+    /// A two-finger swipe there moves the mini player, not the page.
+    @ObservationIgnored var isPointerOnMiniPlayer = false
     /// Where the video is now, if this page's video can move; pass true to ask without logging.
     /// Set by `CollapseAnchor`.
     @ObservationIgnored var videoToCollapse: ((Bool) -> CGRect?)?
