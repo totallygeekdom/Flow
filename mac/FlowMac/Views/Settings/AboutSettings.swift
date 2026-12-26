@@ -125,7 +125,13 @@ struct AboutSettings: View {
 
     var body: some View {
         Form {
+            // What macOS's own About window showed, which this page stands in for.
             Section("App") {
+                HStack(spacing: 12) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
+                    Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Flow")
+                        .font(.title2.weight(.semibold))
+                }
                 LabeledContent(Self.version.title, value: DeviceInfo.version).id(Self.version.title)
                 LabeledContent("Creator") { Link("A-EDev", destination: URL(string: "https://github.com/A-EDev")!) }
             }

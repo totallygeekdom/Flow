@@ -187,7 +187,7 @@ struct PlayerSettingsPanel: View {
                 }
             }
             Divider()
-            SettingsLink { Text("Subtitle Style…") }
+            SettingsButton { Text("Subtitle Style…") }
                 .padding(12)
         case .audio:
             ForEach(audioTracks) { track in

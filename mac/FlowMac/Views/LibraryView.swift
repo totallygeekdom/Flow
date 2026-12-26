@@ -142,7 +142,7 @@ struct LibraryView: View {
             case .savedShorts: NavigationLink(value: SavedShortsPage(), label: label)
             case .localMedia: NavigationLink(value: LocalMediaPage(), label: label)
             case .notes: NavigationLink(value: NotesPage(), label: label)
-            case .settings: SettingsLink(label: label)
+            case .settings: SettingsButton(label: label)
             }
         }
         .buttonStyle(.plain)
