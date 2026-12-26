@@ -82,14 +82,17 @@ struct UserPlaylistView: View {
             let shown = videos.matchingPlaylistSearch(query)
             PlaylistPanes(coverURL: playlist.coverURL) {
                 header(playlist, videos: videos)
-            } rows: { showsHeader in
+            } rows: { showsHeader, covered in
+                // A Mac List ignores content margins, so each row keeps clear of the pane itself.
+                let insets = covered > 0 ? EdgeInsets(top: 0, leading: covered + 16, bottom: 0, trailing: 16) : nil
                 List {
                     if showsHeader { header(playlist, videos: videos).padding(.vertical, 8).listRowSeparator(.hidden) }
                     if playlist.videos.isEmpty {
-                        emptyState
+                        emptyState.listRowInsets(insets)
                     } else if shown.isEmpty {
                         ContentUnavailableView.search(text: query)
                             .listRowSeparator(.hidden)
+                            .listRowInsets(insets)
                     }
                     ForEach(shown) { video in
                         row(video, playlist: playlist, videos: videos)
@@ -100,6 +103,7 @@ struct UserPlaylistView: View {
                         ids.move(fromOffsets: from, toOffset: to)
                         reorder(playlist, ids)
                     } : nil)
+                    .listRowInsets(insets)
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
