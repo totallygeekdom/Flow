@@ -62,7 +62,10 @@ struct LocalMediaView: View {
                         .contentMargins(.leading, twoPane ? 320 : 0, for: .scrollContent)
                         .overlay(alignment: .leading) {
                             if twoPane {
-                                ScrollView { folderList(state).padding() }.frame(width: 320)
+                                ScrollView { folderList(state).padding() }
+                                    .frame(width: 320)
+                                    // The videos' blur behind the title bar already covers this.
+                                    .scrollEdgeEffectHidden(true, for: .top)
                             }
                         }
                         .topBar { filterBar(state) }
