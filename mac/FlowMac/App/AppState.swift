@@ -33,12 +33,12 @@ final class AppState {
         }
     }
     @ObservationIgnored private let fullScreenChrome = FullScreenChrome()
-    /// The player's controls are up, so the full screen toolbar is too.
+    /// The player's controls are up, so the full screen toolbar's items are too.
     @ObservationIgnored var fullScreenControlsShown = true {
         didSet {
             let shown = fullScreenControlsShown
             guard shown != oldValue else { return }
-            MainActor.assumeIsolated { fullScreenChrome.showToolbar(shown) }
+            MainActor.assumeIsolated { fullScreenChrome.showToolbarItems(shown) }
         }
     }
     /// The pointer is on the full screen exit button or title, which keeps them up.

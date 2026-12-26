@@ -105,7 +105,7 @@ struct PlayerOverlay: View {
             showControls()
         }
         .onAppear { showControls() }
-        // The full screen toolbar comes and goes with the controls.
+        // The full screen toolbar's items come and go with the controls.
         .onChange(of: !appState.isVideoFullscreen || isVisible, initial: true) { _, shown in
             appState.fullScreenControlsShown = shown
         }

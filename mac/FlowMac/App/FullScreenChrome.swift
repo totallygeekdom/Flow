@@ -2,7 +2,7 @@ import AppKit
 import os
 
 /// While the video is full screen, its window's toolbar holds only the exit button and the
-/// video's title (see VideoLayer), and comes and goes with the player's controls. A real toolbar
+/// video's title (see VideoLayer), which come and go with the player's controls. A real toolbar
 /// makes way for the window's buttons as it does on every other page. ContentView makes it
 /// dark: SwiftUI writes the window's appearance itself, and fighting it here rewrote it about
 /// 140 times in 19 seconds, leaving light gaps for pop-ups to open in.
@@ -19,7 +19,9 @@ final class FullScreenChrome {
     private var appearanceBefore: NSAppearance?
 
     private var titleBefore = NSWindow.TitleVisibility.visible
-    private var showsToolbar = true
+    private var showsItems = true
+    /// The toolbar items hidden from here, to be shown again.
+    private var hidden: [NSToolbarItem] = []
 
     nonisolated init() {}
 
@@ -38,10 +40,11 @@ final class FullScreenChrome {
         Self.log.notice("\(step, privacy: .public) done; after \(Self.state(target), privacy: .public)")
     }
 
-    /// With the player's controls. No toolbar means no strip over the video either.
-    func showToolbar(_ shown: Bool) {
-        showsToolbar = shown
-        window?.toolbar?.isVisible = shown
+    /// With the player's controls. Only the items go: hiding the toolbar itself left macOS's
+    /// short title bar, with its smaller window buttons set higher.
+    func showToolbarItems(_ shown: Bool) {
+        showsItems = shown
+        hold()
     }
 
     private static func state(_ window: NSWindow?) -> String {
@@ -64,7 +67,6 @@ final class FullScreenChrome {
                 MainActor.assumeIsolated { self?.hold() }
             }
         }
-        window.toolbar?.isVisible = showsToolbar
         hold()
     }
 
@@ -76,10 +78,21 @@ final class FullScreenChrome {
             Self.log.notice("hiding the window title")
             window.titleVisibility = .hidden
         }
-        // Only ever hidden from here: the app lock hides it too, and that must stand.
-        guard !showsToolbar, window.toolbar?.isVisible == true else { return }
-        Self.log.notice("putting back; was \(Self.state(window), privacy: .public)")
-        window.toolbar?.isVisible = false
+        if showsItems {
+            showHidden()
+        } else {
+            // The search field is SearchFieldCover's to hide: touching it too would have the two
+            // undoing each other.
+            for item in window.toolbar?.items ?? [] where !(item is NSSearchToolbarItem) && !item.isHidden {
+                item.isHidden = true
+                hidden.append(item)
+            }
+        }
+    }
+
+    private func showHidden() {
+        hidden.forEach { $0.isHidden = false }
+        hidden = []
     }
 
     private func restore() {
@@ -87,7 +100,7 @@ final class FullScreenChrome {
         observers = []
         guard let window else { return }
         self.window = nil
-        window.toolbar?.isVisible = true
+        showHidden()
         window.titleVisibility = titleBefore
         // SwiftUI can leave a window dark after the preference goes. Once, after it has had
         // its turn, unless full screen is on again by then.
