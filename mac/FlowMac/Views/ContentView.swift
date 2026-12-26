@@ -228,6 +228,10 @@ private struct SharedPopups: ViewModifier {
             .sheet(item: downloadSheet) { video in
                 DownloadSheet(video: video)
             }
+            // This tab's own, from its player or Settings.
+            .sheet(isPresented: Binding(get: { tab.showsEqualizer }, set: { tab.showsEqualizer = $0 })) {
+                EqualizerSheet(twoPane: true)
+            }
             // Details, from any video's right-click menu.
             .sheet(item: ifFront(\.detailsVideo)) { video in
                 VideoDetailsSheet(video: video)
