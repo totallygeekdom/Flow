@@ -121,7 +121,8 @@ final class AppState {
     /// The video whose page is up, laid over the navigation stack (`VideoLayer`).
     private(set) var openedVideo: Video? {
         didSet {
-            let covering = oldValue == nil && openedVideo != nil
+            // Again for one opened while the last was leaving; it does nothing if still covering.
+            let covering = openedVideo != nil
             let gone = openedVideo == nil
             MainActor.assumeIsolated { [titleBar] in
                 if covering { titleBar.cover() }
@@ -156,6 +157,8 @@ final class AppState {
     private(set) var hidesMiniPlayer = false
     /// The moving picture has its first frame.
     private(set) var isCopyReady = false
+    /// The video's page is on its way out, so its Back button goes.
+    private(set) var isLeavingVideo = false
     /// On the way from the mini player to the page.
     private(set) var isExpanding = false
     /// Whether the mini player is at its wide size (double-click).
@@ -191,6 +194,8 @@ final class AppState {
         }
         collapseFrom = frame
         hidesMiniPlayer = true
+        // A drag doesn't wait for the picture itself, so the time limit on it is started here.
+        Task { @MainActor in await waitForCopy() }
     }
 
     /// The moving picture can be seen now.
@@ -201,11 +206,13 @@ final class AppState {
         if !isExpanding { setPageVideoHidden?(true) }
     }
 
-    /// Waits for the moving picture's first frame, but not for long.
+    /// Waits for the moving picture's first frame, but not for long. A video that has finished
+    /// gives a new picture no frame at all, so it then moves as the black the page shows.
     @MainActor private func waitForCopy() async {
         for _ in 0..<15 where !isCopyReady {
             try? await Task.sleep(for: .milliseconds(16))
         }
+        if !isCopyReady { copyBecameReady() }
     }
 
     @MainActor private func animate(_ animation: Animation, _ changes: () -> Void) async {
@@ -272,6 +279,9 @@ final class AppState {
     @MainActor private func shrinkIntoMiniPlayer() async {
         await waitForCopy()
         let key = videoKey
+        // The title bar is the page's again as soon as the video sets off, not when it lands.
+        isLeavingVideo = true
+        titleBar.uncover()
         await animate(Self.shrinking) { collapseProgress = 1 }
         withoutAnimation {
             // Unless another video was opened on the way.
@@ -346,6 +356,7 @@ final class AppState {
         hidesMiniPlayer = false
         isCopyReady = false
         isExpanding = false
+        isLeavingVideo = false
     }
 
     /// The section you're in was chosen again: back to its first page, or tell Home.

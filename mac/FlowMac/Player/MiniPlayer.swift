@@ -175,7 +175,11 @@ struct MiniPlayer: View {
         ZStack {
             PlayerSurface(playerController: controller, ownsPictureInPicture: false)
             if controller.isLoading { ProgressView().controlSize(.small) }
-            if isHovering { controls }
+            if let countdown = controller.countdown {
+                countdownCard(countdown)
+            } else if isHovering {
+                controls
+            }
             if isCloseArmed {
                 Color.black.opacity(0.55)
                 Image(systemName: "xmark").font(.system(size: 28, weight: .bold)).foregroundStyle(.white)
@@ -205,8 +209,12 @@ struct MiniPlayer: View {
             Color.black.opacity(0.25)
             VStack {
                 HStack {
-                    iconButton(controller.isPlaying ? "pause.fill" : "play.fill", size: 20,
-                               help: controller.isPlaying ? "Pause" : "Play") { controller.togglePlayPause() }
+                    // Android: Replay once the video has finished.
+                    iconButton(controller.hasEnded ? "arrow.counterclockwise" : controller.isPlaying ? "pause.fill" : "play.fill",
+                               size: 20,
+                               help: controller.hasEnded ? "Replay" : controller.isPlaying ? "Pause" : "Play") {
+                        controller.togglePlayPause()
+                    }
                     Spacer()
                     iconButton("xmark", size: 13, help: "Close") { controller.stop() }
                 }
@@ -219,6 +227,42 @@ struct MiniPlayer: View {
                     iconButton("goforward.\(skipSeconds)", size: 20, help: "Forward \(skipSeconds) Seconds") { controller.skipForward() }
                 }
             }
+        }
+    }
+
+    /// Android's mini player countdown: the next video's picture, the seconds left, Cancel, and a
+    /// ring around Play now.
+    private func countdownCard(_ countdown: AutoplayCountdown) -> some View {
+        ZStack {
+            AsyncImage(url: countdown.next.thumbnailURL) { image in
+                image.resizable().aspectRatio(contentMode: .fill)
+            } placeholder: {
+                Color.black
+            }
+            .frame(width: width, height: height)
+            .clipped()
+            Color.black.opacity(0.6)
+            VStack {
+                HStack {
+                    Text("Next in \(countdown.remaining)")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    iconButton("xmark", size: 13, help: "Cancel") { controller.cancelCountdown() }
+                }
+                Spacer()
+            }
+            .padding(10)
+            ZStack {
+                Circle().stroke(.white.opacity(0.3), lineWidth: 3)
+                Circle()
+                    .trim(from: 0, to: 1 - Double(countdown.remaining) / Double(max(countdown.total, 1)))
+                    .stroke(.tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.linear(duration: 0.3), value: countdown.remaining)
+                iconButton("forward.end.fill", size: 16, help: "Play now") { controller.skipCountdown() }
+            }
+            .frame(width: 46, height: 46)
         }
     }
 

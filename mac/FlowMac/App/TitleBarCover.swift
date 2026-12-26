@@ -27,7 +27,8 @@ final class TitleBarCover {
     func cover() {
         guard !isCovering, let window else { return }
         isCovering = true
-        before = Set(window.toolbar?.items.map(\.itemIdentifier) ?? [])
+        // Not the last video's own buttons, which may still be there.
+        before = Set(window.toolbar?.items.map(\.itemIdentifier) ?? []).subtracting(own ?? [])
         own = nil
         underneath = (window.title, window.subtitle)
         opening += 1

@@ -31,9 +31,11 @@ struct VideoLayer: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { appState.pageWidth = $0 }
                     .allowsHitTesting(!appState.isFinishingBack)
                     .toolbar {
-                        ToolbarItem(placement: .navigation) {
-                            IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
-                                appState.completeBack()
+                        if !appState.isLeavingVideo {
+                            ToolbarItem(placement: .navigation) {
+                                IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
+                                    appState.completeBack()
+                                }
                             }
                         }
                     }
