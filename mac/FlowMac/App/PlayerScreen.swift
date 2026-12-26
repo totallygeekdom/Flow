@@ -123,7 +123,8 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         isArriving = false
         if closeAsked { return close() }
         guard let tab, let root = Self.content?(tab) else { return Self.log.error("player screen has no content") }
-        let host = NSHostingView(rootView: root)
+        // In a Space of its own the green button leaves full screen, so there's no second one.
+        let host = NSHostingView(rootView: root.environment(\.needsExitButton, !ownSpace))
         host.sizingOptions = []
         host.frame = content.bounds
         host.autoresizingMask = [.width, .height]

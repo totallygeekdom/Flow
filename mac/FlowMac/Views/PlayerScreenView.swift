@@ -4,6 +4,8 @@ import SwiftUI
 extension EnvironmentValues {
     /// True in the full screen window (`PlayerScreen`), where the video is all there is.
     @Entry var isPlayerScreen = false
+    /// The full screen window lies over an already full screen one and has no green button.
+    @Entry var needsExitButton = false
 }
 
 /// What the full screen window shows: the open video's page as its full screen self.
@@ -20,6 +22,7 @@ struct PlayerScreenView: View {
         }
         .ignoresSafeArea()
         .overlay(alignment: .bottom) { ActionToastView() }
+        .modifier(LibraryPrompts(active: true))
         .environment(\.isPlayerScreen, true)
     }
 }

@@ -39,6 +39,7 @@ struct PlayerOverlay: View {
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     @Environment(\.isPlayerScreen) private var isPlayerScreen
+    @Environment(\.needsExitButton) private var needsExitButton
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The app's theme: the overlay's body turns dark below this.
     @Environment(\.colorScheme) private var appTheme
@@ -177,8 +178,11 @@ struct PlayerOverlay: View {
     /// go missing. Kept below the top strip, where macOS takes the clicks.
     private var exitRow: some View {
         HStack(spacing: 10) {
-            circleButton("arrow.down.right.and.arrow.up.left", label: "Exit Full Screen", shortcut: "Esc", size: 40) {
-                appState.setVideoFullscreen(false)
+            if needsExitButton {
+                circleButton("arrow.down.right.and.arrow.up.left", label: "Exit Full Screen", shortcut: "Esc",
+                             size: 40) {
+                    appState.setVideoFullscreen(false)
+                }
             }
             FullScreenTitle(title: appState.videoTitle, channel: controller.info?.video.channelName ?? "")
             Spacer(minLength: 0)
