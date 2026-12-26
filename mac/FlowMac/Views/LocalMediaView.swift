@@ -66,6 +66,7 @@ struct LocalMediaView: View {
                             content(state, showsFolders: state.listsFolders)
                         }
                     }
+                    .oneTitleBarBlur()
                     .topBar { filterBar(state) }
                     if selecting { selectionBar(state) }
                 }

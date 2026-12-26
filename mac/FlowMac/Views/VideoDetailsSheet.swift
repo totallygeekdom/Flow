@@ -5,6 +5,7 @@ import SwiftUI
 struct VideoDetailsSheet: View {
     let video: Video
     @Environment(\.dismiss) private var dismiss
+    @Environment(LibraryModel.self) private var library
     @State private var info: PlayerInfo?
     @State private var next: WatchNext?
     @State private var votes: VoteCounts?
@@ -22,8 +23,12 @@ struct VideoDetailsSheet: View {
             Form {
                 ForEach(lines, id: \.label) { line in
                     Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(line.value, forType: .string)
+                        if line.value.hasPrefix("http") {
+                            library.copyLink(line.value)
+                        } else {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(line.value, forType: .string)
+                        }
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {

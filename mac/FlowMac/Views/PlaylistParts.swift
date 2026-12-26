@@ -104,7 +104,7 @@ struct PlaylistPanes<Header: View, Rows: View>: View {
                 rows(!wide)
             }
         }
-        .scrollEdgeEffectStyle(.soft, for: .top)
+        .oneTitleBarBlur()
     }
 }
 

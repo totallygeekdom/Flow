@@ -78,6 +78,7 @@ struct NotesView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .oneTitleBarBlur()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .safeAreaInset(edge: .bottom) { bottomBar(shown) }
         .navigationTitle(reordering ? "Reorder notes" : "Notes")

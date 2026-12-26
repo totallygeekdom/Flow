@@ -366,6 +366,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
 final class ListeningPanelState {
     var isHovering = false
     var showsTranscript = false
+    let transcriptModel = TranscriptModel()
     var showsVolume = false
     var showsSleepTimer = false
     var showsShare = false
@@ -382,6 +383,7 @@ final class ListeningPanelState {
     func reset() {
         (isHovering, showsTranscript, showsVolume, showsSleepTimer, showsShare) = (false, false, false, false, false)
         isResizing = false
+        transcriptModel.picked = nil
     }
 }
 
@@ -456,7 +458,10 @@ struct ListeningWindowView: View {
             if let video {
                 switch drawer {
                 case .queue: ListeningQueue()
-                case .transcript: TranscriptPanel(video: video) { state.showsTranscript = false }.frame(height: 420)
+                case .transcript:
+                    // The lines alone, as Apple Music shows lyrics: the button that opened it closes it.
+                    TranscriptPanel(video: video, onClose: { state.showsTranscript = false }, bare: state.transcriptModel)
+                        .frame(height: 420)
                 case nil: EmptyView()
                 }
             }
@@ -662,6 +667,10 @@ struct ListeningWindowView: View {
             if hasQueue, let video, let removal = library.removal(of: video, from: controller.queue.source) {
                 Button(removal.label, role: .destructive, action: removal.action)
             }
+            if drawer == .transcript, let video {
+                Divider()
+                TranscriptMenuItems(video: video, model: state.transcriptModel)
+            }
             Divider()
             Button("Back to Flow") { leave() }
         } label: {
@@ -701,8 +710,7 @@ struct ListeningWindowView: View {
                 // The system picker can't open from inside a menu, which closes under it.
                 Button("Share…") { Task { state.showsShare = true } }
                 Button("Copy Video Link") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(link.absoluteString, forType: .string)
+                    library.copyLink(link.absoluteString)
                 }
             }
         }

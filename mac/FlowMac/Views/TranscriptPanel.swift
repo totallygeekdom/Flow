@@ -2,19 +2,28 @@ import SwiftUI
 import UniformTypeIdentifiers
 import FlowCore
 
+/// The captions loaded and the language picked, where a menu outside the panel can reach them.
+@MainActor
+@Observable
+final class TranscriptModel {
+    var picked: CaptionTrack?
+    var transcript = Transcript.empty
+}
+
 /// Android's transcript sheet: the captions as a list that follows the video. Click a line to
 /// go there. Scrolling the list stops the following until you press "Sync to video".
 struct TranscriptPanel: View {
     let video: Video
     var onClose: () -> Void
+    /// Set by the mini player, which wants the lines alone: its "…" menu has `TranscriptMenuItems`.
+    var bare: TranscriptModel?
 
     @Environment(PlayerController.self) private var controller
     /// Android's "transcript language" and subtitle language, "none" when never picked.
     @AppStorage("transcriptLanguage") private var rememberedLanguage = "none"
     @AppStorage("preferredSubtitleLanguage") private var subtitleLanguage = "none"
 
-    @State private var picked: CaptionTrack?
-    @State private var transcript = Transcript.empty
+    @State private var own = TranscriptModel()
     @State private var rows: [TranscriptRow] = []
     @State private var isLoading = true
     @State private var query = ""
@@ -22,8 +31,11 @@ struct TranscriptPanel: View {
     @State private var isHovering = false
     @State private var scrollMonitor: Any?
 
+    private var model: TranscriptModel { bare ?? own }
+    private var transcript: Transcript { model.transcript }
+
     private var track: CaptionTrack? {
-        Transcript.track(controller.captionTracks, picked: picked, showing: controller.selectedCaption,
+        Transcript.track(controller.captionTracks, picked: model.picked, showing: controller.selectedCaption,
                          remembered: rememberedLanguage, subtitleLanguage: subtitleLanguage)
     }
 
@@ -33,12 +45,14 @@ struct TranscriptPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: "Transcript", accessory: transcript.isEmpty ? nil : AnyView(exportMenu),
-                        onClose: onClose)
-            if !transcript.isEmpty || controller.captionTracks.count > 1 {
-                searchAndLanguage
+            if bare == nil {
+                PanelHeader(title: "Transcript", accessory: transcript.isEmpty ? nil : AnyView(exportMenu),
+                            onClose: onClose)
+                if !transcript.isEmpty || controller.captionTracks.count > 1 {
+                    searchAndLanguage
+                }
+                Divider()
             }
-            Divider()
             content
         }
         .task(id: track) { await load(track) }
@@ -65,11 +79,9 @@ struct TranscriptPanel: View {
             }
             if controller.captionTracks.count > 1 {
                 Menu {
-                    ForEach(controller.captionTracks) { option in
-                        Toggle(name(option), isOn: Binding(get: { option == track }, set: { _ in choose(option) }))
-                    }
+                    TranscriptLanguages(model: model, track: track)
                 } label: {
-                    Text(track.map(name) ?? "Language").lineLimit(1)
+                    Text(track.map(TranscriptLanguages.name) ?? "Language").lineLimit(1)
                 }
                 .frame(maxWidth: 150)
                 .help("Transcript language")
@@ -156,9 +168,7 @@ struct TranscriptPanel: View {
 
     private var exportMenu: some View {
         Menu {
-            Button("Copy Transcript") { copy(transcript.text(chapters: controller.chapters, withTimestamps: false)) }
-            Button("Copy with Timestamps") { copy(transcript.text(chapters: controller.chapters, withTimestamps: true)) }
-            Button("Save as Text File…") { save() }
+            TranscriptExportItems(video: video, transcript: transcript, track: track)
         } label: {
             Label("Transcript actions", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
         }
@@ -169,26 +179,15 @@ struct TranscriptPanel: View {
         .clickable()
     }
 
-    private func name(_ track: CaptionTrack) -> String {
-        track.isAutomatic && !track.isTranslated ? "\(track.name) (auto)" : track.name
-    }
-
-    private func choose(_ option: CaptionTrack) {
-        picked = option
-        if let language = Transcript.languageToRemember(controller.captionTracks, picked: option) {
-            rememberedLanguage = language
-        }
-    }
-
     private func load(_ track: CaptionTrack?) async {
-        transcript = .empty
+        model.transcript = .empty
         rows = []
         following = true
         isLoading = track != nil
         guard let track else { return }
         let data = try? await URLSession.shared.data(from: track.jsonURL).0
         guard !Task.isCancelled else { return }
-        transcript = Transcript.parse(data.flatMap { String(data: $0, encoding: .utf8) } ?? "")
+        model.transcript = Transcript.parse(data.flatMap { String(data: $0, encoding: .utf8) } ?? "")
         isLoading = false
         updateRows()
     }
@@ -207,11 +206,79 @@ struct TranscriptPanel: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
     }
+}
+
+/// The panel's language and copy or save choices, for the mini player's "…" menu.
+struct TranscriptMenuItems: View {
+    let video: Video
+    let model: TranscriptModel
+
+    @Environment(PlayerController.self) private var controller
+    @AppStorage("transcriptLanguage") private var rememberedLanguage = "none"
+    @AppStorage("preferredSubtitleLanguage") private var subtitleLanguage = "none"
+
+    private var track: CaptionTrack? {
+        Transcript.track(controller.captionTracks, picked: model.picked, showing: controller.selectedCaption,
+                         remembered: rememberedLanguage, subtitleLanguage: subtitleLanguage)
+    }
+
+    var body: some View {
+        if controller.captionTracks.count > 1 {
+            Menu("Transcript Language") { TranscriptLanguages(model: model, track: track) }
+        }
+        if !model.transcript.isEmpty {
+            TranscriptExportItems(video: video, transcript: model.transcript, track: track)
+        }
+    }
+}
+
+private struct TranscriptLanguages: View {
+    let model: TranscriptModel
+    let track: CaptionTrack?
+
+    @Environment(PlayerController.self) private var controller
+    @AppStorage("transcriptLanguage") private var rememberedLanguage = "none"
+
+    static func name(_ track: CaptionTrack) -> String {
+        track.isAutomatic && !track.isTranslated ? "\(track.name) (auto)" : track.name
+    }
+
+    var body: some View {
+        ForEach(controller.captionTracks) { option in
+            Toggle(Self.name(option), isOn: Binding(get: { option == track }, set: { _ in choose(option) }))
+        }
+    }
+
+    private func choose(_ option: CaptionTrack) {
+        model.picked = option
+        if let language = Transcript.languageToRemember(controller.captionTracks, picked: option) {
+            rememberedLanguage = language
+        }
+    }
+}
+
+private struct TranscriptExportItems: View {
+    let video: Video
+    let transcript: Transcript
+    let track: CaptionTrack?
+
+    @Environment(PlayerController.self) private var controller
+
+    var body: some View {
+        Button("Copy Transcript") { copy(transcript.text(chapters: controller.chapters, withTimestamps: false)) }
+        Button("Copy with Timestamps") { copy(transcript.text(chapters: controller.chapters, withTimestamps: true)) }
+        Button("Save as Text File…") { save() }
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
 
     private func save() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
-        let title = [video.title, track?.name].compactMap { $0 }.joined(separator: " - ")
+        let title = [video.title, track.map(TranscriptLanguages.name)].compactMap { $0 }.joined(separator: " - ")
         panel.nameFieldStringValue = title.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: " ") + ".txt"
         let text = transcript.text(chapters: controller.chapters, withTimestamps: true)
         panel.begin { response in

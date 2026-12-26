@@ -1,4 +1,5 @@
 import AppKit
+import AppKit
 import FlowCore
 
 /// The short message after a menu action, with Undo where Android offers it.
@@ -470,6 +471,13 @@ final class LibraryModel {
 
     func announce(_ message: String, undo: (@MainActor () -> Void)? = nil) {
         toast = ActionToast(message: message, undo: undo)
+    }
+
+    /// Puts a link on the clipboard and says so, in Android's words.
+    func copyLink(_ link: String, atTime: Bool = false) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(link, forType: .string)
+        announce(atTime ? "Link with timestamp copied" : "Link copied")
     }
 
     /// Teaches FlowNeuro something that may be taken back.
