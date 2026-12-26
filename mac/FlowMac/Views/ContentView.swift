@@ -63,7 +63,6 @@ struct ContentView: View {
                     .covered { appState.coveringTitle }
                     .modifier(MainDestinations())
             }
-            .background { SearchFieldCover(covered: appState.coveringTitle != nil) }
             // Pages with little on them (empty or loading) must still fill the window, or the
             // stack shrinks to fit them and takes the mini player along.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -83,6 +82,9 @@ struct ContentView: View {
                 .allowsHitTesting(false)
                 // A video page's picture on its way to the mini player, and where it starts from.
                 .background { CollapseAnchor() }
+                // Out here rather than on the stack, which takes its background out of the window
+                // once a page is pushed.
+                .background { SearchFieldCover(covered: appState.coveringTitle != nil) }
                 .overlay { VideoLayer() }
                 .overlay { CollapsingVideo() }
                 .overlay {
