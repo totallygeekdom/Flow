@@ -109,8 +109,11 @@ public struct PlayerInfo: Sendable {
 
     /// Chooses what to play, preferring HLS, then the best separate streams
     /// at or below `maxHeight`, then a muxed file.
-    public func bestSource(maxHeight: Int = 1080, audioTrack: String? = nil, stableVolume: Bool = false) -> PlaybackSource? {
-        if let hlsManifestURL { return .hls(hlsManifestURL) }
+    /// `preferFiles` takes the picture and sound files over the stream where the video has both,
+    /// for the equalizer, which can't work on a stream. Live videos stay on the stream.
+    public func bestSource(maxHeight: Int = 1080, audioTrack: String? = nil, stableVolume: Bool = false,
+                           preferFiles: Bool = false) -> PlaybackSource? {
+        if let hlsManifestURL, !preferFiles || isLive { return .hls(hlsManifestURL) }
 
         let videos = adaptiveFormats.filter { $0.isVideo && $0.isAVFoundationCompatible }
         let audios = adaptiveFormats.filter { $0.isAudio && $0.isAVFoundationCompatible }
@@ -125,6 +128,7 @@ public struct PlayerInfo: Sendable {
         let wanted = tracks.filter { $0.isStableVolume == stableVolume }
         let bestAudio = (wanted.isEmpty ? tracks : wanted).max { $0.bitrate < $1.bitrate }
         if let bestVideo, let bestAudio { return .separate(video: bestVideo, audio: bestAudio) }
+        if let hlsManifestURL { return .hls(hlsManifestURL) }
 
         return bestMuxed.map(PlaybackSource.muxed)
     }

@@ -19,6 +19,8 @@ final class AppState {
     var sharedLink: Video?
     /// Counts clicks on Home while already on its first page, so Home can scroll up or refresh.
     var homeReselects = 0
+    /// The full equalizer, opened from the player's settings.
+    var showsEqualizer = false
     let search = SearchModel()
     /// The pages pushed on top of the current section (videos, channels).
     var path = NavigationPath()

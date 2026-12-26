@@ -124,6 +124,8 @@ val downloadFiles = listOf(
     "io/github/aedev/flow/data/audio/eq/EqFilterMath.kt",
     "io/github/aedev/flow/data/audio/eq/BuiltInEqPresets.kt",
     "io/github/aedev/flow/data/audio/eq/EqStateOps.kt",
+    "io/github/aedev/flow/data/audio/eq/AutoEqFormat.kt",
+    "io/github/aedev/flow/player/audio/eq/SpatialStage.kt",
     "io/github/aedev/flow/player/stream/VideoCodecUtils.kt",
     "io/github/aedev/flow/ui/components/shared/DownloadSheetChoices.kt",
 )
