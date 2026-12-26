@@ -143,7 +143,7 @@ struct ShortsPlayerView: View {
         .onDisappear {
             handOver()
             // Shorts don't continue in the mini player. Another page may already be playing something else.
-            if let id = controller.requestedID, shorts.contains(where: { $0.id == id }) { controller.stop() }
+            if let id = controller.requestedID, shorts.contains(where: { $0.id == id }) { controller.leaveShorts() }
         }
     }
 
@@ -259,7 +259,7 @@ struct ShortsPlayerView: View {
         }
         // Android reads on once six or fewer are left.
         if shorts.count - index <= 6 { Task { await loadMore() } }
-        await controller.play(video(for: short))
+        await controller.playShort(video(for: short))
         // Only once this one is up, so the next ones never hold it back.
         guard currentID == id else { return }
         for offset in 1...2 {
@@ -426,6 +426,7 @@ extension Array {
 struct ShortsFeedView: View {
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
+    @Environment(PlayerController.self) private var controller
     @State private var first: [Video]?
     @State private var errorMessage: String?
 
@@ -451,6 +452,8 @@ struct ShortsFeedView: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        // Android pauses the video the moment you're in Shorts, while the feed is still coming.
+        .onAppear { if appState.openedVideo == nil { controller.pause() } }
         .task { if first == nil { await load() } }
         .pageToolbar {
             IconButton("Search", systemImage: "magnifyingglass") { appState.focusSearch() }
