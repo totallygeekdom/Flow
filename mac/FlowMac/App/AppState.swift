@@ -11,6 +11,8 @@ import os
 final class AppState {
     var selectedSection: SidebarItem? = .home
     var searchText = ""
+    /// Goes up to put the cursor in the sidebar's search field, showing the sidebar first.
+    private(set) var searchFocusRequest = 0
     /// A search asked for from another page (a hashtag), for the Search page to run.
     var pendingSearch: String?
     /// A video link sent to Flow, waiting for "Play now" or another choice.
@@ -191,6 +193,23 @@ final class AppState {
         } else if item == .home {
             homeReselects += 1
         }
+    }
+
+    /// The sidebar's search field is in use: show Search, from its first page.
+    func openSearch() {
+        if selectedSection != .search {
+            selectedSection = .search
+        } else if !path.isEmpty {
+            path = NavigationPath()
+        }
+    }
+
+    /// ⌘F, Go > Search and the other ways into search.
+    func focusSearch() {
+        setVideoFullscreen(false)
+        isTheaterMode = false
+        openSearch()
+        searchFocusRequest += 1
     }
 
     /// Leaves the current page: theater mode first, then the page itself.
