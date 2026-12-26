@@ -2,10 +2,10 @@ import AppKit
 import os
 import SwiftUI
 
-/// The video on its way from its page to the mini player, following a back swipe.
+/// The video on its way between its page and the mini player.
 ///
 /// It is a second picture of the same player laid over the pages, so nothing is rebuilt: the
-/// page's own video stays put (and fades with its page), and playback never stops.
+/// page's own video stays where it is, and playback never stops.
 struct CollapsingVideo: View {
     @Environment(AppState.self) private var appState
     @Environment(PlayerController.self) private var controller
@@ -17,16 +17,27 @@ struct CollapsingVideo: View {
             if let from = appState.collapseFrom {
                 let to = MiniPlayer.restingFrame(in: container.size, corner: corner, scale: scale,
                                                  wide: appState.isMiniPlayerWide)
-                let t = appState.collapseProgress
-                // Clear until its first frame is ready, so the page's video shows through.
-                PlayerSurface(playerController: controller, ownsPictureInPicture: false, clearBackground: true)
-                    .frame(width: from.width + (to.width - from.width) * t,
-                           height: from.height + (to.height - from.height) * t)
-                    .clipShape(RoundedRectangle(cornerRadius: 12 * t))
-                    .position(x: from.midX + (to.midX - from.midX) * t,
-                              y: from.midY + (to.midY - from.midY) * t)
+                // Until it can be seen it stays over the page's video, then catches up.
+                let ready = appState.isCopyReady || appState.isExpanding
+                let t = ready ? appState.collapseProgress : 0
+                ZStack {
+                    Color(nsColor: .windowBackgroundColor)
+                        .opacity(appState.veil)
+                    PlayerSurface(playerController: controller, ownsPictureInPicture: false,
+                                  clearBackground: !appState.isCopyReady,
+                                  onReady: { appState.copyBecameReady() })
+                        .frame(width: from.width + (to.width - from.width) * t,
+                               height: from.height + (to.height - from.height) * t)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .shadow(color: .black.opacity(0.25 * t), radius: 12, y: 4)
+                        .position(x: from.midX + (to.midX - from.midX) * t,
+                                  y: from.midY + (to.midY - from.midY) * t)
+                        .opacity(appState.copyOpacity)
+                }
+                .animation(.easeOut(duration: 0.12), value: ready)
             }
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { appState.floatingSize = $0 }
         .allowsHitTesting(false)
     }
 }
@@ -46,23 +57,33 @@ struct CollapseAnchor: NSViewRepresentable {
 
     func makeNSView(context: Context) -> Space {
         let space = Space()
-        appState.videoToCollapse = { [weak space, weak controller] in
+        // With several video pages in the stack, only the one on screen is in the window.
+        let onScreen: () -> PlayerLayerView? = { [weak space, weak controller] in
+            controller?.pageSurfaces.allObjects.first {
+                $0.window != nil && $0.window === space?.window && !$0.bounds.isEmpty
+            }
+        }
+        appState.setPageVideoHidden = { [weak controller] hidden in
+            if hidden {
+                onScreen()?.playerLayer.opacity = 0
+            } else {
+                controller?.pageSurfaces.allObjects.forEach { $0.playerLayer.opacity = 1 }
+            }
+        }
+        appState.videoToCollapse = { [weak space, weak controller] quietly in
             // Only a video that will be in the mini player afterwards: loaded, with its
             // picture on, and not already in Picture in Picture.
             guard let space, let controller else { return nil }
             let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "backswipe")
-            // With several video pages in the stack, only the one on screen is in the window.
-            let video = controller.pageSurfaces.allObjects.first {
-                $0.window != nil && $0.window === space.window && !$0.bounds.isEmpty
-            }
+            let video = onScreen()
             let loaded = controller.info != nil && controller.requestedID == controller.info?.video.id
             let inPip = controller.pictureInPicture?.isPictureInPictureActive == true
             guard loaded, !controller.isSoundOnly, !inPip, let video else {
-                log.notice("no shrink: loaded \(loaded), sound only \(controller.isSoundOnly), in PiP \(inPip), picture on screen \(video != nil), pictures known \(controller.pageSurfaces.count)")
+                if !quietly { log.notice("no shrink: loaded \(loaded), sound only \(controller.isSoundOnly), in PiP \(inPip), picture on screen \(video != nil), pictures known \(controller.pageSurfaces.count)") }
                 return nil
             }
             let frame = space.convert(video.bounds, from: video)
-            log.notice("shrinking from \(NSStringFromRect(frame), privacy: .public)")
+            if !quietly { log.notice("shrinking from \(NSStringFromRect(frame), privacy: .public)") }
             return frame
         }
         return space
