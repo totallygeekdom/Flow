@@ -402,6 +402,7 @@ struct VideoDetailView: View {
             }
         }
         .ignoresSafeArea()
+        .background(VideoWindowReader { [appState] in appState.videoWindow = $0 })
     }
 
     private func togglePanel(_ wanted: VideoPanel) {
@@ -955,6 +956,28 @@ private struct TitleBarBlur: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .ignoresSafeArea(.container, edges: .top)
             .allowsHitTesting(false)
+    }
+}
+
+/// Says which window the video page is in, for full screen.
+private struct VideoWindowReader: NSViewRepresentable {
+    let found: (NSWindow) -> Void
+
+    func makeNSView(context: Context) -> Reader {
+        let reader = Reader()
+        reader.found = found
+        return reader
+    }
+
+    func updateNSView(_ view: Reader, context: Context) {}
+
+    final class Reader: NSView {
+        var found: ((NSWindow) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { found?(window) }
+        }
     }
 }
 

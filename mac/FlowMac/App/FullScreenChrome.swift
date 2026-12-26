@@ -25,11 +25,11 @@ final class FullScreenChrome {
             ?? preferred.first
     }
 
-    func set(_ on: Bool, askedBy: String) {
-        let target = window ?? Self.appWindow()
+    func set(_ on: Bool, askedBy: String, window videoWindow: NSWindow?) {
+        let target = window ?? videoWindow ?? Self.appWindow()
         let step = on ? "hide" : "restore"
         Self.log.notice("\(step, privacy: .public) asked by \(askedBy, privacy: .public); before \(Self.state(target), privacy: .public)")
-        if on { apply() } else { restore() }
+        if on { apply(to: target) } else { restore() }
         Self.log.notice("\(step, privacy: .public) done; after \(Self.state(target), privacy: .public)")
     }
 
@@ -41,8 +41,8 @@ final class FullScreenChrome {
         return "\(window.className) #\(window.windowNumber) toolbar \(toolbar), appearance \(appearance), full screen \(full)"
     }
 
-    private func apply() {
-        guard window == nil, let window = Self.appWindow() else { return }
+    private func apply(to target: NSWindow?) {
+        guard window == nil, let window = target else { return }
         self.window = window
         appearanceBefore = window.appearance
         // SwiftUI and AppKit both show the toolbar again when it suits them, as the window
