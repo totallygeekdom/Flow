@@ -53,7 +53,7 @@ struct RecapView: View {
             }
             .padding(16)
         }
-        .navigationTitle("Flow Recap")
+        .pageTitle("Flow Recap")
         .sheet(item: $story) { RecapStoryView(period: $0.period) }
         .task {
             months = await Recap.months()

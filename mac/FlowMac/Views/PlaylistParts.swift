@@ -225,7 +225,7 @@ private struct PlaylistSearchAndSort: ViewModifier {
         content
             .searchable(text: $query, placement: .toolbar, prompt: "Search in playlist")
             .searchFocused($isSearching)
-            .toolbar {
+            .pageToolbar {
                 Menu {
                     Picker("Sort", selection: $order) {
                         ForEach(PlaylistOrder.available(isLocal: isLocal)) { Text($0.title).tag($0) }

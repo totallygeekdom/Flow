@@ -119,20 +119,13 @@ final class AppState {
     var canGoBack: Bool { openedVideo != nil || !path.isEmpty }
 
     /// The video whose page is up, laid over the navigation stack (`VideoLayer`).
-    private(set) var openedVideo: Video? {
-        didSet {
-            // Again for one opened while the last was leaving; it does nothing if still covering.
-            let covering = openedVideo != nil
-            let gone = openedVideo == nil
-            MainActor.assumeIsolated { [titleBar] in
-                if covering { titleBar.cover() }
-                if gone { titleBar.uncover() }
-            }
-        }
-    }
+    private(set) var openedVideo: Video?
+    /// The opened video's title, as its page shows it.
+    var videoTitle = ""
+    /// What the page underneath calls itself while the video is over it; nil once it sets off.
+    var coveringTitle: String? { openedVideo != nil && !isLeavingVideo ? videoTitle : nil }
     /// Changes each time a video is opened, so each gets a fresh page.
     private(set) var videoKey = 0
-    @ObservationIgnored let titleBar = TitleBarCover()
 
     /// How far the current page has been dragged to the right by a back swipe (points).
     private(set) var swipeOffset: CGFloat = 0
@@ -281,7 +274,6 @@ final class AppState {
         let key = videoKey
         // The title bar is the page's again as soon as the video sets off, not when it lands.
         isLeavingVideo = true
-        titleBar.uncover()
         await animate(Self.shrinking) { collapseProgress = 1 }
         withoutAnimation {
             // Unless another video was opened on the way.
@@ -389,11 +381,13 @@ final class AppState {
     /// Opens a video's page.
     func open(_ video: Video) {
         videoKey += 1
+        videoTitle = video.title
         openedVideo = video
     }
 
     /// The next video takes over the page that's up (autoplay, the queue).
     func replaceOpenedVideo(_ video: Video) {
+        videoTitle = video.title
         openedVideo = video
     }
 

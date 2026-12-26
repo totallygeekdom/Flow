@@ -107,9 +107,9 @@ struct UserPlaylistView: View {
             .safeAreaInset(edge: .bottom) {
                 if selecting { selectionBar(playlist, shown: shown) }
             }
-            .navigationTitle(playlist.name)
+            .pageTitle(playlist.name)
             .playlistSearchAndSort(query: $query, order: $order, isLocal: true)
-            .toolbar {
+            .pageToolbar {
                 if !playlist.videos.isEmpty {
                     IconButton(selecting ? "Done selecting" : "Select videos",
                                systemImage: selecting ? "checkmark.circle.fill" : "checkmark.circle") {

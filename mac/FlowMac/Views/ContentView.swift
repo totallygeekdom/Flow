@@ -61,6 +61,9 @@ struct ContentView: View {
             NavigationStack(path: $appState.path) {
                 sectionPage.modifier(MainDestinations())
             }
+            // A video over the pages takes the title bar; see CoveredPage.
+            .environment(\.coveringTitle, appState.coveringTitle)
+            .background { SearchFieldCover(covered: appState.coveringTitle != nil) }
             // Pages with little on them (empty or loading) must still fill the window, or the
             // stack shrinks to fit them and takes the mini player along.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -184,7 +187,7 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The spacer gives the bell its own capsule of glass, apart from the page's buttons.
-        .toolbar {
+        .pageToolbar {
             if showsBell {
                 ToolbarSpacer(.fixed)
                 ToolbarItem { NotificationsButton() }

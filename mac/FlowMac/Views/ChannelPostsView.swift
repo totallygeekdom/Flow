@@ -32,7 +32,7 @@ struct ChannelPostsView: View {
             ChannelPostsList(channel: channel)
         }
         .pageSelection()
-        .navigationTitle("\(channel.name) Posts")
+        .pageTitle("\(channel.name) Posts")
     }
 }
 

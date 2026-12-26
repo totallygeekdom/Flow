@@ -106,7 +106,7 @@ struct ShortsPlayerView: View {
             controller.seek(to: controller.duration * Double(tenth) / 10)
             return .handled
         }
-        .navigationTitle("Shorts")
+        .pageTitle("Shorts")
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .clearTitleBarInFullScreen()
         .toolbarColorScheme(.dark, for: .windowToolbar)
@@ -437,7 +437,7 @@ struct ShortsFeedView: View {
             }
         }
         .task { if first == nil { await load() } }
-        .toolbar {
+        .pageToolbar {
             IconButton("Search", systemImage: "magnifyingglass") { appState.focusSearch() }
         }
     }

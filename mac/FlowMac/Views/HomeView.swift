@@ -60,8 +60,8 @@ struct HomeView: View {
                 HomeChipRow(chips: state.chips, selected: state.selectedChip) { home.selectChip($0) }
             }
         }
-        .navigationTitle("Home")
-        .toolbar {
+        .pageTitle("Home")
+        .pageToolbar {
             if deepFlow {
                 Button { DeepFlow.setActive(false) } label: {
                     Label("Deep Flow", systemImage: "eye.slash.fill")

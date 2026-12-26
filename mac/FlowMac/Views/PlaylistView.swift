@@ -40,7 +40,7 @@ struct PlaylistView: View {
                 .padding(.vertical, 8)
             }
         }
-        .navigationTitle(shown.title)
+        .pageTitle(shown.title)
         .playlistSearchAndSort(query: $query, order: $order, isLocal: false)
         .onAppear { order = PlaylistOrder.stored(for: playlist.id) }
         .onChange(of: order) { order.store(for: playlist.id) }

@@ -81,9 +81,9 @@ struct NotesView: View {
         .oneTitleBarBlur()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .safeAreaInset(edge: .bottom) { bottomBar(shown) }
-        .navigationTitle(reordering ? "Reorder notes" : "Notes")
+        .pageTitle(reordering ? "Reorder notes" : "Notes")
         .searchable(text: $query, prompt: "Search notes")
-        .toolbar { toolbar(shown) }
+        .pageToolbar { toolbar(shown) }
         .sheet(item: $editing) { note in editor(note) }
     }
 
@@ -304,7 +304,7 @@ struct NotesView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .toolbar {
+        .pageToolbar {
             if !twoPane {
                 ToolbarItem(placement: .navigation) {
                     IconButton("All notes", systemImage: "chevron.left") { openKey = nil }

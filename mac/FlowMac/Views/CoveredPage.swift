@@ -1,0 +1,100 @@
+import AppKit
+import SwiftUI
+
+// The window has one title bar, and a video laid over the pages belongs to none of their
+// navigation stacks. So while it's up, the page underneath shows the video's title there and puts
+// its own buttons away. Each page does this itself, through these, so the title bar only ever has
+// one thing writing to it: fighting SwiftUI for it from AppKit made it flicker.
+
+extension EnvironmentValues {
+    /// The title of the video lying over the pages, or nil when there's none.
+    @Entry var coveringTitle: String? = nil
+}
+
+extension View {
+    /// A page's `.navigationTitle`, which gives way to the video's.
+    func pageTitle(_ title: String) -> some View { modifier(PageTitle(title: title)) }
+
+    /// A page's `.toolbar`, empty while a video is over it.
+    func pageToolbar<Items: View>(@ViewBuilder _ items: @escaping () -> Items) -> some View {
+        modifier(PageViews(items: items))
+    }
+
+    /// The same for toolbar items with placements of their own.
+    func pageToolbar<Items: ToolbarContent>(@ToolbarContentBuilder _ items: @escaping () -> Items) -> some View {
+        modifier(PageItems(items: items))
+    }
+}
+
+private struct PageTitle: ViewModifier {
+    @Environment(\.coveringTitle) private var covering
+    let title: String
+
+    func body(content: Content) -> some View {
+        content.navigationTitle(covering ?? title)
+    }
+}
+
+private struct PageViews<Items: View>: ViewModifier {
+    @Environment(\.coveringTitle) private var covering
+    let items: () -> Items
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            if covering == nil { items() }
+        }
+    }
+}
+
+private struct PageItems<Items: ToolbarContent>: ViewModifier {
+    @Environment(\.coveringTitle) private var covering
+    let items: () -> Items
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            if covering == nil { items() }
+        }
+    }
+}
+
+/// Puts away the search field a page keeps in the title bar. `.searchable` can't be turned off
+/// without rebuilding the page, so this one thing is hidden from outside.
+struct SearchFieldCover: NSViewRepresentable {
+    let covered: Bool
+
+    final class Watcher: NSView {
+        var covered = false { didSet { apply() } }
+        private var observer: NSObjectProtocol?
+        private var putAway: [NSToolbarItem] = []
+
+        // It's only here to know the window.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = window.map { window in
+                NotificationCenter.default.addObserver(
+                    forName: NSWindow.didUpdateNotification, object: window, queue: .main
+                ) { [weak self] _ in MainActor.assumeIsolated { self?.apply() } }
+            }
+            apply()
+        }
+
+        private func apply() {
+            guard covered else {
+                putAway.forEach { $0.isHidden = false }
+                putAway = []
+                return
+            }
+            for item in window?.toolbar?.items ?? [] where item is NSSearchToolbarItem && !item.isHidden {
+                item.isHidden = true
+                putAway.append(item)
+            }
+        }
+    }
+
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+
+    func updateNSView(_ view: Watcher, context: Context) { view.covered = covered }
+}

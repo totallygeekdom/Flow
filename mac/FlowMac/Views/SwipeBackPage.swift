@@ -28,6 +28,8 @@ struct SwipeBackPage: ViewModifier {
                 }
             }
             .offset(x: covered ? 0 : appState.swipeOffset)
+            // The video brings its own Back button.
+            .navigationBarBackButtonHidden(appState.coveringTitle != nil)
             // The page's own width, without the sidebar, is how far it has to slide.
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { appState.pageWidth = $0 }
     }

@@ -73,9 +73,9 @@ struct LocalMediaView: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .navigationTitle("Local media")
+        .pageTitle("Local media")
         .searchable(text: $query, prompt: "Search local files")
-        .toolbar { toolbar(state) }
+        .pageToolbar { toolbar(state) }
         .task { store.refresh() }
         // Beside the folder list, the first folder is open.
         .onChange(of: "\(twoPane) \(state.folders.map(\.id))", initial: true) {
@@ -216,7 +216,7 @@ struct LocalMediaView: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .toolbar {
+        .pageToolbar {
             if openFolderId != nil && !twoPane {
                 ToolbarItem(placement: .navigation) {
                     IconButton("Back to all folders", systemImage: "chevron.left") { openFolderId = nil }

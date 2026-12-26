@@ -140,8 +140,8 @@ struct DownloadsView: View {
         }
         .onDeleteCommand { delete(selection) }
         .searchable(text: $search, prompt: "Search downloads")
-        .navigationTitle("Downloads")
-        .toolbar {
+        .pageTitle("Downloads")
+        .pageToolbar {
             Menu {
                 Picker("Sort", selection: $sort) {
                     Text("Newest first").tag("NEWEST")

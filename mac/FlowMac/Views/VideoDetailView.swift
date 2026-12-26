@@ -124,7 +124,7 @@ struct VideoDetailView: View {
             if !full, panel == .comments || panel == .description || panel == .queue { panel = nil }
         }
         .pageSelection()
-        .onChange(of: displayTitle, initial: true) { appState.titleBar.title = displayTitle }
+        .onChange(of: displayTitle, initial: true) { appState.videoTitle = displayTitle }
         // `.task(id:)` runs when the view appears and again if the id changes.
         .onChange(of: chatSource?.token, initial: true) { startChat() }
         .onChange(of: openedPanel == .liveChat) { _, open in chat.setVisible(open) }

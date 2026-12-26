@@ -47,11 +47,11 @@ struct SubscriptionsView: View {
                 feed
             }
         }
-        .navigationTitle("Subscriptions")
+        .pageTitle("Subscriptions")
         .sheet(isPresented: $showsGroups) { SubscriptionGroupsSheet() }
         .sheet(item: $notedChannel) { ChannelNoteSheet(channel: $0) }
         .newGroupPrompt(for: $newGroupChannel, model: library.subscriptions)
-        .toolbar {
+        .pageToolbar {
             // The channel list brings its own buttons.
             if !(isManaging && !library.data.subscriptions.isEmpty) {
                 IconButton("Toggle View Mode", systemImage: state.isGrid ? "list.bullet" : "square.grid.2x2") {

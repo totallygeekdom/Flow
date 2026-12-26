@@ -102,7 +102,7 @@ struct LibraryView: View {
             }
             .padding(16)
         }
-        .navigationTitle("Library")
+        .pageTitle("Library")
     }
 
     @ViewBuilder
@@ -403,8 +403,8 @@ struct PlaylistsView: View {
             .padding(.horizontal)
             .padding(.vertical, 8)
         }
-        .navigationTitle("Playlists")
-        .toolbar {
+        .pageTitle("Playlists")
+        .pageToolbar {
             IconButton("Import playlists", systemImage: "square.and.arrow.down") {
                 let chosen = PlaylistFiles.choose()
                 if !chosen.isEmpty { library.importPlaylists(chosen) }
