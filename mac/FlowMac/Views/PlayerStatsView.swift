@@ -16,7 +16,7 @@ struct PlayerStatsView: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
                     }
-                    .help("Copy these numbers")
+                    .hoverHelp("Copy these numbers")
                     IconButton("Close", systemImage: "xmark") { controller.showsStats = false }
                 }
                 .buttonStyle(.plain)

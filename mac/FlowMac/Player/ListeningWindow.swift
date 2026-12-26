@@ -798,7 +798,7 @@ private struct ListeningTimeline: View {
             if controller.info?.isLive == true {
                 Button("LIVE") { controller.seekToLive() }
                     .buttonStyle(.glass)
-                    .help("Jump to live")
+                    .hoverHelp("Jump to live")
             } else {
                 SlimSlider(
                     label: "Position",
@@ -883,7 +883,7 @@ private struct ListeningQueue: View {
             }
             .buttonStyle(.plain)
             .disabled(controller.isLooping)
-            .help(controller.autoplay ? "Autoplay is on" : "Autoplay is off")
+            .hoverHelp(controller.autoplay ? "Autoplay is on" : "Autoplay is off")
             .padding(.horizontal, 12)
             .padding(.top, 10)
             // Not a `List`: removing its table view from this window crashed the app, when AppKit
@@ -1059,7 +1059,7 @@ private struct ScrollingText: View {
                 ], startPoint: .leading, endPoint: .trailing)
             }
             .onChange(of: text) { started = Date() }
-            .help(text)
+            .hoverHelp(text)
     }
 
     private var label: some View {

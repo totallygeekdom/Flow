@@ -100,7 +100,7 @@ struct DownloadSheet: View {
                 Text("\(free) free")
             }
             // The whole path, without taking a line for it.
-            .help(folder.path(percentEncoded: false))
+            .hoverHelp(folder.path(percentEncoded: false))
         }
     }
 

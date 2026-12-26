@@ -210,7 +210,7 @@ struct YourTasteSettings: View {
             ForEach(remembered) { channel in
                 LabeledContent(name(channel)) {
                     Button("Remove") { change { try await SharedRecommendations.forgetChannel(channel.id) } }
-                        .help("Remove \(name(channel))")
+                        .hoverHelp("Remove \(name(channel))")
                 }
             }
             if remembered.isEmpty {

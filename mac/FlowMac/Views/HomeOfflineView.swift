@@ -45,7 +45,7 @@ struct HomeOfflineView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Open Library")
+                    .hoverHelp("Open Library")
                 }
             }
         }

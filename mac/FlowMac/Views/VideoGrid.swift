@@ -221,7 +221,7 @@ struct VideoCard: View {
                     if badged, !isPreviewing {
                         Image(systemName: "wand.and.stars")
                             .thumbnailBadge()
-                            .help("Changed by DeArrow")
+                            .hoverHelp("Changed by DeArrow")
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {

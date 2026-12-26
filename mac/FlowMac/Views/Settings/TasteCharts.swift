@@ -72,7 +72,7 @@ struct TasteShapeChart: View {
             .aspectRatio(1, contentMode: .fit)
             .frame(maxWidth: 280)
             // Android's chart has no axis names; the bars below carry them. A tooltip says what each corner is.
-            .help("Clockwise from the top: \(Self.axes.joined(separator: ", "))")
+            .hoverHelp("Clockwise from the top: \(Self.axes.joined(separator: ", "))")
             .accessibilityLabel(Self.caption)
             HStack(spacing: 16) {
                 legend("Profile", .accentColor)
@@ -169,7 +169,7 @@ struct PersonaEntryRow: View {
             }
         }
         .padding(.vertical, 4)
-        .help(persona?.summary ?? "See how Flow sees you")
+        .hoverHelp(persona?.summary ?? "See how Flow sees you")
         .task(id: library.totalInteractions) {
             persona = try? await SharedRecommendations.tasteDetails(blockedChannelIds: []).persona
         }
