@@ -28,7 +28,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     /// What the panel and its title bar controls both need to know.
     let state = ListeningPanelState()
 
-    private var window: MiniPlayerPanel?
+    private var window: PanelWindow?
     private var isOpen = false
     /// The windows put away to make room, to be brought back.
     private var hidden: [NSWindow] = []
@@ -125,7 +125,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     }
 
     /// The see-through material with the panel on it, and the controls in the title bar.
-    private func fill(_ panel: MiniPlayerPanel, with content: (Bool) -> AnyView) {
+    private func fill(_ panel: PanelWindow, with content: (Bool) -> AnyView) {
         let blur = NSVisualEffectView()
         blur.material = .popover
         blur.blendingMode = .behindWindow
@@ -179,22 +179,12 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         return NSSize(width: result.width, height: result.height)
     }
 
-    /// The frame AppKit is about to give the window, moved for a side drag: AppKit keeps the top
-    /// where it was, and a window made taller from a side grows both ways.
-    private func placed(_ frame: NSRect) -> NSRect {
-        guard drag != nil, sideDrag, let dragFrame, let screen = window?.screen else { return frame }
-        var result = frame
-        result.origin.y = MiniPlayerResize.top(growing: dragFrame, to: frame.height, on: screen.visibleFrame)
-            - frame.height
-        return result
-    }
-
-    /// In case AppKit resizes without going through `setFrame`; otherwise it does nothing.
+    /// AppKit keeps the top where it was; a window made taller from a side grows both ways.
     func windowDidResize(_ notification: Notification) {
-        guard drag != nil, sideDrag, let window else { return }
-        let frame = placed(window.frame)
-        guard abs(frame.minY - window.frame.minY) > 0.5 else { return }
-        window.setFrameOrigin(frame.origin)
+        guard drag != nil, sideDrag, let window, let dragFrame, let screen = window.screen else { return }
+        let top = MiniPlayerResize.top(growing: dragFrame, to: window.frame.height, on: screen.visibleFrame)
+        guard abs(window.frame.maxY - top) > 0.5 else { return }
+        window.setFrameOrigin(NSPoint(x: window.frame.minX, y: top - window.frame.height))
     }
 
     func windowWillStartLiveResize(_ notification: Notification) {
@@ -371,12 +361,11 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         }
     }
 
-    private func makeWindow() -> MiniPlayerPanel {
-        let window = MiniPlayerPanel(contentRect: NSRect(x: 0, y: 0, width: Self.minWidth, height: Self.smallHeight),
+    private func makeWindow() -> PanelWindow {
+        let window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: Self.minWidth, height: Self.smallHeight),
                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                  backing: .buffered, defer: false)
         window.delegate = self
-        window.place = { [weak self] in self?.placed($0) ?? $0 }
         window.title = "Mini Player"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -419,6 +408,15 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
             try? await Task.sleep(for: .seconds(3))
             waiting.cancel()
         }
+    }
+
+    /// Never override `setFrame` here: `animator()` runs it on a stand-in, which crashed, and
+    /// made `dynamic`, the override stopped every animated resize after its first frame.
+    private final class PanelWindow: NSWindow {
+        var onClose: (() -> Void)?
+        var onHover: ((Bool) -> Void)?
+        override func mouseEntered(with event: NSEvent) { onHover?(true) }
+        override func mouseExited(with event: NSEvent) { onHover?(false) }
     }
 }
 
