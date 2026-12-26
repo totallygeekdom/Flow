@@ -86,6 +86,7 @@ val subscriptionFiles = listOf(
     "io/github/aedev/flow/data/local/entity/SubscriptionGroupEntity.kt",
     "io/github/aedev/flow/data/model/SubscriptionGroup.kt",
     "io/github/aedev/flow/player/stream/PlayabilityVerdict.kt",
+    "io/github/aedev/flow/player/quality/LiveQualitySelection.kt",
 )
 
 /** The video queue: what plays next and what the queue panel shows. SharedQueue is its Swift-facing facade. */

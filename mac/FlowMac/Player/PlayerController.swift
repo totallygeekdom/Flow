@@ -2,7 +2,11 @@ import AppKit
 import AVFoundation
 import AVKit
 import MediaPlayer
+import OSLog
 import FlowCore
+
+/// Why the picture is the quality it is, for reading in Console after the fact.
+private let qualityLog = Logger(subsystem: "io.github.aedev.flow.mac", category: "quality")
 
 /// The files of a downloaded video.
 struct DownloadedCopy {
@@ -130,17 +134,26 @@ final class PlayerController {
     private func reloadSound(track: String?, name: String) async {
         guard let info, let source = info.bestSource(maxHeight: heightCap, audioTrack: track, stableVolume: Self.stableVolume) else { return }
         let ticket = request
+        let cap = heightCap
         do {
-            let item = try await Self.makeItem(for: source, fallback: info)
+            let item = try await Self.makeItem(for: source, fallback: info, quality: cap)
             guard ticket == request else { return }
+            if case .hls = source {
+                await Self.preferAudio(UserDefaults.standard.string(forKey: "preferredAudioLanguage") ?? "original", on: item)
+                guard ticket == request else { return }
+            }
             applyQualityCap(to: item)
             let resume = player.currentTime()
             let wasPlaying = player.timeControlStatus != .paused
             await AudioEffects.shared.apply(to: item)
             guard ticket == request else { return }
             player.replaceCurrentItem(with: item)
-            await player.seek(to: resume, toleranceBefore: .zero, toleranceAfter: .zero)
-            guard ticket == request else { return }
+            // A live stream carries on at its live edge.
+            if !info.isLive {
+                await player.seek(to: resume, toleranceBefore: .zero, toleranceAfter: .zero)
+                guard ticket == request else { return }
+            }
+            streamQuality = cap
             audioTrackID = track
             useLoudness(of: source, in: info)
             streamURL = Self.url(of: source)
@@ -380,6 +393,8 @@ final class PlayerController {
     private var troubleObservers: [NSObjectProtocol] = []
     /// The stream being played, and how often this video has had to be asked for again.
     @ObservationIgnored private var streamURL: URL?
+    /// The quality the playing stream was made for.
+    @ObservationIgnored private var streamQuality = 0
     @ObservationIgnored private var recoveries = 0
     @ObservationIgnored private var isRecovering = false
 
@@ -415,7 +430,11 @@ final class PlayerController {
                 if loaded != self.bufferedTime { self.bufferedTime = loaded }
                 let size = self.player.currentItem?.presentationSize ?? .zero
                 let playing = Int(min(size.width, size.height))
-                if playing > 0, playing != self.playingHeight { self.playingHeight = playing }
+                if playing > 0, playing != self.playingHeight {
+                    let asked = self.heightCap == .max ? "Auto" : "\(self.heightCap)p"
+                    qualityLog.notice("Picture is now \(playing)p (asked \(asked, privacy: .public))")
+                    self.playingHeight = playing
+                }
                 // Now Playing only needs whole seconds.
                 if Int(self.currentTime * 4) % 4 == 0 { self.updateNowPlayingTime() }
             }
@@ -555,7 +574,8 @@ final class PlayerController {
                     throw InnerTubeError.noPlayableStream
                 }
                 source = best
-                item = try await Self.makeItem(for: best, fallback: info)
+                streamQuality = heightCap
+                item = try await Self.makeItem(for: best, fallback: info, quality: heightCap)
                 if case .hls = best { await Self.preferAudio(language, on: item) }
                 useLoudness(of: best, in: info)
                 guard ticket == request else { return }
@@ -885,13 +905,15 @@ final class PlayerController {
         return try await SharedEngine.player(videoId: videoId)
     }
 
-    /// HLS picks its own quality as bandwidth allows; this caps it.
+    /// On Auto, HLS picks its own quality as bandwidth allows. A chosen quality needs no cap when
+    /// its playlist has nothing else in it (see `makeItem`); otherwise it's the most allowed.
     private func applyQualityCap(to item: AVPlayerItem?) {
-        // Android's "Lower quality when small", on by default: the mini player and Picture in
-        // Picture don't need the full picture.
+        // Android's "Lower quality when small", on by default: on Auto the mini player and Picture
+        // in Picture don't need the full picture. A quality you chose stays as it is.
         let lower = UserDefaults.standard.object(forKey: "lowerQualityWhenSmall") as? Bool ?? true
         let small = !loopsCurrentVideo && (!isOnVideoPage || pictureInPicture?.isPictureInPictureActive == true)
-        let cap = lower && small ? min(heightCap, 360) : heightCap
+        let pinned = (item?.asset as? AVURLAsset)?.url.scheme == PinnedPlaylist.scheme
+        let cap: Int = heightCap != .max ? (pinned ? .max : heightCap) : lower && small ? 480 : .max
         item?.preferredMaximumResolution = cap == .max ? .zero : CGSize(width: Double(cap) * 16 / 9, height: Double(cap))
     }
 
@@ -915,13 +937,11 @@ final class PlayerController {
     var qualityChoices: [QualityChoice] {
         guard let info, info.video.id == requestedID else { return [] }
         let videos = info.adaptiveFormats.filter { $0.isVideo && $0.isAVFoundationCompatible && $0.height != nil }
-        return Dictionary(grouping: videos) { $0.height ?? 0 }
+        return Dictionary(grouping: videos) { $0.qualityClass ?? 0 }
             .sorted { $0.key > $1.key }
-            .map { height, formats in
-                // A tall video is named by its short side, as on Android.
-                let side = min(formats.first?.width ?? height, height)
+            .map { side, formats in
                 let fps = formats.compactMap(\.fps).max() ?? 0
-                return QualityChoice(height: height, label: fps > 30 ? "\(side)p\(fps)" : "\(side)p")
+                return QualityChoice(height: side, label: fps > 30 ? "\(side)p\(fps)" : "\(side)p")
             }
     }
 
@@ -937,11 +957,13 @@ final class PlayerController {
         Task { await qualityChanged() }
     }
 
-    /// The quality cap only steers HLS; separate picture and sound have to be loaded again.
+    /// Loads the stream again for the new quality.
     private func qualityChanged() async {
         guard let info, info.video.id == requestedID,
               let source = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume),
-              Self.url(of: source) != streamURL else { return }
+              // One HLS address carries every quality, so there it's the pick that tells.
+              Self.url(of: source) != streamURL || info.hlsManifestURL != nil && heightCap != streamQuality
+        else { return }
         await reloadSound(track: audioTrackID, name: "quality")
     }
 
@@ -959,8 +981,10 @@ final class PlayerController {
         do {
             var fresh = try await SharedEngine.player(videoId: info.video.id)
             guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume) else { return }
-            let item = try await Self.makeItem(for: source, fallback: fresh)
+            let cap = heightCap
+            let item = try await Self.makeItem(for: source, fallback: fresh, quality: cap)
             guard ticket == request else { return }
+            streamQuality = cap
             applyQualityCap(to: item)
             fresh.video = info.video
             self.info = fresh
@@ -1034,9 +1058,21 @@ final class PlayerController {
     /// Android's "Stable volume", off by default.
     static var stableVolume: Bool { UserDefaults.standard.bool(forKey: "videoStableVolume") }
 
-    private static func makeItem(for source: PlaybackSource, fallback info: PlayerInfo) async throws -> AVPlayerItem {
+    /// `quality` is the chosen one, or `.max` for Auto.
+    private static func makeItem(for source: PlaybackSource, fallback info: PlayerInfo, quality: Int) async throws -> AVPlayerItem {
         switch source {
         case .hls(let url):
+            if quality != .max {
+                // Android stays on the quality you chose and waits for it rather than stepping down.
+                if let pinned = await SharedEngine.pinnedPlaylist(url, userAgent: info.userAgent, quality: quality, live: info.isLive) {
+                    let asset = PinnedPlaylist.asset(pinned.playlist, userAgent: info.userAgent)
+                    if (try? await asset.load(.isPlayable)) == true {
+                        qualityLog.notice("\(info.video.id, privacy: .public): asked \(quality)p, playing only \(pinned.quality)p")
+                        return AVPlayerItem(asset: asset)
+                    }
+                }
+                qualityLog.error("\(info.video.id, privacy: .public): couldn't hold \(quality)p, so the quality follows the network")
+            }
             return AVPlayerItem(asset: asset(for: url, userAgent: info.userAgent))
         case .muxed(let format):
             return AVPlayerItem(asset: asset(for: format.url, userAgent: info.userAgent))
@@ -1046,6 +1082,7 @@ final class PlayerController {
             } catch {
                 // If AVFoundation can't stitch the two streams, fall back to the single 360p file.
                 guard let muxed = info.bestMuxed else { throw error }
+                qualityLog.error("\(info.video.id, privacy: .public): playing the single \(muxed.height ?? 0)p file, picture and sound didn't join: \(error.localizedDescription, privacy: .public)")
                 return AVPlayerItem(asset: asset(for: muxed.url, userAgent: info.userAgent))
             }
         }

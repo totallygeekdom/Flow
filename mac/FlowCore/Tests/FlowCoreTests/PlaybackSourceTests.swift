@@ -37,4 +37,16 @@ final class PlaybackSourceTests: XCTestCase {
         info.hlsManifestURL = URL(string: "https://manifest.example/hls.m3u8")
         XCTAssertEqual(info.bestSource(), .hls(URL(string: "https://manifest.example/hls.m3u8")!))
     }
+
+    func testQualityClassIsTheNumberYouTubeShows() {
+        func size(_ width: Int, _ height: Int) -> Int? {
+            StreamFormat(itag: 1, url: URL(string: "https://v.example/1")!, mimeType: "video/mp4", bitrate: 1,
+                         width: width, height: height, qualityLabel: nil, isDefaultAudioTrack: true).qualityClass
+        }
+        XCTAssertEqual(size(1920, 1080), 1080)
+        XCTAssertEqual(size(1080, 1920), 1080)
+        XCTAssertEqual(size(1920, 800), 1080)
+        XCTAssertEqual(size(854, 480), 480)
+        XCTAssertEqual(size(1440, 1080), 1080)
+    }
 }
