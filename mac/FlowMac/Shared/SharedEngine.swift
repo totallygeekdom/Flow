@@ -146,6 +146,7 @@ enum SharedEngine {
         info.storyboardSpec = answer.storyboardSpec
         info.loudnessGainDb = answer.loudnessGainDb
         info.userAgent = answer.userAgent
+        info.passedOver = answer.passedOver
         return info
     }
 

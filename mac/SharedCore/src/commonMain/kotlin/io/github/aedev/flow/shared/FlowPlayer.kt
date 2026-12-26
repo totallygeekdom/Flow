@@ -41,6 +41,7 @@ object FlowPlayer {
             outcome = walk(videoId)
             freshVisitorWalled = PlayabilityVerdict.wallExplains(outcome.reasons)
         }
+        outcome.player?.let { it.passedOver = outcome.reasons.joinToString("; ") }
         outcome.refusal?.let { it.error = playerError(outcome.reasons, freshVisitorWalled, it.refusal.orEmpty()) }
         return outcome.player ?: outcome.refusal ?: throw (outcome.error ?: IllegalStateException("YouTube didn't answer."))
     }
@@ -309,6 +310,10 @@ class SharedPlayer(
     val loudnessGainDb: Double = 0.0,
 ) {
     internal var captionRenderer: PlayerResponse.Captions.PlayerCaptionsTracklistRenderer? = null
+
+    /** Which clients were asked before the one that answered, and why each wouldn't do; for the log. */
+    var passedOver: String = ""
+        internal set
 
     /** Set alongside [refusal] by [FlowPlayer.player]. */
     var error: SharedPlayerError? = null
