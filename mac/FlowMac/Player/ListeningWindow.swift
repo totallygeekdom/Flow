@@ -11,8 +11,8 @@ import FlowCore
 /// It's an AppKit window rather than a SwiftUI `Window` scene. macOS draws its window buttons,
 /// rounded corners and shadow; they sit where Apple's do because the window has an empty toolbar,
 /// and the "…" and glass capsule are a title bar accessory beside them so they take clicks. It
-/// has a small and an artwork layout it snaps between, at any width, and grows downwards for the
-/// queue.
+/// has one layout at any width, whose height runs from the small player through the artwork to the
+/// queue or transcript.
 @MainActor
 final class ListeningWindow: NSObject, NSWindowDelegate {
     static let shared = ListeningWindow()
@@ -36,12 +36,19 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     /// The video whose page was showing when the panel opened.
     private var pageVideoID: String?
     /// The animation from one size to the other, while it runs, and what steps it.
-    private var settle: (from: Shape, to: Shape, below: CGFloat, start: CFTimeInterval)?
+    private var settle: (from: Shape, to: Shape, start: CFTimeInterval)?
     /// What the green button goes back to, while the window is zoomed.
     private var unzoomed: Shape?
     private var link: CADisplayLink?
     /// The window as it was when the edge being dragged was picked up.
-    private var drag: (size: NSSize, progress: CGFloat)?
+    private var drag: (size: NSSize, progress: CGFloat, drawer: CGFloat, hasDrawer: Bool)?
+    /// The queue or transcript under the player: its height when first opened, and the least
+    /// that is kept when an edge is let go.
+    static let defaultDrawer: CGFloat = 420
+    static let minDrawer: CGFloat = 80
+    static let drawerKey = "listeningWindowDrawerHeight"
+    /// How far from small to the artwork an edge has to be left for the artwork to stay.
+    private static let artworkThreshold: CGFloat = 0.35
     /// False until the window has taken its first size, which shouldn't be animated.
     private var hasFitted = false
 
@@ -69,6 +76,8 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         state.progress = UserDefaults.standard.bool(forKey: Self.largeKey) ? 1 : 0
         // Zero when nothing is saved yet, which is raised to the narrowest.
         state.width = Self.clamped(UserDefaults.standard.double(forKey: Self.widthKey))
+        let drawer = UserDefaults.standard.object(forKey: Self.drawerKey) as? Double
+        state.drawerHeight = drawer.map { CGFloat($0) } ?? Self.defaultDrawer
         hasFitted = false
         unzoomed = nil
         fill(panel, with: content)
@@ -149,48 +158,67 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     func setOnTop(_ onTop: Bool) { window?.level = onTop ? .floating : .normal }
 
     // MARK: Size
+    //
+    // As Apple Music's: one height, dragged by the bottom edge, runs from the small player through
+    // the artwork to the queue or transcript under it. The artwork fades in with the height.
 
-    /// While an edge is dragged the window follows it between the two sizes, the layouts fading
-    /// into each other; letting go settles on the nearer one.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         guard let drag else { return sender.frame.size }
         // Measured from where the drag began.
         let across = frameSize.width - drag.size.width
         let down = frameSize.height - drag.size.height
-        let startHeight = Self.playerHeight(at: drag.progress, width: drag.size.width)
+        let sideways = abs(across) >= 0.5
         var width = Self.clamped(drag.size.width + across)
-        if drag.progress > 0.5, abs(across) >= 0.5 {
+        var progress = drag.progress
+        var drawer = drag.drawer
+        if drag.drawer > 0, sideways || drag.progress < 0.5 {
+            // Something open under a small player, or a corner: the drawer takes the height.
+            drawer = max(drag.drawer + down, 0)
+        } else if drag.progress > 0.5, sideways {
             // A side or corner of the artwork: it grows and shrinks, always 16:9.
             let along = down * 16 / 9
             width = Self.clamped(drag.size.width + (abs(across) > abs(along) ? across : along))
-            state.progress = 1
+            progress = 1
         } else {
-            // Otherwise the height picks the layout and the width stays with the pointer. Pulled
-            // past the artwork's own height, the artwork gets bigger.
-            let height = startHeight + down
-            if height > width * 9 / 16 { width = Self.clamped(height * 16 / 9) }
+            // The bottom edge: the drawer goes first on the way up and comes last on the way
+            // down, with the artwork between it and the small player.
+            let total = Self.playerHeight(at: drag.progress, width: drag.size.width) + drag.drawer + down
             let artwork = width * 9 / 16
-            state.progress = min(max((height - Self.smallHeight) / (artwork - Self.smallHeight), 0), 1)
+            drawer = 0
+            if total > artwork {
+                progress = 1
+                if drag.hasDrawer {
+                    drawer = total - artwork
+                } else {
+                    // Nothing under it: pulled past its own height, the artwork gets bigger.
+                    width = Self.clamped(total * 16 / 9)
+                }
+            } else {
+                progress = min(max((total - Self.smallHeight) / (artwork - Self.smallHeight), 0), 1)
+            }
         }
         state.width = width
-        // Whatever is open under the player keeps its height.
-        let below = drag.size.height - startHeight
-        return NSSize(width: width, height: Self.playerHeight(at: state.progress, width: width) + below)
+        state.progress = progress
+        if drag.hasDrawer { state.drawerHeight = drawer }
+        let below = drag.hasDrawer ? drawer : 0
+        return NSSize(width: width, height: Self.playerHeight(at: progress, width: width) + below)
     }
 
     func windowWillStartLiveResize(_ notification: Notification) {
         guard let window else { return }
         stopSettling()
         unzoomed = nil
-        drag = (window.frame.size, state.progress)
+        drag = (window.frame.size, state.progress, state.hasDrawer ? state.drawerHeight : 0, state.hasDrawer)
         state.isResizing = true
     }
 
     func windowDidEndLiveResize(_ notification: Notification) {
         drag = nil
         state.isResizing = false
-        UserDefaults.standard.set(Double(state.width), forKey: Self.widthKey)
-        setLarge(state.progress > 0.5)
+        var target = shape
+        target.progress = state.progress > Self.artworkThreshold ? 1 : 0
+        if state.hasDrawer, target.drawer < Self.minDrawer { target.drawer = 0 }
+        animate(to: target)
     }
 
     /// The player part of the window, part way between small (0) and large (1).
@@ -200,16 +228,18 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
 
     private static func clamped(_ width: CGFloat) -> CGFloat { min(max(width, minWidth), maxWidth) }
 
-    /// The layout, the width and where the window's top left corner is.
+    /// The layout, the width, the height under the player and where the top left corner is.
     private struct Shape {
         var progress: CGFloat
         var width: CGFloat
+        var drawer: CGFloat
         var topLeft: NSPoint
     }
 
     private var shape: Shape {
         let frame = window?.frame ?? .zero
-        return Shape(progress: state.progress, width: state.width, topLeft: NSPoint(x: frame.minX, y: frame.maxY))
+        return Shape(progress: state.progress, width: state.width, drawer: state.drawerHeight,
+                     topLeft: NSPoint(x: frame.minX, y: frame.maxY))
     }
 
     /// Switches between the small layout and the artwork, keeping the width.
@@ -233,14 +263,14 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         let width = Self.clamped(min(visible.width, (visible.height - below) * 16 / 9))
         // Zoomed already, from last time: the click makes it its narrowest instead.
         if state.progress == 1, abs(state.width - width) < 1 {
-            animate(to: Shape(progress: 1, width: Self.minWidth, topLeft: shape.topLeft))
+            animate(to: Shape(progress: 1, width: Self.minWidth, drawer: state.drawerHeight, topLeft: shape.topLeft))
             return
         }
         unzoomed = shape
         // Moved as far as it takes to stay on the screen.
         let x = max(min(window.frame.minX, visible.maxX - width), visible.minX)
         let y = min(max(window.frame.maxY, visible.minY + width * 9 / 16 + below), visible.maxY)
-        animate(to: Shape(progress: 1, width: width, topLeft: NSPoint(x: x, y: y)))
+        animate(to: Shape(progress: 1, width: width, drawer: state.drawerHeight, topLeft: NSPoint(x: x, y: y)))
     }
 
     /// Stepped here, once for each frame the screen draws, so the window and the layout move
@@ -248,10 +278,10 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     private func animate(to target: Shape) {
         UserDefaults.standard.set(target.progress > 0.5, forKey: Self.largeKey)
         UserDefaults.standard.set(Double(target.width), forKey: Self.widthKey)
+        UserDefaults.standard.set(Double(target.drawer), forKey: Self.drawerKey)
         stopSettling()
         guard let window, let view = window.contentView else { return }
-        let below = window.frame.height - Self.playerHeight(at: state.progress, width: state.width)
-        settle = (shape, target, below, CACurrentMediaTime())
+        settle = (shape, target, CACurrentMediaTime())
         let link = view.displayLink(target: self, selector: #selector(step(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -259,13 +289,15 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
 
     @objc private func step(_ link: CADisplayLink) {
         guard let settle else { return stopSettling() }
-        let t = CGFloat(min(max((link.targetTimestamp - settle.start) / 0.28, 0), 1))
+        let t = CGFloat(min(max((link.targetTimestamp - settle.start) / 0.35, 0), 1))
         // Ease out: quick off the mark, gentle into place.
         let eased = 1 - pow(1 - t, 3)
         func between(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * eased }
         state.progress = between(settle.from.progress, settle.to.progress)
         state.width = between(settle.from.width, settle.to.width)
-        let height = Self.playerHeight(at: state.progress, width: state.width) + settle.below
+        state.drawerHeight = between(settle.from.drawer, settle.to.drawer)
+        let below = state.hasDrawer ? state.drawerHeight : 0
+        let height = Self.playerHeight(at: state.progress, width: state.width) + below
         setSize(NSSize(width: state.width, height: height),
                 topLeft: NSPoint(x: between(settle.from.topLeft.x, settle.to.topLeft.x),
                                  y: between(settle.from.topLeft.y, settle.to.topLeft.y)))
@@ -373,11 +405,14 @@ final class ListeningPanelState {
     var width = ListeningWindow.minWidth
     /// 0 small, 1 large, in between while being resized.
     var progress: CGFloat = 0
+    /// The height of the queue or transcript, when one is open.
+    var drawerHeight = ListeningWindow.defaultDrawer
+    var hasDrawer = false
     /// An edge is being dragged.
     var isResizing = false
 
-    /// Under the pointer, or while something opened from a control is still up.
-    var showsControls: Bool { !isResizing && (isHovering || showsVolume || showsSleepTimer || showsShare) }
+    /// Under the pointer, while an edge is dragged, or while something opened from a control is up.
+    var showsControls: Bool { isResizing || isHovering || showsVolume || showsSleepTimer || showsShare }
 
     func reset() {
         (isHovering, showsTranscript, showsVolume, showsSleepTimer, showsShare) = (false, false, false, false, false)
@@ -416,6 +451,10 @@ struct ListeningWindowView: View {
         if state.showsTranscript, !controller.captionTracks.isEmpty { return .transcript }
         return showsQueue && hasQueue ? .queue : nil
     }
+    /// Open and not dragged away to nothing.
+    private func isShown(_ which: Drawer) -> Bool { drawer == which && state.drawerHeight > 0 }
+    /// How much of the artwork shows: none near the small size, all of it near the large one.
+    private var artworkFade: CGFloat { min(max((state.progress - 0.2) / 0.6, 0), 1) }
 
     var body: some View {
         if inTitlebar { titlebarControls } else { panel }
@@ -438,31 +477,19 @@ struct ListeningWindowView: View {
 
     private var panel: some View {
         VStack(spacing: 0) {
-            // Both layouts while part way, fading into each other.
-            ZStack(alignment: .top) {
-                if state.progress < 1 {
-                    smallPlayer
-                        .frame(height: ListeningWindow.smallHeight, alignment: .top)
-                        .opacity(1 - state.progress)
+            player
+            if let video, let drawer {
+                Group {
+                    switch drawer {
+                    case .queue: ListeningQueue()
+                    case .transcript:
+                        // The lines alone, as Apple Music shows lyrics: its button closes it.
+                        TranscriptPanel(video: video, onClose: { state.showsTranscript = false },
+                                        bare: state.transcriptModel)
+                    }
                 }
-                if state.progress > 0 {
-                    largePlayer.opacity(state.progress)
-                }
-            }
-            .frame(width: width, height: playerHeight, alignment: .top)
-            .clipped()
-            // Drags the panel by any part of the player that isn't a control.
-            .contentShape(Rectangle())
-            .gesture(WindowDragGesture())
-            if let video {
-                switch drawer {
-                case .queue: ListeningQueue()
-                case .transcript:
-                    // The lines alone, as Apple Music shows lyrics: the button that opened it closes it.
-                    TranscriptPanel(video: video, onClose: { state.showsTranscript = false }, bare: state.transcriptModel)
-                        .frame(height: 420)
-                case nil: EmptyView()
-                }
+                .frame(width: width, height: state.drawerHeight, alignment: .top)
+                .clipped()
             }
         }
         .frame(width: width)
@@ -478,6 +505,7 @@ struct ListeningWindowView: View {
                   let (data, _) = try? await URLSession.shared.data(from: url), !Task.isCancelled else { return }
             picture = NSImage(data: data)
         }
+        .onChange(of: video != nil && drawer != nil, initial: true) { _, open in state.hasDrawer = open }
         // The queue emptied: its list closes with it.
         .onChange(of: hasQueue) { if !hasQueue { showsQueue = false } }
         .onChange(of: showsControls, initial: true) { ListeningWindow.shared.showButtons(showsControls) }
@@ -497,27 +525,57 @@ struct ListeningWindowView: View {
         ListeningWindow.shared.close(player: controller, appState: appState)
     }
 
-    // MARK: Small
+    // MARK: The player
 
-    private var smallPlayer: some View {
-        VStack(spacing: 6) {
+    /// One layout at every height, as Apple Music's: the controls stay put at the bottom and the
+    /// artwork fades in behind them.
+    private var player: some View {
+        ZStack(alignment: .bottom) {
+            if state.progress > 0 { artwork.opacity(artworkFade) }
+            controls
+        }
+        // Bottom aligned: a shorter window cuts the top off the artwork.
+        .frame(width: width, height: playerHeight, alignment: .bottom)
+        .overlay(alignment: .top) {
             // The pointer swaps what's playing for the window buttons and the title bar
             // controls, as Apple Music does.
-            Group {
-                if !showsControls, let video {
-                    nowPlaying(video)
-                } else {
-                    Color.clear
-                }
+            if !showsControls, state.progress < 1, let video {
+                nowPlaying(video)
+                    .frame(height: 42)
+                    .padding(16)
+                    .opacity(1 - state.progress)
             }
-            .frame(height: 42)
-            .padding(.bottom, 8)
+        }
+        .clipped()
+        // Drags the panel by any part of the player that isn't a control.
+        .contentShape(Rectangle())
+        .gesture(WindowDragGesture())
+    }
+
+    private var controls: some View {
+        VStack(spacing: 6) {
+            if state.progress > 0, let video {
+                HStack(spacing: 8) {
+                    titles(video, size: 14)
+                    // Below that the "…" is in the title bar.
+                    if isLarge {
+                        likeButton(video)
+                        moreMenu
+                    }
+                }
+                .opacity(showsControls ? artworkFade : 0)
+                .allowsHitTesting(showsControls)
+            }
             ListeningTimeline()
             transport
         }
         .padding(.horizontal, 16)
-        .padding(.top, 16)
         .padding(.bottom, 12)
+        // The artwork alone once it's full and the pointer has gone.
+        .opacity(showsControls ? 1 : 1 - state.progress)
+        .allowsHitTesting(showsControls || !isLarge)
+        // On the darkened picture they're light on dark, whatever the system is set to.
+        .environment(\.colorScheme, artworkFade > 0.5 ? .dark : colorScheme)
     }
 
     private func nowPlaying(_ video: Video) -> some View {
@@ -536,12 +594,10 @@ struct ListeningWindowView: View {
         }
     }
 
-    // MARK: Large
-
-    /// The picture alone; under the pointer, the controls on a picture blurred towards the bottom.
-    private var largePlayer: some View {
+    /// The video's picture; under the pointer, blurred towards the bottom behind the controls.
+    private var artwork: some View {
         Picture(image: picture)
-            .frame(width: width, height: playerHeight)
+            .frame(width: width, height: width * 9 / 16)
             .overlay {
                 if showsControls {
                     // A second, blurred copy, faded in from the middle down: no hard edge.
@@ -553,30 +609,12 @@ struct ListeningWindowView: View {
                                              startPoint: .top, endPoint: .bottom))
                 }
             }
-            .overlay { if controller.isLoading { ProgressView() } }
-            .overlay(alignment: .bottom) {
-                if showsControls, let video {
-                    VStack(spacing: 6) {
-                        HStack(spacing: 8) {
-                            titles(video, size: 14)
-                            likeButton(video)
-                            moreMenu
-                        }
-                        ListeningTimeline()
-                        transport
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 10)
-                    // Always on the darkened picture, whatever the system is set to.
-                    .environment(\.colorScheme, .dark)
-                }
-            }
-            .clipped()
+            .overlay { if controller.isLoading && isLarge { ProgressView() } }
     }
 
     /// Where on the picture a point this far above its bottom is, as a gradient location.
     private func blurStart(_ aboveBottom: CGFloat, least: CGFloat) -> CGFloat {
-        max(least, 1 - aboveBottom / playerHeight)
+        max(least, 1 - aboveBottom / (width * 9 / 16))
     }
 
     private func likeButton(_ video: Video) -> some View {
@@ -606,14 +644,13 @@ struct ListeningWindowView: View {
     private var capsule: some View {
         HStack(spacing: 4) {
             capsuleButton(controller.captionTracks.isEmpty ? "No Transcript" : "Transcript",
-                          "quote.bubble", isOn: drawer == .transcript) {
-                state.showsTranscript.toggle()
+                          "quote.bubble", isOn: isShown(.transcript)) {
+                if isShown(.transcript) { state.showsTranscript = false } else { open(.transcript) }
             }
             .disabled(controller.captionTracks.isEmpty)
             if hasQueue {
-                capsuleButton(drawer == .queue ? "Hide Queue" : "Show Queue", "list.bullet", isOn: drawer == .queue) {
-                    showsQueue = drawer != .queue
-                    state.showsTranscript = false
+                capsuleButton(isShown(.queue) ? "Hide Queue" : "Show Queue", "list.bullet", isOn: isShown(.queue)) {
+                    if isShown(.queue) { showsQueue = false } else { open(.queue) }
                 }
             }
             capsuleButton("Volume", "speaker.wave.2.fill", isOn: state.showsVolume) { state.showsVolume.toggle() }
@@ -621,6 +658,13 @@ struct ListeningWindowView: View {
         }
         .padding(3)
         .glassEffect(.regular, in: .capsule)
+    }
+
+    private func open(_ which: Drawer) {
+        // Dragged away before: back to its first height.
+        if state.drawerHeight < ListeningWindow.minDrawer { state.drawerHeight = ListeningWindow.defaultDrawer }
+        state.showsTranscript = which == .transcript
+        if which == .queue { showsQueue = true }
     }
 
     private func capsuleButton(_ label: String, _ symbol: String, isOn: Bool,
@@ -907,9 +951,9 @@ private struct ListeningQueue: View {
                     withAnimation { proxy.scrollTo(Self.continueID, anchor: .top) }
                 }
             }
-            .frame(height: 360)
         }
         .padding(.bottom, 8)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private func heading(_ title: String, detail: String?) -> some View {
