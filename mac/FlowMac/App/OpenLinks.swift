@@ -158,7 +158,7 @@ extension OpenedFromOutside {
                 } else {
                     LinkOpener.shared.playNow(id)
                 }
-            case "search": show(.search)
+            case "search": appState.focusSearch()
             case "history": show(.library, HistoryPage())
             case "downloads": show(.library, DownloadsPage())
             case "recap": show(.library, RecapPage())

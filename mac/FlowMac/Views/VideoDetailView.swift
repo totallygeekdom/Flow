@@ -402,8 +402,6 @@ struct VideoDetailView: View {
             }
         }
         .ignoresSafeArea()
-        // SwiftUI's own hiding, below, leaves the strip on a pushed page.
-        .background(HideWindowToolbar())
     }
 
     private func togglePanel(_ wanted: VideoPanel) {
@@ -960,75 +958,6 @@ private struct TitleBarBlur: View {
     }
 }
 
-/// Takes the window's toolbar, and so the whole title bar strip in full screen, away while this
-/// is on the page, and makes the window dark, so that menus and pop-ups (windows of their own,
-/// which don't see SwiftUI's colour scheme) match the player even in a light app. Both are put
-/// back when it goes, however full screen was left.
-private struct HideWindowToolbar: NSViewRepresentable {
-    func makeNSView(context: Context) -> Hider { Hider() }
-    func updateNSView(_ view: Hider, context: Context) { view.hide() }
-    static func dismantleNSView(_ view: Hider, coordinator: ()) {
-        view.note("dismantle")
-        view.restore()
-    }
-
-    final class Hider: NSView {
-        private weak var hiddenIn: NSWindow?
-        private var entered: NSObjectProtocol?
-        /// The window's own appearance from before, usually none: it follows the app's.
-        private var appearanceBefore: NSAppearance?
-        private var darkened = false
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            note("moved to window \(window != nil)")
-            guard let window else { return }
-            hiddenIn = window
-            if !darkened {
-                darkened = true
-                appearanceBefore = window.appearance
-                window.appearance = NSAppearance(named: .darkAqua)
-            }
-            hide()
-            // AppKit shows the toolbar again as the window finishes going full screen.
-            entered = NotificationCenter.default.addObserver(
-                forName: NSWindow.didEnterFullScreenNotification, object: window, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.note("did enter full screen")
-                    self?.hide()
-                }
-            }
-        }
-
-        func hide() {
-            if hiddenIn == nil || hiddenIn?.toolbar?.isVisible == true { note("hide, before") }
-            hiddenIn?.toolbar?.isVisible = false
-        }
-
-        /// Diagnostic only: which Hider did what, and the window as it was.
-        func note(_ step: String) {
-            let window = hiddenIn ?? window
-            let id = String(UInt(bitPattern: ObjectIdentifier(self).hashValue) % 100_000)
-            let text = "hider \(id) \(step): \(windowState(window))"
-            Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen").notice("\(text, privacy: .public)")
-        }
-
-        func restore() {
-            note("restore, before")
-            defer { note("restore") }
-            if let entered { NotificationCenter.default.removeObserver(entered) }
-            if darkened {
-                darkened = false
-                hiddenIn?.appearance = appearanceBefore
-            }
-            entered = nil
-            hiddenIn?.toolbar?.isVisible = true
-            hiddenIn = nil
-        }
-    }
-}
-
 /// Tells the live chat the time, in whole seconds as on Android.
 private struct ChatClock: View {
     let chat: LiveChatModel
@@ -1040,14 +969,4 @@ private struct ChatClock: View {
                 chat.report(isPlaying: controller.isPlaying, position: controller.currentTime)
             }
     }
-}
-
-/// Diagnostic only.
-@MainActor
-private func windowState(_ window: NSWindow?) -> String {
-    guard let window else { return "no window" }
-    let toolbar = window.toolbar.map { $0.isVisible ? "shown" : "hidden" } ?? "none"
-    let appearance = window.appearance?.name.rawValue ?? "the app's"
-    let full = window.styleMask.contains(.fullScreen)
-    return "\(window.className) #\(window.windowNumber) toolbar \(toolbar), appearance \(appearance), full screen \(full)"
 }

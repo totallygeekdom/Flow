@@ -47,7 +47,7 @@ struct SearchSuggestionsPanel: View {
                 ContentUnavailableView(
                     "Search YouTube",
                     systemImage: "magnifyingglass",
-                    description: Text("Type in the search field in the toolbar and press Return. You can paste a YouTube link too.")
+                    description: Text("Type in the search field in the sidebar and press Return. You can paste a YouTube link too.")
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

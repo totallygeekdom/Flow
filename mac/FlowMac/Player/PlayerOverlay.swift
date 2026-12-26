@@ -39,6 +39,8 @@ struct PlayerOverlay: View {
     @State private var showsChapters = false
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
+    /// The app's theme: the overlay's body turns dark below this.
+    @Environment(\.colorScheme) private var appTheme
     let title: String
     /// Opens a panel beside the video. Nil when there's no side column, so it opens over the player.
     var openPanel: ((VideoPanel) -> Void)?
@@ -270,11 +272,11 @@ struct PlayerOverlay: View {
                 .popover(isPresented: settingsShown(fromMoon: true)) { settingsPopover }
             }
             if airPlayButton {
-                AirPlayButton(player: controller.player) {
+                AirPlayButton(player: controller.player, opened: {
                     if controller.player.currentItem?.asset is AVComposition {
                         controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
                     }
-                }
+                }, dark: appState.isVideoFullscreen)
                 .frame(width: 18, height: 18)
                 .tooltip("AirPlay (sound only for most videos)")
             }
@@ -331,7 +333,7 @@ struct PlayerOverlay: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .tooltip("More")
-        .popover(isPresented: $showsSubmit) { SponsorSubmitView { showsSubmit = false }.darkPlayerPopup() }
+        .popover(isPresented: $showsSubmit) { SponsorSubmitView { showsSubmit = false }.modifier(popup) }
     }
 
     // MARK: Pieces
@@ -374,7 +376,7 @@ struct PlayerOverlay: View {
             }
             if submitButton, let info = controller.info, !info.isLive {
                 IconButton("Submit SponsorBlock Segment", systemImage: "square.and.arrow.up.on.square") { showsSubmit = true }
-                    .popover(isPresented: $showsSubmit) { SponsorSubmitView { showsSubmit = false }.darkPlayerPopup() }
+                    .popover(isPresented: $showsSubmit) { SponsorSubmitView { showsSubmit = false }.modifier(popup) }
             }
             if fills {
                 IconButton("Resize: \(Self.resizeLabels[resizeMode])", systemImage: Self.resizeSymbols[resizeMode]) {
@@ -385,12 +387,12 @@ struct PlayerOverlay: View {
                 IconButton("Listen in Mini Player", systemImage: "headphones") { openListeningWindow() }
             }
             if airPlayButton {
-                AirPlayButton(player: controller.player) {
+                AirPlayButton(player: controller.player, opened: {
                     // Most videos are picture and sound joined here, which AirPlay can't send as picture.
                     if controller.player.currentItem?.asset is AVComposition {
                         controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
                     }
-                }
+                }, dark: appState.isVideoFullscreen)
                 .frame(width: 18, height: 18)
                 .tooltip("AirPlay (sound only for most videos)")
             }
@@ -541,7 +543,7 @@ struct PlayerOverlay: View {
         .popover(isPresented: $showsChapters) {
             ChaptersPanel { showsChapters = false }
                 .frame(width: 360, height: 420)
-                .darkPlayerPopup()
+                .modifier(popup)
         }
     }
 
@@ -611,7 +613,7 @@ struct PlayerOverlay: View {
                 IconButton("Playlist queue", systemImage: "list.triangle") {
                     if let openPanel { openPanel(.queue) } else { showsQueue = true }
                 }
-                    .popover(isPresented: $showsQueue) { QueuePanel().darkPlayerPopup() }
+                    .popover(isPresented: $showsQueue) { QueuePanel().modifier(popup) }
             }
             // Opens Player Settings' own Quality page, so there is only one such list.
             Button { openSettings(.quality) } label: {
@@ -673,11 +675,15 @@ struct PlayerOverlay: View {
         showsSettings = true
     }
 
+    private var popup: PlayerPopup {
+        PlayerPopup(fullScreen: appState.isVideoFullscreen, theme: appTheme)
+    }
+
     private var settingsPopover: some View {
         PlayerSettingsPanel(page: settingsPage, root: settingsRoot, open: { settingsPage = $0 },
                             onClose: { showsSettings = false })
             .frame(width: 320)
-            .darkPlayerPopup()
+            .modifier(popup)
     }
 
     /// Android's CC button turns captions on and off; the list is in Player Settings.
@@ -894,31 +900,22 @@ extension View {
     }
 }
 
-extension View {
-    /// For what pops up from the player's controls, which are dark whatever the app's theme. A
-    /// pop-up is a window of its own: darkening only what's in it left white text on the light
-    /// theme's pale glass.
-    fileprivate func darkPlayerPopup() -> some View {
-        environment(\.colorScheme, .dark)
-            // Dimmed too, so a white picture behind doesn't wash the glass out.
-            .presentationBackground {
-                Rectangle().fill(.ultraThinMaterial).overlay(Color.black.opacity(0.35))
-            }
-            .background(DarkPopupWindow())
-    }
-}
+/// What pops up from the player's controls: in the app's own theme, though the controls are
+/// always dark, and dark and see-through in full screen like the menus beside it.
+private struct PlayerPopup: ViewModifier {
+    let fullScreen: Bool
+    let theme: ColorScheme
 
-/// Makes the pop-up's own window dark, arrow and glass included.
-private struct DarkPopupWindow: NSViewRepresentable {
-    func makeNSView(context: Context) -> Darkener { Darkener() }
-    func updateNSView(_ view: Darkener, context: Context) {}
-
-    final class Darkener: NSView {
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            // Never the main window, which keeps the app's theme.
-            guard let window, window.className.contains("Popover") else { return }
-            window.appearance = NSAppearance(named: .darkAqua)
+    func body(content: Content) -> some View {
+        // The pop-up inherits the controls' dark scheme and white text, so both are set again.
+        // `Color.primary` and not `.primary`, which would mean the inherited white.
+        let themed = content
+            .environment(\.colorScheme, fullScreen ? .dark : theme)
+            .foregroundStyle(Color.primary)
+        if fullScreen {
+            themed.presentationBackground(.ultraThinMaterial)
+        } else {
+            themed
         }
     }
 }

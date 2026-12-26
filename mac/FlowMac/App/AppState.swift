@@ -11,6 +11,8 @@ import os
 final class AppState {
     var selectedSection: SidebarItem? = .home
     var searchText = ""
+    /// Goes up to put the cursor in the sidebar's search field, showing the sidebar first.
+    private(set) var searchFocusRequest = 0
     /// A search asked for from another page (a hashtag), for the Search page to run.
     var pendingSearch: String?
     /// A video link sent to Flow, waiting for "Play now" or another choice.
@@ -24,19 +26,25 @@ final class AppState {
     var isTheaterMode = false
     /// The video alone on the whole screen, Android's full screen. The window's green button is
     /// not this: it makes the app full screen and leaves the page as it is.
-    private(set) var isVideoFullscreen = false
+    private(set) var isVideoFullscreen = false {
+        didSet {
+            let (on, by) = (isVideoFullscreen, fullScreenAskedBy)
+            MainActor.assumeIsolated { fullScreenChrome.set(on, askedBy: by) }
+        }
+    }
+    @ObservationIgnored private let fullScreenChrome = FullScreenChrome()
     /// Whether going full screen for the video also took the window there, to be undone after.
     @ObservationIgnored private var tookWindowFullscreen = false
+
+    /// Where the latest change to full screen came from, for the log.
+    @ObservationIgnored private var fullScreenAskedBy = ""
 
     /// Every way in and out of the video's full screen comes through here.
     func setVideoFullscreen(_ on: Bool, file: String = #fileID, line: Int = #line) {
         guard on != isVideoFullscreen else { return }
+        fullScreenAskedBy = "\(file):\(line)"
         isVideoFullscreen = on
-        let found = NSApp.keyWindow ?? NSApp.mainWindow
-        let chosen = found.map { "\($0.className) #\($0.windowNumber)" } ?? "none"
-        Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen")
-            .notice("asked \(on) by \(file, privacy: .public):\(line), window \(chosen, privacy: .public)")
-        guard let window = found else { return }
+        guard let window = MainActor.assumeIsolated({ FullScreenChrome.appWindow() }) else { return }
         let windowIsFull = window.styleMask.contains(.fullScreen)
         if on {
             tookWindowFullscreen = !windowIsFull
@@ -49,8 +57,8 @@ final class AppState {
 
     /// The window left full screen by its own means (green button, menu), so the video does too.
     func windowLeftFullscreen() {
+        fullScreenAskedBy = "window leaving full screen"
         tookWindowFullscreen = false
-        Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen").notice("window leaving full screen")
         isVideoFullscreen = false
     }
 
@@ -196,6 +204,23 @@ final class AppState {
         } else if item == .home {
             homeReselects += 1
         }
+    }
+
+    /// The sidebar's search field is in use: show Search, from its first page.
+    func openSearch() {
+        if selectedSection != .search {
+            selectedSection = .search
+        } else if !path.isEmpty {
+            path = NavigationPath()
+        }
+    }
+
+    /// ⌘F, Go > Search and the other ways into search.
+    func focusSearch() {
+        setVideoFullscreen(false)
+        isTheaterMode = false
+        openSearch()
+        searchFocusRequest += 1
     }
 
     /// Leaves the current page: theater mode first, then the page itself.
