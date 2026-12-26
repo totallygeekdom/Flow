@@ -9,13 +9,14 @@ extension SettingsPage {
             DownloadSettings.styleInfo, DownloadSettings.wifiInfo, DownloadSettings.subtitleInfo, DownloadSettings.notificationsInfo,
             DownloadSettings.additionsInfo, DownloadSettings.openedInfo, DownloadSettings.channelsInfo,
             DownloadSettings.storageInfo, DownloadSettings.confirmInfo, DownloadSettings.concurrentInfo,
-            DownloadSettings.threadsInfo, DownloadSettings.findInfo,
+            DownloadSettings.threadsInfo, DownloadSettings.findInfo, DownloadSettings.artworkInfo,
         ]
     ) { DownloadSettings() }
 }
 
 /// Settings > Downloads, with Android's options and starting values.
 struct DownloadSettings: View {
+    static let artworkInfo = SettingInfo("Artwork cache", "Thumbnails and other pictures", keywords: ["cache", "storage", "clear"])
     static let qualityInfo = SettingInfo("Download quality", "Selected first when you download")
     static let codecInfo = SettingInfo(
         "Default download codec",
@@ -59,6 +60,8 @@ struct DownloadSettings: View {
     @AppStorage("downloadThreads") private var threads = 3
     @AppStorage(DownloadFolder.pathKey) private var chosenPath = ""
     @State private var findResult: String?
+    @AppStorage(ImageCache.key) private var artworkLimit = 0
+    @State private var artworkUsed = 0
 
     var body: some View {
         Form {
@@ -134,6 +137,22 @@ struct DownloadSettings: View {
                     }
                 }
             }
+            Section("Cache") {
+                SettingPicker(Self.artworkInfo, selection: $artworkLimit) {
+                    Text("Automatic").tag(0)
+                    Text("100 MB").tag(100)
+                    Text("200 MB").tag(200)
+                    Text("500 MB").tag(500)
+                    Text("1 GB").tag(1024)
+                }
+                LabeledContent("In use", value: ByteCountFormatter.string(fromByteCount: Int64(artworkUsed), countStyle: .file))
+                Button("Clear") {
+                    ImageCache.clear()
+                    artworkUsed = ImageCache.used
+                }
+                .disabled(artworkUsed == 0)
+                .clickable()
+            }
             Section("Downloads screen") {
                 SettingToggle(Self.storageInfo, isOn: $storageCard)
                 SettingToggle(Self.confirmInfo, isOn: $confirmDelete)
@@ -167,6 +186,11 @@ struct DownloadSettings: View {
                 }
                 .id(Self.threadsInfo.title)
             }
+        }
+        .onAppear { artworkUsed = ImageCache.used }
+        .onChange(of: artworkLimit) {
+            ImageCache.apply()
+            artworkUsed = ImageCache.used
         }
         .onChange(of: concurrent) { downloads.pump() }
         .onChange(of: wifiOnly) { downloads.pump() }

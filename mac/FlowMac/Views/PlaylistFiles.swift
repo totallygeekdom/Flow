@@ -39,9 +39,9 @@ enum PlaylistFiles {
     }
 
     /// Asks where to save a zip of `files`; how many it holds, or nil if nothing was written.
-    static func saveAll(_ files: [(name: String, text: String)]) -> Int? {
+    static func saveAll(_ files: [(name: String, text: String)], named: String = "flow_playlists.zip") -> Int? {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "flow_playlists.zip"
+        panel.nameFieldStringValue = named
         panel.allowedContentTypes = [.zip]
         guard panel.runModal() == .OK, let target = panel.url else { return nil }
         let manager = FileManager.default

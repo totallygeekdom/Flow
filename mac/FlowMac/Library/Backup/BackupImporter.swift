@@ -14,11 +14,14 @@ final class BackupImporter {
         var backup: AndroidBackup
         var contents: BackupLibrary
         var settings: [String: BackupSettings.Value]
+        /// Whether this Mac has recap numbers of its own, which importing the backup's would replace.
+        var hasRecapHere = false
 
         /// How many items of `part` the backup has. Zero means it can't be chosen.
         func count(_ part: BackupPart) -> Int {
             switch part {
             case .recommendations: backup.brainJSON == nil ? 0 : 1
+            case .recap: backup.recapJSON == nil ? 0 : 1
             case .settings: settings.count
             default: contents.count(part)
             }
@@ -27,6 +30,8 @@ final class BackupImporter {
 
     struct Report {
         var added: [BackupPart: Int]
+        /// The parts outside the library that were swapped for the backup's.
+        var replaced: [BackupPart]
         var skipped: [String]
     }
 
@@ -44,12 +49,15 @@ final class BackupImporter {
 
     var opened: Opened?
     private(set) var report: Report?
-    private(set) var isWorking = false
+    var isWorking = false
+    /// How far an import from another app has got, and what it added.
+    var progress: String?
+    var appSummary: String?
     var errorMessage: String?
     /// The last import, if it can still be undone.
-    private(set) var undoable: ImportSnapshot?
+    var undoable: ImportSnapshot?
 
-    private let snapshots = FileManager.default
+    let snapshots = FileManager.default
         .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Flow/Before Imports", isDirectory: true)
 
@@ -73,6 +81,7 @@ final class BackupImporter {
                     settings: BackupSettings.values(from: backup.appData.settings)
                 )
             }.value
+            opened?.hasRecapHere = await !Recap.months().isEmpty
         } catch let error as DecodingError {
             print("Backup import: \(error)")
             errorMessage = "This backup's data isn't in a form Flow Mac understands."
@@ -88,10 +97,13 @@ final class BackupImporter {
         do {
             // 1. Save how things are now. If that fails we stop, with nothing changed.
             let oldBrain = parts.contains(.recommendations) ? try await SharedRecommendations.exportBrain() : nil
+            let oldRecap = parts.contains(.recap) ? try await Recap.backupJSON() : nil
+            let oldGroups = parts.contains(.subscriptions) ? try await SubscriptionsModel.groupsJSON() : nil
             let snapshot = try ImportSnapshot.save(
                 in: snapshots, parts: parts, library: library.data, brainJSON: oldBrain,
                 settings: parts.contains(.settings) ? currentSettings() : nil,
-                appData: opened.backup.rawAppData
+                appData: opened.backup.rawAppData,
+                recapJSON: oldRecap, groupsJSON: oldGroups
             )
             // 2. Recommendations, the only part that can turn out unreadable.
             if let brain = opened.backup.brainJSON, parts.contains(.recommendations) {
@@ -109,14 +121,27 @@ final class BackupImporter {
                 snapshot.delete()
                 throw error
             }
-            // 4. Settings.
+            // Anything from here on can be undone, even if a later step fails.
+            undoable = snapshot
+            // 4. The subscription groups, which come with the subscriptions, and the recap.
+            var skipped = opened.contents.skipped
+            var replaced = BackupPart.allCases.filter { !$0.isInLibrary && parts.contains($0) }
+            if parts.contains(.subscriptions), let groups = opened.backup.groupsJSON {
+                try await SubscriptionsModel.restoreGroups(groups, replace: mode == .replace)
+            }
+            if parts.contains(.recap), let recap = opened.backup.recapJSON {
+                if try await !Recap.restoreBackup(recap) {
+                    replaced.removeAll { $0 == .recap }
+                    skipped.append(BackupPart.recap.title)
+                }
+            }
+            // 5. Settings.
             if parts.contains(.settings) {
                 for (key, value) in opened.settings { UserDefaults.standard.set(value.object, forKey: key) }
                 settingsChanged(player)
             }
             library.refreshSharedStats()
-            undoable = snapshot
-            report = Report(added: merged.added, skipped: opened.contents.skipped)
+            report = Report(added: merged.added, replaced: replaced, skipped: skipped)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -133,6 +158,18 @@ final class BackupImporter {
                     throw ImportError.missingUndoCopy
                 }
             }
+            if snapshot.info.parts.contains(.subscriptions), let groups = snapshot.groupsJSON {
+                try await SubscriptionsModel.restoreGroups(groups, replace: true)
+            }
+            if snapshot.info.parts.contains(.recap) {
+                // No copy means there were no numbers before the import.
+                if let recap = snapshot.recapJSON {
+                    guard try await Recap.restoreBackup(recap) else { throw ImportError.missingUndoCopy }
+                } else {
+                    try await Recap.clearBackup()
+                }
+            }
+            if let searches = snapshot.searchHistory { UserDefaults.standard.set(searches, forKey: "searchHistory") }
             var data = library.data
             data.restore(snapshot.info.parts, from: old)
             try library.replaceLibrary(with: data)

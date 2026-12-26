@@ -42,6 +42,7 @@ enum BackupExporter {
         export.groupsJSON = try? Data(contentsOf: subscriptions.appendingPathComponent("subscription_groups.json"))
         export.channelChecksJSON = try? Data(contentsOf: subscriptions.appendingPathComponent("subscription_checks.json"))
         export.brainJSON = brain
+        if kind == .master { export.recapJSON = try await Recap.backupJSON() }
         return try kind == .master ? export.masterBackup() : export.appData()
     }
 }
