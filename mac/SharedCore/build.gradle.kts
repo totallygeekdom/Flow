@@ -89,6 +89,12 @@ val subscriptionFiles = listOf(
     "io/github/aedev/flow/player/quality/LiveQualitySelection.kt",
 )
 
+/** Imports from other apps: Android's Google Takeout readers. FlowImport is the Swift-facing facade. */
+val importFiles = listOf(
+    "YouTubeTakeoutCsvReader", "YouTubeTakeoutCsvParser", "YouTubeTakeoutHtmlReader", "YouTubeTakeoutActivityParser",
+    "TakeoutPlaylistKind",
+).map { "io/github/aedev/flow/data/local/$it.kt" }
+
 /** The video queue: what plays next and what the queue panel shows. SharedQueue is its Swift-facing facade. */
 val queueFiles = listOf(
     "io/github/aedev/flow/player/PlaybackQueueController.kt",
@@ -321,7 +327,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/settings/taste/TasteTopics.kt",
     "io/github/aedev/flow/ui/screens/settings/taste/EngineDetails.kt",
     "io/github/aedev/flow/innertube/models/YouTubeContentLanguages.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + captionFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + captionFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles + importFiles
 
 
 /**

@@ -1,0 +1,31 @@
+<<<<<<< FIND
+import java.io.Reader
+=======
+import io.github.aedev.flow.shared.compat.BufferedReader
+>>>>>>>
+<<<<<<< FIND
+    reader: Reader,
+=======
+    reader: BufferedReader,
+>>>>>>>
+<<<<<<< FIND
+        pending.delete(0, cut)
+
+=======
+        pending.deleteRange(0, cut)
+
+>>>>>>>
+<<<<<<< FIND
+        pending.delete(0, start)
+
+=======
+        pending.deleteRange(0, start)
+
+>>>>>>>
+<<<<<<< FIND
+            pending.setLength(0)
+
+=======
+            pending.clear()
+
+>>>>>>>
