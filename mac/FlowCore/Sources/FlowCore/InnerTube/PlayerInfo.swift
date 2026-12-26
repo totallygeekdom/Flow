@@ -88,6 +88,10 @@ public struct PlayerInfo: Sendable {
     public var userAgent = ""
     /// YouTube's description of the preview pictures shown while seeking.
     public var storyboardSpec: String?
+    /// Why YouTube clients asked earlier weren't used, for the log; empty when the first one did.
+    public var passedOver = ""
+    /// The HLS master playlist's text, once fetched: what the stream really offers.
+    public var hlsMaster: String?
     /// The video's own loudness gain in dB, for streams that carry their sound inside (HLS).
     public var loudnessGainDb = 0.0
 
@@ -123,6 +127,16 @@ public struct PlayerInfo: Sendable {
         if let bestVideo, let bestAudio { return .separate(video: bestVideo, audio: bestAudio) }
 
         return bestMuxed.map(PlaybackSource.muxed)
+    }
+
+    /// The pictures to try, best first, when `picture` won't play: one for each quality under it.
+    public func lowerPictures(than picture: StreamFormat) -> [StreamFormat] {
+        let lower = adaptiveFormats.filter {
+            $0.isVideo && $0.isAVFoundationCompatible && ($0.qualityClass ?? 0) < (picture.qualityClass ?? 0)
+        }
+        return Dictionary(grouping: lower) { $0.qualityClass ?? 0 }
+            .sorted { $0.key > $1.key }
+            .compactMap { $0.value.max { $0.bitrate < $1.bitrate } }
     }
 
     /// The dub to start with for Android's "Preferred audio language" (a code such as "de", or

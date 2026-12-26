@@ -1,4 +1,5 @@
 import Foundation
+import VideoToolbox
 import FlowCore
 import FlowShared
 
@@ -92,10 +93,25 @@ enum SharedEngine {
         FlowPlayer.shared.resetVisitor()
     }
 
-    /// The HLS master playlist with only the chosen quality in it; nil when it can't be cut down.
-    static func pinnedPlaylist(_ url: URL, userAgent: String, quality: Int, live: Bool) async -> PinnedHls? {
-        try? await FlowHls.shared.pinned(url: url.absoluteString, userAgent: userAgent, target: Int32(quality), live: live)
+    static func hlsMaster(_ url: URL, userAgent: String) async -> String? {
+        try? await FlowHls.shared.master(url: url.absoluteString, userAgent: userAgent)
     }
+
+    /// The HLS master playlist with only the chosen quality in it; nil when it can't be cut down.
+    static func pinnedPlaylist(_ master: String, quality: Int, live: Bool) -> PinnedHls? {
+        FlowHls.shared.pin(master: master, target: Int32(quality), live: live, decoders: decoders)
+    }
+
+    static func hlsQualities(_ master: String) -> [HlsQuality] {
+        FlowHls.shared.qualities(master: master, decoders: decoders)
+    }
+
+    /// Apple Silicon decodes VP9 once asked to; AV1 only from the M3 on.
+    private static let decoders: HlsDecoders = {
+        VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_VP9)
+        return HlsDecoders(vp9: VTIsHardwareDecodeSupported(kCMVideoCodecType_VP9),
+                           av1: VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1))
+    }()
 
     /// Everything needed to play a video: details, stream URLs and the caption list.
     static func player(videoId: String) async throws -> CorePlayerInfo {
@@ -130,6 +146,7 @@ enum SharedEngine {
         info.storyboardSpec = answer.storyboardSpec
         info.loudnessGainDb = answer.loudnessGainDb
         info.userAgent = answer.userAgent
+        info.passedOver = answer.passedOver
         return info
     }
 
