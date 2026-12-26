@@ -63,16 +63,15 @@ final class AppImportTests: XCTestCase {
         XCTAssertEqual(imported.parts, [.subscriptions, .history, .liked, .watchLater, .playlists])
     }
 
-    func testAFullHistoryKeepsWhatItHad() {
+    func testImportedHistoryIsKeptWhole() {
         var library = LibraryData()
-        library.history = (0..<LibraryData.maxHistory - 1).map { watch("here\($0)", at: TimeInterval($0)) }
+        library.history = [watch("here", at: 5_000)]
         var imported = ImportedData()
-        imported.history = [watch("older", at: 1), watch("newer", at: 10_000)]
+        imported.history = (0..<2_500).map { watch("there\($0)", at: TimeInterval($0)) }
         let summary = library.add(imported)
-        XCTAssertEqual(library.history.count, LibraryData.maxHistory)
-        XCTAssertEqual(library.history.first?.id, "newer")
-        XCTAssertEqual(summary.history, 1)
-        XCTAssertEqual(summary.historyLeftOut, 1)
+        XCTAssertEqual(library.history.count, 2_501)
+        XCTAssertEqual(library.history.first?.id, "here")
+        XCTAssertEqual(summary.history, 2_500)
     }
 
     func testFillsInBlankVideos() {
