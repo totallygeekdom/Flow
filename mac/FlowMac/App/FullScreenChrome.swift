@@ -3,7 +3,8 @@ import os
 
 /// While the video is full screen, its window's toolbar holds only the exit button and the
 /// video's title (see VideoLayer), which come and go with the player's controls. A real toolbar
-/// makes way for the window's buttons as it does on every other page. The app is dark meanwhile.
+/// makes way for the window's buttons as it does on every other page. That window is dark
+/// meanwhile; the app's other windows keep the theme.
 ///
 /// `AppState.isVideoFullscreen` alone decides. It was a view's job before, and a page rebuilt
 /// while full screen could put the toolbar and the light appearance back on top of the video.
@@ -31,11 +32,6 @@ final class FullScreenChrome {
         let target = window ?? videoWindow ?? Self.appWindow()
         let step = on ? "hide" : "restore"
         Self.log.notice("\(step, privacy: .public) asked by \(askedBy, privacy: .public); before \(Self.state(target), privacy: .public)")
-        // Dark through the app's appearance, menus and pop-ups included. The window has none of
-        // its own, so there's nothing for SwiftUI to write over, and going back is exact.
-        // SwiftUI's preferredColorScheme stayed dark after its preference was gone.
-        AppTheme.videoIsFullscreen = on
-        AppTheme.apply()
         if on { apply(to: target) } else { restore() }
         Self.log.notice("\(step, privacy: .public) done; after \(Self.state(target), privacy: .public)")
     }
@@ -72,6 +68,12 @@ final class FullScreenChrome {
     /// Changes only what has drifted: this runs often.
     private func hold() {
         guard let window else { return }
+        // Dark on the window itself, menus and pop-ups included. It has no appearance of its own
+        // otherwise (the theme is the app's), so going back is always to none. Not SwiftUI's
+        // preferredColorScheme, which stayed dark after its preference was gone.
+        if window.appearance?.name != .darkAqua {
+            window.appearance = NSAppearance(named: .darkAqua)
+        }
         // The window's own title would show beside the one with the channel's name.
         if window.titleVisibility != .hidden {
             Self.log.notice("hiding the window title")
@@ -100,6 +102,7 @@ final class FullScreenChrome {
         guard let window else { return }
         self.window = nil
         showHidden()
+        window.appearance = nil
         window.titleVisibility = titleBefore
     }
 }

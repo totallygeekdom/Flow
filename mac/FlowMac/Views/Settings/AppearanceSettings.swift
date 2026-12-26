@@ -87,14 +87,8 @@ struct AppearanceSettings: View {
 /// Settings' light or dark choice, for every window. The palette tints the window (see ThemePalettes).
 @MainActor
 enum AppTheme {
-    /// The full screen video is dark whatever the theme.
-    static var videoIsFullscreen = false
-
+    /// The full screen video's window is dark whatever this says (`FullScreenChrome`).
     static func apply() {
-        guard !videoIsFullscreen else {
-            NSApp.appearance = NSAppearance(named: .darkAqua)
-            return
-        }
         NSApp.appearance = switch UserDefaults.standard.string(forKey: "appThemeMode") {
         case "LIGHT": NSAppearance(named: .aqua)
         case "DARK": NSAppearance(named: .darkAqua)
