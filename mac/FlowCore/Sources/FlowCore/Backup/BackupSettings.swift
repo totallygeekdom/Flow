@@ -416,6 +416,7 @@ public enum BackupSettings {
         .toggle("downloadOverWifiOnly", "download_over_wifi_only"),
         .toggle("downloadSubtitleFile", "download_subtitle_file"),
         .toggle("downloadsStorageCard", "downloads_storage_card"),
+        .int("artworkCacheSizeMb", "artwork_cache_size_mb"),
         .toggle("downloadsConfirmDelete", "downloads_confirm_delete"),
         .toggle("notifDownloadsEnabled", "notif_downloads_enabled"),
         .toggle("autoDownloadPlaylistAdditions", "auto_download_playlist_additions"),

@@ -19,6 +19,7 @@ import io.github.aedev.flow.data.local.dao.CacheDao
 import io.github.aedev.flow.data.local.dao.SubscriptionGroupDao
 import io.github.aedev.flow.data.local.dao.WatchHistoryDao
 import io.github.aedev.flow.data.local.dao.WatchProgress
+import io.github.aedev.flow.data.local.entity.SubscriptionGroupEntity
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.recommendation.FeedExclusions
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
@@ -66,6 +67,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 
 /** Android keeps fifteen channels in Quick access (SubscriptionsFeedEffects.kt). */
 private const val QUICK_ACCESS_LIMIT = 15
@@ -162,6 +165,8 @@ class SharedSubscriptionsObserver internal constructor(private val job: Job) {
     fun cancel() = job.cancel()
 }
 
+class SharedNewPipeExport(val json: String, val skipped: Int)
+
 /** A page of older subscription Shorts; [exhausted] once every channel has been walked. */
 class SharedOlderShorts(val shorts: List<SharedFeedVideo>, val exhausted: Boolean)
 
@@ -171,6 +176,9 @@ class SharedOlderShorts(val shorts: List<SharedFeedVideo>, val exhausted: Boolea
  * passes taps on. Call [start] once, first.
  */
 object FlowSubscriptions {
+    private val groupsFormat = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val groupList = ListSerializer(SubscriptionGroupEntity.serializer())
+
     private class Engine(directory: String) {
         val context = Context(File(directory))
         val preferences = PlayerPreferences(context)
@@ -395,6 +403,35 @@ object FlowSubscriptions {
             }
         }
         return channels
+    }
+
+    // Backups.
+
+    /** Android's NewPipe export of [channels]; channels with no id NewPipe can open are counted as skipped. */
+    fun exportNewPipe(channels: List<SharedSubscription>, appVersion: String, appVersionInt: Int): SharedNewPipeExport {
+        val export =
+            NewPipeSubscriptionCodec.encode(
+                channels.map { ChannelSubscription(it.id, it.name, it.thumbnailUrl) },
+                appVersion,
+                appVersionInt,
+            )
+        return SharedNewPipeExport(export.json, export.skipped)
+    }
+
+    /** The subscription groups as a backup lists them, in Android's order. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun groupsJson(): String = groupsFormat.encodeToString(groupList, engine.groupDao.getAllGroupsOnce())
+
+    /**
+     * Restores a backup's `subscriptionGroups` as Android's importData does: a group with the same
+     * name is overwritten and the others stay. With [replace], only the backup's groups remain.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun restoreGroups(json: String, replace: Boolean) {
+        val groups = groupsFormat.decodeFromString(groupList, json)
+        val dao = engine.groupDao
+        if (replace) dao.getAllGroupsOnce().forEach { dao.deleteGroup(it.name) }
+        dao.insertAll(groups)
     }
 
     /** A handle that doesn't resolve is kept as `@handle`; a /user/ or /c/ link that doesn't is dropped. */

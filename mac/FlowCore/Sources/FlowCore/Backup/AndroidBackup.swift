@@ -3,11 +3,12 @@ import Foundation
 /// A "master backup" made by Flow on Android (Settings > Backup), read into plain Swift values.
 ///
 /// The zip holds `app_data.json` (library and settings) and `engine_brain.json` (what
-/// FlowNeuro learned), plus music and recap files the Mac doesn't use yet.
+/// FlowNeuro learned), plus `recap_stats.json` (the recap's numbers) and music files the Mac doesn't use yet.
 /// Every field is optional while decoding, so backups from older or newer app versions still open.
 public struct AndroidBackup: Sendable {
     public static let appDataName = "app_data.json"
     public static let brainName = "engine_brain.json"
+    public static let recapName = "recap_stats.json"
 
     public enum BackupError: Error, Equatable, LocalizedError {
         case notAFlowBackup
@@ -20,6 +21,14 @@ public struct AndroidBackup: Sendable {
     public var appData: AppData
     /// FlowNeuro's brain, still as the JSON text Android wrote. The shared engine reads it.
     public var brainJSON: String?
+    /// The recap's numbers, from a master backup, as the JSON text Android wrote.
+    public var recapJSON: String?
+    /// The subscription groups, as the JSON list the shared Subscriptions code reads. Nil when there are none.
+    public var groupsJSON: String? {
+        guard let groups = appData.subscriptionGroups, !groups.isEmpty,
+              let data = try? JSONEncoder().encode(groups) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
     /// `app_data.json` untouched, including fields this app doesn't read.
     public var rawAppData: Data?
 
@@ -35,6 +44,7 @@ public struct AndroidBackup: Sendable {
         rawAppData = json
         appData = try JSONDecoder().decode(AppData.self, from: json)
         brainJSON = try archive.data(for: Self.brainName).map { String(decoding: $0, as: UTF8.self) }
+        recapJSON = try archive.data(for: Self.recapName).map { String(decoding: $0, as: UTF8.self) }
     }
 
     /// Opens a master backup zip, or the `app_data.json` Android (or this app) writes on its own.
@@ -61,12 +71,19 @@ public struct AndroidBackup: Sendable {
         public var playlistVideos: [PlaylistVideo]?
         public var videos: [VideoItem]?
         public var likedVideos: [LikedVideo]?
-        public var subscriptionGroups: [Ignored]?
+        public var subscriptionGroups: [SubscriptionGroup]?
         public var notes: [NoteItem]?
         public var contentPreferences: ContentPreferences?
         public var settings: Settings?
 
         public init() {}
+    }
+
+    public struct SubscriptionGroup: Codable, Sendable {
+        public var name: String
+        /// Channel ids, separated by commas.
+        public var channelIds: String?
+        public var sortOrder: Int?
     }
 
     public struct Subscription: Codable, Sendable {

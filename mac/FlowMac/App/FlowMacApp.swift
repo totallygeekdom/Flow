@@ -16,6 +16,7 @@ struct FlowMacApp: App {
     @State private var notifications: NotificationsModel
 
     init() {
+        ImageCache.apply()
         // The player tells the library what you watched, so both share one instance.
         let library = LibraryModel()
         _library = State(initialValue: library)

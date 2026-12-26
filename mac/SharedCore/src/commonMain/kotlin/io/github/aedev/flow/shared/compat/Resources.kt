@@ -27,6 +27,19 @@ class BufferedReader internal constructor(private val text: String) {
     fun readText(): String = text
 
     fun readLines(): List<String> = text.lines()
+
+    private var position = 0
+
+    /** java.io.Reader's two reads, for the Takeout readers. */
+    fun read(): Int = if (position < text.length) text[position++].code else -1
+
+    fun read(buffer: CharArray): Int {
+        if (position >= text.length) return -1
+        val count = minOf(buffer.size, text.length - position)
+        text.toCharArray(buffer, 0, position, position + count)
+        position += count
+        return count
+    }
 }
 
 @Suppress("UNUSED_PARAMETER")
