@@ -56,16 +56,22 @@ private struct SettingsCommands: Commands {
 /// A button that opens Settings, on `page` if one is named. Takes the place of `SettingsLink`,
 /// which only opens a `Settings` scene.
 struct SettingsButton<Label: View>: View {
-    var page: String?
-    @ViewBuilder let label: () -> Label
+    private let page: String?
+    /// Built at once, so a caller can pass on a `label` closure it isn't allowed to keep.
+    private let label: Label
     @Environment(\.openWindow) private var openWindow
+
+    init(page: String? = nil, @ViewBuilder label: () -> Label) {
+        self.page = page
+        self.label = label()
+    }
 
     var body: some View {
         Button {
             if let page { SettingsRouter.shared.requestedPage = page }
             openWindow(id: SettingsWindow<EmptyView>.id)
         } label: {
-            label()
+            label
         }
     }
 }
