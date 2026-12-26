@@ -26,7 +26,10 @@ final class AppState {
     var isTheaterMode = false
     /// The video alone on the whole screen, Android's full screen. The window's green button is
     /// not this: it makes the app full screen and leaves the page as it is.
-    private(set) var isVideoFullscreen = false
+    private(set) var isVideoFullscreen = false {
+        didSet { MainActor.assumeIsolated { fullScreenChrome.set(isVideoFullscreen) } }
+    }
+    @ObservationIgnored private let fullScreenChrome = FullScreenChrome()
     /// Whether going full screen for the video also took the window there, to be undone after.
     @ObservationIgnored private var tookWindowFullscreen = false
 
@@ -34,7 +37,7 @@ final class AppState {
     func setVideoFullscreen(_ on: Bool) {
         guard on != isVideoFullscreen else { return }
         isVideoFullscreen = on
-        guard let window = NSApp.keyWindow ?? NSApp.mainWindow else { return }
+        guard let window = MainActor.assumeIsolated({ FullScreenChrome.appWindow() }) else { return }
         let windowIsFull = window.styleMask.contains(.fullScreen)
         if on {
             tookWindowFullscreen = !windowIsFull
