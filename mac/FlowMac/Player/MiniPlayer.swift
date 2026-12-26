@@ -269,6 +269,7 @@ struct MiniPlayer: View {
     private func iconButton(_ symbol: String, size: CGFloat, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
+                .symbolSwap(symbol)
                 .font(.system(size: size, weight: .semibold))
                 .foregroundStyle(.white)
                 .padding(6)

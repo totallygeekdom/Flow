@@ -231,6 +231,7 @@ struct PlayerOverlay: View {
             }
             if showsFrameStep {
                 barButton("backward.frame.fill", "Previous Frame") { controller.stepFrame(forward: false) }
+                    .transition(.scale.combined(with: .opacity))
             }
             barButton("gobackward.\(skipSeconds)", "Back \(skipSeconds) Seconds", shortcut: "⌘←", size: 20) { controller.skipBack() }
             barButton(playSymbol, playLabel, shortcut: "⌘P", size: 26) { controller.togglePlayPause() }
@@ -240,18 +241,22 @@ struct PlayerOverlay: View {
             barButton("goforward.\(skipSeconds)", "Forward \(skipSeconds) Seconds", shortcut: "⌘→", size: 20) { controller.skipForward() }
             if showsFrameStep {
                 barButton("forward.frame.fill", "Next Frame") { controller.stepFrame(forward: true) }
+                    .transition(.scale.combined(with: .opacity))
             }
             if nextPreviousButtons {
                 barButton("forward.end.fill", "Next Video", shortcut: "⇧⌘→") { controller.playNextVideo() }
                     .disabled(!controller.canPlayNext)
             }
         }
+        // Previous and Next slide as the frame buttons come and go; Play stays in the middle.
+        .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: showsFrameStep)
     }
 
     private func barButton(_ symbol: String, _ label: String, shortcut: String? = nil, size: CGFloat = 16,
                            action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
+                .symbolSwap(symbol)
                 .font(.system(size: size, weight: .semibold))
                 .frame(width: 32, height: 32)
                 .contentShape(Rectangle())
@@ -494,7 +499,7 @@ struct PlayerOverlay: View {
             .fixedSize()
             .scaleEffect(layout.scale)
             .frame(width: geometry.size.width, height: geometry.size.height)
-            .animation(.easeInOut(duration: 0.2), value: showsFrameStep)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: showsFrameStep)
         }
         .frame(height: 60)
     }
@@ -504,7 +509,8 @@ struct PlayerOverlay: View {
     private func rowLayout(in width: CGFloat) -> (spacing: CGFloat, scale: CGFloat) {
         var sizes: [CGFloat] = [40, 60, 40]
         if nextPreviousButtons { sizes += [36, 36] }
-        if showsFrameStep { sizes += [32, 32] }
+        // Room is kept for them while playing too, so pausing doesn't move the skip buttons.
+        if frameStepButtons { sizes += [32, 32] }
         let available = width - 16
         let content = sizes.reduce(0, +)
         guard available > 0 else { return (48, 1) }
@@ -835,6 +841,7 @@ struct PlayerOverlay: View {
                               action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
+                .symbolSwap(symbol)
                 .font(.system(size: size * 0.42, weight: .semibold))
                 .frame(width: size, height: size)
                 .glassBackground(in: Circle(), interactive: true)

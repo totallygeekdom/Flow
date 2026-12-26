@@ -193,3 +193,19 @@ struct TopBlur: View {
             .allowsHitTesting(false)
     }
 }
+
+extension View {
+    /// Morphs one symbol into the next, play into pause, unless Reduce Motion is on.
+    func symbolSwap(_ symbol: String) -> some View { modifier(SymbolSwap(symbol: symbol)) }
+}
+
+private struct SymbolSwap: ViewModifier {
+    let symbol: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .contentTransition(.symbolEffect(.replace))
+            .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: symbol)
+    }
+}
