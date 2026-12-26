@@ -71,9 +71,10 @@ final class LibraryModel {
             writer.sync {}
         }
         let saved = dataStore.load()
-        mustLeaveSync = saved == nil || UserDefaults.standard.bool(forKey: Self.mustLeaveKey)
+        let mustLeave = saved == nil || UserDefaults.standard.bool(forKey: Self.mustLeaveKey)
         // Kept until sync has left, in case the app quits first.
-        if mustLeaveSync { UserDefaults.standard.set(true, forKey: Self.mustLeaveKey) }
+        if mustLeave { UserDefaults.standard.set(true, forKey: Self.mustLeaveKey) }
+        mustLeaveSync = mustLeave
         let loaded = saved ?? LibraryData()
         data = loaded
         subscriptions = SubscriptionsModel(library: loaded)

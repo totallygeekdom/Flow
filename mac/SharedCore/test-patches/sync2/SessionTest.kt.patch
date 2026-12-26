@@ -1,0 +1,6 @@
+Kotlin/Native has no sortedMapOf; the compat TreeMap keeps the same order.
+<<<<<<< FIND
+        val watched = sortedMapOf<String, String>()
+=======
+        val watched = io.github.aedev.flow.shared.compat.TreeMap<String, String>()
+>>>>>>>
