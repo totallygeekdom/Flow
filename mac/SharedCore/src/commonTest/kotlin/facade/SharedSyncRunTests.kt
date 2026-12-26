@@ -30,6 +30,7 @@ import io.github.aedev.flow.sync2.linking.newOffer
 import io.github.aedev.flow.sync2.linking.readCode
 import io.github.aedev.flow.sync2.linking.listenOn
 import io.github.aedev.flow.sync2.newMember
+import io.github.aedev.flow.sync2.roster.Role
 import io.github.aedev.flow.sync2.store.GroupStore
 import kotlin.random.Random
 import kotlin.test.Test
@@ -237,14 +238,26 @@ class SharedSyncRunTests {
                         pairing.await()
                     }
                     assertTrue(mac.isLinked())
-                    assertEquals(1, mac.otherDevices().size)
+                    assertEquals(1, mac.status().devices.size)
 
                     phoneLan.start()
-                    val service = mac.start()!!
+                    val service = mac.start(0)!!
                     phoneLan.found(service.name, "127.0.0.1", service.port, service.tag)
                     withTimeout(20_000) {
                         while (macLibrary.ids().size < 2 || phone.library.ids().size < 2) delay(100)
                     }
+
+                    val status = mac.status()
+                    assertEquals(listOf("Phone"), status.devices.map { it.name })
+                    assertEquals(null, status.problem)
+
+                    // Leaving tells the phone, forgets the group here and keeps the library.
+                    assertTrue(mac.leave())
+                    assertFalse(mac.isLinked())
+                    withTimeout(20_000) {
+                        while (phone.session().state.members.values.count { it.role == Role.DEVICE } > 1) delay(100)
+                    }
+                    assertEquals(2, macLibrary.ids().size)
                 } finally {
                     phoneLan.stop()
                     served.cancel()

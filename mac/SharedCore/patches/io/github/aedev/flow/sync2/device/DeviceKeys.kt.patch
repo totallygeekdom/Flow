@@ -85,3 +85,15 @@ class DeviceKeys
     }
 =======
 >>>>>>>
+<<<<<<< FIND
+    suspend fun read(): String?
+
+    suspend fun write(value: String)
+=======
+    // Swift implements these, and only a declared exception crosses back without ending the app.
+    @Throws(Throwable::class, kotlin.coroutines.cancellation.CancellationException::class)
+    suspend fun read(): String?
+
+    @Throws(Throwable::class, kotlin.coroutines.cancellation.CancellationException::class)
+    suspend fun write(value: String)
+>>>>>>>

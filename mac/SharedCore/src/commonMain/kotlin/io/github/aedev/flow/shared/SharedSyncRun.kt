@@ -11,13 +11,16 @@ import io.github.aedev.flow.sync2.engine.collectGarbage
 import io.github.aedev.flow.sync2.linking.rotateEpoch
 import io.github.aedev.flow.sync2.store.GroupStore
 import io.github.aedev.flow.sync2.store.LocalStore
+import kotlin.coroutines.cancellation.CancellationException
 
 /** The app's library, as records in the form [SharedLibrarySync] takes. */
 interface LibraryHost {
     /** What the library holds now, or null when it isn't loaded: nothing is sent or merged then. */
+    @Throws(Throwable::class, CancellationException::class)
     suspend fun records(): Map<String, List<String>>?
 
     /** Writes [merged] into the library, saves it, and returns what it now holds; null when it couldn't be saved. */
+    @Throws(Throwable::class, CancellationException::class)
     suspend fun apply(merged: Map<String, List<String>>): Map<String, List<String>>?
 }
 

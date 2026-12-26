@@ -2,21 +2,33 @@ package io.github.aedev.flow.shared
 
 import io.github.aedev.flow.shared.compat.File
 import io.github.aedev.flow.sync.crypto.SyncBytes
-import io.github.aedev.flow.sync2.crypto.MemberSecrets
+import io.github.aedev.flow.sync2.data.LinkedDatabase
+import io.github.aedev.flow.sync2.data.toEntries
 import io.github.aedev.flow.sync2.device.SecretSlot
 import io.github.aedev.flow.sync2.device.deviceKeys
 import io.github.aedev.flow.sync2.device.freshDeviceKeys
+import io.github.aedev.flow.sync2.engine.LinkedException
+import io.github.aedev.flow.sync2.engine.Session
 import io.github.aedev.flow.sync2.linking.DeviceMeta
 import io.github.aedev.flow.sync2.linking.answerShown
+import io.github.aedev.flow.sync2.linking.deviceNames
+import io.github.aedev.flow.sync2.linking.leaveGroup
 import io.github.aedev.flow.sync2.linking.listenOn
 import io.github.aedev.flow.sync2.linking.newOffer
 import io.github.aedev.flow.sync2.roster.Role
 import io.github.aedev.flow.sync2.roster.replayRoster
-import io.github.aedev.flow.sync2.data.toEntries
+import io.github.aedev.flow.sync2.store.GroupStore
 import io.github.aedev.flow.sync2.store.LocalStore
 import io.github.aedev.flow.utils.LanAddress
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
@@ -26,47 +38,104 @@ interface PairingScreen {
     fun showCode(qr: String)
 
     /** Whether the phone shows these same [digits]. */
+    @Throws(Throwable::class, CancellationException::class)
     suspend fun confirm(digits: String): Boolean
 }
 
+/** Another device of the group. */
+data class LinkedDevice(
+    val id: String,
+    val name: String,
+    val platform: String,
+)
+
+/** Where sync stands, for the screen. [problem] is "removed" once another device took this Mac out of the group. */
+data class SyncStatus(
+    val devices: List<LinkedDevice>,
+    val lastSyncedMs: Long,
+    val problem: String?,
+)
+
 /**
- * Everything the Mac app needs of device sync. [directory] holds its database and what was synced;
- * [keys] is where the device's keys are kept, the Keychain in the app. The Mac can join a group by
- * showing a code to a device that is in one, and syncs it over the local network.
+ * Everything the Mac app needs of device sync. [directory] holds its database and what was synced, and is
+ * emptied on leaving; [keys] is where the device's keys are kept, the Keychain in the app. The Mac can join
+ * a group by showing a code to a device that is in one, and syncs it over the local network.
  */
 class SharedSync(
-    directory: String,
+    private val directory: String,
     private val keys: SecretSlot,
-    host: LibraryHost,
+    private val host: LibraryHost,
 ) {
-    private val db = openLinkedDatabase(File(directory).apply { mkdirs() }.path + "/linked.db")
-    private val local = LocalStore(File(File(directory), "objects").apply { mkdirs() }, db.held())
-    private val library = SharedLibrarySync(File(File(directory), "library").path)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val host: LibraryHost = host
-    private var lan: SharedLanSync? = null
-
-    suspend fun isLinked(): Boolean = db.groups().group() != null
-
-    /** The other devices of the group: their ids. Empty when not linked. */
-    suspend fun otherDevices(): List<String> {
-        if (!isLinked()) return emptyList()
-        val me = SyncBytes.toHex(deviceKeys(keys).did)
-        return replayRoster(db.groups().roster().toEntries())
-            .members
-            .filterValues { it.role == Role.DEVICE }
-            .keys
-            .filter { it != me }
+    private class Stores(
+        directory: String,
+    ) {
+        val db: LinkedDatabase = openLinkedDatabase(File(directory).apply { mkdirs() }.path + "/linked.db")
+        val local = LocalStore(File(File(directory), "objects").apply { mkdirs() }, db.held())
+        val library = SharedLibrarySync(File(File(directory), "library").path)
     }
 
-    /**
-     * Shows a code and waits for a member of a group to scan it, then joins that group. Cancelling stops
-     * waiting. [addresses] are where this Mac can be reached, by default its local network addresses.
-     */
+    private var stores = Stores(directory)
+    private val db get() = stores.db
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var lan: SharedLanSync? = null
+    private val guard = Mutex()
+    private var pairing: Job? = null
+
+    // Swift starts a call on the main thread, and reading, merging and encryption don't belong there.
+    private suspend fun <T> offMain(block: suspend () -> T): T = withContext(Dispatchers.Default) { block() }
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun isLinked(): Boolean = offMain { db.groups().group() != null }
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun status(): SyncStatus = offMain { readStatus() }
+
+    private suspend fun readStatus(): SyncStatus {
+        if (!isLinked()) return SyncStatus(emptyList(), 0, null)
+        val entries = db.groups().roster().toEntries()
+        val state = replayRoster(entries)
+        val me = SyncBytes.toHex(deviceKeys(keys).did)
+        // Names need the group's keys; without them the devices are still listed.
+        val names = runCatching { deviceNames(session()) }.getOrDefault(emptyMap())
+        val others =
+            state.members
+                .filter { (id, member) -> member.role == Role.DEVICE && id != me }
+                .keys
+                .map { LinkedDevice(it, names[it]?.name.orEmpty(), names[it]?.platform.orEmpty()) }
+        val failure = lan?.failure
+        val problem =
+            when {
+                me !in state.members || failure is LinkedException.Removed -> "removed"
+                failure != null -> failure.message ?: failure.toString()
+                else -> null
+            }
+        return SyncStatus(others, lan?.lastMetMs ?: 0, problem)
+    }
+
+    /** Shows a code and waits for a member of a group to scan it, then joins that group. [cancelPairing] stops waiting. */
+    @Throws(Throwable::class, CancellationException::class)
     suspend fun pair(
         deviceName: String,
         screen: PairingScreen,
-        addresses: List<String> = LanAddress.candidates().map { it.ip },
+    ) = offMain {
+        coroutineScope {
+            val job = launch { pair(deviceName, screen, LanAddress.candidates().map { it.ip }) }
+            pairing = job
+            job.join()
+            // Swift can't cancel a Kotlin call, so a cancelled one is reported to it.
+            if (job.isCancelled) throw CancellationException("Pairing cancelled")
+        }
+    }
+
+    fun cancelPairing() {
+        pairing?.cancel()
+    }
+
+    /** [addresses] are where this Mac can be reached, its local network addresses in the app. */
+    internal suspend fun pair(
+        deviceName: String,
+        screen: PairingScreen,
+        addresses: List<String>,
     ) {
         check(!isLinked()) { "This Mac is already linked" }
         // New keys for a new membership, as on Android.
@@ -75,32 +144,76 @@ class SharedSync(
         screen.showCode(offer.qr)
         val welcomed = answerShown(offer, device, DeviceMeta("app", deviceName, "desktop"), null, screen::confirm)
         welcomed.remote(device)
-        welcomed.finish(db, local, null, PROFILE)
+        welcomed.finish(db, stores.local, null, PROFILE)
     }
 
-    /** Serves and remembers the port to listen on again; null when not linked. */
-    suspend fun start(lastPort: Int = 0): LanService? = lan()?.start(lastPort)
+    /** Serves and says what to advertise, listening on [lastPort] again when it is free; null when not linked. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun start(lastPort: Int): LanService? = offMain { lan()?.start(lastPort) }
 
     fun stop() {
         lan?.stop()
     }
 
     /** A `_flow._tcp` service discovery resolved. */
+    @Throws(Throwable::class, CancellationException::class)
     suspend fun found(
         serviceName: String,
         host: String,
         port: Int,
         tag: String?,
-    ) {
-        lan()?.found(serviceName, host, port, tag)
+    ) = offMain<Unit> { lan()?.found(serviceName, host, port, tag) }
+
+    /** Takes in what arrived, writes what changed here and dials the devices met before. Null when there was nothing to do. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun syncNow(): SyncRunResult? =
+        offMain {
+            lan()?.let { lan ->
+                val result = lan.syncHere()
+                lan.reach()
+                result
+            }
+        }
+
+    /**
+     * Leaves the group and forgets it here: its database, what it holds and what was synced. The library stays.
+     * False when no other device could be told, which then still lists this Mac.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun leave(): Boolean = offMain { leaveNow() }
+
+    private suspend fun leaveNow(): Boolean {
+        var told = false
+        try {
+            if (isLinked()) {
+                val device = deviceKeys(keys)
+                val session = session()
+                if (session.state.members.values.count { it.role == Role.DEVICE } > 1) {
+                    leaveGroup(session, device)
+                    told = lan()?.farewell(session) ?: false
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // A group this Mac can no longer read or was removed from is forgotten all the same.
+            println("Leaving the group: $e")
+        }
+        forget()
+        return told
     }
 
-    /** Sync now: takes in what arrived, writes what changed here and dials the devices met before. */
-    suspend fun syncNow(): SyncRunResult? {
-        val lan = lan() ?: return null
-        val result = lan.syncHere()
-        lan.reach()
-        return result
+    /** Forgets the group without telling anyone, for when its records can't be trusted any more. */
+    private suspend fun forget() {
+        stop()
+        val idle = lan
+        lan = null
+        val clear = {
+            db.close()
+            File(directory).deleteRecursively()
+            stores = Stores(directory)
+        }
+        idle?.whileIdle(clear) ?: clear()
     }
 
     fun close() {
@@ -109,13 +222,18 @@ class SharedSync(
         db.close()
     }
 
-    private suspend fun lan(): SharedLanSync? {
-        lan?.let { return it }
-        if (!isLinked()) return null
-        val device: MemberSecrets = deviceKeys(keys)
-        val run = SharedSyncRun(db, local, device, library, host)
-        return SharedLanSync(db, local, device, run, scope).also { lan = it }
-    }
+    private suspend fun session(): Session = Session.openForLan(db, GroupStore(stores.local, null), deviceKeys(keys))
+
+    private suspend fun lan(): SharedLanSync? =
+        guard.withLock {
+            lan ?: if (db.groups().group() == null) {
+                null
+            } else {
+                val device = deviceKeys(keys)
+                val run = SharedSyncRun(db, stores.local, device, stores.library, host)
+                SharedLanSync(db, stores.local, device, run, scope).also { lan = it }
+            }
+        }
 
     private companion object {
         /** The Mac has one profile. */

@@ -19,6 +19,7 @@ import io.github.aedev.flow.sync2.lan.LanGreeter
 import io.github.aedev.flow.sync2.lan.LanLink
 import io.github.aedev.flow.sync2.lan.LanPeer
 import io.github.aedev.flow.sync2.lan.MAX_LAN_FRAME
+import io.github.aedev.flow.sync2.lan.connectLink
 import io.github.aedev.flow.sync2.lan.dialLink
 import io.github.aedev.flow.sync2.roster.replayRoster
 import io.github.aedev.flow.sync2.store.GroupStore
@@ -119,8 +120,55 @@ class SharedLanSync(
         return Session.openForLan(db, GroupStore(local, null), device)
     }
 
+    /** When a sync last ran with what another device brought, and why the last one failed. */
+    var lastMetMs = 0L
+        private set
+    var failure: Exception? = null
+        private set
+
     /** One sync on what this device holds, never two at once. */
-    suspend fun syncHere(): SyncRunResult? = syncing.withLock { sync.run() }
+    suspend fun syncHere(): SyncRunResult? =
+        syncing.withLock {
+            try {
+                sync.run().also { failure = null }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e
+                throw e
+            }
+        }
+
+    /** Runs [block] while no sync is under way. */
+    suspend fun <T> whileIdle(block: () -> T): T = syncing.withLock { block() }
+
+    /**
+     * Brings the members met before the `leave` this device just appended, before it forgets the group
+     * (spec/live.md, LAN groups). [session] is from before the leave. True when one of them took it.
+     */
+    suspend fun farewell(session: Session): Boolean {
+        var delivered = false
+        withTimeoutOrNull(FAREWELL_MS) {
+            coroutineScope {
+                for (row in db.lan().addresses()) {
+                    launch {
+                        val connection = connect("${row.host}:${row.port}") ?: return@launch
+                        try {
+                            converse(connectLink(connection, session), session, serveOnly = true)
+                            delivered = true
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            println("LAN farewell failed: $e")
+                        } finally {
+                            connection.close()
+                        }
+                    }
+                }
+            }
+        }
+        return delivered
+    }
 
     private suspend fun dial(
         host: String,
@@ -180,10 +228,11 @@ class SharedLanSync(
     private suspend fun converse(
         link: LanLink,
         session: Session,
+        serveOnly: Boolean = false,
     ) = coroutineScope {
         val peer = LanPeer(link, session, local)
         val reader = peer.start(this)
-        if (!link.peerRemoved) peer.pull()
+        if (!serveOnly && !link.peerRemoved) peer.pull()
         peer.awaitQuiet(QUIET_MS)
         link.close()
         reader.join()
@@ -192,6 +241,7 @@ class SharedLanSync(
     /** Merges what arrived, and forgets the addresses of devices no longer in the group. */
     private suspend fun afterMeeting() {
         val result = syncHere()
+        if (result != null) lastMetMs = System.currentTimeMillis()
         db.lan().keepOnly(replayRoster(db.groups().roster().toEntries()).members.keys.toList())
         // Changes written only now need one more meeting to travel.
         if (result != null && result.sent > 0) scope.launch { reach() }
@@ -202,5 +252,6 @@ class SharedLanSync(
         const val QUIET_MS = 3_000L
         const val CONNECT_TIMEOUT_MS = 3_000L
         const val REDIAL_MS = 60_000L
+        const val FAREWELL_MS = 10_000L
     }
 }
