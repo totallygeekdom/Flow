@@ -36,6 +36,14 @@ public struct StreamFormat: Sendable, Hashable {
         self.isDefaultAudioTrack = isDefaultAudioTrack
     }
 
+    /// The number in "1080p", as in the shared engine's FlowHls: the short side of the picture,
+    /// or what a wide picture's length stands for.
+    public var qualityClass: Int? {
+        guard let height else { return nil }
+        guard let width else { return height }
+        return max(min(width, height), Int((Double(max(width, height)) * 9 / 16).rounded()))
+    }
+
     public var isVideo: Bool { mimeType.hasPrefix("video/") }
     public var isAudio: Bool { mimeType.hasPrefix("audio/") }
 
@@ -102,7 +110,7 @@ public struct PlayerInfo: Sendable {
 
         let videos = adaptiveFormats.filter { $0.isVideo && $0.isAVFoundationCompatible }
         let audios = adaptiveFormats.filter { $0.isAudio && $0.isAVFoundationCompatible }
-        let fitting = videos.filter { ($0.height ?? 0) <= maxHeight }
+        let fitting = videos.filter { ($0.qualityClass ?? 0) <= maxHeight }
         let bestVideo = (fitting.isEmpty ? videos : fitting).max {
             (($0.height ?? 0), $0.bitrate) < (($1.height ?? 0), $1.bitrate)
         }

@@ -92,6 +92,11 @@ enum SharedEngine {
         FlowPlayer.shared.resetVisitor()
     }
 
+    /// The HLS master playlist with only the chosen quality in it; nil when it can't be cut down.
+    static func pinnedPlaylist(_ url: URL, userAgent: String, quality: Int, live: Bool) async -> PinnedHls? {
+        try? await FlowHls.shared.pinned(url: url.absoluteString, userAgent: userAgent, target: Int32(quality), live: live)
+    }
+
     /// Everything needed to play a video: details, stream URLs and the caption list.
     static func player(videoId: String) async throws -> CorePlayerInfo {
         let answer = try await FlowPlayer.shared.player(videoId: videoId)
