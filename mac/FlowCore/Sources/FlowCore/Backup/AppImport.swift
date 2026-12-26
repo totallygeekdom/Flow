@@ -60,8 +60,6 @@ public struct ImportSummary: Sendable, Equatable {
     public var playlistVideos = 0
     public var searches = 0
     public var removedAds = 0
-    /// Watched videos that didn't fit, because the Mac keeps the newest `LibraryData.maxHistory`.
-    public var historyLeftOut = 0
     public var music = 0
 
     public init() {}
@@ -81,9 +79,6 @@ public struct ImportSummary: Sendable, Equatable {
         var lines = [added.isEmpty ? "Nothing new: what's in the file is already here." : "Added \(added.formatted())."]
         if let ads = count(removedAds, "advert", "adverts") {
             lines.append("Removed \(ads) that an earlier import had saved as watched.")
-        }
-        if let left = count(historyLeftOut, "older watched video", "older watched videos") {
-            lines.append("Left out \(left): the history holds \(LibraryData.maxHistory).")
         }
         if let left = count(music, "music item", "music items") {
             lines.append("Left out \(left): Flow Mac has no music yet.")
@@ -107,14 +102,13 @@ extension LibraryData {
             summary.removedAds = before - history.count
         }
 
-        // A video already in the history stays as it is. Nothing here makes room for older imports.
+        // A video already in the history stays as it is. The history has no limit: sync would read
+        // a trimmed entry as removed.
         var known = Set(history.map(\.id))
         let new = imported.history.sorted { $0.watchedAt > $1.watchedAt }.filter { known.insert($0.id).inserted }
-        let fitting = new.prefix(max(0, Self.maxHistory - history.count))
-        summary.history = fitting.count
-        summary.historyLeftOut = new.count - fitting.count
-        if !fitting.isEmpty {
-            history = (history + fitting).sorted { $0.watchedAt > $1.watchedAt }
+        summary.history = new.count
+        if !new.isEmpty {
+            history = (history + new).sorted { $0.watchedAt > $1.watchedAt }
         }
 
         // A video you already like or dislike is left alone.
