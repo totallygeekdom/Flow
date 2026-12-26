@@ -20,6 +20,7 @@ final class TitleBarCover {
     /// The title and subtitle SwiftUI last asked for, for the page underneath.
     private var underneath = (title: "", subtitle: "")
     private var observer: NSObjectProtocol?
+    private var titleWatches: [NSKeyValueObservation] = []
     private var opening = 0
 
     /// Call before the video's page is made, while the title bar is still only the page's.
@@ -35,6 +36,12 @@ final class TitleBarCover {
         observer = NotificationCenter.default.addObserver(
             forName: NSWindow.didUpdateNotification, object: window, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.apply() } }
+        // A new title doesn't always come with a window update, so watch for it too.
+        let again: () -> Void = { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.apply() } }
+        }
+        titleWatches = [window.observe(\.title) { _, _ in again() },
+                        window.observe(\.subtitle) { _, _ in again() }]
         Task {
             // By now the video's page has its own buttons in.
             try? await Task.sleep(for: .milliseconds(100))
@@ -50,6 +57,7 @@ final class TitleBarCover {
         opening += 1
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
+        titleWatches = []
         putAway.forEach { $0.isHidden = false }
         putAway = []
         window?.title = underneath.title
