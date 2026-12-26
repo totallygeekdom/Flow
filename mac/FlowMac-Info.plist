@@ -52,6 +52,9 @@
 			</array>
 		</dict>
 	</array>
+	<!-- Asked the first time you look for a TV (Cast to TV). -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Flow looks for TVs on your network and sends them the video you cast.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

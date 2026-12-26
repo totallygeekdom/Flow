@@ -1,0 +1,20 @@
+The Mac has no NewPipe streams: FlowCast reads the ranges from InnerTube's formats.
+<<<<<<< FIND
+import io.github.aedev.flow.player.stream.model.Stream
+
+=======
+
+>>>>>>>
+<<<<<<< FIND
+internal fun Stream.castSegmentRanges(): CastSegmentRanges? {
+    val itag = itagItem ?: return null
+    if (itag.initStart < 0 || itag.initEnd <= itag.initStart) return null
+    if (itag.indexStart < 0 || itag.indexEnd <= itag.indexStart) return null
+    return CastSegmentRanges(
+        init = itag.initStart.toLong()..itag.initEnd.toLong(),
+        index = itag.indexStart.toLong()..itag.indexEnd.toLong(),
+    )
+}
+=======
+
+>>>>>>>
