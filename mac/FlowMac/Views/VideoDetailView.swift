@@ -82,7 +82,10 @@ struct VideoDetailView: View {
         playerController.info?.video.id == video.id ? playerController.info!.video : video
     }
 
-    var body: some View {
+    // In two parts: in one chain the compiler gave up on its type.
+    var body: some View { suggestingShorts(mainBody) }
+
+    private var mainBody: some View {
         GeometryReader { geometry in
             let _ = lastSize.value = geometry.size
             Group {
@@ -165,23 +168,6 @@ struct VideoDetailView: View {
             votes = nil
             if showVoteCounts, !LocalMedia.isLocal(video.id) { votes = await SharedExtras.votes(videoId: video.id) }
         }
-        // Android suggests the Shorts player once for a video of 80 seconds or less that isn't
-        // part of a queue, a second after it opens. (Its wording says two minutes.)
-        .task(id: "\(video.id) \(Int(shown.duration ?? 0))") {
-            guard shortsPrompt, !shortsPlayerDisabled, shortsEnabled, suggestedShortsFor != video.id,
-                  !LocalMedia.isLocal(video.id), playerController.queue.videos.count <= 1,
-                  let duration = shown.duration, duration > 0, duration <= 80 else { return }
-            do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            suggestedShortsFor = video.id
-            suggestsShorts = true
-        }
-        .onChange(of: video.id) { suggestsShorts = false }
-        .alert("Play Mode Suggestion", isPresented: $suggestsShorts) {
-            Button("Shorts Player") { appState.moveToShortsPlayer(shown, controller: playerController) }
-            Button("Close", role: .cancel) {}
-        } message: {
-            Text("This video is less than 2 minutes long. Would you like to switch to a specialized player?")
-        }
         .task(id: "\(video.id) \(originalTitles)") {
             guard originalTitles, !LocalMedia.isLocal(video.id) else { return }
             originalTitle = (video.id, await Language.originalTitle(videoId: video.id))
@@ -205,6 +191,27 @@ struct VideoDetailView: View {
             // Keeps playing in the mini player.
             playerController.setPage(pageID, visible: false)
         }
+    }
+
+    private func suggestingShorts(_ content: some View) -> some View {
+        content
+            // Android suggests the Shorts player once for a video of 80 seconds or less that isn't
+            // part of a queue, a second after it opens. (Its wording says two minutes.)
+            .task(id: "\(video.id) \(Int(shown.duration ?? 0))") {
+                guard shortsPrompt, !shortsPlayerDisabled, shortsEnabled, suggestedShortsFor != video.id,
+                      !LocalMedia.isLocal(video.id), playerController.queue.videos.count <= 1,
+                      let duration = shown.duration, duration > 0, duration <= 80 else { return }
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                suggestedShortsFor = video.id
+                suggestsShorts = true
+            }
+            .onChange(of: video.id) { suggestsShorts = false }
+            .alert("Play Mode Suggestion", isPresented: $suggestsShorts) {
+                Button("Shorts Player") { appState.moveToShortsPlayer(shown, controller: playerController) }
+                Button("Close", role: .cancel) {}
+            } message: {
+                Text("This video is less than 2 minutes long. Would you like to switch to a specialized player?")
+            }
     }
 
     /// Takes the download choices for this video while there's a column to put them in. A
