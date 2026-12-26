@@ -54,6 +54,8 @@ struct ContentView: View {
                     })
             }
             .safeAreaInset(edge: .top, spacing: 0) { SidebarSearchField() }
+            // The full screen video's toolbar has only its own items.
+            .toolbar(removing: appState.isVideoFullscreen ? .sidebarToggle : nil)
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
             // Each section gets its own navigation stack, so clicking a video

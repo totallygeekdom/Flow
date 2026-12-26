@@ -1,7 +1,9 @@
 import AppKit
 import os
 
-/// While the video is full screen, keeps its window without a toolbar. ContentView makes it
+/// While the video is full screen, its window's toolbar holds only the exit button and the
+/// video's title (see VideoLayer), and comes and goes with the player's controls. A real toolbar
+/// makes way for the window's buttons as it does on every other page. ContentView makes it
 /// dark: SwiftUI writes the window's appearance itself, and fighting it here rewrote it about
 /// 140 times in 19 seconds, leaving light gaps for pop-ups to open in.
 ///
@@ -17,6 +19,7 @@ final class FullScreenChrome {
     private var appearanceBefore: NSAppearance?
 
     private var titleBefore = NSWindow.TitleVisibility.visible
+    private var showsToolbar = true
 
     nonisolated init() {}
 
@@ -33,6 +36,12 @@ final class FullScreenChrome {
         Self.log.notice("\(step, privacy: .public) asked by \(askedBy, privacy: .public); before \(Self.state(target), privacy: .public)")
         if on { apply(to: target) } else { restore() }
         Self.log.notice("\(step, privacy: .public) done; after \(Self.state(target), privacy: .public)")
+    }
+
+    /// With the player's controls. No toolbar means no strip over the video either.
+    func showToolbar(_ shown: Bool) {
+        showsToolbar = shown
+        window?.toolbar?.isVisible = shown
     }
 
     private static func state(_ window: NSWindow?) -> String {
@@ -55,18 +64,20 @@ final class FullScreenChrome {
                 MainActor.assumeIsolated { self?.hold() }
             }
         }
+        window.toolbar?.isVisible = showsToolbar
         hold()
     }
 
     /// Changes only what has drifted: this runs often.
     private func hold() {
         guard let window else { return }
-        // The title would show above the player's own when the window's buttons slide in.
+        // The window's own title would show beside the one with the channel's name.
         if window.titleVisibility != .hidden {
             Self.log.notice("hiding the window title")
             window.titleVisibility = .hidden
         }
-        guard window.toolbar?.isVisible == true else { return }
+        // Only ever hidden from here: the app lock hides it too, and that must stand.
+        guard !showsToolbar, window.toolbar?.isVisible == true else { return }
         Self.log.notice("putting back; was \(Self.state(window), privacy: .public)")
         window.toolbar?.isVisible = false
     }

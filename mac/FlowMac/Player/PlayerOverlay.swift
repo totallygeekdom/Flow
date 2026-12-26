@@ -38,8 +38,6 @@ struct PlayerOverlay: View {
     @State private var showsChapters = false
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
-    /// Where the window's buttons are while they show over the full screen video.
-    @State private var windowButtons: WindowButtonsReader.Place?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The app's theme: the overlay's body turns dark below this.
     @Environment(\.colorScheme) private var appTheme
@@ -107,6 +105,11 @@ struct PlayerOverlay: View {
             showControls()
         }
         .onAppear { showControls() }
+        // The full screen toolbar comes and goes with the controls.
+        .onChange(of: !appState.isVideoFullscreen || isVisible, initial: true) { _, shown in
+            appState.fullScreenControlsShown = shown
+        }
+        .onDisappear { appState.fullScreenControlsShown = true }
         // "Zoom to fill screen" starts full screen zoomed; leaving it goes back to fit.
         .onChange(of: fills, initial: true) { resizeMode = fills && zoomToFill ? 2 : 0 }
         .animation(.easeInOut(duration: 0.25), value: isVisible)
@@ -154,35 +157,10 @@ struct PlayerOverlay: View {
 
     // MARK: Full screen
 
-    /// Full screen, like the Mac's own players: exit and title top left, and one floating glass
-    /// bar near the bottom with volume, transport, a few buttons and the timeline.
+    /// Full screen, like the Mac's own players: one floating glass bar near the bottom with
+    /// volume, transport, a few buttons and the timeline. Exit and title are in the toolbar.
     private func fullScreenControls(volume: Binding<Float>) -> some View {
         VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 14) {
-                IconButton("Exit Full Screen", systemImage: "arrow.down.right.and.arrow.up.left", shortcut: "Esc") {
-                    appState.setVideoFullscreen(false)
-                }
-                .font(.system(size: 14, weight: .semibold))
-                .frame(width: 36, height: 36)
-                .glassBackground(in: Circle(), interactive: true)
-                .evenRim()
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.title2.weight(.semibold)).lineLimit(1)
-                    if let channel = controller.info?.video.channelName, !channel.isEmpty {
-                        Text(channel).font(.callout).lineLimit(1)
-                    }
-                }
-                // Readable over a white picture too.
-                .shadow(color: .black.opacity(0.9), radius: 3)
-                .shadow(radius: 4)
-                Spacer()
-            }
-            // Beside the window's buttons while they're showing. Not up level with them: macOS's
-            // title bar, about 32 points there, takes every click inside it, and the exit button
-            // moved into it did nothing. It only goes down, if the bar comes lower than that.
-            .padding(.leading, windowButtons.map { max(0, $0.right + 14 - 24) } ?? 0)
-            .offset(y: windowButtons.map { max(0, 2 * $0.middle - 32) } ?? 0)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: windowButtons)
             Spacer()
             VStack(alignment: .leading, spacing: 8) {
                 if let chapter = controller.currentChapter {
@@ -193,7 +171,6 @@ struct PlayerOverlay: View {
             .frame(maxWidth: 780)
         }
         .padding(24)
-        .background(WindowButtonsReader { windowButtons = $0 })
         .foregroundStyle(.white)
         .buttonStyle(.plain)
         .clickable()
@@ -889,7 +866,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !pointerOnBar, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !menuOpen else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !pointerOnBar, !appState.pointerOnFullScreenTitle, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !menuOpen else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }

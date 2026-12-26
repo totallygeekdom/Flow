@@ -33,6 +33,16 @@ final class AppState {
         }
     }
     @ObservationIgnored private let fullScreenChrome = FullScreenChrome()
+    /// The player's controls are up, so the full screen toolbar is too.
+    @ObservationIgnored var fullScreenControlsShown = true {
+        didSet {
+            let shown = fullScreenControlsShown
+            guard shown != oldValue else { return }
+            MainActor.assumeIsolated { fullScreenChrome.showToolbar(shown) }
+        }
+    }
+    /// The pointer is on the full screen exit button or title, which keeps them up.
+    @ObservationIgnored var pointerOnFullScreenTitle = false
     /// Whether going full screen for the video also took the window there, to be undone after.
     @ObservationIgnored private var tookWindowFullscreen = false
     /// The window the video page is in: a pop-up or the listening window may have the keyboard.

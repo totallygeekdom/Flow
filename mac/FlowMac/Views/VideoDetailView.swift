@@ -79,7 +79,9 @@ struct VideoDetailView: View {
             let _ = lastSize.value = geometry.size
             Group {
                 if appState.isVideoFullscreen {
-                    fullScreen(height: geometry.size.height)
+                    // The whole window's, which doesn't change as the toolbar comes and goes.
+                    fullScreen(height: geometry.size.height + geometry.safeAreaInsets.top
+                        + geometry.safeAreaInsets.bottom)
                 } else {
                     page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
                 }
@@ -141,8 +143,6 @@ struct VideoDetailView: View {
             descriptionOpen = false
             commentsOpen = false
         }
-        // Full screen is the video and its controls, nothing else.
-        .toolbar(appState.isVideoFullscreen ? .hidden : .automatic, for: .windowToolbar)
         .task(id: commentsEnabled ? commentsToken : nil) {
             await comments.start(commentsEnabled ? commentsToken : nil)
         }
@@ -393,7 +393,9 @@ struct VideoDetailView: View {
                         .clipShape(shape)
                         // The player bar's glass, so both read as the same thing floating.
                         .glassBackground(in: shape)
-                        .padding(12)
+                        .padding([.horizontal, .bottom], 12)
+                        // Below the toolbar, which would take the clicks on the panel's header.
+                        .padding(.top, Self.toolbarRoom)
                         .environment(\.colorScheme, .dark)
                         .transition(.move(edge: .trailing))
                 }
@@ -416,6 +418,7 @@ struct VideoDetailView: View {
 
     /// The width a full screen panel takes from the video, its margins included.
     private static let panelRoom: CGFloat = 404
+    private static let toolbarRoom: CGFloat = 56
 
     private func togglePanel(_ wanted: VideoPanel) {
         // For a first press of Comments that showed nothing: was the click lost, or was the
@@ -429,7 +432,7 @@ struct VideoDetailView: View {
     private func fullScreenPanel(_ opened: VideoPanel, height: CGFloat) -> some View {
         switch opened {
         case .queue:
-            QueuePanel(onCollapse: { panel = nil }, columnHeight: height - 24)
+            QueuePanel(onCollapse: { panel = nil }, columnHeight: height - Self.toolbarRoom - 12)
         case .comments:
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
