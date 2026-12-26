@@ -20,7 +20,15 @@ struct SidebarSearchField: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             field
-            if !appState.searchText.isEmpty {
+            // One place at the end of the field: the microphone while it's empty, then the ✕.
+            if appState.searchText.isEmpty {
+                IconButton("Voice search: speak with macOS Dictation, then press Return",
+                           systemImage: "mic", action: dictate)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .clickable()
+            } else {
                 IconButton("Clear search", systemImage: "xmark.circle.fill") { appState.searchText = "" }
                     .buttonStyle(.plain)
                     .font(.system(size: 14))
@@ -44,6 +52,16 @@ struct SidebarSearchField: View {
         .alert(appState.search.notice ?? "",
                isPresented: Binding(get: { appState.search.notice != nil }, set: { if !$0 { appState.search.notice = nil } })) {
             Button("OK", role: .cancel) {}
+        }
+    }
+
+    /// Android opens the system's speech recogniser; on the Mac that is Dictation, typing into the
+    /// search field.
+    private func dictate() {
+        appState.focusSearch()
+        // The field has to be editing before Dictation has somewhere to type.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
         }
     }
 
@@ -227,7 +245,7 @@ private struct NativeSearchField: NSViewRepresentable {
             super.viewWillMove(toWindow: newWindow)
         }
 
-        /// Anywhere in the capsule, the ✕ included.
+        /// Anywhere in the capsule, the button at its end included.
         private func isInside(_ event: NSEvent) -> Bool {
             let margins = SearchCapsule.margins
             let capsule = NSRect(x: bounds.minX - margins.left, y: bounds.minY - margins.top,
@@ -290,8 +308,7 @@ private struct NativeSearchField: NSViewRepresentable {
                     activate: { [weak self] in self?.activate($0) },
                     fill: { [weak self] in self?.fill($0) },
                     clear: { [weak self] in self?.confirmClear() },
-                    dictate: { NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil) },
-                    heightChanged: { [weak self] in self?.list.resize(to: $0) }
+                    contentChanged: { [weak self] in self?.list.refit() }
                 )
             }
         }
