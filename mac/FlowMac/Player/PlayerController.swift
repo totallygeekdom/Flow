@@ -44,7 +44,14 @@ final class PlayerController {
     private(set) var currentTime: Double = 0
     private(set) var duration: Double = 0
     /// True once a video has played to its end, until it's replayed or you seek back.
-    private(set) var hasEnded = false
+    private(set) var hasEnded = false {
+        didSet {
+            guard hasEnded != oldValue else { return }
+            if hasEnded { makeEndPicture() } else { endPicture = nil }
+        }
+    }
+    /// See `EndPicture`.
+    var endPicture: CGImage?
     /// When the frame-step buttons can be used: only on a paused video with a known length, like
     /// Android. A live stream has nothing to step through.
     var canStepFrames: Bool {
@@ -283,6 +290,8 @@ final class PlayerController {
     static let qualityOptions = [2160, 1440, 1080, 720, 480, 360]
 
     /// The video pages' own pictures, for the shrink into the mini player.
+    /// Every picture of the player but the moving one, to take the frame on screen from.
+    @ObservationIgnored let surfaces = NSHashTable<PlayerLayerView>.weakObjects()
     @ObservationIgnored let pageSurfaces = NSHashTable<PlayerLayerView>.weakObjects()
     /// Set by `PlayerSurface` once the video layer exists.
     @ObservationIgnored var pictureInPicture: AVPictureInPictureController? {

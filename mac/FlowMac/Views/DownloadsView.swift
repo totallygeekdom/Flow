@@ -140,8 +140,8 @@ struct DownloadsView: View {
         }
         .onDeleteCommand { delete(selection) }
         .searchable(text: $search, prompt: "Search downloads")
-        .navigationTitle("Downloads")
-        .toolbar {
+        .pageTitle("Downloads")
+        .pageToolbar {
             Menu {
                 Picker("Sort", selection: $sort) {
                     Text("Newest first").tag("NEWEST")
@@ -154,7 +154,7 @@ struct DownloadsView: View {
             } label: {
                 Label("Sort downloads", systemImage: "arrow.up.arrow.down")
             }
-            .help("Sort downloads")
+            .hoverHelp("Sort downloads")
             IconButton("Select all downloads", systemImage: "checklist") {
                 selection = selection.count == shown.count ? [] : Set(shown.map(\.id))
             }
@@ -197,7 +197,7 @@ struct DownloadsView: View {
         let videos = shown.map(\.video)
         let index = videos.firstIndex { $0.id == item.id } ?? 0
         if let start = player.queue.set(videos, startIndex: index, title: "Downloads", shuffle: false) {
-            appState.path.append(start)
+            appState.open(start)
         }
     }
 

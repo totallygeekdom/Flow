@@ -102,7 +102,7 @@ struct LibraryView: View {
             }
             .padding(16)
         }
-        .navigationTitle("Library")
+        .pageTitle("Library")
     }
 
     @ViewBuilder
@@ -142,7 +142,7 @@ struct LibraryView: View {
             case .savedShorts: NavigationLink(value: SavedShortsPage(), label: label)
             case .localMedia: NavigationLink(value: LocalMediaPage(), label: label)
             case .notes: NavigationLink(value: NotesPage(), label: label)
-            case .settings: SettingsLink(label: label)
+            case .settings: SettingsButton(label: label)
             }
         }
         .buttonStyle(.plain)
@@ -236,13 +236,9 @@ struct LibraryView: View {
     private func titled<Content: View>(_ section: LibrarySection, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             link(section) {
-                HStack {
-                    Label(section.title, systemImage: section.symbol).font(.headline)
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
+                ShelfHeading { Label(section.title, systemImage: section.symbol).font(.title3.weight(.semibold)) }
             }
+            .tooltip("Show all")
             content()
         }
     }
@@ -403,8 +399,8 @@ struct PlaylistsView: View {
             .padding(.horizontal)
             .padding(.vertical, 8)
         }
-        .navigationTitle("Playlists")
-        .toolbar {
+        .pageTitle("Playlists")
+        .pageToolbar {
             IconButton("Import playlists", systemImage: "square.and.arrow.down") {
                 let chosen = PlaylistFiles.choose()
                 if !chosen.isEmpty { library.importPlaylists(chosen) }
@@ -446,7 +442,7 @@ struct PlaylistsView: View {
                 IconButton("Play \(title)", systemImage: "play.circle") {
                     let start = playerController.queue.set(videos, startIndex: 0, title: title, shuffle: false)
                     playerController.queue.source = source
-                    if let start { appState.path.append(start) }
+                    if let start { appState.open(start) }
                 }
                 .buttonStyle(.borderless)
                 .font(.title2)

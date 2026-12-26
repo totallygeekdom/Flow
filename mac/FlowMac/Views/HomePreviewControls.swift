@@ -113,7 +113,7 @@ struct HomePreviewControls: View {
                 .foregroundStyle(.white)
         }
         .buttonStyle(.plain)
-        .help(help)
+        .hoverHelp(help)
         .accessibilityLabel(help)
     }
 }

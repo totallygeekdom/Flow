@@ -112,7 +112,7 @@ struct TopicSettings: View {
 
     private func removable(_ topic: String, help: String, remove: @escaping () -> Void) -> some View {
         Button(action: remove) { Label(topic, systemImage: "xmark") }
-            .help(help)
+            .hoverHelp(help)
     }
 
     private func addCustom() {

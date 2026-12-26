@@ -40,7 +40,7 @@ struct PlaylistView: View {
                 .padding(.vertical, 8)
             }
         }
-        .navigationTitle(shown.title)
+        .pageTitle(shown.title)
         .playlistSearchAndSort(query: $query, order: $order, isLocal: false)
         .onAppear { order = PlaylistOrder.stored(for: playlist.id) }
         .onChange(of: order) { order.store(for: playlist.id) }
@@ -174,7 +174,7 @@ struct PlaylistView: View {
             let page = try await SharedEngine.playlist(id: id, continuation: token)
             return (page.videos, page.continuation)
         }
-        if let start { appState.path.append(start) }
+        if let start { appState.open(start) }
     }
 
     private func loadAll() async {

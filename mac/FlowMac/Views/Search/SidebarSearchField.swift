@@ -69,7 +69,7 @@ struct SidebarSearchField: View {
         NativeSearchField(
             text: appState.searchText,
             focusRequest: appState.searchFocusRequest,
-            page: "\(appState.selectedSection?.rawValue ?? "") \(appState.path.count) \(appState.isVideoFullscreen) \(appState.isTheaterMode)",
+            page: "\(appState.selectedSection?.rawValue ?? "") \(appState.path.count) \(appState.openedVideo?.id ?? "") \(appState.isVideoFullscreen) \(appState.isTheaterMode)",
             changed: { appState.searchText = $0 },
             submit: { text, filter in
                 appState.searchText = text

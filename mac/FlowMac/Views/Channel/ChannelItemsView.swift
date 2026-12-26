@@ -107,23 +107,31 @@ struct ChannelHomeShelves: View {
         }
     }
 
+    @ViewBuilder
     private func title(_ shelf: PageShelf) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                if !shelf.title.isEmpty { Text(shelf.title).font(.title3.bold()) }
-                if !shelf.subtitle.isEmpty { Text(shelf.subtitle).font(.caption).foregroundStyle(.secondary) }
+        if let playlistId = shelf.morePlaylistId {
+            NavigationLink(value: Playlist(id: playlistId, title: shelf.title)) {
+                ShelfHeading { titleText(shelf) }
             }
-            Spacer()
-            if let playlistId = shelf.morePlaylistId {
-                NavigationLink(value: Playlist(id: playlistId, title: shelf.title)) {
-                    Image(systemName: "chevron.right")
-                }
-                .tooltip("See all")
-                .clickable()
-            } else if let tab = shelf.moreTab {
-                IconButton("See all", systemImage: "chevron.right") { openTab(tab) }
-                    .clickable()
+            .buttonStyle(.plain)
+            .tooltip("Show all")
+            .clickable()
+        } else if let tab = shelf.moreTab {
+            Button { openTab(tab) } label: {
+                ShelfHeading { titleText(shelf) }
             }
+            .buttonStyle(.plain)
+            .tooltip("Show all")
+            .clickable()
+        } else {
+            titleText(shelf).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func titleText(_ shelf: PageShelf) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if !shelf.title.isEmpty { Text(shelf.title).font(.title3.bold()) }
+            if !shelf.subtitle.isEmpty { Text(shelf.subtitle).font(.caption).foregroundStyle(.secondary) }
         }
     }
 

@@ -56,7 +56,7 @@ struct SavedShortsView: View {
                 .padding()
             }
         }
-        .navigationTitle(LibraryData.savedShortsName)
+        .pageTitle(LibraryData.savedShortsName)
     }
 }
 
@@ -69,7 +69,7 @@ struct HistoryRow: View {
 
     var body: some View {
         HStack {
-            NavigationLink(value: entry.video) {
+            VideoLink(entry.video) {
                 HStack {
                     VideoRow(video: entry.video)
                         .overlay(alignment: .bottomLeading) {
@@ -195,9 +195,9 @@ struct HistoryView: View {
             .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .bottom) { undoBar }
-        .navigationTitle("History")
+        .pageTitle("History")
         .searchable(text: $query, prompt: "Search watch history")
-        .toolbar {
+        .pageToolbar {
             Menu {
                 if shortsEnabled {
                     Button("Delete Shorts from History") { confirmingShorts = true }

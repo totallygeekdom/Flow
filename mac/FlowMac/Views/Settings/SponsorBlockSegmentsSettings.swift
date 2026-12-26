@@ -30,7 +30,7 @@ private struct SponsorCategoryRow: View {
         HStack {
             ColorPicker("Color for \(category.title)", selection: $color, supportsOpacity: false)
                 .labelsHidden()
-                .help("Segment highlight color")
+                .hoverHelp("Segment highlight color")
             Picker(category.title, selection: $action) {
                 if category.id == "poi_highlight" {
                     Text("Show a jump button").tag("SKIP_BUTTON")

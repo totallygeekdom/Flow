@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 /// Android's Manage mode: search your channels, sort them, pin them and unsubscribe.
 struct SubscriptionsManageView: View {
+    @Environment(\.coveringTitle) private var covering
     /// Typed in the title bar's search field.
     @Binding var query: String
     let close: () -> Void
@@ -70,8 +71,8 @@ struct SubscriptionsManageView: View {
         .topBar {
             if let importStatus { importBar(importStatus) }
         }
-        .navigationSubtitle(filtered.count == 1 ? "1 channel" : "\(filtered.count) channels")
-        .toolbar {
+        .navigationSubtitle(covering != nil ? "" : filtered.count == 1 ? "1 channel" : "\(filtered.count) channels")
+        .pageToolbar {
             ToolbarItem(placement: .navigation) {
                 IconButton("Back", systemImage: "chevron.left", shortcut: "Esc", action: close)
                     .keyboardShortcut(.cancelAction)
@@ -88,7 +89,7 @@ struct SubscriptionsManageView: View {
                 } label: {
                     Label("Sort channels", systemImage: "arrow.up.arrow.down")
                 }
-                .help("Sort channels")
+                .hoverHelp("Sort channels")
                 IconButton("Import NewPipe Backup", systemImage: "square.and.arrow.down") { choosingFile = true }
                     .disabled(isImporting)
             }
@@ -184,7 +185,7 @@ struct SubscriptionsManageView: View {
             .menuStyle(.borderlessButton)
             .foregroundStyle(.secondary)
             .fixedSize()
-            .help("Options for \(item.channel.name)")
+            .hoverHelp("Options for \(item.channel.name)")
         }
         .padding(12)
         .panelSurface()

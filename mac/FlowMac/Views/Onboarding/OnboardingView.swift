@@ -157,7 +157,7 @@ struct OnboardingView: View {
                 Button("Get Started") { move(1) }.keyboardShortcut(.defaultAction)
             } else {
                 Button { move(-1) } label: { Image(systemName: "chevron.left") }
-                    .help("Back")
+                    .hoverHelp("Back")
                     .accessibilityLabel("Back")
                 Spacer()
                 if isFinishing { ProgressView().controlSize(.small) }

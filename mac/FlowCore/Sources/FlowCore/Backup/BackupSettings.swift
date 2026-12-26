@@ -109,7 +109,7 @@ public enum BackupSettings {
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
         "listeningWindowOnTop", "listeningWindowShowsQueue", // the Mac's own floating listening window
-        "listeningWindowLarge", "listeningWindowWidth", // and the size you left it
+        "listeningWindowLarge", "listeningWindowWidth", "listeningWindowDrawerHeight", "listeningWindowLastDrawer", // and the size you left it
         "videoPageResize",   // a Mac-only switch for comparing how the video page resizes
         "settingsPage",      // the Settings page you were last on
         // Device-only on Android, never in its backups.
@@ -246,6 +246,8 @@ public enum BackupSettings {
         .toggle("overlayCastEnabled", "overlay_cast_enabled"),
         .toggle("overlayCcEnabled", "overlay_cc_enabled"),
         .toggle("overlayPipEnabled", "overlay_pip_enabled"),
+        // The Mac has no such button (Background under the video does it), but keeps the value
+        // so an export gives the phone its own setting back.
         .toggle("overlayAudioOnlyEnabled", "overlay_audio_only_enabled"),
         .toggle("rememberVideoQuality", "remember_video_quality"),
         .toggle("lowerQualityWhenSmall", "lower_quality_when_small"),

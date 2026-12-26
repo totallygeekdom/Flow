@@ -154,7 +154,7 @@ struct ShortPage: View {
             Text(details).font(.caption)
         }
         if let linked = info?.linkedVideo {
-            NavigationLink(value: linked) {
+            VideoLink(linked) {
                 SwiftUI.Label(linked.title.isEmpty ? "Watch the full video" : linked.title, systemImage: "play.rectangle")
                     .font(.caption)
                     .lineLimit(1)

@@ -22,6 +22,7 @@ struct PlayerSurface: NSViewRepresentable {
         let view = PlayerLayerView()
         view.playerLayer.player = playerController.player
         view.playerLayer.videoGravity = gravity
+        if onReady == nil { playerController.surfaces.add(view) }
         if let onReady {
             view.readiness = view.playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { layer, _ in
                 guard layer.isReadyForDisplay else { return }

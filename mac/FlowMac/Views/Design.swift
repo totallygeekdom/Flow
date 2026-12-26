@@ -106,6 +106,37 @@ extension View {
     }
 }
 
+/// The heading of a row that has a page of its own. The arrow sits beside the title, as on
+/// Android, "See All" ends the line, and the whole line lights up under the pointer. Use it as the
+/// label of the link or button that opens the page.
+struct ShelfHeading<Title: View>: View {
+    @ViewBuilder let title: Title
+    @State private var isHovering = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            title
+            Image(systemName: "chevron.right")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Text("See All")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.tint)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 3)
+                .background(.quaternary, in: Capsule())
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(.quaternary.opacity(isHovering ? 0.6 : 0), in: .rect(cornerRadius: 9, style: .continuous))
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+        // The title stays in line with the row under it.
+        .padding(.horizontal, -8)
+    }
+}
+
 /// A choice shown as a glass capsule that opens a menu, in place of a grey pop-up button. The
 /// capsule reads `current`; `title` is its tooltip.
 struct FilterMenu<Value: Hashable, Options: View>: View {
@@ -191,5 +222,21 @@ struct TopBlur: View {
                 }
             }
             .allowsHitTesting(false)
+    }
+}
+
+extension View {
+    /// Morphs one symbol into the next, play into pause, unless Reduce Motion is on.
+    func symbolSwap(_ symbol: String) -> some View { modifier(SymbolSwap(symbol: symbol)) }
+}
+
+private struct SymbolSwap: ViewModifier {
+    let symbol: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .contentTransition(.symbolEffect(.replace))
+            .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: symbol)
     }
 }

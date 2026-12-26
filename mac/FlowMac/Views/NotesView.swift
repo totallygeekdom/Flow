@@ -81,9 +81,9 @@ struct NotesView: View {
         .oneTitleBarBlur()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .safeAreaInset(edge: .bottom) { bottomBar(shown) }
-        .navigationTitle(reordering ? "Reorder notes" : "Notes")
+        .pageTitle(reordering ? "Reorder notes" : "Notes")
         .searchable(text: $query, prompt: "Search notes")
-        .toolbar { toolbar(shown) }
+        .pageToolbar { toolbar(shown) }
         .sheet(item: $editing) { note in editor(note) }
     }
 
@@ -107,7 +107,7 @@ struct NotesView: View {
                 } label: {
                     Label("Sort notes", systemImage: "arrow.up.arrow.down")
                 }
-                .help("Sort notes")
+                .hoverHelp("Sort notes")
                 IconButton("Select notes", systemImage: "checklist") { selecting = true }
             }
         }
@@ -177,7 +177,7 @@ struct NotesView: View {
                             Button(clock(time.seconds), systemImage: "play.fill") { play(note, at: time.seconds) }
                                 .buttonStyle(.glass)
                                 .controlSize(.small)
-                                .help("Play from \(clock(time.seconds))")
+                                .hoverHelp("Play from \(clock(time.seconds))")
                                 .clickable()
                         }
                     }
@@ -223,7 +223,7 @@ struct NotesView: View {
                         .thumbnailShape()
                     }
                     .buttonStyle(.plain)
-                    .help("Play")
+                    .hoverHelp("Play")
                     .clickable()
                 }
                 HStack(alignment: .top, spacing: 12) {
@@ -249,7 +249,7 @@ struct NotesView: View {
                     }
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("More options")
+                    .hoverHelp("More options")
                 }
                 HStack {
                     if note.kind == .video {
@@ -279,7 +279,7 @@ struct NotesView: View {
                         }
                         .buttonStyle(.plain)
                         .clickable()
-                        .help("Play from \(clock(time.seconds))")
+                        .hoverHelp("Play from \(clock(time.seconds))")
                     }
                 }
                 Text("Note").font(.headline)
@@ -304,7 +304,7 @@ struct NotesView: View {
             .frame(maxWidth: 720, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .toolbar {
+        .pageToolbar {
             if !twoPane {
                 ToolbarItem(placement: .navigation) {
                     IconButton("All notes", systemImage: "chevron.left") { openKey = nil }
@@ -421,7 +421,7 @@ struct NotesView: View {
 
     private func play(_ note: Note, at seconds: Double?) {
         if let seconds { playerController.start(note.targetId, at: seconds) }
-        appState.path.append(Video(id: note.targetId, title: note.info.title ?? "",
+        appState.open(Video(id: note.targetId, title: note.info.title ?? "",
                                    channelName: note.info.channelName ?? "", channelId: note.info.channelId,
                                    duration: note.info.duration, thumbnailURL: note.info.thumbnailURL))
     }

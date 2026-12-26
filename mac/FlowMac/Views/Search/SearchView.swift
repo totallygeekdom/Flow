@@ -29,8 +29,8 @@ struct SearchView: View {
                     }
             }
         }
-        .navigationTitle(search.query.isEmpty ? "Search" : search.query)
-        .toolbar {
+        .pageTitle(search.query.isEmpty ? "Search" : search.query)
+        .pageToolbar {
             if !search.query.isEmpty {
                 ToolbarItemGroup {
                     Button {

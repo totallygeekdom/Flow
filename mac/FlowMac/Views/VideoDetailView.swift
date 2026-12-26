@@ -10,6 +10,7 @@ import os
 struct VideoDetailView: View {
     let video: Video
     @Environment(PlayerController.self) private var playerController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
@@ -56,8 +57,6 @@ struct VideoDetailView: View {
     @State private var heldSize: CGSize?
     @State private var lastSize = SizeBox()
     @State private var comments = CommentsStore()
-    /// How deep this page sits in the navigation stack, to tell when it's been popped.
-    @State private var pageDepth = Int.max
     @State private var pageID = UUID()
     /// Up next loads with the video, so it only shows once this page's video is playing.
     private var related: [Video] {
@@ -126,7 +125,7 @@ struct VideoDetailView: View {
             if !full, panel == .comments || panel == .description || panel == .queue { panel = nil }
         }
         .pageSelection()
-        .navigationTitle(displayTitle)
+        .onChange(of: displayTitle, initial: true) { appState.videoTitle = displayTitle }
         // `.task(id:)` runs when the view appears and again if the id changes.
         .onChange(of: chatSource?.token, initial: true) { startChat() }
         .onChange(of: openedPanel == .liveChat) { _, open in chat.setVisible(open) }
@@ -166,16 +165,8 @@ struct VideoDetailView: View {
             // Again after coming back from another page, which stopped it.
             startChat()
             playerController.setPage(pageID, visible: true)
-            playerController.openVideoPage = { [weak appState] in appState?.path.append($0) }
-            pageDepth = appState.path.count
+            playerController.openVideoPage = { [weak appState] in appState?.open($0) }
             hostDownloads()
-        }
-        // `onDisappear` only fires once the pop animation has finished, which left the mini
-        // player missing for a moment after leaving. Notice the pop as soon as it starts.
-        .onChange(of: appState.path.count) { _, count in
-            if count < pageDepth { playerController.setPage(pageID, visible: false) }
-            // Covered or popped, the panel closes rather than turning into a sheet.
-            if count == pageDepth { hostDownloads() } else { leaveDownloads() }
         }
         .onDisappear {
             chat.stop()
@@ -283,8 +274,7 @@ struct VideoDetailView: View {
                 if ambientGlow, !theater { PageGlow(anchor: glow) }
             }
         }
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .clearTitleBarInFullScreen()
+        .modifier(SeeThroughTitleBar())
     }
 
     /// Under (or, outside theater mode, including) the player. [playerHeight] is nil in theater
@@ -327,6 +317,8 @@ struct VideoDetailView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        // In one column the panel is in here, and the comments below it move with it.
+        .animation(wide ? nil : panelMotion(open: openedPanel != nil), value: openedPanel)
     }
 
     /// [side] is whether there's a column for panels; without one the player opens popovers.
@@ -358,8 +350,11 @@ struct VideoDetailView: View {
             }
             PlayerSurface(playerController: playerController, clearBackground: ambientMode,
                           gravity: [.resizeAspect, .resize, .resizeAspectFill][resizeMode])
+            EndPicture()
+                .modifier(AsideWhileMoving(part: .picture))
             PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments,
                           fills: appState.isTheaterMode || appState.isVideoFullscreen, resizeMode: $resizeMode)
+                .modifier(AsideWhileMoving(part: .controls))
             if playerController.showsStats {
                 PlayerStatsView()
             }
@@ -377,23 +372,34 @@ struct VideoDetailView: View {
 
     /// The video alone, or beside a panel: as on Android's tablet, a panel narrows the video
     /// rather than covering it. The player keeps its place, so opening one doesn't interrupt it.
+    ///
+    /// One animation moves both, so they can't come apart: scaling the video to its new size
+    /// instead ran out of step with the panel, and scaled the title and controls with it.
     private func fullScreen(height: CGFloat) -> some View {
-        HStack(spacing: 0) {
+        let open = openedPanel != nil
+        let slide = panelMotion(open: open)
+        return ZStack(alignment: .trailing) {
             player(openPanel: { togglePanel($0) },
                    openComments: showsComments ? { togglePanel(.comments) } : nil,
                    glowBehind: true)
-            if let opened = openedPanel {
-                let shape = RoundedRectangle(cornerRadius: Design.panelRadius, style: .continuous)
-                fullScreenPanel(opened, height: height)
-                    .frame(width: 380)
-                    .frame(maxHeight: .infinity)
-                    .clipShape(shape)
-                    // The player bar's glass, so both read as the same thing floating.
-                    .glassBackground(in: shape)
-                    .padding(12)
-                    .environment(\.colorScheme, .dark)
+                .padding(.trailing, open ? Self.panelRoom : 0)
+            ZStack {
+                if let opened = openedPanel {
+                    let shape = RoundedRectangle(cornerRadius: Design.panelRadius, style: .continuous)
+                    AfterSlide { fullScreenPanel(opened, height: height) }
+                        .frame(width: Self.panelRoom - 24)
+                        .frame(maxHeight: .infinity)
+                        .background(Self.panelScrim)
+                        .clipShape(shape)
+                        // The player bar's glass, so both read as the same thing floating.
+                        .glassBackground(in: shape)
+                        .padding(12)
+                        .environment(\.colorScheme, .dark)
+                        .transition(.move(edge: .trailing))
+                }
             }
         }
+        .animation(slide, value: open)
         // One glow behind the video and the panel, so the glass has something to show.
         .background {
             ZStack {
@@ -404,6 +410,12 @@ struct VideoDetailView: View {
         .ignoresSafeArea()
         .background(VideoWindowReader { [appState] in appState.videoWindow = $0 })
     }
+
+    /// Steadies what's read on a panel's glass, whatever glow is behind it.
+    private static let panelScrim = Color(nsColor: .windowBackgroundColor).opacity(0.5)
+
+    /// The width a full screen panel takes from the video, its margins included.
+    private static let panelRoom: CGFloat = 404
 
     private func togglePanel(_ wanted: VideoPanel) {
         // For a first press of Comments that showed nothing: was the click lost, or was the
@@ -464,22 +476,40 @@ struct VideoDetailView: View {
             || (panel == .comments && !showsComments) ? nil : panel
     }
 
+    /// Android's expressive motion, the quicker one for closing, stopping without a bounce.
+    private func panelMotion(open: Bool) -> Animation? {
+        reduceMotion ? nil : .spring(response: open ? 0.32 : 0.22, dampingFraction: 1)
+    }
+
     /// The open panel, or the queue when none is, with related videos below. In one column
     /// ([panelHeight] nil) the queue stays where it is.
     @ViewBuilder
     private func sideContent(asGrid: Bool, panelHeight: CGFloat?, listWidth: CGFloat?) -> some View {
-        if openedPanel == nil || panelHeight == nil {
-            QueueColumn(height: panelHeight ?? 400)
+        let opened = openedPanel
+        // Beside the video the panel takes the queue's place, so the two are laid over each
+        // other; in one column they follow each other. One layout, so the queue's list stays.
+        let layout = panelHeight == nil ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(ZStackLayout(alignment: .top))
+        VStack(spacing: 0) {
+            layout {
+                if opened == nil || panelHeight == nil {
+                    QueueColumn(height: panelHeight ?? 400)
+                }
+                if let opened {
+                    AfterSlide { panelView(opened) }
+                        .frame(height: panelHeight ?? 440)
+                        .background(Self.panelScrim)
+                        .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
+                        .glassEffect(.regular, in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .padding(.bottom, opened != nil || playerController.queue.isVisible ? 12 : 0)
+            upNext(asGrid: asGrid)
+                .frame(width: listWidth)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        if let opened = openedPanel {
-            panelView(opened)
-                .frame(height: panelHeight ?? 440)
-                .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
-                .glassEffect(.regular, in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
-        }
-        upNext(asGrid: asGrid)
-            .frame(width: listWidth)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        // The box comes in and what's below moves down, in the full screen panel's motion.
+        .animation(panelMotion(open: opened != nil), value: opened)
     }
 
     /// The widest step that fits, during a resize; nil, so the column's own width, otherwise.
@@ -532,7 +562,7 @@ struct VideoDetailView: View {
                     Button("#\(tag)") { searchHashtag(tag) }
                         .buttonStyle(.plain)
                         .foregroundStyle(.tint)
-                        .help("Search #\(tag)")
+                        .hoverHelp("Search #\(tag)")
                         .clickable()
                 }
             }
@@ -544,7 +574,7 @@ struct VideoDetailView: View {
             .font(.title2.bold())
             .lineLimit(titleLines == 0 ? nil : titleLines)
             .selectableText()
-            .help(displayTitle)
+            .hoverHelp(displayTitle)
         if width >= 640 {
             HStack(spacing: 16) {
                 channelRow(openList: openCollaborators)
@@ -564,7 +594,7 @@ struct VideoDetailView: View {
                 let channel = Channel(id: channelId, name: shown.channelName)
                 VideoChannelAvatar(video: shown, size: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    NavigationLink(value: channel) {
+                    PageLink(channel) {
                         Text(shown.channelName).font(.headline).lineLimit(1)
                     }
                     .buttonStyle(.plain)
@@ -602,7 +632,7 @@ struct VideoDetailView: View {
             if descriptionOpen, hasTranscript {
                 Button("Show transcript") { panel = .transcript }
                     .clickable()
-                    .help("Read along with the captions")
+                    .hoverHelp("Read along with the captions")
             }
             if descriptionText != nil || hasChapters || hasTranscript {
                 Button(descriptionOpen ? "Show less" : "...more") { descriptionOpen.toggle() }
@@ -632,7 +662,7 @@ struct VideoDetailView: View {
         }
         .buttonStyle(.plain)
         .clickable()
-        .help(isReplay ? "Show the chat replay" : "Show the live chat")
+        .hoverHelp(isReplay ? "Show the chat replay" : "Show the live chat")
     }
 
     private var chapterStrip: some View {
@@ -693,7 +723,7 @@ struct VideoDetailView: View {
         }
         .buttonStyle(.plain)
         .clickable()
-        .help("Show comments")
+        .hoverHelp("Show comments")
     }
 
     /// The count and the order.
@@ -713,7 +743,7 @@ struct VideoDetailView: View {
                         .pillLabel()
                 }
                 .glassPill()
-                .help("Sort comments")
+                .hoverHelp("Sort comments")
                 .clickable()
             }
         }
@@ -753,7 +783,7 @@ struct VideoDetailView: View {
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
-            .help(liked ? "Remove Like" : "Like")
+            .hoverHelp(liked ? "Remove Like" : "Like")
             Divider().frame(height: 16)
             Button {
                 library.toggleDislike(shown, description: playerController.info?.description)
@@ -771,7 +801,7 @@ struct VideoDetailView: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
-            .help(disliked ? "Remove Dislike" : "Dislike")
+            .hoverHelp(disliked ? "Remove Dislike" : "Dislike")
         }
         .buttonStyle(.plain)
         .frame(height: 28)
@@ -792,6 +822,7 @@ struct VideoDetailView: View {
 
     private func searchHashtag(_ tag: String) {
         appState.pendingSearch = "#\(tag)"
+        appState.dismissVideo()
         appState.path = NavigationPath()
         appState.selectedSection = .search
     }
@@ -815,7 +846,7 @@ struct VideoDetailView: View {
     private func shelfView(_ shelf: RelatedShelf, margin: CGFloat) -> some View {
         switch shelf.content {
         case .playlist(let playlist, let byline):
-            NavigationLink(value: playlist) {
+            PageLink(playlist) {
                 HStack(spacing: 10) {
                     AsyncImage(url: playlist.thumbnailURL) { image in
                         image.resizable().aspectRatio(contentMode: .fill)
@@ -852,7 +883,7 @@ struct VideoDetailView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(Array(shorts.enumerated()), id: \.element.id) { index, short in
-                                NavigationLink(value: ShortsSelection(shorts: shorts, index: index)) {
+                                PageLink(ShortsSelection(shorts: shorts, index: index)) {
                                     ShortCard(video: short)
                                 }
                                 .buttonStyle(.plain)
@@ -887,7 +918,7 @@ struct VideoDetailView: View {
                         VideoGrid(videos: segment.videos, isInset: false)
                     } else {
                         ForEach(segment.videos) { video in
-                            NavigationLink(value: video) { VideoRow(video: video) }
+                            VideoLink(video) { VideoRow(video: video) }
                                 .buttonStyle(.plain)
                                 .contextMenu {
                                     VideoMenuItems(video: video)
@@ -956,6 +987,28 @@ private struct TitleBarBlur: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .ignoresSafeArea(.container, edges: .top)
             .allowsHitTesting(false)
+    }
+}
+
+/// An empty box until it has slid into place, so a heavy panel (a long chat) doesn't hold up
+/// the slide by being built during it.
+private struct AfterSlide<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var ready = false
+
+    var body: some View {
+        ZStack {
+            if ready || reduceMotion {
+                content().transition(.opacity)
+            } else {
+                Color.clear
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(330))
+            withAnimation(.easeOut(duration: 0.12)) { ready = true }
+        }
     }
 }
 

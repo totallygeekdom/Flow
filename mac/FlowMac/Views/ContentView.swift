@@ -59,14 +59,21 @@ struct ContentView: View {
             // Each section gets its own navigation stack, so clicking a video
             // pushes the video page and the back button returns to the list.
             NavigationStack(path: $appState.path) {
-                sectionPage.modifier(MainDestinations())
+                sectionPage
+                    .covered { appState.coveringTitle }
+                    .modifier(MainDestinations())
             }
             // Pages with little on them (empty or loading) must still fill the window, or the
             // stack shrinks to fit them and takes the mini player along.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)
-            .onChange(of: appState.selectedSection) { appState.path = NavigationPath() }
+            .onChange(of: appState.selectedSection) {
+                appState.dismissVideo()
+                appState.path = NavigationPath()
+            }
+            // A page was opened from the video's page, or from a menu: the video makes way.
+            .onChange(of: appState.path) { appState.dismissVideo() }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { detailSize = $0 }
         }
         .overDetail(detailSize) {
@@ -75,6 +82,10 @@ struct ContentView: View {
                 .allowsHitTesting(false)
                 // A video page's picture on its way to the mini player, and where it starts from.
                 .background { CollapseAnchor() }
+                // Out here rather than on the stack, which takes its background out of the window
+                // once a page is pushed.
+                .background { SearchFieldCover(covered: appState.coveringTitle != nil) }
+                .overlay { VideoLayer() }
                 .overlay { CollapsingVideo() }
                 .overlay {
                     MiniPlayer()
@@ -89,9 +100,8 @@ struct ContentView: View {
         .onChange(of: playerController.autoplayRequest) { _, next in
             guard let next else { return }
             playerController.autoplayRequest = nil
-            if playerController.isOnVideoPage, !appState.path.isEmpty {
-                appState.path.removeLast()
-                appState.path.append(next)
+            if playerController.isOnVideoPage, appState.openedVideo != nil {
+                appState.replaceOpenedVideo(next)
             } else {
                 Task { await playerController.play(next) }
             }
@@ -100,7 +110,7 @@ struct ContentView: View {
         .onChange(of: notifications.videoToOpen) { _, video in
             guard let video else { return }
             notifications.videoToOpen = nil
-            appState.path.append(video)
+            appState.open(video)
         }
         // "Download new items in downloaded playlists", for your own lists.
         .onChange(of: library.data.userPlaylists) { _, lists in
@@ -179,7 +189,7 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The spacer gives the bell its own capsule of glass, apart from the page's buttons.
-        .toolbar {
+        .pageToolbar {
             if showsBell {
                 ToolbarSpacer(.fixed)
                 ToolbarItem { NotificationsButton() }
@@ -192,9 +202,6 @@ struct ContentView: View {
 private struct MainDestinations: ViewModifier {
     func body(content: Content) -> some View {
         content
-        .navigationDestination(for: Video.self) { video in
-            VideoDetailView(video: video).modifier(SwipeBackPage(isVideo: true))
-        }
         .navigationDestination(for: Channel.self) { channel in
             ChannelView(channel: channel).modifier(SwipeBackPage())
         }

@@ -47,11 +47,11 @@ struct SubscriptionsView: View {
                 feed
             }
         }
-        .navigationTitle("Subscriptions")
+        .pageTitle("Subscriptions")
         .sheet(isPresented: $showsGroups) { SubscriptionGroupsSheet() }
         .sheet(item: $notedChannel) { ChannelNoteSheet(channel: $0) }
         .newGroupPrompt(for: $newGroupChannel, model: library.subscriptions)
-        .toolbar {
+        .pageToolbar {
             // The channel list brings its own buttons.
             if !(isManaging && !library.data.subscriptions.isEmpty) {
                 IconButton("Toggle View Mode", systemImage: state.isGrid ? "list.bullet" : "square.grid.2x2") {
@@ -200,7 +200,7 @@ struct SubscriptionsView: View {
         }
         .buttonStyle(.plain)
         .clickable()
-        .help(item.channel.name)
+        .hoverHelp(item.channel.name)
         .contextMenu {
             Button(item.isPinned ? "Unpin" : "Pin to start") { model.togglePin(item.id) }
             NavigationLink("Open channel", value: item.channel)
@@ -336,7 +336,7 @@ struct SubscriptionsView: View {
         } else {
             LazyVStack(alignment: .leading, spacing: 4) {
                 ForEach(state.videos) { video in
-                    NavigationLink(value: video) {
+                    VideoLink(video) {
                         VideoRow(video: video, badge: state.badges[video.id])
                     }
                     .buttonStyle(.plain)

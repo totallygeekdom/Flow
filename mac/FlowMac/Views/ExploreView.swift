@@ -23,7 +23,7 @@ struct ExploreView: View {
             // The categories sit under the toolbar, as on Android. In the toolbar they were too
             // wide for a small window, and macOS hid the toolbar's items behind ">>".
             .topBar { categoryBar }
-            .navigationTitle("Explore")
+            .pageTitle("Explore")
     }
 
     /// Scrolls sideways when the window is too narrow for every category.
@@ -124,7 +124,7 @@ private struct ShelfRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(shelf.videos) { video in
-                        NavigationLink(value: video) { VideoCard(video: video) }
+                        VideoLink(video) { VideoCard(video: video) }
                             .buttonStyle(.plain)
                             .frame(width: 280)
                     }
@@ -184,7 +184,7 @@ struct ExploreSeeAllView: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .navigationTitle(seeAll.title)
+        .pageTitle(seeAll.title)
         .task(id: attempt) {
             guard content == nil else { return }
             do { content = try await SharedExplore.seeAll(seeAll.category, moreParams: seeAll.moreParams) } catch {

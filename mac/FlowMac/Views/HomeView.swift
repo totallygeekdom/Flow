@@ -60,19 +60,19 @@ struct HomeView: View {
                 HomeChipRow(chips: state.chips, selected: state.selectedChip) { home.selectChip($0) }
             }
         }
-        .navigationTitle("Home")
-        .toolbar {
+        .pageTitle("Home")
+        .pageToolbar {
             if deepFlow {
                 Button { DeepFlow.setActive(false) } label: {
                     Label("Deep Flow", systemImage: "eye.slash.fill")
                 }
-                .help("Deep Flow is on: nothing is learned. Click to turn it off")
+                .hoverHelp("Deep Flow is on: nothing is learned. Click to turn it off")
             }
             Button { refresh() } label: {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }
             .keyboardShortcut("r", modifiers: .command)
-            .help("Refresh (⌘R)")
+            .hoverHelp("Refresh (⌘R)")
             .disabled(!feedEnabled || (onAll ? state.isLoading || state.isRefreshing : state.isRefreshingChip))
         }
         .onAppear {
@@ -274,7 +274,7 @@ struct HomeView: View {
 
     /// No preview behind the main player, in another window's shadow or in the list layout.
     private var previewsAllowed: Bool {
-        feedAutoplay != "OFF" && feedEnabled && onAll && !isList
+        feedAutoplay != "OFF" && feedEnabled && onAll && !isList && appState.openedVideo == nil
             && windowState != .inactive && !playerController.isPlaying
     }
 
@@ -285,7 +285,7 @@ struct HomeView: View {
     private func card(_ card: HomeSnapshot.Card) -> some View {
         VideoGridCell(video: card.video,
                       reason: card.fromChannelMemory ? "From a channel you watch" : nil, asRow: isList)
-            .help(card.why)
+            .hoverHelp(card.why)
             .background {
                 if feedAutoplay != "OFF", Self.canPreview(card.video) {
                     GeometryReader { geometry in
@@ -335,7 +335,7 @@ private struct HomeChipRow: View {
                 HStack(spacing: 8) {
                     ForEach(chips) { chip in
                         FlowChip(chip.label, isSelected: chip.key == selected) { select(chip.key) }
-                            .help("Show \(chip.label) on Home")
+                            .hoverHelp("Show \(chip.label) on Home")
                     }
                 }
             }
@@ -381,7 +381,7 @@ private struct MixCard: View {
 
     private func play() {
         let start = playerController.queue.set(mix.videos, startIndex: 0, title: title, shuffle: false)
-        if let start { appState.path.append(start) }
+        if let start { appState.open(start) }
     }
 }
 
@@ -437,17 +437,11 @@ private struct RowHeading: View {
 
     var body: some View {
         Button { appState.selectedSection = section } label: {
-            HStack {
-                Image(systemName: systemImage)
-                Text(title).font(.title3.weight(.semibold))
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.secondary)
-            }
-            .contentShape(Rectangle())
+            ShelfHeading { Label(title, systemImage: systemImage).font(.title3.weight(.semibold)) }
         }
         .buttonStyle(.plain)
         .clickable()
-        .help("Open \(title)")
+        .tooltip("Show all")
     }
 }
 
@@ -485,7 +479,7 @@ private struct ContinueWatchingCard: View {
     @State private var isHovering = false
 
     var body: some View {
-        NavigationLink(value: entry.video) { card }
+        VideoLink(entry.video) { card }
             .buttonStyle(.plain)
             .contextMenu {
                 VideoMenuItems(video: entry.video) {

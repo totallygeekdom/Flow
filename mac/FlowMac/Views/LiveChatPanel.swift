@@ -12,8 +12,14 @@ struct LiveChatPanel: View {
     @State private var scrollMonitor: Any?
     @State private var emojis = ChatEmojis()
 
-    /// YouTube's membership green, the same in every client.
-    private static let memberGreen = Color(red: 0x0B / 255, green: 0x80 / 255, blue: 0x43 / 255)
+    @Environment(\.colorScheme) private var colorScheme
+
+    /// Android's membership green sits on a solid page there. On the panel's glass it needs to be
+    /// lighter in the dark and a little deeper in the light to keep 4.5:1.
+    private var memberGreen: Color {
+        colorScheme == .dark ? Color(red: 0x5B / 255, green: 0xD6 / 255, blue: 0x8D / 255)
+            : Color(red: 0x07 / 255, green: 0x6B / 255, blue: 0x37 / 255)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -76,13 +82,16 @@ struct LiveChatPanel: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 if !following {
-                    IconButton("Jump to latest", systemImage: "chevron.down.circle.fill") {
+                    Button {
                         following = true
                         withAnimation { proxy.scrollTo("end", anchor: .bottom) }
+                    } label: {
+                        Image(systemName: "chevron.down").font(.body.weight(.semibold)).roundIconLabel()
                     }
-                    .buttonStyle(.plain)
-                    .font(.title)
-                    .foregroundStyle(.tint)
+                    .roundGlass()
+                    .tooltip("Jump to latest")
+                    .accessibilityLabel("Jump to latest")
+                    .clickable()
                     .padding(12)
                 }
             }
@@ -97,13 +106,13 @@ struct LiveChatPanel: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
                     avatar(message)
-                    Text(name(message)).font(.callout.weight(.semibold)).foregroundStyle(Self.memberGreen)
+                    Text(name(message)).font(.callout.weight(.semibold)).foregroundStyle(memberGreen)
                 }
                 messageText(message)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(8)
-            .background(Self.memberGreen.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
+            .background(memberGreen.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
         } else {
             HStack(alignment: .top, spacing: 8) {
                 avatar(message)
@@ -166,12 +175,12 @@ struct LiveChatPanel: View {
             Text(name(message))
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(message.isOwner ? Color.red : message.isModerator ? .accentColor
-                    : message.isMember ? Self.memberGreen : .secondary)
+                    : message.isMember ? memberGreen : Color.primary.opacity(0.75))
             if message.isVerified {
                 Image(systemName: "checkmark.circle.fill").font(.caption2).foregroundStyle(.secondary)
             }
             if let timestamp = message.timestamp, !timestamp.isEmpty {
-                Text(timestamp).font(.caption2).foregroundStyle(.tertiary)
+                Text(timestamp).font(.caption2).foregroundStyle(Color.primary.opacity(0.65))
             }
         }
     }
@@ -184,7 +193,11 @@ struct LiveChatPanel: View {
     private func messageText(_ message: ChatMessage) -> some View {
         message.segments.reduce(Text(verbatim: "")) { text, segment in
             guard let url = segment.emojiURL else { return text + Text(verbatim: segment.text) }
-            if let image = emojis.images[url] { return text + Text(Image(nsImage: image)) }
+            // Lowered to sit on the line without pushing it down, with a hair of room each side.
+            if let image = emojis.images[url] {
+                return text + Text(verbatim: "\u{200A}") + Text(Image(nsImage: image)).baselineOffset(-4)
+                    + Text(verbatim: "\u{200A}")
+            }
             return text + Text(verbatim: segment.text)
         }
         .textSelection(.enabled)

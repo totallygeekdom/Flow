@@ -18,7 +18,7 @@ extension AppState {
             if isShort {
                 path.append(ShortsSelection(shorts: [video], index: 0))
             } else {
-                path.append(video)
+                open(video)
             }
         case .playlist(let id):
             path.append(Playlist(id: id, title: "Playlist"))

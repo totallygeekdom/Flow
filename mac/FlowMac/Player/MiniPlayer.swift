@@ -7,7 +7,9 @@ import FlowCore
 /// - Click: back to the video page. Double-click: wide size and back.
 /// - Drag: moves freely, then settles in a corner (a drag or flick of 15% of the way is
 ///   enough to switch sides).
-/// - Drag or flick it off the left or right edge to tuck it away; click the tab to bring it back.
+/// - Drag, flick or two-finger swipe it off the left or right edge to tuck it away, as with macOS's
+///   Picture in Picture: the picture blurs on the way and a tab joined to it stays on screen. Click
+///   the tab, or pull it back, to bring it back.
 /// - Drag it off the bottom (or flick down from a bottom corner) to close it.
 ///
 /// On a Mac the controls show while the pointer is over it, where Android shows them always.
@@ -26,11 +28,11 @@ struct MiniPlayer: View {
         var isTop: Bool { self == .topLeading || self == .topTrailing }
     }
 
-    private enum TuckSide { case left, right }
-
     private static let margin: CGFloat = 16
     private var margin: CGFloat { Self.margin }
-    private let handleWidth: CGFloat = 22
+    private let tabWidth: CGFloat = 20
+    /// Picture in Picture glides to the side and back, without a bounce.
+    private static let tucking = Animation.spring(duration: 0.45, bounce: 0)
     // Android's thresholds, in points.
     private let cornerSwitchFraction: CGFloat = 0.15
     private let velocityProjection: CGFloat = 0.3
@@ -39,7 +41,9 @@ struct MiniPlayer: View {
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     @State private var isHovering = false
-    @State private var tucked: TuckSide?
+    @State private var tucked: MiniTuck.Side?
+    @State private var isOverTab = false
+    @State private var swipe = Swipe()
     @State private var drag = CGSize.zero
     @State private var isCloseArmed = false
     @AppStorage("miniPlayerCorner") private var cornerRaw = Corner.bottomTrailing.rawValue
@@ -57,23 +61,94 @@ struct MiniPlayer: View {
         if controller.showsMiniPlayer, let video = controller.info?.video {
             GeometryReader { container in
                 let base = center(of: corner, in: container.size)
-                let x = tucked.map { $0 == .left ? -width / 2 : container.size.width + width / 2 } ?? base.x
-                ZStack {
-                    card(video)
-                        .gesture(dragGesture(in: container.size))
-                        .position(x: x + drag.width, y: base.y + drag.height)
-                    if let tucked {
-                        handle(tucked)
-                            .position(
-                                x: tucked == .left ? handleWidth / 2 : container.size.width - handleWidth / 2,
-                                y: base.y
-                            )
-                    }
-                }
+                let x = tucked.map {
+                    CGFloat(MiniTuck.restX($0, width: width, container: container.size.width))
+                } ?? base.x
+                card(video)
+                    .gesture(dragGesture(in: container.size))
+                    .modifier(Tucking(x: x + drag.width, y: base.y + drag.height, width: width,
+                                      container: container.size.width) { side, off in
+                        tab(side, video: video, off: off, in: container.size)
+                    })
+                    .onChange(of: container.size, initial: true) { swipe.container = container.size }
             }
+            // Tucked past the left side, it goes out of sight rather than over the sidebar.
+            .clipped()
             .background(PlayerKeys(controller: controller, appState: appState, videoID: nil))
             .transition(.move(edge: .bottom).combined(with: .opacity))
+            .onAppear { watchSwipes() }
+            .onDisappear { stopWatchingSwipes() }
+            .onChange(of: isHovering || isOverTab) { _, over in appState.isPointerOnMiniPlayer = over }
         }
+    }
+
+    /// Where the picture is, and how it looks for being there: past a side it blurs, and a tab
+    /// joined to its edge shows. Animatable, so both follow the picture as it glides.
+    private struct Tucking<Tab: View>: ViewModifier, Animatable {
+        var x: CGFloat
+        var y: CGFloat
+        let width: CGFloat
+        let container: CGFloat
+        let tab: (MiniTuck.Side, Double) -> Tab
+
+        var animatableData: AnimatablePair<CGFloat, CGFloat> {
+            get { AnimatablePair(x, y) }
+            set { (x, y) = (newValue.first, newValue.second) }
+        }
+
+        func body(content: Content) -> some View {
+            let off = MiniTuck.offFraction(x: x, width: width, container: container)
+            let side: MiniTuck.Side = x < container / 2 ? .left : .right
+            content
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(.ultraThinMaterial)
+                        .opacity(min(off * 1.5, 1))
+                        .allowsHitTesting(false)
+                }
+                .overlay(alignment: side == .right ? .leading : .trailing) {
+                    if off > 0 { tab(side, off) }
+                }
+                .position(x: x, y: y)
+        }
+    }
+
+    /// The tab on the picture's inner edge: see-through, coloured by the video, a thin tall chevron.
+    private func tab(_ side: MiniTuck.Side, video: Video, off: Double, in container: CGSize) -> some View {
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: side == .right ? 9 : 0, bottomLeadingRadius: side == .right ? 9 : 0,
+            bottomTrailingRadius: side == .left ? 9 : 0, topTrailingRadius: side == .left ? 9 : 0
+        )
+        let height = min(100, self.height * 0.46)
+        return Image(systemName: side == .right ? "chevron.compact.left" : "chevron.compact.right")
+            .font(.system(size: 28, weight: .regular))
+            .foregroundStyle(.white.opacity(0.75))
+            .frame(width: tabWidth, height: height)
+            .background {
+                ZStack {
+                    AsyncImage(url: video.thumbnailURL) { image in
+                        image.resizable().aspectRatio(contentMode: .fill).blur(radius: 14)
+                    } placeholder: {
+                        Color.black
+                    }
+                    .frame(width: tabWidth, height: height)
+                    .opacity(0.55)
+                    Rectangle().fill(.ultraThinMaterial)
+                }
+                .clipShape(shape)
+            }
+            .contentShape(Rectangle())
+            .offset(x: side == .right ? -tabWidth : tabWidth)
+            .opacity(min(off * 4, 1))
+            .onTapGesture {
+                drag = CGSize(width: 0, height: 0)
+                withAnimation(Self.tucking) { tucked = nil }
+            }
+            .gesture(dragGesture(in: container))
+            .onHover { isOverTab = $0 }
+            .onDisappear { isOverTab = false }
+            .hoverHelp("Show the mini player")
+            .pointerStyle(.columnResize)
     }
 
     private func center(of corner: Corner, in container: CGSize) -> CGPoint {
@@ -113,21 +188,28 @@ struct MiniPlayer: View {
 
     private func release(translation: CGSize, velocity: CGSize, in container: CGSize) {
         let from = corner
-        let origin = center(of: from, in: container)
+        let was = tucked
+        var origin = center(of: from, in: container)
+        if let was { origin.x = MiniTuck.restX(was, width: width, container: container.width) }
         let now = CGPoint(x: origin.x + translation.width, y: origin.y + translation.height)
 
         // Off the bottom, or flicked down from a bottom corner: close.
         let flungDown = !from.isTop && velocity.height > flingVelocity && velocity.height > abs(velocity.width) * 2
         if now.y > container.height - margin || flungDown {
             drag = .zero
+            tucked = nil
             controller.stop()
             return
         }
 
         // Past a side edge by half its width (or flicked sideways off its own side): tuck away.
+        // Already tucked, it stays so unless pulled back.
         let sideways = abs(velocity.width) > abs(velocity.height) * 3
-        var side: TuckSide?
-        if now.x > container.width - margin { side = .right }
+        var side: MiniTuck.Side?
+        if let was {
+            let out = MiniTuck.pullsOut(was, translation: translation.width, velocity: velocity.width, width: width)
+            side = out ? nil : was
+        } else if now.x > container.width - margin { side = .right }
         else if now.x < margin { side = .left }
         else if sideways, velocity.width > flingVelocity, !from.isLeading { side = .right }
         else if sideways, velocity.width < -flingVelocity, from.isLeading { side = .left }
@@ -138,8 +220,8 @@ struct MiniPlayer: View {
         let switchY = (container.height - height - margin * 2) * cornerSwitchFraction
         var leading = from.isLeading
         var top = from.isTop
-        if from.isLeading, projectedX > switchX { leading = false }
-        if !from.isLeading, projectedX < -switchX { leading = true }
+        if was == nil, from.isLeading, projectedX > switchX { leading = false }
+        if was == nil, !from.isLeading, projectedX < -switchX { leading = true }
         if from.isTop, projectedY > switchY { top = false }
         if !from.isTop, projectedY < -switchY { top = true }
         if let side { leading = side == .left }
@@ -147,26 +229,70 @@ struct MiniPlayer: View {
         let target = Corner(isLeading: leading, isTop: top)
         let destination = center(of: target, in: container)
         // Re-anchor without a jump, then glide.
-        let restX = side.map { $0 == .left ? -width / 2 : container.width + width / 2 } ?? destination.x
+        let restX = side.map {
+            CGFloat(MiniTuck.restX($0, width: width, container: container.width))
+        } ?? destination.x
         cornerRaw = target.rawValue
         tucked = side
         drag = CGSize(width: now.x - restX, height: now.y - destination.y)
-        withAnimation(.spring(duration: 0.35, bounce: 0.2)) { drag = .zero }
+        let toOrFromSide = side != nil || was != nil
+        withAnimation(toOrFromSide ? Self.tucking : .spring(duration: 0.35, bounce: 0.2)) { drag = .zero }
     }
 
-    private func handle(_ side: TuckSide) -> some View {
-        Button {
-            withAnimation(.spring(duration: 0.35, bounce: 0.2)) { tucked = nil }
-        } label: {
-            Image(systemName: side == .left ? "chevron.right" : "chevron.left")
-                .font(.system(size: 12, weight: .bold))
-                .frame(width: handleWidth, height: 56)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
-                .contentShape(Rectangle())
+    // MARK: Two-finger swipes
+
+    /// A two-finger swipe over the mini player moves it, as it does Picture in Picture.
+    private final class Swipe {
+        var monitor: Any?
+        var container = CGSize.zero
+        var isMoving = false
+        var total = CGSize.zero
+        var velocity = CGSize.zero
+        var time: TimeInterval = 0
+    }
+
+    private func watchSwipes() {
+        guard swipe.monitor == nil else { return }
+        swipe.monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+            followSwipe(event) ? nil : event
         }
-        .buttonStyle(.plain)
-        .tooltip("Show the mini player")
-        .clickable()
+    }
+
+    private func stopWatchingSwipes() {
+        if let monitor = swipe.monitor { NSEvent.removeMonitor(monitor) }
+        swipe.monitor = nil
+        swipe.isMoving = false
+        appState.isPointerOnMiniPlayer = false
+    }
+
+    /// True when the event moved the mini player, so the page under it mustn't scroll too.
+    private func followSwipe(_ event: NSEvent) -> Bool {
+        // The glide after a swipe belongs to it, wherever the pointer is by then.
+        if event.momentumPhase != [] { return appState.isPointerOnMiniPlayer }
+        if event.phase == .began {
+            swipe.isMoving = appState.isPointerOnMiniPlayer && event.hasPreciseScrollingDeltas
+            swipe.total = .zero
+            swipe.velocity = .zero
+            swipe.time = event.timestamp
+        }
+        guard swipe.isMoving else { return false }
+        // Follow the fingers whichever way scrolling is set.
+        let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
+        let step = CGSize(width: sign * event.scrollingDeltaX, height: sign * event.scrollingDeltaY)
+        let elapsed = event.timestamp - swipe.time
+        if elapsed > 0, step != .zero {
+            swipe.velocity = CGSize(width: step.width / elapsed, height: step.height / elapsed)
+        }
+        swipe.time = event.timestamp
+        swipe.total.width += step.width
+        swipe.total.height += step.height
+        if event.phase == .ended || event.phase == .cancelled {
+            swipe.isMoving = false
+            release(translation: swipe.total, velocity: swipe.velocity, in: swipe.container)
+        } else {
+            drag = swipe.total
+        }
+        return true
     }
 
     // MARK: The card
@@ -174,8 +300,13 @@ struct MiniPlayer: View {
     private func card(_ video: Video) -> some View {
         ZStack {
             PlayerSurface(playerController: controller, ownsPictureInPicture: false)
+            EndPicture()
             if controller.isLoading { ProgressView().controlSize(.small) }
-            if isHovering { controls }
+            if let countdown = controller.countdown {
+                countdownCard(countdown)
+            } else if isHovering {
+                controls
+            }
             if isCloseArmed {
                 Color.black.opacity(0.55)
                 Image(systemName: "xmark").font(.system(size: 28, weight: .bold)).foregroundStyle(.white)
@@ -196,7 +327,7 @@ struct MiniPlayer: View {
         .onTapGesture { appState.openFromMiniPlayer(video) }
         // SwiftUI's onHover doesn't fire over the video layer; track the mouse in AppKit.
         .background(MouseMoveTracker(onMove: { isHovering = true }, onExit: { isHovering = false }))
-        .help("\(video.title) · click to return, drag to move")
+        .hoverHelp("\(video.title) · click to return, drag to move")
         .clickable()
     }
 
@@ -205,8 +336,12 @@ struct MiniPlayer: View {
             Color.black.opacity(0.25)
             VStack {
                 HStack {
-                    iconButton(controller.isPlaying ? "pause.fill" : "play.fill", size: 20,
-                               help: controller.isPlaying ? "Pause" : "Play") { controller.togglePlayPause() }
+                    // Android: Replay once the video has finished.
+                    iconButton(controller.hasEnded ? "arrow.counterclockwise" : controller.isPlaying ? "pause.fill" : "play.fill",
+                               size: 20,
+                               help: controller.hasEnded ? "Replay" : controller.isPlaying ? "Pause" : "Play") {
+                        controller.togglePlayPause()
+                    }
                     Spacer()
                     iconButton("xmark", size: 13, help: "Close") { controller.stop() }
                 }
@@ -222,9 +357,46 @@ struct MiniPlayer: View {
         }
     }
 
+    /// Android's mini player countdown: the next video's picture, the seconds left, Cancel, and a
+    /// ring around Play now.
+    private func countdownCard(_ countdown: AutoplayCountdown) -> some View {
+        ZStack {
+            AsyncImage(url: countdown.next.thumbnailURL) { image in
+                image.resizable().aspectRatio(contentMode: .fill)
+            } placeholder: {
+                Color.black
+            }
+            .frame(width: width, height: height)
+            .clipped()
+            Color.black.opacity(0.6)
+            VStack {
+                HStack {
+                    Text("Next in \(countdown.remaining)")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    iconButton("xmark", size: 13, help: "Cancel") { controller.cancelCountdown() }
+                }
+                Spacer()
+            }
+            .padding(10)
+            ZStack {
+                Circle().stroke(.white.opacity(0.3), lineWidth: 3)
+                Circle()
+                    .trim(from: 0, to: 1 - Double(countdown.remaining) / Double(max(countdown.total, 1)))
+                    .stroke(.tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(.linear(duration: 0.3), value: countdown.remaining)
+                iconButton("forward.end.fill", size: 16, help: "Play now") { controller.skipCountdown() }
+            }
+            .frame(width: 46, height: 46)
+        }
+    }
+
     private func iconButton(_ symbol: String, size: CGFloat, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
+                .symbolSwap(symbol)
                 .font(.system(size: size, weight: .semibold))
                 .foregroundStyle(.white)
                 .padding(6)

@@ -56,26 +56,23 @@ struct LocalMediaView: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    Group {
-                        if twoPane {
-                            HStack(spacing: 0) {
+                    // The folders are an inset of the videos, so that macOS's own blur behind the
+                    // title bar runs across both.
+                    content(state, showsFolders: !twoPane && state.listsFolders)
+                        .safeAreaInset(edge: .leading, spacing: 0) {
+                            if twoPane {
                                 ScrollView { folderList(state).padding() }.frame(width: 320)
-                                content(state, showsFolders: false)
                             }
-                        } else {
-                            content(state, showsFolders: state.listsFolders)
                         }
-                    }
-                    .oneTitleBarBlur()
-                    .topBar { filterBar(state) }
+                        .topBar { filterBar(state) }
                     if selecting { selectionBar(state) }
                 }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .navigationTitle("Local media")
+        .pageTitle("Local media")
         .searchable(text: $query, prompt: "Search local files")
-        .toolbar { toolbar(state) }
+        .pageToolbar { toolbar(state) }
         .task { store.refresh() }
         // Beside the folder list, the first folder is open.
         .onChange(of: "\(twoPane) \(state.folders.map(\.id))", initial: true) {
@@ -93,17 +90,17 @@ struct LocalMediaView: View {
             Button { gridChoice = !asGrid } label: {
                 Image(systemName: asGrid ? "list.bullet" : "square.grid.2x2")
             }
-            .help(asGrid ? "Show as a list" : "Show as a grid")
+            .hoverHelp(asGrid ? "Show as a list" : "Show as a grid")
             Button {
                 selecting.toggle()
                 selected = []
             } label: {
                 Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
             }
-            .help(selecting ? "Stop selecting" : "Select")
+            .hoverHelp(selecting ? "Stop selecting" : "Select")
             .disabled(state.items.isEmpty)
             Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                .help("Rescan")
+                .hoverHelp("Rescan")
             Menu {
                 Button("Add Folder…") { store.addFolders() }
                 if !store.folders.isEmpty {
@@ -123,7 +120,7 @@ struct LocalMediaView: View {
             } label: {
                 Image(systemName: "folder.badge.gearshape")
             }
-            .help("Folders")
+            .hoverHelp("Folders")
         }
     }
 
@@ -216,7 +213,7 @@ struct LocalMediaView: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .toolbar {
+        .pageToolbar {
             if openFolderId != nil && !twoPane {
                 ToolbarItem(placement: .navigation) {
                     IconButton("Back to all folders", systemImage: "chevron.left") { openFolderId = nil }
@@ -290,7 +287,7 @@ struct LocalMediaView: View {
         .contextMenu {
             Button("Play Next") {
                 if let start = playerController.queue.playNext(file.video, playing: playerController.nowPlaying) {
-                    appState.path.append(start)
+                    appState.open(start)
                 }
             }
             Button("Add to Queue") { addToQueue([file]) }
@@ -334,13 +331,13 @@ struct LocalMediaView: View {
     private func play(_ files: [LocalFile], from index: Int, shuffle: Bool = false) {
         let start = playerController.queue.set(files.map(\.video), startIndex: index, title: "Local media",
                                                shuffle: shuffle)
-        if let start { appState.path.append(start) }
+        if let start { appState.open(start) }
     }
 
     private func addToQueue(_ files: [LocalFile]) {
         for file in files {
             if let start = playerController.queue.add(file.video, playing: playerController.nowPlaying) {
-                appState.path.append(start)
+                appState.open(start)
             }
         }
     }

@@ -99,7 +99,7 @@ struct PlaylistCoverSheet: View {
             Text("Change Cover").font(.title2.bold())
             HStack {
                 Button("Automatic") { choose(nil) }
-                    .help("Use the first video's picture")
+                    .hoverHelp("Use the first video's picture")
                     .disabled(playlist?.customCover == nil)
                 Button("Choose Image…") { choosingFile = true }
             }
@@ -124,7 +124,7 @@ struct PlaylistCoverSheet: View {
                         }
                         .buttonStyle(.plain)
                         .clickable()
-                        .help(video.title)
+                        .hoverHelp(video.title)
                     }
                 }
             }

@@ -26,6 +26,7 @@ struct ShortsPlayerView: View {
 
     @Environment(PlayerController.self) private var controller
     @Environment(LibraryModel.self) private var library
+    @Environment(AppState.self) private var appState
     @AppStorage("shortsPlaybackMode") private var mode = ShortsPlaybackMode.loop.rawValue
     @AppStorage("shortsAutoScrollSeconds") private var autoScrollSeconds = 10
     @AppStorage("skipSeconds") private var skipSeconds = 10
@@ -105,9 +106,8 @@ struct ShortsPlayerView: View {
             controller.seek(to: controller.duration * Double(tenth) / 10)
             return .handled
         }
-        .navigationTitle("Shorts")
+        .pageTitle("Shorts")
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .clearTitleBarInFullScreen()
         .toolbarColorScheme(.dark, for: .windowToolbar)
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }
@@ -121,18 +121,18 @@ struct ShortsPlayerView: View {
             }
         }
         .task { readOnThroughSubscriptions() }
-        .onAppear {
-            // The media keys and headphones move between Shorts here.
-            controller.stepShort = { move(by: $0) }
-            isFocused = true
-            controller.setPage(pageID, visible: true)
-            controller.loopsCurrentVideo = true
+        .onAppear { if appState.openedVideo == nil { takeOver() } }
+        // A video opened from here lies over the Shorts, which stay in place underneath.
+        .onChange(of: appState.openedVideo != nil) { _, covered in
+            if covered {
+                handOver()
+            } else {
+                takeOver()
+                Task { await playCurrent() }
+            }
         }
         .onDisappear {
-            controller.setSpeedBoost(false)
-            controller.loopsCurrentVideo = false
-            controller.stepShort = nil
-            controller.setPage(pageID, visible: false)
+            handOver()
             // Shorts don't continue in the mini player. Another page may already be playing something else.
             if let id = controller.requestedID, shorts.contains(where: { $0.id == id }) { controller.stop() }
         }
@@ -311,8 +311,25 @@ struct ShortsPlayerView: View {
         }
     }
 
+    /// The Shorts are what's on screen: the keys and the player are theirs.
+    private func takeOver() {
+        // The media keys and headphones move between Shorts here.
+        controller.stepShort = { move(by: $0) }
+        isFocused = true
+        controller.setPage(pageID, visible: true)
+        controller.loopsCurrentVideo = true
+    }
+
+    private func handOver() {
+        isFocused = false
+        controller.setSpeedBoost(false)
+        controller.loopsCurrentVideo = false
+        controller.stepShort = nil
+        controller.setPage(pageID, visible: false)
+    }
+
     private func move(by offset: Int) {
-        guard let index = shorts.firstIndex(where: { $0.id == currentID }),
+        guard appState.openedVideo == nil, let index = shorts.firstIndex(where: { $0.id == currentID }),
               let next = shorts[safe: index + offset] else { return }
         withAnimation(.easeInOut(duration: 0.3)) { currentID = next.id }
         isFocused = true
@@ -419,7 +436,7 @@ struct ShortsFeedView: View {
             }
         }
         .task { if first == nil { await load() } }
-        .toolbar {
+        .pageToolbar {
             IconButton("Search", systemImage: "magnifyingglass") { appState.focusSearch() }
         }
     }

@@ -21,17 +21,27 @@ struct CollapsingVideo: View {
                 let ready = appState.isCopyReady || appState.isExpanding
                 let t = ready ? appState.collapseProgress : 0
                 ZStack {
-                    Color(nsColor: .windowBackgroundColor)
-                        .opacity(appState.veil)
-                    PlayerSurface(playerController: controller, ownsPictureInPicture: false,
-                                  clearBackground: !appState.isCopyReady,
-                                  onReady: { appState.copyBecameReady() })
+                    ZStack {
+                        if let still = appState.collapseStill {
+                            Color.black
+                            Image(decorative: still, scale: 1).resizable().scaledToFit()
+                        }
+                        // Ended, a second layer could only paint black over the picture.
+                        if !controller.hasEnded {
+                            PlayerSurface(playerController: controller, ownsPictureInPicture: false,
+                                          clearBackground: appState.collapseStill != nil || !appState.isCopyReady,
+                                          onReady: { appState.copyBecameReady() })
+                        } else if appState.collapseStill == nil {
+                            Color.black
+                        }
+                    }
                         .frame(width: from.width + (to.width - from.width) * t,
                                height: from.height + (to.height - from.height) * t)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .shadow(color: .black.opacity(0.25 * t), radius: 12, y: 4)
-                        .position(x: from.midX + (to.midX - from.midX) * t,
-                                  y: from.midY + (to.midY - from.midY) * t)
+                        .modifier(LoggedPosition(x: from.midX + (to.midX - from.midX) * t,
+                                                 y: from.midY + (to.midY - from.midY) * t,
+                                                 width: from.width + (to.width - from.width) * t))
                         .opacity(appState.copyOpacity)
                 }
                 .animation(.easeOut(duration: 0.12), value: ready)
@@ -39,6 +49,25 @@ struct CollapsingVideo: View {
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { appState.floatingSize = $0 }
         .allowsHitTesting(false)
+    }
+}
+
+/// `.position` that records where the moving picture is on every frame it's drawn. Read with:
+/// `log show --last 5m --info --predicate 'category == "backswipe"'`.
+private struct LoggedPosition: ViewModifier, Animatable {
+    var x: CGFloat
+    var y: CGFloat
+    var width: CGFloat
+    private static let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "backswipe")
+
+    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(x, AnimatablePair(y, width)) }
+        set { (x, y, width) = (newValue.first, newValue.second.first, newValue.second.second) }
+    }
+
+    func body(content: Content) -> some View {
+        Self.log.info("box x \(Int(x)) y \(Int(y)) width \(Int(width))")
+        return content.position(x: x, y: y)
     }
 }
 
@@ -69,6 +98,14 @@ struct CollapseAnchor: NSViewRepresentable {
             } else {
                 controller?.pageSurfaces.allObjects.forEach { $0.playerLayer.opacity = 1 }
             }
+        }
+        appState.videoHasEnded = { [weak controller] in controller?.hasEnded == true }
+        appState.frameOnScreen = { [weak space, weak controller] in
+            if let picture = controller?.endPicture { return picture }
+            return controller?.surfaces.allObjects.lazy
+                .filter { $0.window != nil && $0.window === space?.window && !$0.bounds.isEmpty }
+                .compactMap { $0.playerLayer.displayedFrame() }
+                .first
         }
         appState.videoToCollapse = { [weak space, weak controller] quietly in
             // Only a video that will be in the mini player afterwards: loaded, with its

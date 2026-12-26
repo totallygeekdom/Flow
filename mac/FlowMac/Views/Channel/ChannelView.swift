@@ -68,8 +68,8 @@ struct ChannelView: View {
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { _, height in
             titleBarHeight = height
         }
-        .navigationTitle(name)
-        .toolbar {
+        .pageTitle(name)
+        .pageToolbar {
             if let tab = model.tab, tab.kind != "Home", tab.kind != "Posts", tab.kind != "About" {
                 IconButton(isGrid ? "List view" : "Grid view", systemImage: isGrid ? "list.bullet" : "square.grid.2x2") {
                     gridChoice = !isGrid

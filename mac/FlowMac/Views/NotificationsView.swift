@@ -137,10 +137,7 @@ private struct NotificationsPanel: View {
 
     /// Opens Settings on its Notifications page, as Android's gear does.
     private func settingsLink<Content: View>(@ViewBuilder label: () -> Content) -> some View {
-        SettingsLink(label: label)
-            .simultaneousGesture(TapGesture().onEnded {
-                UserDefaults.standard.set(SettingsPage.notifications.id, forKey: "settingsPage")
-            })
+        SettingsButton(page: SettingsPage.notifications.id, label: label)
     }
 
     /// Asked inside the popover: a separate dialog can close the popover under it.
@@ -286,7 +283,7 @@ private struct NotificationsPanel: View {
         HStack(spacing: 10) {
             Button {
                 close()
-                Task { appState.path.append(await notifications.video(for: item)) }
+                Task { appState.open(await notifications.video(for: item)) }
             } label: {
                 HStack(spacing: 12) {
                     thumbnail(item.thumbnailURL)

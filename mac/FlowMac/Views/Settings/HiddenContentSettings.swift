@@ -29,7 +29,7 @@ struct HiddenContentSettings: View {
                     ForEach(blockedTopics, id: \.self) { topic in
                         LabeledContent(topic) {
                             Button("Unblock") { unblock(topic) }
-                                .help("Unblock \(topic)")
+                                .hoverHelp("Unblock \(topic)")
                         }
                     }
                 }
@@ -63,7 +63,7 @@ struct HiddenContentSettings: View {
                     ForEach(allowed) { channel in
                         LabeledContent(channel.name) {
                             Button("Hide Again") { library.aiList.disallow(channel.id) }
-                                .help("Hide \(channel.name) again")
+                                .hoverHelp("Hide \(channel.name) again")
                         }
                     }
                 }

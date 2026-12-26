@@ -130,7 +130,7 @@ struct OnboardingChannels: View {
                 let on = belled.contains(channel.id)
                 Button { setBell(channel.id, !on) } label: { Image(systemName: on ? "bell.fill" : "bell") }
                     .buttonStyle(.borderless)
-                    .help(on ? "Stop new-video alerts from this channel" : "Get new-video alerts from this channel")
+                    .hoverHelp(on ? "Stop new-video alerts from this channel" : "Get new-video alerts from this channel")
                     .accessibilityLabel(on ? "Turn off alerts" : "Turn on alerts")
             }
             Button(subscribed ? "Subscribed" : "Subscribe") { toggle(channel) }

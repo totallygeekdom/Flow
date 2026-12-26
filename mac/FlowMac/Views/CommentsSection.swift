@@ -247,7 +247,7 @@ struct CommentRow: View {
                 .buttonStyle(.plain)
                 .clickable()
             } else {
-                NavigationLink(value: channel) { name }
+                PageLink(channel) { name }
                     .buttonStyle(.plain)
                     .clickable()
             }
