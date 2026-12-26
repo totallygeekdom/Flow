@@ -1,5 +1,6 @@
 import SwiftUI
 import FlowCore
+import FlowShared
 
 /// A video's comments, loaded a page at a time.
 ///
@@ -26,6 +27,12 @@ final class CommentsStore {
     var hasLoaded: Bool { loadedToken != nil }
     /// True while the first page of an order is on its way.
     private(set) var isLoading = false
+    /// Reads the Timed list, while that's the order.
+    private var timed: SharedTimedComments?
+    private(set) var timedHasMore = false
+    private(set) var isLoadingMore = false
+    /// Android reads eight pages of each order, then two more per "Load more comments".
+    private static let timedSteps = 8, moreTimedSteps = 2
     /// Set when Oldest stopped before reaching the oldest comment.
     private(set) var cappedNote: String?
     var isTimed: Bool { sorts.count > 1 && sortIndex == sorts.count + 1 }
@@ -46,6 +53,7 @@ final class CommentsStore {
         sorts = []
         sortIndex = 0
         cappedNote = nil
+        dropTimed()
         guard let token else { return }
         await load(token, first: true)
         if !Task.isCancelled && !failed { loadedToken = token }
@@ -59,6 +67,7 @@ final class CommentsStore {
         nextToken = nil
         failed = false
         cappedNote = nil
+        dropTimed()
         if sorts.indices.contains(index) {
             await load(sorts[index].token, first: true)
             return
@@ -73,13 +82,39 @@ final class CommentsStore {
                 comments = read.comments
                 if read.capped { cappedNote = "Showing the oldest of the latest \(read.comments.count) comments" }
             } else {
-                let found = try await SharedEngine.timedComments(newestToken: newest, topToken: top, reel: isShort)
-                guard sortIndex == index else { return }
-                comments = found
+                let reader = SharedTimedComments(newestToken: newest, topToken: top, reel: isShort)
+                timed = reader
+                try await walk(reader, steps: Self.timedSteps)
             }
         } catch is CancellationError {
         } catch {
             if sortIndex == index { failed = true }
+        }
+    }
+
+    func loadMoreTimed() async {
+        guard let timed, !isLoadingMore else { return }
+        // A failure keeps what's here, and the button to try again.
+        try? await walk(timed, steps: Self.moreTimedSteps)
+    }
+
+    private func dropTimed() {
+        timed = nil
+        timedHasMore = false
+        isLoadingMore = false
+    }
+
+    /// Shows each step as it comes. Another order or video drops the reader, which ends this.
+    private func walk(_ reader: SharedTimedComments, steps: Int) async throws {
+        isLoadingMore = true
+        defer { if timed === reader { isLoadingMore = false } }
+        for _ in 0..<steps {
+            let found = try await SharedEngine.timedComments(reader)
+            guard timed === reader, !Task.isCancelled else { return }
+            comments = found
+            isLoading = false
+            timedHasMore = reader.hasMore
+            if !reader.hasMore { break }
         }
     }
 
@@ -107,20 +142,128 @@ final class CommentsStore {
 /// The comments themselves, for the video page or the Shorts panel.
 struct CommentsList: View {
     let store: CommentsStore
+    /// On the video page, where the Timed list can follow the video.
+    var canFollow = false
+
+    @Environment(PlayerController.self) private var controller
+    /// Android's "Follow the video", on by default.
+    @AppStorage("timedCommentsFollow") private var follow = true
+    /// The latest comment the video has reached, or nil before the first.
+    @State private var reached: Int?
+
+    private var following: Bool { canFollow && follow && store.isTimed }
+
+    /// The Timed list, latest first. YouTube also marks times past the end, which go.
+    private var timedList: [Comment] {
+        let duration = canFollow ? controller.duration : 0
+        return store.comments.filter { duration <= 0 || Double($0.timedSeconds ?? 0) <= duration }
+    }
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 14) {
             if let note = store.cappedNote {
                 Text(note).font(.caption).foregroundStyle(.secondary)
             }
-            ForEach(store.comments) { CommentRow(comment: $0, isShort: store.isShort) }
-            if let nextToken = store.nextToken {
-                LoadMoreRow { await store.load(nextToken, first: false) }
-                    .id(nextToken)
-            } else if store.failed {
-                Text("Couldn't load comments.").foregroundStyle(.secondary)
+            if store.isTimed {
+                timedRows
+            } else {
+                ForEach(store.comments) { CommentRow(comment: $0, isShort: store.isShort) }
+                if let nextToken = store.nextToken {
+                    LoadMoreRow { await store.load(nextToken, first: false) }
+                        .id(nextToken)
+                } else if store.failed {
+                    Text("Couldn't load comments.").foregroundStyle(.secondary)
+                }
             }
         }
+    }
+
+    /// While following, only what the video has reached; otherwise all of it in playing order.
+    @ViewBuilder
+    private var timedRows: some View {
+        let list = timedList
+        let shown = following ? Array(reached.map { list.dropFirst($0) } ?? []) : list.reversed()
+        if canFollow {
+            Toggle("Follow the video", isOn: $follow)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .background {
+                    if following { TimedAnchorClock(seconds: list.map { $0.timedSeconds ?? 0 }, reached: $reached) }
+                }
+        }
+        if store.isLoading || (list.isEmpty && store.isLoadingMore) {
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity)
+        } else if list.isEmpty {
+            Text(store.failed ? "Couldn't load comments." : "No comments with a timestamp yet")
+                .foregroundStyle(.secondary)
+        }
+        ForEach(shown) { comment in
+            CommentRow(comment: comment, isShort: store.isShort)
+                .padding(6)
+                .background(.quaternary.opacity(following && comment.id == shown.first?.id ? 1 : 0),
+                            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .padding(-6)
+        }
+        if following, !list.isEmpty {
+            nextRow(list)
+        }
+        if !store.isLoading {
+            if store.isLoadingMore, !list.isEmpty {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity)
+            } else if store.timedHasMore, !store.isLoadingMore {
+                Button("Load more comments") { Task { await store.loadMoreTimed() } }
+                    .buttonStyle(.link)
+                    .clickable()
+            }
+        }
+    }
+
+    /// When the next comment comes, as a time to jump to.
+    @ViewBuilder
+    private func nextRow(_ list: [Comment]) -> some View {
+        let next: Int? = if let reached {
+            reached > 0 && reached <= list.count ? list[reached - 1].timedSeconds : nil
+        } else {
+            list.last?.timedSeconds
+        }
+        Group {
+            if let next {
+                let time = Duration.seconds(next)
+                    .formatted(.time(pattern: next >= 3600 ? .hourMinuteSecond : .minuteSecond))
+                Button {
+                    controller.seek(to: Double(next))
+                } label: {
+                    Text(reached == nil
+                        ? "Comments about what you're watching show up here as the video plays. The next one is at \(time)."
+                        : "Next comment at \(time)")
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .hoverHelp("Jump to \(time)")
+                .clickable()
+            } else {
+                Text("No more timed comments in this video")
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .foregroundStyle(.secondary)
+        .padding(12)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+/// Watches the time in a view of its own, and passes on only a change of comment.
+private struct TimedAnchorClock: View {
+    /// Latest first.
+    let seconds: [Int]
+    @Binding var reached: Int?
+    @Environment(PlayerController.self) private var controller
+
+    var body: some View {
+        let index = seconds.firstIndex { $0 <= Int(controller.currentTime) }
+        Color.clear
+            .onChange(of: [index ?? -1, seconds.count], initial: true) { reached = index }
     }
 }
 

@@ -183,8 +183,9 @@ enum SharedEngine {
         return (commentsPage(from: page).comments, result.capped)
     }
 
-    static func timedComments(newestToken: String, topToken: String, reel: Bool = false) async throws -> [CoreComment] {
-        let found = try await FlowYouTube.shared.videoCommentsTimed(newestToken: newestToken, topToken: topToken, reel: reel)
+    /// The next step of Android's Timed list: all of it so far, latest first.
+    static func timedComments(_ reader: SharedTimedComments) async throws -> [CoreComment] {
+        let found = try await reader.step()
         return commentsPage(from: SharedCommentPage(comments: found, continuation: nil, totalText: nil, sorts: [])).comments
     }
 

@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import FlowShared
 import FlowCore
 import os
 
@@ -21,6 +22,9 @@ struct VideoDetailView: View {
     @State private var votes: VoteCounts?
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @State private var deArrowTitle: (id: String, title: String?)?
+    /// Android's "Original titles".
+    @AppStorage("originalTitles") private var originalTitles = false
+    @State private var originalTitle: (id: String, title: String?)?
     /// Android's "Comments" and "Comments preview" settings (both on by default).
     @AppStorage("commentsEnabled") private var commentsEnabled = true
     @AppStorage("commentsPreviewEnabled") private var commentsPreview = true
@@ -156,6 +160,10 @@ struct VideoDetailView: View {
         .task(id: "\(video.id)\(showVoteCounts)") {
             votes = nil
             if showVoteCounts, !LocalMedia.isLocal(video.id) { votes = await SharedExtras.votes(videoId: video.id) }
+        }
+        .task(id: "\(video.id) \(originalTitles)") {
+            guard originalTitles, !LocalMedia.isLocal(video.id) else { return }
+            originalTitle = (video.id, try? await FlowOriginalTitles.shared.title(videoId: video.id))
         }
         .task(id: "\(video.id) \(dearrowEnabled)") {
             guard dearrowEnabled, !LocalMedia.isLocal(video.id) else { return }
@@ -545,7 +553,9 @@ struct VideoDetailView: View {
 
     /// DeArrow's title when it has one, as on Android; what's saved keeps the video's own.
     private var displayTitle: String {
-        (dearrowEnabled && deArrowTitle?.id == video.id ? deArrowTitle?.title : nil) ?? shown.title
+        (dearrowEnabled && deArrowTitle?.id == video.id ? deArrowTitle?.title : nil)
+            ?? (originalTitles && originalTitle?.id == video.id ? originalTitle?.title : nil)
+            ?? shown.title
     }
 
     /// "1,234 views · 2 days ago", with whichever parts are known.
@@ -573,7 +583,7 @@ struct VideoDetailView: View {
             .lineLimit(1)
         }
         // DeArrow's title wins; otherwise "Original titles" decides.
-        VideoTitle(videoId: video.id, fallback: displayTitle, allowsOriginal: displayTitle == shown.title)
+        Text(displayTitle)
             .font(.title2.bold())
             .lineLimit(titleLines == 0 ? nil : titleLines)
             .selectableText()
@@ -756,7 +766,7 @@ struct VideoDetailView: View {
     private func commentsSection(header: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if header { commentsHeader }
-            CommentsList(store: comments)
+            CommentsList(store: comments, canFollow: true)
         }
         // Android dots the seek bar with the comments while Timed is the chosen order.
         .onChange(of: comments.isTimed ? comments.comments.compactMap(\.timedSeconds) : [], initial: true) { _, marks in
