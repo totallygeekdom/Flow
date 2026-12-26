@@ -22,7 +22,6 @@ struct PlayerOverlay: View {
     @AppStorage("overlayCommentsEnabled") private var commentsButton = true
     @AppStorage("overlaySleepTimerEnabled") private var sleepTimerButton = true
     @AppStorage("scrubPreviewStyle") private var previewStyle = "STRIP"
-    @AppStorage("overlayAudioOnlyEnabled") private var soundOnlyButton = true
     @AppStorage("portraitIdleProgressBar") private var idleProgressBar = "ON_VIDEO"
     @AppStorage("fullscreenZoomToFill") private var zoomToFill = false
     @AppStorage("liveChatEnabled") private var liveChatEnabled = true
@@ -310,9 +309,7 @@ struct PlayerOverlay: View {
                     controller.togglePictureInPicture()
                 }
             }
-            if soundOnlyButton {
-                Button("Mini Player") { openListeningWindow() }
-            }
+            Button("Mini Player") { openListeningWindow() }
             if autoplayButton {
                 Toggle("Autoplay", isOn: Binding(get: { controller.autoplay }, set: { controller.autoplay = $0 }))
                     .disabled(controller.isLooping)
@@ -382,9 +379,6 @@ struct PlayerOverlay: View {
                 IconButton("Resize: \(Self.resizeLabels[resizeMode])", systemImage: Self.resizeSymbols[resizeMode]) {
                     resizeMode = (resizeMode + 1) % 3
                 }
-            }
-            if soundOnlyButton {
-                IconButton("Listen in Mini Player", systemImage: "headphones") { openListeningWindow() }
             }
             if airPlayButton {
                 AirPlayButton(player: controller.player, opened: {

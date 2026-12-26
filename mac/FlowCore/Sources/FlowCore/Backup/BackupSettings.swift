@@ -246,6 +246,8 @@ public enum BackupSettings {
         .toggle("overlayCastEnabled", "overlay_cast_enabled"),
         .toggle("overlayCcEnabled", "overlay_cc_enabled"),
         .toggle("overlayPipEnabled", "overlay_pip_enabled"),
+        // The Mac has no such button (Background under the video does it), but keeps the value
+        // so an export gives the phone its own setting back.
         .toggle("overlayAudioOnlyEnabled", "overlay_audio_only_enabled"),
         .toggle("rememberVideoQuality", "remember_video_quality"),
         .toggle("lowerQualityWhenSmall", "lower_quality_when_small"),
