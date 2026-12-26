@@ -28,14 +28,6 @@ final class AppState {
     /// not this: it makes the app full screen and leaves the page as it is.
     private(set) var isVideoFullscreen = false
     @ObservationIgnored private let playerScreen = PlayerScreen()
-    /// The player's controls are up, so the full screen toolbar's items are too.
-    @ObservationIgnored var fullScreenControlsShown = true {
-        didSet {
-            let shown = fullScreenControlsShown
-            guard shown != oldValue else { return }
-            MainActor.assumeIsolated { playerScreen.showToolbarItems(shown) }
-        }
-    }
     /// The pointer is on the full screen exit button or title, which keeps them up.
     @ObservationIgnored var pointerOnFullScreenTitle = false
     /// The window the video page is in: a pop-up or the listening window may have the keyboard.
@@ -57,7 +49,7 @@ final class AppState {
             playerScreen.close()
             return
         }
-        guard let window = videoWindow ?? FullScreenChrome.appWindow() else {
+        guard let window = videoWindow ?? PlayerScreen.appWindow() else {
             return log.error("no window to take full screen from")
         }
         NSApp.activate()

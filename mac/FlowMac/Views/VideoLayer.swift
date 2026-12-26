@@ -46,27 +46,22 @@ struct VideoLayer: View {
     }
 }
 
-/// The title and channel beside the full screen exit button. Two lines of our own, as the
-/// window's title has no room for the channel.
+/// The title and channel beside the full screen exit button.
 struct FullScreenTitle: View {
     let title: String
     let channel: String
-    let hovered: (Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.headline)
             if !channel.isEmpty {
-                Text(channel).font(.subheadline).foregroundStyle(.secondary)
+                Text(channel).font(.subheadline).foregroundStyle(.white.opacity(0.8))
             }
         }
         .lineLimit(1)
         // Readable over a white picture too.
         .shadow(color: .black.opacity(0.9), radius: 3)
         .frame(maxWidth: 560, alignment: .leading)
-        .padding(.leading, 6)
-        .onHover { hovered($0) }
-        .onDisappear { hovered(false) }
     }
 }
 

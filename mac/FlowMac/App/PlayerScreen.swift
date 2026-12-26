@@ -28,7 +28,6 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
     private weak var source: NSWindow?
     private var picture: PlayerLayerView?
     private var controls: NSView?
-    private let chrome = FullScreenChrome()
     private var onClosed: (() -> Void)?
     private var ownSpace = false
     private var isArriving = false
@@ -62,6 +61,12 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         window.appearance = NSAppearance(named: .darkAqua)
         window.collectionBehavior = ownSpace ? [.fullScreenPrimary] : [.fullScreenAuxiliary]
         window.delegate = self
+        // Lying over a full screen window, its own traffic lights would sit on the video.
+        if !ownSpace {
+            for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                window.standardWindowButton(button)?.isHidden = true
+            }
+        }
 
         let content = NSView(frame: CGRect(origin: .zero, size: start.size))
         let picture = PlayerLayerView(frame: content.bounds)
@@ -110,11 +115,6 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         }
     }
 
-    /// With the player's controls.
-    func showToolbarItems(_ shown: Bool) {
-        chrome.showToolbarItems(shown)
-    }
-
     // MARK: Arriving and leaving
 
     /// The picture is in place: the controls go on top of it.
@@ -125,14 +125,12 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         guard let tab, let root = Self.content?(tab) else { return Self.log.error("player screen has no content") }
         let host = NSHostingView(rootView: root)
         host.sizingOptions = []
-        host.sceneBridgingOptions = [.toolbars]
         host.frame = content.bounds
         host.autoresizingMask = [.width, .height]
         // Its own picture takes a moment; ours shows until then.
         host.alphaValue = 0
         content.addSubview(host)
         controls = host
-        chrome.set(true, askedBy: "player screen", window: window)
         Task { @MainActor in
             await Self.wait(seconds: 1) { Self.surface(under: host)?.playerLayer.isReadyForDisplay == true }
             host.alphaValue = 1
@@ -142,7 +140,6 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
     /// Down to the bare picture again.
     private func leave() {
         isLeaving = true
-        chrome.set(false, askedBy: "player screen", window: screenWindow)
         // Joined to the player afresh, as the controls' picture was the newer one.
         if let layer = picture?.playerLayer, let player = layer.player {
             layer.player = nil
@@ -231,6 +228,13 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
     }
 
     // MARK: Where things are
+
+    /// The window showing the app, which a pop-up with the keyboard is not.
+    static func appWindow() -> NSWindow? {
+        let preferred = [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 }
+        return (preferred + NSApp.windows).first { $0.toolbar != nil && $0.isVisible }
+            ?? preferred.first
+    }
 
     /// A full screen window's place. A screen with a notch keeps the top strip out of it.
     private static func fullFrame(on screen: NSScreen) -> CGRect {

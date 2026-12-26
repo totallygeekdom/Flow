@@ -6,11 +6,9 @@ extension EnvironmentValues {
     @Entry var isPlayerScreen = false
 }
 
-/// What the full screen window shows: the open video's page as its full screen self, with the
-/// exit button and title in the window's toolbar.
+/// What the full screen window shows: the open video's page as its full screen self.
 struct PlayerScreenView: View {
     @Environment(AppState.self) private var appState
-    @Environment(PlayerController.self) private var controller
 
     var body: some View {
         ZStack {
@@ -22,22 +20,6 @@ struct PlayerScreenView: View {
         }
         .ignoresSafeArea()
         .overlay(alignment: .bottom) { ActionToastView() }
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                IconButton("Exit Full Screen", systemImage: "arrow.down.right.and.arrow.up.left", shortcut: "Esc") {
-                    appState.setVideoFullscreen(false)
-                }
-                .onHover { appState.pointerOnFullScreenTitle = $0 }
-            }
-            ToolbarItem(placement: .navigation) {
-                FullScreenTitle(title: appState.videoTitle,
-                                channel: controller.info?.video.channelName ?? "",
-                                hovered: { appState.pointerOnFullScreenTitle = $0 })
-            }
-            .sharedBackgroundVisibility(.hidden)
-        }
-        .toolbar(removing: .title)
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .environment(\.isPlayerScreen, true)
     }
 }
