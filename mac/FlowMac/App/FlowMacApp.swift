@@ -75,6 +75,7 @@ struct FlowMacApp: App {
                 .followsDeepFlow { playerController.pause() }
                 .frame(minWidth: 800, minHeight: 500)
                 .task { BreakReminder.shared.start() }
+                .task { FullScreenTitleBar.start() }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     playerController.finishCurrentVideo()
                     Recap.flush()

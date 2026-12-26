@@ -12,7 +12,8 @@ func chapterCountText(_ count: Int) -> String {
 /// The list of chapters. The one playing is highlighted and shows how far into it you are.
 /// Click one to jump there; the list stays open.
 struct ChaptersPanel: View {
-    var onClose: () -> Void
+    /// Only the box beside the video has a close button.
+    var onClose: (() -> Void)?
     @Environment(PlayerController.self) private var controller
 
     var body: some View {

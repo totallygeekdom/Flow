@@ -480,6 +480,9 @@ final class LibraryModel {
         announce(atTime ? "Link with timestamp copied" : "Link copied")
     }
 
+    /// For a link something else put on the clipboard, such as the share menu's Copy.
+    func announceLinkCopied() { announce("Link copied") }
+
     /// Teaches FlowNeuro something that may be taken back.
     private func teach(_ work: @escaping @Sendable () async throws -> SharedRecommendations.Lesson)
         -> Task<SharedRecommendations.Lesson?, Never> {

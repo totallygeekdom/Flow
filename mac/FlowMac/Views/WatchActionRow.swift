@@ -25,8 +25,8 @@ struct WatchActionRow<LikeDislike: View>: View {
     /// The width the row has, and what each button needs, to know how many fit.
     @State private var rowWidth: CGFloat = 0
     @State private var buttonWidths: [WatchAction: CGFloat] = [:]
-    /// The choices are open, under the Share button (or More, when Share has folded into it).
-    @State private var sharing = false
+    /// The share menu, at the Share button (or More, when Share has folded into it).
+    @State private var sharePicker = SharePicker()
     @State private var editingNote = false
     @State private var noteDraft = ""
 
@@ -50,7 +50,7 @@ struct WatchActionRow<LikeDislike: View>: View {
                     button(action)
                 } else if action == .share {
                     button(action).glassPill()
-                        .popover(isPresented: $sharing, arrowEdge: .bottom) { shareChoices }
+                        .background(ShareAnchor(picker: sharePicker))
                 } else {
                     button(action).glassPill()
                 }
@@ -59,7 +59,7 @@ struct WatchActionRow<LikeDislike: View>: View {
                 let folded = Array(actions.dropFirst(shown))
                 if folded.contains(.share) {
                     moreMenu(folded)
-                        .popover(isPresented: $sharing, arrowEdge: .bottom) { shareChoices }
+                        .background(ShareAnchor(picker: sharePicker))
                 } else {
                     moreMenu(folded)
                 }
@@ -147,8 +147,8 @@ struct WatchActionRow<LikeDislike: View>: View {
             let watched = library.data.isWatched(video.id)
             Button(watched ? "Mark Unwatched" : "Mark Watched") { library.setWatched(!watched, video: video) }
         case .share:
-            // The picker can't open from inside a menu, so this opens the choices at More.
-            Button("Share…") { Task { sharing = true } }
+            // Once the menu has closed, so the share menu can open at More.
+            Button("Share…") { Task { share() } }
         case .copyLink:
             Button("Copy Link") { copy(link()) }
         case .background:
@@ -269,45 +269,23 @@ struct WatchActionRow<LikeDislike: View>: View {
         .help("Cancel download")
     }
 
-    /// Android's Share choices, or the system's Share alone when the copies have their own
-    /// buttons. A popover and not a menu: the system picker opens at the ShareLink it came
-    /// from, which a menu takes away as it closes.
-    private var shareChoices: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if combineShare {
-                Button { copy(link()); sharing = false } label: {
-                    Label("Copy Link", systemImage: "link").pillLabel()
-                }
-                .glassPill()
-                if !isLive, !video.isShort {
-                    // Its own view, so only this item follows the clock and not the whole row.
-                    CopyAtTimeItem(videoId: video.id) { second in
-                        copy(link(at: second))
-                        sharing = false
-                    }
-                    .glassPill()
-                }
-            }
-            systemShare(Label("Share…", systemImage: "square.and.arrow.up").pillLabel())
-                .glassPill()
+    /// macOS's share menu. Android's one Share button also offers a link to where you are,
+    /// taken as the menu opens; the system's own Copy stands for Copy Link.
+    private func share() {
+        var rows: [SharePicker.Row] = []
+        if combineShare, !isLive, !video.isShort, let second = currentSecond, second >= 1 {
+            let time = Duration.seconds(second)
+                .formatted(.time(pattern: second >= 3600 ? .hourMinuteSecond : .minuteSecond))
+            let timed = link(at: second)
+            rows.append(.init(title: "Copy Link at \(time)", symbol: "timer") { copy(timed) })
         }
-        .clickable()
-        .padding(12)
+        let library = library
+        sharePicker.show(link: link(), rows: rows) { library.announceLinkCopied() }
     }
 
-    private func systemShare(_ label: some View) -> some View {
-        ShareLink(item: URL(string: link())!, preview: SharePreview(video.title)) { label }
-    }
-
-    @ViewBuilder
     private var shareButton: some View {
-        if combineShare {
-            Button { sharing.toggle() } label: { label("Share", "square.and.arrow.up") }
-                .help("Share")
-        } else {
-            systemShare(label("Share", "square.and.arrow.up"))
-                .help("Share")
-        }
+        Button { share() } label: { label("Share", "square.and.arrow.up") }
+            .help("Share")
     }
 
     private var noteButton: some View {
@@ -344,23 +322,6 @@ struct WatchActionRow<LikeDislike: View>: View {
             }
         }
         .padding(12)
-    }
-
-    private struct CopyAtTimeItem: View {
-        let videoId: String
-        let copy: (Int) -> Void
-        @Environment(PlayerController.self) private var controller
-
-        var body: some View {
-            let second = controller.info?.video.id == videoId ? Int(controller.currentTime) : 0
-            if second >= 1 {
-                let text = Duration.seconds(second)
-                    .formatted(.time(pattern: second >= 3600 ? .hourMinuteSecond : .minuteSecond))
-                Button { copy(second) } label: {
-                    Label("Copy Link at \(text)", systemImage: "timer").pillLabel()
-                }
-            }
-        }
     }
 
     private var currentSecond: Int? {

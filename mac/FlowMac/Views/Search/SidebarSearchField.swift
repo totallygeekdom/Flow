@@ -88,7 +88,7 @@ private enum SearchCapsule {
     static let height: CGFloat = 32
     static let edge: CGFloat = 8
     static let iconWidth: CGFloat = 22
-    static let gap: CGFloat = 4
+    static let gap: CGFloat = 6
     static let textHeight: CGFloat = 17
 
     /// How far the capsule reaches beyond the text field inside it.
