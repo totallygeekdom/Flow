@@ -14,11 +14,14 @@ struct FlowMacApp: App {
     @State private var playerController: PlayerController
     @State private var downloads: DownloadManager
     @State private var notifications: NotificationsModel
+    @State private var sync: SyncModel
 
     init() {
         // The player tells the library what you watched, so both share one instance.
         let library = LibraryModel()
         _library = State(initialValue: library)
+        let sync = SyncModel(library: library)
+        _sync = State(initialValue: sync)
         let downloads = DownloadManager()
         _downloads = State(initialValue: downloads)
         let notifications = NotificationsModel(subscriptions: library.subscriptions)
@@ -57,8 +60,10 @@ struct FlowMacApp: App {
                 .environment(appState)
                 .environment(playerController)
                 .environment(library)
+                .environment(sync)
                 .environment(downloads)
                 .environment(notifications)
+                .task { await sync.start() }
                 .task { await notifications.keepChecking() }
                 .task { await WidgetFeed.keepCurrent(library: library, downloads: downloads) }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
@@ -95,6 +100,7 @@ struct FlowMacApp: App {
         Settings {
             SettingsView()
                 .environment(library)
+                .environment(sync)
                 .environment(playerController)
                 .environment(downloads)
                 .environment(notifications)

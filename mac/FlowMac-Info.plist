@@ -52,6 +52,13 @@
 			</array>
 		</dict>
 	</array>
+	<!-- Sync with your phone on the same Wi-Fi (Settings > Linked devices). -->
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_flow._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Flow finds your linked devices on this network to sync with them.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
