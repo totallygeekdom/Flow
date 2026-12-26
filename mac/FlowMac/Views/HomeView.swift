@@ -437,17 +437,11 @@ private struct RowHeading: View {
 
     var body: some View {
         Button { appState.selectedSection = section } label: {
-            HStack {
-                Image(systemName: systemImage)
-                Text(title).font(.title3.weight(.semibold))
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.secondary)
-            }
-            .contentShape(Rectangle())
+            ShelfHeading { Label(title, systemImage: systemImage).font(.title3.weight(.semibold)) }
         }
         .buttonStyle(.plain)
         .clickable()
-        .hoverHelp("Open \(title)")
+        .tooltip("Show all")
     }
 }
 

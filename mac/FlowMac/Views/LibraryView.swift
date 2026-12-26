@@ -236,13 +236,9 @@ struct LibraryView: View {
     private func titled<Content: View>(_ section: LibrarySection, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             link(section) {
-                HStack {
-                    Label(section.title, systemImage: section.symbol).font(.headline)
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                }
-                .contentShape(Rectangle())
+                ShelfHeading { Label(section.title, systemImage: section.symbol).font(.title3.weight(.semibold)) }
             }
+            .tooltip("Show all")
             content()
         }
     }
