@@ -1,0 +1,280 @@
+import AppKit
+import AVFoundation
+import SwiftUI
+import os
+
+/// The video's full screen, in a window of its own. The window it came from is never resized,
+/// taken full screen or re-themed, so there's nothing there to lay out during the move or to put
+/// back after it.
+///
+/// Only a bare picture of the player moves: the controls are added once it has arrived and are
+/// taken away before it leaves. From a normal window the screen's window goes into its own Space,
+/// as other players do, with our animation in place of macOS's. From a window that's already full
+/// screen it lies over that window in the same Space, so macOS has no transition to draw.
+@MainActor
+final class PlayerScreen: NSObject, NSWindowDelegate {
+    /// The full screen page with the app's environment, set by the app at launch.
+    static var content: (() -> AnyView)?
+
+    /// `log show --predicate 'category == "fullscreen"' --last 1h` after a failure.
+    private static let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen")
+    private static let duration: TimeInterval = 0.4
+
+    private var screenWindow: NSWindow?
+    private weak var source: NSWindow?
+    private var picture: PlayerLayerView?
+    private var controls: NSView?
+    private let chrome = FullScreenChrome()
+    private var onClosed: (() -> Void)?
+    private var ownSpace = false
+    private var isArriving = false
+    private var isLeaving = false
+    private var closeAsked = false
+
+    nonisolated override init() { super.init() }
+
+    /// False if it can't open: the last one is still on its way out.
+    func open(from source: NSWindow, onClosed: @escaping () -> Void) -> Bool {
+        guard screenWindow == nil, let screen = source.screen else { return false }
+        let surface = Self.surface(in: source)
+        let start = surface.map(Self.screenRect) ?? Self.middle(of: source)
+        self.source = source
+        self.onClosed = onClosed
+        ownSpace = !source.styleMask.contains(.fullScreen)
+        isArriving = true
+        isLeaving = false
+        closeAsked = false
+
+        let window = FreeWindow(contentRect: start,
+                                styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+                                backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.tabbingMode = .disallowed
+        window.animationBehavior = .none
+        window.backgroundColor = .black
+        // Dark for as long as it exists, so nothing has to be switched back.
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.collectionBehavior = ownSpace ? [.fullScreenPrimary] : [.fullScreenAuxiliary]
+        window.delegate = self
+
+        let content = NSView(frame: CGRect(origin: .zero, size: start.size))
+        let picture = PlayerLayerView(frame: content.bounds)
+        picture.autoresizingMask = [.width, .height]
+        picture.playerLayer.player = surface?.playerLayer.player
+        content.addSubview(picture)
+        window.contentView = content
+        window.setFrame(start, display: true)
+        screenWindow = window
+        self.picture = picture
+
+        // Invisible until it has a frame to show, or it would flash black.
+        window.alphaValue = 0
+        if ownSpace {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            source.addChildWindow(window, ordered: .above)
+            window.makeKey()
+        }
+        Self.log.notice("player screen opening, own space \(self.ownSpace), picture \(surface != nil)")
+
+        Task { @MainActor in
+            if surface != nil { await Self.wait(seconds: 0.4) { picture.playerLayer.isReadyForDisplay } }
+            guard self.screenWindow === window else { return }
+            window.alphaValue = 1
+            if ownSpace {
+                window.toggleFullScreen(nil)
+            } else {
+                move(window, to: Self.fullFrame(on: screen), duration: Self.motion) { [weak self] in
+                    self?.arrived()
+                }
+            }
+        }
+        return true
+    }
+
+    func close() {
+        guard let window = screenWindow else { return }
+        guard !isArriving else { return closeAsked = true }
+        guard !isLeaving else { return }
+        leave()
+        if ownSpace, window.styleMask.contains(.fullScreen) {
+            window.toggleFullScreen(nil)
+        } else {
+            move(window, to: target, duration: Self.motion) { [weak self] in self?.finish() }
+        }
+    }
+
+    /// With the player's controls.
+    func showToolbarItems(_ shown: Bool) {
+        chrome.showToolbarItems(shown)
+    }
+
+    // MARK: Arriving and leaving
+
+    /// The picture is in place: the controls go on top of it.
+    private func arrived() {
+        guard let window = screenWindow, let content = window.contentView else { return }
+        isArriving = false
+        if closeAsked { return close() }
+        guard let root = Self.content?() else { return Self.log.error("player screen has no content") }
+        let host = NSHostingView(rootView: root)
+        host.sizingOptions = []
+        host.sceneBridgingOptions = [.toolbars]
+        host.frame = content.bounds
+        host.autoresizingMask = [.width, .height]
+        // Its own picture takes a moment; ours shows until then.
+        host.alphaValue = 0
+        content.addSubview(host)
+        controls = host
+        chrome.set(true, askedBy: "player screen", window: window)
+        Task { @MainActor in
+            await Self.wait(seconds: 1) { Self.surface(under: host)?.playerLayer.isReadyForDisplay == true }
+            host.alphaValue = 1
+        }
+    }
+
+    /// Down to the bare picture again.
+    private func leave() {
+        isLeaving = true
+        chrome.set(false, askedBy: "player screen", window: screenWindow)
+        // Joined to the player afresh, as the controls' picture was the newer one.
+        if let layer = picture?.playerLayer, let player = layer.player {
+            layer.player = nil
+            layer.player = player
+        }
+        controls?.removeFromSuperview()
+        controls = nil
+    }
+
+    private func finish() {
+        guard let window = screenWindow else { return }
+        screenWindow = nil
+        picture?.playerLayer.player = nil
+        picture = nil
+        controls = nil
+        window.delegate = nil
+        source?.removeChildWindow(window)
+        window.orderOut(nil)
+        source?.makeKeyAndOrderFront(nil)
+        closed()
+        Self.log.notice("player screen closed")
+    }
+
+    private func closed() {
+        let report = onClosed
+        onClosed = nil
+        report?()
+    }
+
+    /// The video's place on the page it came from.
+    private var target: CGRect {
+        guard let source else { return .zero }
+        return Self.surface(in: source).map(Self.screenRect) ?? Self.middle(of: source)
+    }
+
+    private static var motion: TimeInterval {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : duration
+    }
+
+    private func move(_ window: NSWindow, to frame: CGRect, duration: TimeInterval, then: @escaping () -> Void) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            window.animator().setFrame(frame, display: true)
+        } completionHandler: {
+            MainActor.assumeIsolated { then() }
+        }
+    }
+
+    // MARK: NSWindowDelegate
+
+    func customWindowsToEnterFullScreen(for window: NSWindow) -> [NSWindow]? { [window] }
+
+    func window(_ window: NSWindow, startCustomAnimationToEnterFullScreenWithDuration duration: TimeInterval) {
+        guard let screen = window.screen ?? source?.screen else { return }
+        move(window, to: Self.fullFrame(on: screen), duration: Self.motion == 0 ? 0 : duration) {}
+    }
+
+    func windowDidEnterFullScreen(_ notification: Notification) { arrived() }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        Self.log.error("player screen never went full screen")
+        finish()
+    }
+
+    func customWindowsToExitFullScreen(for window: NSWindow) -> [NSWindow]? { [window] }
+
+    func window(_ window: NSWindow, startCustomAnimationToExitFullScreenWithDuration duration: TimeInterval) {
+        window.styleMask.remove(.fullScreen)
+        move(window, to: target, duration: Self.motion == 0 ? 0 : duration) {}
+    }
+
+    /// Also reached by the green button and ⌃⌘F, which don't come through `close`.
+    func windowWillExitFullScreen(_ notification: Notification) {
+        guard !isLeaving else { return }
+        leave()
+        closed()
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) { finish() }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        closed()
+        close()
+        return false
+    }
+
+    // MARK: Where things are
+
+    /// A full screen window's place. A screen with a notch keeps the top strip out of it.
+    private static func fullFrame(on screen: NSScreen) -> CGRect {
+        var frame = screen.frame
+        frame.size.height -= screen.safeAreaInsets.top
+        return frame
+    }
+
+    private static func middle(of window: NSWindow) -> CGRect {
+        window.frame.insetBy(dx: window.frame.width / 4, dy: window.frame.height / 4)
+    }
+
+    private static func surface(in window: NSWindow) -> PlayerLayerView? {
+        window.contentView.flatMap(surface(under:))
+    }
+
+    /// The biggest picture of the player showing under a view.
+    private static func surface(under view: NSView) -> PlayerLayerView? {
+        func all(in view: NSView) -> [PlayerLayerView] {
+            if view.isHidden { return [] }
+            if let surface = view as? PlayerLayerView { return [surface] }
+            return view.subviews.flatMap(all)
+        }
+        func area(_ view: NSView) -> CGFloat { view.visibleRect.width * view.visibleRect.height }
+        return all(in: view)
+            .filter { $0.playerLayer.player != nil && area($0) > 0 }
+            .max { area($0) < area($1) }
+    }
+
+    /// Where the picture itself is on the screen, black bars left out.
+    private static func screenRect(of surface: PlayerLayerView) -> CGRect {
+        let layer = surface.playerLayer
+        let video = layer.videoGravity == .resizeAspect && !layer.videoRect.isEmpty
+        let rect = video ? layer.videoRect : surface.bounds
+        guard let window = surface.window else { return .zero }
+        return window.convertToScreen(surface.convert(rect, to: nil))
+    }
+
+    /// Looks again every few hundredths of a second, giving up after `seconds`.
+    private static func wait(seconds: TimeInterval, until done: () -> Bool) async {
+        let deadline = Date(timeIntervalSinceNow: seconds)
+        while !done(), Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    /// AppKit keeps a titled window under the menu bar, which this one has to cover.
+    private final class FreeWindow: NSWindow {
+        override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+    }
+}

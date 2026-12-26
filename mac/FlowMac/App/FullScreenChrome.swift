@@ -1,13 +1,10 @@
 import AppKit
 import os
 
-/// While the video is full screen, its window's toolbar holds only the exit button and the
-/// video's title (see VideoLayer), which come and go with the player's controls. A real toolbar
-/// makes way for the window's buttons as it does on every other page. That window is dark
-/// meanwhile; the app's other windows keep the theme.
+/// The full screen window's toolbar holds only the exit button and the video's title (see
+/// PlayerScreenView), which come and go with the player's controls. A real toolbar makes way for
+/// the window's buttons as it does on every other page.
 ///
-/// `AppState.isVideoFullscreen` alone decides. It was a view's job before, and a page rebuilt
-/// while full screen could put the toolbar and the light appearance back on top of the video.
 @MainActor
 final class FullScreenChrome {
     /// `log show --predicate 'category == "fullscreen"' --last 1h` after a failure.
@@ -68,12 +65,6 @@ final class FullScreenChrome {
     /// Changes only what has drifted: this runs often.
     private func hold() {
         guard let window else { return }
-        // Dark on the window itself, menus and pop-ups included. It has no appearance of its own
-        // otherwise (the theme is the app's), so going back is always to none. Not SwiftUI's
-        // preferredColorScheme, which stayed dark after its preference was gone.
-        if window.appearance?.name != .darkAqua {
-            window.appearance = NSAppearance(named: .darkAqua)
-        }
         // The window's own title would show beside the one with the channel's name.
         if window.titleVisibility != .hidden {
             Self.log.notice("hiding the window title")
@@ -102,7 +93,6 @@ final class FullScreenChrome {
         guard let window else { return }
         self.window = nil
         showHidden()
-        window.appearance = nil
         window.titleVisibility = titleBefore
     }
 }

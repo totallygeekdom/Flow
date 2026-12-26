@@ -26,125 +26,42 @@ final class AppState {
     var isTheaterMode = false
     /// The video alone on the whole screen, Android's full screen. The window's green button is
     /// not this: it makes the app full screen and leaves the page as it is.
-    private(set) var isVideoFullscreen = false {
-        didSet {
-            let (on, by) = (isVideoFullscreen, fullScreenAskedBy)
-            MainActor.assumeIsolated { fullScreenChrome.set(on, askedBy: by, window: videoWindow) }
-        }
-    }
-    @ObservationIgnored private let fullScreenChrome = FullScreenChrome()
-    @ObservationIgnored private let videoZoom = VideoZoom()
+    private(set) var isVideoFullscreen = false
+    @ObservationIgnored private let playerScreen = PlayerScreen()
     /// The player's controls are up, so the full screen toolbar's items are too.
     @ObservationIgnored var fullScreenControlsShown = true {
         didSet {
             let shown = fullScreenControlsShown
             guard shown != oldValue else { return }
-            MainActor.assumeIsolated { fullScreenChrome.showToolbarItems(shown) }
+            MainActor.assumeIsolated { playerScreen.showToolbarItems(shown) }
         }
     }
     /// The pointer is on the full screen exit button or title, which keeps them up.
     @ObservationIgnored var pointerOnFullScreenTitle = false
-    /// Whether going full screen for the video also took the window there, to be undone after.
-    @ObservationIgnored private var tookWindowFullscreen = false
     /// The window the video page is in: a pop-up or the listening window may have the keyboard.
     @ObservationIgnored weak var videoWindow: NSWindow?
-    /// Watches for a window that was asked to go full screen and hasn't begun to.
-    @ObservationIgnored private var enteringFullScreen: NSObjectProtocol?
-    @ObservationIgnored private var fullScreenAttempt = 0
-    /// Where the latest change to full screen came from, for the log.
-    @ObservationIgnored private var fullScreenAskedBy = ""
 
     /// Every way in and out of the video's full screen comes through here.
-    /// `animated` is for the player's own button, key and click: the video then grows into
-    /// place. Leaving because the page is going away is not animated.
-    func setVideoFullscreen(_ on: Bool, animated: Bool = false, file: String = #fileID, line: Int = #line) {
-        MainActor.assumeIsolated {
-            let askedBy = "\(file):\(line)"
-            guard animated else {
-                videoZoom.cancel()
-                return changeVideoFullscreen(on, askedBy: askedBy)
-            }
-            // A second press while the video is on its way waits for it to arrive.
-            guard !videoZoom.isRunning, on != isVideoFullscreen else { return }
-            let window = videoWindow ?? FullScreenChrome.appWindow()
-            let windowIsFull = window?.styleMask.contains(.fullScreen) == true
-            let windowMoves: Notification.Name? = on
-                ? (windowIsFull ? nil : NSWindow.didEnterFullScreenNotification)
-                : (windowIsFull && tookWindowFullscreen ? NSWindow.didExitFullScreenNotification : nil)
-            videoZoom.run(entering: on, in: window, windowMoves: windowMoves) { [weak self] in
-                self?.changeVideoFullscreen(on, askedBy: askedBy)
-            }
-        }
+    func setVideoFullscreen(_ on: Bool, file: String = #fileID, line: Int = #line) {
+        MainActor.assumeIsolated { changeVideoFullscreen(on, askedBy: "\(file):\(line)") }
     }
 
-    /// The layout changes only once the window is full screen or on its way there: macOS can
-    /// ignore the request without a word, as when the window is on a Space that isn't showing.
+    /// The video's full screen is a window of its own (`PlayerScreen`).
     @MainActor
     private func changeVideoFullscreen(_ on: Bool, askedBy: String) {
-        // A newer request replaces one still waiting.
-        stopWaitingForFullScreen()
-        fullScreenAttempt += 1
         guard on != isVideoFullscreen else { return }
-        fullScreenAskedBy = askedBy
-        let window = videoWindow ?? FullScreenChrome.appWindow()
-        let windowIsFull = window?.styleMask.contains(.fullScreen) == true
+        let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen")
+        log.notice("full screen \(on), asked by \(askedBy, privacy: .public)")
         guard on else {
             isVideoFullscreen = false
-            if tookWindowFullscreen, windowIsFull { window?.toggleFullScreen(nil) }
-            tookWindowFullscreen = false
+            playerScreen.close()
             return
         }
-        guard let window else { return logFullScreen("no window to take full screen, asked by \(askedBy)") }
-        if windowIsFull {
-            tookWindowFullscreen = false
-            isVideoFullscreen = true
-            return
+        guard let window = videoWindow ?? FullScreenChrome.appWindow() else {
+            return log.error("no window to take full screen from")
         }
-        let attempt = fullScreenAttempt
-        enteringFullScreen = NotificationCenter.default.addObserver(
-            forName: NSWindow.willEnterFullScreenNotification, object: window, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, attempt == self.fullScreenAttempt else { return }
-                self.stopWaitingForFullScreen()
-                self.tookWindowFullscreen = true
-                self.isVideoFullscreen = true
-            }
-        }
-        logFullScreen("asking window #\(window.windowNumber) to go full screen, asked by \(askedBy)")
         NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
-        window.toggleFullScreen(nil)
-        Task { @MainActor in
-            // The style says full screen from the start of the animation, not its end.
-            try? await Task.sleep(for: .seconds(3))
-            guard attempt == fullScreenAttempt, !window.styleMask.contains(.fullScreen) else { return }
-            logFullScreen("window #\(window.windowNumber) never went full screen")
-            stopWaitingForFullScreen()
-            fullScreenAskedBy = "the window not going full screen"
-            tookWindowFullscreen = false
-            isVideoFullscreen = false
-        }
-    }
-
-    private func stopWaitingForFullScreen() {
-        if let enteringFullScreen { NotificationCenter.default.removeObserver(enteringFullScreen) }
-        enteringFullScreen = nil
-    }
-
-    private func logFullScreen(_ text: String) {
-        Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen").notice("\(text, privacy: .public)")
-    }
-
-    /// The window left full screen by its own means (green button, menu), so the video does too.
-    func windowLeftFullscreen() {
-        // Our own way out also ends here, with the video still on its way back to the page.
-        if isVideoFullscreen { MainActor.assumeIsolated { videoZoom.cancel() } }
-        stopWaitingForFullScreen()
-        fullScreenAttempt += 1
-        fullScreenAskedBy = "window leaving full screen"
-        tookWindowFullscreen = false
-        isVideoFullscreen = false
+        isVideoFullscreen = playerScreen.open(from: window) { [weak self] in self?.isVideoFullscreen = false }
     }
 
     var canGoBack: Bool { openedVideo != nil || !path.isEmpty }

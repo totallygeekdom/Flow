@@ -10,7 +10,6 @@ extension EnvironmentValues {
 /// where it was, and can be seen while you swipe the video away.
 struct VideoLayer: View {
     @Environment(AppState.self) private var appState
-    @Environment(PlayerController.self) private var controller
 
     var body: some View {
         ZStack {
@@ -32,21 +31,7 @@ struct VideoLayer: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { appState.pageWidth = $0 }
                     .allowsHitTesting(!appState.isFinishingBack)
                     .toolbar {
-                        if appState.isVideoFullscreen {
-                            ToolbarItem(placement: .navigation) {
-                                IconButton("Exit Full Screen", systemImage: "arrow.down.right.and.arrow.up.left",
-                                           shortcut: "Esc") {
-                                    appState.setVideoFullscreen(false, animated: true)
-                                }
-                                .onHover { appState.pointerOnFullScreenTitle = $0 }
-                            }
-                            ToolbarItem(placement: .navigation) {
-                                FullScreenTitle(title: appState.videoTitle,
-                                                channel: controller.info?.video.channelName ?? "",
-                                                hovered: { appState.pointerOnFullScreenTitle = $0 })
-                            }
-                            .sharedBackgroundVisibility(.hidden)
-                        } else if !appState.isLeavingVideo {
+                        if !appState.isLeavingVideo {
                             ToolbarItem(placement: .navigation) {
                                 IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
                                     appState.completeBack()
@@ -63,7 +48,7 @@ struct VideoLayer: View {
 
 /// The title and channel beside the full screen exit button. Two lines of our own, as the
 /// window's title has no room for the channel.
-private struct FullScreenTitle: View {
+struct FullScreenTitle: View {
     let title: String
     let channel: String
     let hovered: (Bool) -> Void
