@@ -161,6 +161,7 @@ struct CaptionLayer: View {
 
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
+    @Environment(\.isPlayerScreen) private var isPlayerScreen
     private let style = CaptionStyle()
 
     var body: some View {
@@ -169,7 +170,7 @@ struct CaptionLayer: View {
                 let picture = pictureRect(in: geometry.size)
                 // Android sizes captions for a phone; grow them with a bigger picture.
                 let scale = max(1, picture.width / 850)
-                let isFullscreen = appState.isTheaterMode || appState.isVideoFullscreen
+                let isFullscreen = appState.isTheaterMode || isPlayerScreen
                 let padding = isFullscreen ? style.fullscreenPadding : style.bottomPadding
                 let atTop = padding == CaptionStyle.top
                 // Above the controls while they show, and never out of the picture's top.

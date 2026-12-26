@@ -37,8 +37,6 @@ struct ContentView: View {
                     })
             }
             .safeAreaInset(edge: .top, spacing: 0) { SidebarSearchField() }
-            // The full screen video's toolbar has only its own items.
-            .toolbar(removing: appState.isVideoFullscreen ? .sidebarToggle : nil)
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
             // Each section gets its own navigation stack, so clicking a video
@@ -101,12 +99,6 @@ struct ContentView: View {
         .modifier(SharedPopups(tab: appState))
         // Two-finger swipe right and the mouse back button go back a page.
         .backGesture(appState)
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
-            // This window, or another tab of it.
-            guard let window = appState.videoWindow, let left = note.object as? NSWindow,
-                  left === window || window.tabbedWindows?.contains(left) == true else { return }
-            appState.windowLeftFullscreen()
-        }
     }
 
     private var isFront: Bool { AppTabs.shared.front === appState }
@@ -114,11 +106,10 @@ struct ContentView: View {
     private var columnVisibility: Binding<NavigationSplitViewVisibility> {
         Binding(
             // Theater mode hides the sidebar on top of whatever you chose; leaving it restores your choice.
-            get: { appState.isTheaterMode || appState.isVideoFullscreen ? .detailOnly : sidebarVisibility },
+            get: { appState.isTheaterMode ? .detailOnly : sidebarVisibility },
             set: { newValue in
-                if appState.isTheaterMode || appState.isVideoFullscreen {
+                if appState.isTheaterMode {
                     if newValue != .detailOnly {
-                        appState.setVideoFullscreen(false)
                         appState.isTheaterMode = false
                         sidebarVisibility = newValue
                     }

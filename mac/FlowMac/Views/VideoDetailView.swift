@@ -12,6 +12,8 @@ struct VideoDetailView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
+    /// In the full screen window this is the video and its panels; the page stays where it was.
+    @Environment(\.isPlayerScreen) private var isPlayerScreen
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
     @AppStorage("showRelatedVideos") private var showRelated = true
@@ -87,21 +89,56 @@ struct VideoDetailView: View {
     }
 
     // In two parts: in one chain the compiler gave up on its type.
-    var body: some View { suggestingShorts(mainBody) }
+    var body: some View {
+        if isPlayerScreen {
+            screenBody
+        } else {
+            suggestingShorts(mainBody)
+        }
+    }
+
+    /// What the full screen window needs of the page. Playing, downloads and what follows the
+    /// video being closed stay with the page, which is still there.
+    private var screenBody: some View {
+        GeometryReader { geometry in
+            // The whole window's, which doesn't change as the toolbar comes and goes.
+            fullScreen(height: geometry.size.height + geometry.safeAreaInsets.top
+                + geometry.safeAreaInsets.bottom)
+        }
+        .task(id: "\(video.id) \(playerController.errorMessage ?? "")") {
+            premiere = nil
+            guard playerController.errorMessage != nil, playerController.requestedID == video.id else { return }
+            premiere = await SharedUpcoming.premiere(videoId: video.id)
+        }
+        .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
+                               closePanel: { closeFullScreenPanel() }))
+        .onChange(of: displayTitle, initial: true) { appState.videoTitle = displayTitle }
+        .onChange(of: chatSource?.token, initial: true) { startChat() }
+        .onChange(of: openedPanel == .liveChat) { _, open in chat.setVisible(open) }
+        .onChange(of: playerController.isPlaying) {
+            chat.report(isPlaying: playerController.isPlaying, position: playerController.currentTime)
+        }
+        .background(ChatClock(chat: chat))
+        .onChange(of: video.id) { panel = nil }
+        .task(id: commentsEnabled ? commentsToken : nil) {
+            await comments.start(commentsEnabled ? commentsToken : nil)
+        }
+        .task(id: "\(video.id) \(originalTitles)") {
+            guard originalTitles, !LocalMedia.isLocal(video.id) else { return }
+            originalTitle = (video.id, await Language.originalTitle(videoId: video.id))
+        }
+        .task(id: "\(video.id) \(dearrowEnabled)") {
+            guard dearrowEnabled, !LocalMedia.isLocal(video.id) else { return }
+            deArrowTitle = (video.id, await SharedExtras.deArrowTitle(videoId: video.id))
+        }
+        .onDisappear { chat.stop() }
+    }
 
     private var mainBody: some View {
         GeometryReader { geometry in
             let _ = lastSize.value = geometry.size
-            Group {
-                if appState.isVideoFullscreen {
-                    // The whole window's, which doesn't change as the toolbar comes and goes.
-                    fullScreen(height: geometry.size.height + geometry.safeAreaInsets.top
-                        + geometry.safeAreaInsets.bottom)
-                } else {
-                    page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
-                }
-            }
-            .onChange(of: (heldWide ?? (geometry.size.width >= 840)) && !appState.isVideoFullscreen, initial: true) { _, room in
+            page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
+            .onChange(of: heldWide ?? (geometry.size.width >= 840), initial: true) { _, room in
                 hasRoomBeside = room
                 hostDownloads()
             }
@@ -137,12 +174,9 @@ struct VideoDetailView: View {
         }
         .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
                                closePanel: { closeFullScreenPanel() }))
-        // Back on the page, comments and the description are under the video again.
-        .onChange(of: appState.isVideoFullscreen) { _, full in
-            if !full, panel == .comments || panel == .description || panel == .queue { panel = nil }
-        }
         .pageSelection()
         .onChange(of: displayTitle, initial: true) { appState.videoTitle = displayTitle }
+        .background(VideoWindowReader { [appState] in appState.videoWindow = $0 })
         // `.task(id:)` runs when the view appears and again if the id changes.
         .onChange(of: chatSource?.token, initial: true) { startChat() }
         .onChange(of: openedPanel == .liveChat) { _, open in chat.setVisible(open) }
@@ -432,12 +466,14 @@ struct VideoDetailView: View {
             if ambientMode, !glowBehind {
                 AmbientPicture().clipped()
             }
-            PlayerSurface(playerController: playerController, clearBackground: ambientMode,
+            // Picture in Picture stays with the page's picture, which outlives the full screen one.
+            PlayerSurface(playerController: playerController, ownsPictureInPicture: !isPlayerScreen,
+                          clearBackground: ambientMode,
                           gravity: [.resizeAspect, .resize, .resizeAspectFill][resizeMode])
             EndPicture()
                 .modifier(AsideWhileMoving(part: .picture))
             PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments,
-                          fills: appState.isTheaterMode || appState.isVideoFullscreen, resizeMode: $resizeMode)
+                          fills: appState.isTheaterMode || isPlayerScreen, resizeMode: $resizeMode)
                 .modifier(AsideWhileMoving(part: .controls))
             if playerController.showsStats {
                 PlayerStatsView()
@@ -549,7 +585,7 @@ struct VideoDetailView: View {
 
     /// Escape closes an open full screen panel before it leaves full screen.
     private func closeFullScreenPanel() -> Bool {
-        guard appState.isVideoFullscreen, openedPanel != nil else { return false }
+        guard isPlayerScreen, openedPanel != nil else { return false }
         panel = nil
         return true
     }

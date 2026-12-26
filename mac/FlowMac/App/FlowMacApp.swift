@@ -48,6 +48,17 @@ struct FlowMacApp: App {
             // The lock covers the panel; the title bar controls are only switched off.
             return inTitlebar ? AnyView(view) : AnyView(view.appLockable())
         }
+        // The video's full screen window.
+        PlayerScreen.content = {
+            AnyView(PlayerScreenView()
+                .environment(appState)
+                .environment(player)
+                .environment(library)
+                .environment(downloads)
+                .environment(notifications)
+                .themed()
+                .appLockable())
+        }
         // Set as early as possible, so a link that launched the app isn't lost.
         DispatchQueue.main.async { NSApp.servicesProvider = LinkOpener.shared }
     }

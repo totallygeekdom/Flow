@@ -38,6 +38,7 @@ struct PlayerOverlay: View {
     @State private var showsChapters = false
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
+    @Environment(\.isPlayerScreen) private var isPlayerScreen
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The app's theme: the overlay's body turns dark below this.
     @Environment(\.colorScheme) private var appTheme
@@ -73,7 +74,7 @@ struct PlayerOverlay: View {
                     .allowsHitTesting(false)
                     .transition(.opacity)
                 Group {
-                    if appState.isVideoFullscreen {
+                    if isPlayerScreen {
                         fullScreenControls(volume: $controller.volume)
                     } else {
                         controls(volume: $controller.volume)
@@ -106,10 +107,11 @@ struct PlayerOverlay: View {
         }
         .onAppear { showControls() }
         // The full screen toolbar's items come and go with the controls.
-        .onChange(of: !appState.isVideoFullscreen || isVisible, initial: true) { _, shown in
-            appState.fullScreenControlsShown = shown
+        .onChange(of: !isPlayerScreen || isVisible, initial: true) { _, shown in
+            // Only the full screen window's controls speak for its toolbar.
+            if isPlayerScreen { appState.fullScreenControlsShown = shown }
         }
-        .onDisappear { appState.fullScreenControlsShown = true }
+        .onDisappear { if isPlayerScreen { appState.fullScreenControlsShown = true } }
         // "Zoom to fill screen" starts full screen zoomed; leaving it goes back to fit.
         .onChange(of: fills, initial: true) { resizeMode = fills && zoomToFill ? 2 : 0 }
         .animation(.easeInOut(duration: 0.25), value: isVisible)
@@ -276,7 +278,7 @@ struct PlayerOverlay: View {
                     if controller.player.currentItem?.asset is AVComposition {
                         controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
                     }
-                }, dark: appState.isVideoFullscreen)
+                }, dark: isPlayerScreen)
                 .frame(width: 32, height: 32)
                 .tooltip("AirPlay (sound only for most videos)")
             }
@@ -343,7 +345,7 @@ struct PlayerOverlay: View {
         // Full screen may have a panel beside the player, where a band across the player would
         // stop in a hard edge. The bar has its own glass, so only the title is shaded, fading out
         // well before the player ends.
-        if appState.isVideoFullscreen {
+        if isPlayerScreen {
             EllipticalGradient(colors: [.black.opacity(0.45), .clear], center: .topLeading,
                                startRadiusFraction: 0, endRadiusFraction: 1)
                 .frame(width: 800, height: 200)
@@ -387,7 +389,7 @@ struct PlayerOverlay: View {
                     if controller.player.currentItem?.asset is AVComposition {
                         controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
                     }
-                }, dark: appState.isVideoFullscreen)
+                }, dark: isPlayerScreen)
                 .frame(width: 32, height: 32)
                 .tooltip("AirPlay (sound only for most videos)")
             }
@@ -398,7 +400,7 @@ struct PlayerOverlay: View {
             IconButton(appState.isVideoFullscreen ? "Exit Full Screen" : "Full Screen",
                        systemImage: appState.isVideoFullscreen ? "arrow.down.right.and.arrow.up.left"
                            : "arrow.up.left.and.arrow.down.right") {
-                appState.setVideoFullscreen(!appState.isVideoFullscreen, animated: true)
+                appState.setVideoFullscreen(!appState.isVideoFullscreen)
             }
         }
         .font(.system(size: 13, weight: .medium))
@@ -594,7 +596,7 @@ struct PlayerOverlay: View {
             }
         }
         .padding(.trailing, 16)
-        .padding(.bottom, appState.isVideoFullscreen ? 170 : 96)
+        .padding(.bottom, isPlayerScreen ? 170 : 96)
         .foregroundStyle(.white)
     }
 
@@ -673,7 +675,7 @@ struct PlayerOverlay: View {
     }
 
     private var popup: PlayerPopup {
-        PlayerPopup(fullScreen: appState.isVideoFullscreen, theme: appTheme)
+        PlayerPopup(fullScreen: isPlayerScreen, theme: appTheme)
     }
 
     private var settingsPopover: some View {
@@ -848,7 +850,7 @@ struct PlayerOverlay: View {
         .foregroundStyle(.white.opacity(0.85))
         // Room above the track, so the bar grows upwards and the track stays under the pointer.
         .padding(.top, showsGraph ? Self.graphRoom : 0)
-        .modifier(SeekRowSurface(bare: appState.isVideoFullscreen))
+        .modifier(SeekRowSurface(bare: isPlayerScreen))
     }
 
     private func circleButton(_ symbol: String, label: String, shortcut: String? = nil, size: CGFloat,
