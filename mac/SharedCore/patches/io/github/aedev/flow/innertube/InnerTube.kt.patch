@@ -1,0 +1,65 @@
+# The HTTP engine comes from the platform (Darwin on the Mac) instead of OkHttp, and the
+# Android-only settings and connectivity checks get Mac stand-ins.
+<<<<<<< FIND
+import android.net.ConnectivityManager
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.FlowApplication
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.data.local.PlayerPreferences
+=======
+import io.github.aedev.flow.shared.SharedSettings
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.network.FlowRequestLog
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.network.SharedConnectionPool
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.ktor.client.engine.okhttp.*
+=======
+import io.github.aedev.flow.shared.platformHttpEngine
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.ConnectionPool
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+=======
+>>>>>>>
+<<<<<<< FIND
+import java.util.*
+=======
+import io.github.aedev.flow.shared.compat.Locale
+>>>>>>>
+<<<<<<< FIND
+HttpClient(OkHttp) {
+=======
+HttpClient(platformHttpEngine()) {
+>>>>>>>
+<<<<<<< FIND
+FlowApplication.appContext.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
+=======
+true
+>>>>>>>
+<<<<<<< FIND
+$videoId".toByteArray()
+=======
+$videoId".encodeToByteArray()
+>>>>>>>
+<<<<<<< FIND
+PlayerPreferences(FlowApplication.appContext).rytdEnabled.first()
+=======
+SharedSettings.returnYouTubeDislikeEnabled
+>>>>>>>
+# OkHttp tuning and the proxy; the Mac uses the system's networking defaults.
+<<<<<<< CUT FROM
+            // PERFORMANCE OPTIMIZED: Enhanced network configuration
+======= UP TO
+            install(HttpTimeout) {
+>>>>>>>

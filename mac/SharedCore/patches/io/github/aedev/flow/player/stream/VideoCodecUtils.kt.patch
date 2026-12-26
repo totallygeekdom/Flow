@@ -1,0 +1,35 @@
+The Mac has no NewPipe streams or android.net.Uri: only the InnerTube-format helpers are kept.
+<<<<<<< FIND
+import android.net.Uri
+import io.github.aedev.flow.player.stream.model.VideoStream
+
+=======
+
+>>>>>>>
+<<<<<<< CUT FROM
+    fun codecKeyFromStream(
+======= UP TO
+    fun codecLabelFromKey(
+>>>>>>>
+<<<<<<< CUT FROM
+    fun qualityHeightFromStream(
+======= UP TO
+    fun frameRateFromLabel(
+>>>>>>>
+<<<<<<< FIND
+    fun playbackCodecRank(stream: VideoStream): Int = playbackCodecRank(codecKeyFromStream(stream))
+
+=======
+
+>>>>>>>
+<<<<<<< CUT FROM
+    fun codecRankWithPreference(
+        stream: VideoStream,
+======= UP TO
+    private val DEFAULT_VIDEO_MIME_TYPES
+>>>>>>>
+<<<<<<< CUT FROM
+    private fun itagFromUrl(
+======= UP TO
+    private fun parseQualityHeight(
+>>>>>>>

@@ -1,0 +1,45 @@
+# Plain-Kotlin lowercasing, character classes and clock.
+
+<<<<<<< FIND
+import java.util.Locale
+
+=======
+import io.github.aedev.flow.shared.isSpaceChar
+
+>>>>>>>
+
+<<<<<<< FIND
+now: Long = System.currentTimeMillis(),
+=======
+now: Long = kotlin.time.Clock.System.now().toEpochMilliseconds(),
+>>>>>>>
+
+<<<<<<< FIND
+.lowercase(Locale.ROOT)
+=======
+.lowercase()
+>>>>>>>
+
+<<<<<<< FIND
+            when (Character.getType(this).toByte()) {
+                Character.NON_SPACING_MARK,
+                Character.COMBINING_SPACING_MARK,
+                Character.ENCLOSING_MARK,
+=======
+            when (category) {
+                CharCategory.NON_SPACING_MARK,
+                CharCategory.COMBINING_SPACING_MARK,
+                CharCategory.ENCLOSING_MARK,
+>>>>>>>
+
+<<<<<<< FIND
+Character.digit(text[index], 10)
+=======
+text[index].digitToInt()
+>>>>>>>
+
+<<<<<<< FIND
+Character.isSpaceChar(it)
+=======
+it.isSpaceChar()
+>>>>>>>

@@ -1,0 +1,25 @@
+<<<<<<< FIND
+import io.github.aedev.flow.data.backup.BackupCoordinator
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
+=======
+import io.github.aedev.flow.data.recommendation.FeedExclusions
+>>>>>>>
+<<<<<<< FIND
+        private val neuroEngine: FlowNeuroEngine,
+        private val backupCoordinator: BackupCoordinator,
+=======
+        private val exclusions: suspend () -> FeedExclusions,
+>>>>>>>
+<<<<<<< FIND
+        private val feed = SubscriptionFeedPresenter(viewModelScope, _uiState) { neuroEngine.feedExclusions() }
+=======
+        private val feed = SubscriptionFeedPresenter(viewModelScope, _uiState) { exclusions() }
+>>>>>>>
+<<<<<<< CUT FROM
+        private val _importMessages = EventChannel<String>(EventChannel.BUFFERED)
+======= UP TO
+        fun selectChannel(channelId: String?) {
+>>>>>>>

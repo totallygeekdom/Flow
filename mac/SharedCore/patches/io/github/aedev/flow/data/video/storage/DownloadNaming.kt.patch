@@ -1,0 +1,6 @@
+Character.toChars is Java's; a code point's own characters say the same.
+<<<<<<< FIND
+            val bytes = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8).size
+=======
+            val bytes = text.substring(index, index + chars).encodeToByteArray().size
+>>>>>>>

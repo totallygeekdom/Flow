@@ -1,0 +1,94 @@
+# XcodeGen spec. Run `xcodegen generate` in this folder to create FlowMac.xcodeproj.
+# We keep this text file in git instead of the .xcodeproj, which is hard to read and merge.
+name: FlowMac
+options:
+  bundleIdPrefix: io.github.aedev
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  FlowCore:
+    path: FlowCore
+settings:
+  base:
+    SWIFT_VERSION: "5.10"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  FlowMac:
+    type: application
+    platform: macOS
+    sources:
+      - FlowMac
+      - FlowWidgetsShared
+      # FlowNeuro's word lists, read by the shared core from Contents/Resources/neuro.
+      - path: ../app/src/main/resources/neuro
+        type: folder
+        buildPhase: resources
+      # The licences shown in Settings > About.
+      - path: ../app/src/main/assets/licenses/notices.txt
+        buildPhase: resources
+    # Lets a download folder you chose still be reached after a relaunch.
+    entitlements:
+      path: FlowMac.entitlements
+      properties:
+        com.apple.security.files.bookmarks.app-scope: true
+        # The one folder the widgets can read (FlowWidgetsShared/WidgetSnapshot.swift).
+        com.apple.security.temporary-exception.files.home-relative-path.read-write:
+          - /Library/Application Support/FlowWidgets/
+    dependencies:
+      - target: FlowWidgets
+      - package: FlowCore
+      # Flow's shared Kotlin core; `make shared` builds it.
+      - framework: SharedCore/build/XCFrameworks/release/FlowShared.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.aedev.flow.mac
+        PRODUCT_NAME: Flow
+        # The Dock icon: Android's default launcher icon.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: FlowMac-Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Flow Mac
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER: readwrite
+        # Lets the app read a backup you pick in the Open dialog (Settings > Backup), and save
+        # downloads into a folder you pick (Settings > Downloads).
+        ENABLE_USER_SELECTED_FILES: readwrite
+        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+        ENABLE_INCOMING_NETWORK_CONNECTIONS: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+  # Desktop and Notification Centre widgets.
+  FlowWidgets:
+    type: app-extension
+    platform: macOS
+    sources:
+      - FlowWidgets
+      - FlowWidgetsShared
+    entitlements:
+      path: FlowWidgets.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.temporary-exception.files.home-relative-path.read-only:
+          - /Library/Application Support/FlowWidgets/
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.aedev.flow.mac.widgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: FlowWidgets-Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Flow
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+schemes:
+  FlowMac:
+    build:
+      targets:
+        FlowMac: all
+    run:
+      config: Debug

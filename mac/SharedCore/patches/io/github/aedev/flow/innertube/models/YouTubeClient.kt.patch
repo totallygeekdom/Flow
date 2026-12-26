@@ -1,0 +1,9 @@
+# java.time's ZoneId and Instant become small Mac equivalents with the same calls.
+
+<<<<<<< FIND
+import java.time.Instant
+import java.time.ZoneId
+=======
+import io.github.aedev.flow.shared.time.Instant
+import io.github.aedev.flow.shared.time.ZoneId
+>>>>>>>

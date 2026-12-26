@@ -1,0 +1,5 @@
+# Ktor's timeout isn't an IOException outside the JVM, so this case can't happen on the Mac.
+<<<<<<< FIND
+            is HttpRequestTimeoutException -> false
+=======
+>>>>>>>

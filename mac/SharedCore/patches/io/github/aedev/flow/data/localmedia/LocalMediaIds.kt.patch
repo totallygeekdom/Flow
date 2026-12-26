@@ -1,0 +1,12 @@
+MediaStore is Android's; only the id format matters here.
+<<<<<<< FIND
+import android.content.ContentUris
+import android.net.Uri
+import android.provider.MediaStore
+=======
+>>>>>>>
+<<<<<<< CUT FROM
+    fun videoUri(id: String)
+======= UP TO
+}
+>>>>>>>

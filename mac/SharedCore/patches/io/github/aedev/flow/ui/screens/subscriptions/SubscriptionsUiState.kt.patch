@@ -1,0 +1,5 @@
+<<<<<<< CUT FROM
+/** The counter line for a refresh in [this] stage. */
+======= UP TO
+internal fun List<Video>.withSubscriptionAvatars
+>>>>>>>
