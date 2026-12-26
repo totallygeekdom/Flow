@@ -191,12 +191,6 @@ Task { @MainActor in
         check("the page's button and search field are gone", !states.last!.contains("search"))
         if states.last!.contains("search") {
             explain(window)
-            // Does hiding it now, by hand, stick?
-            for item in window.toolbar?.items ?? [] where item is NSSearchToolbarItem { item.isHidden = true }
-            print("   hidden by hand: \(titleBar(window))")
-            try? await Task.sleep(for: .seconds(1))
-            print("   a second later: \(titleBar(window))")
-            explain(window)
         }
         check("clicks go to the video", clicked(window) == "video")
         check("the page behind stays in the window", behind?.window === window)

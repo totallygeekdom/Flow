@@ -275,7 +275,6 @@ struct VideoDetailView: View {
             }
         }
         .modifier(SeeThroughTitleBar())
-        .clearTitleBarInFullScreen()
     }
 
     /// Under (or, outside theater mode, including) the player. [playerHeight] is nil in theater
