@@ -11,7 +11,7 @@ extension SettingsPage {
             BackupSettingsView.newPipeExport, BackupSettingsView.historyExport, BackupSettingsView.playlistsExport,
             BackupSettingsView.importBackup, BackupSettingsView.frequency, BackupSettingsView.backupType,
             BackupSettingsView.folder, BackupSettingsView.lastRun,
-        ]
+        ] + AppImportKind.allCases.map(\.info)
     ) { BackupSettingsView() }
 }
 
@@ -82,12 +82,26 @@ struct BackupSettingsView: View {
                 Text("On your phone, make a master backup in Flow's settings and copy the file to this Mac. You choose what to import before anything changes.")
                     .foregroundStyle(.secondary)
             }
+            otherApps
             if let undoable = importer.undoable {
                 LabeledContent("Last import", value: undoable.info.date.formatted(date: .abbreviated, time: .shortened))
                 Button("Undo Last Import…", role: .destructive) { confirmingUndo = true }
                     .disabled(importer.isWorking)
             }
             automaticBackups
+        }
+        // Over the page, so it shows wherever you've scrolled to.
+        .safeAreaInset(edge: .bottom) {
+            if let progress = importer.progress {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text(progress)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .glassEffect(.regular, in: .capsule)
+                .padding(.bottom, 8)
+            }
         }
         .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.zip, .json]) { result in
             switch result {
@@ -109,12 +123,52 @@ struct BackupSettingsView: View {
                 Task { await importer.undo(library: library, player: playerController) }
             }
         } message: { undoable in
-            Text("These go back to how they were before it, losing any changes since: \(undoable.info.parts.map(\.title).formatted()).")
+            let parts = undoable.info.parts.map(\.title) + (undoable.searchHistory == nil ? [] : ["Past searches"])
+            Text("These go back to how they were before it, losing any changes since: \(parts.formatted()).")
+        }
+        .alert("Import Data", isPresented: Binding(
+            get: { importer.appSummary != nil }, set: { if !$0 { importer.appSummary = nil } })
+        ) {} message: {
+            Text(importer.appSummary ?? "")
         }
         // While the sheet is open it shows its own errors.
         .alert("Backup", isPresented: errorShown(when: importer.opened == nil)) {} message: {
             Text(importer.errorMessage ?? "")
         }
+    }
+
+    /// Android's Import Data page, grouped by the app you're moving from.
+    private var otherApps: some View {
+        ForEach(AppImportSource.allCases) { source in
+            Section {
+                ForEach(source.kinds) { kind in
+                    LabeledContent {
+                        Button("Choose File…") { choose(kind) }
+                            .disabled(importer.isWorking)
+                    } label: {
+                        SettingLabel(kind.info)
+                    }
+                    .id(kind.info.title)
+                }
+            } header: {
+                Text("Import from \(source.rawValue)")
+            } footer: {
+                if source == .freeTube {
+                    Text("These add to what's on this Mac and replace nothing. Music is left out for now.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func choose(_ kind: AppImportKind) {
+        let panel = NSOpenPanel()
+        panel.message = kind.info.summary ?? ""
+        panel.allowsMultipleSelection = kind.takesSeveralFiles
+        if !kind.fileTypes.isEmpty { panel.allowedContentTypes = kind.fileTypes }
+        panel.prompt = "Import"
+        guard panel.runModal() == .OK else { return }
+        Task { await importer.runImport(kind, urls: panel.urls, library: library) }
     }
 
     private func exportRow(_ info: SettingInfo, _ kind: BackupKind) -> some View {

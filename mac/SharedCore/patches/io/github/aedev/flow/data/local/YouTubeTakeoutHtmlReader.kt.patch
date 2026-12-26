@@ -29,3 +29,8 @@ import io.github.aedev.flow.shared.compat.BufferedReader
             pending.clear()
 
 >>>>>>>
+<<<<<<< FIND
+private val captionPattern = Regex("""mdl-typography--caption">(.*?)</div>""", RegexOption.DOT_MATCHES_ALL)
+=======
+private val captionPattern = Regex("""mdl-typography--caption">([\s\S]*?)</div>""")
+>>>>>>>

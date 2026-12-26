@@ -49,12 +49,15 @@ final class BackupImporter {
 
     var opened: Opened?
     private(set) var report: Report?
-    private(set) var isWorking = false
+    var isWorking = false
+    /// How far an import from another app has got, and what it added.
+    var progress: String?
+    var appSummary: String?
     var errorMessage: String?
     /// The last import, if it can still be undone.
-    private(set) var undoable: ImportSnapshot?
+    var undoable: ImportSnapshot?
 
-    private let snapshots = FileManager.default
+    let snapshots = FileManager.default
         .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Flow/Before Imports", isDirectory: true)
 
@@ -166,6 +169,7 @@ final class BackupImporter {
                     try await Recap.clearBackup()
                 }
             }
+            if let searches = snapshot.searchHistory { UserDefaults.standard.set(searches, forKey: "searchHistory") }
             var data = library.data
             data.restore(snapshot.info.parts, from: old)
             try library.replaceLibrary(with: data)

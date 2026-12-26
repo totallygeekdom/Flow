@@ -121,6 +121,10 @@ struct UserPlaylistView: View {
             .onAppear {
                 order = PlaylistOrder.stored(for: playlist.id)
                 if list == .watchLater { library.sweepWatchLater() }
+                library.fillInDetails(of: playlist.videos, likes: list == .liked)
+            }
+            .onChange(of: playlist.videos.count) {
+                library.fillInDetails(of: playlist.videos, likes: list == .liked)
             }
             .onChange(of: order) { order.store(for: playlist.id) }
             .sheet(isPresented: $editing) { PlaylistEditSheet(playlist: playlist) }

@@ -32,6 +32,9 @@ import io.github.aedev.flow.utils.ThumbnailUrlResolver
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -77,7 +80,7 @@ data class SharedImportVideo(val id: String, val title: String, val thumbnailUrl
 data class SharedImportPlaylist(
     val id: String,
     val name: String,
-    val description: String,
+    val about: String,
     val createdAtMs: Long,
     val watchLater: Boolean,
     val isMusic: Boolean,
@@ -99,6 +102,16 @@ data class SharedImport(
     val librarySongs: Int = 0,
 )
 
+/** What fills in a playlist video that arrived as a bare id. */
+data class SharedImportDetails(
+    val title: String,
+    val channelName: String,
+    val channelId: String,
+    val durationSeconds: Int,
+    val viewCount: Long,
+    val thumbnailUrl: String,
+)
+
 /** The stored search history after an import, and how many of the imported searches it kept. */
 data class SharedImportedSearches(val stored: String, val kept: Int)
 
@@ -117,6 +130,9 @@ private const val MAX_LEARNED_WATCHES = 500
 private val videoIdInUrl = Regex("""[?&]v=([\w-]{10,12})""")
 private val channelIdInUrl = Regex("""/channel/([^/?#]+)""")
 
+/** Reading a large export takes a while, so it stays off the main thread. */
+private suspend fun <T> offMain(work: suspend () -> T): T = withContext(Dispatchers.IO) { work() }
+
 private fun now() = Clock.System.now().toEpochMilliseconds()
 
 private fun thumbnail(videoId: String) = ThumbnailUrlResolver.buildHighQualityYoutubeThumbnail(videoId)
@@ -132,7 +148,10 @@ object FlowImport {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Google Takeout's subscriptions.csv: a header, then channel id, link and name. */
-    fun youTubeSubscriptions(text: String): SharedImport {
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun youTubeSubscriptions(text: String): SharedImport = offMain { youTubeSubscriptionsNow(text) }
+
+    private fun youTubeSubscriptionsNow(text: String): SharedImport {
         val channels =
             text.lineSequence().drop(1).mapNotNull { line ->
                 val parts = line.split(",", limit = 3)
@@ -149,7 +168,9 @@ object FlowImport {
      * or when there is nothing in it.
      */
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun watchHistory(text: String): SharedImport {
+    suspend fun watchHistory(text: String): SharedImport = offMain { watchHistoryNow(text) }
+
+    private suspend fun watchHistoryNow(text: String): SharedImport {
         val content = text.trimStart('\uFEFF').trimStart()
         val found =
             when {
@@ -228,7 +249,9 @@ object FlowImport {
 
     /** Takeout's My Activity JSON, for the likes in it. */
     @Throws(Throwable::class, CancellationException::class)
-    fun likes(text: String): SharedImport {
+    suspend fun likes(text: String): SharedImport = offMain { likesNow(text) }
+
+    private fun likesNow(text: String): SharedImport {
         val found =
             try {
                 readTakeoutActivity(InputStream(text), keepWatches = false).likes.likes
@@ -247,7 +270,9 @@ object FlowImport {
      * import, which targets that list whatever the file is called.
      */
     @Throws(Throwable::class, CancellationException::class)
-    fun playlistCsv(fileName: String, text: String, watchLater: Boolean): SharedImport {
+    suspend fun playlistCsv(fileName: String, text: String, watchLater: Boolean): SharedImport = offMain { playlistCsvNow(fileName, text, watchLater) }
+
+    private fun playlistCsvNow(fileName: String, text: String, watchLater: Boolean): SharedImport {
         val name = fileName.removeSuffix(".csv").withoutEnglishVideosSuffix().trim().ifEmpty { "Imported Playlist" }
         var headerSkipped = false
         val ids =
@@ -274,7 +299,9 @@ object FlowImport {
     }
 
     @Throws(Throwable::class, CancellationException::class)
-    fun libreTubeSubscriptions(text: String): SharedImport {
+    suspend fun libreTubeSubscriptions(text: String): SharedImport = offMain { libreTubeSubscriptionsNow(text) }
+
+    private fun libreTubeSubscriptionsNow(text: String): SharedImport {
         val items = root(text)["subscriptions"] as? JsonArray ?: JsonArray(emptyList())
         val channels =
             items.filterIsInstance<JsonObject>().mapNotNull {
@@ -286,7 +313,9 @@ object FlowImport {
 
     /** LibreTube's own playlists and the Piped-style ones in the same backup. */
     @Throws(Throwable::class, CancellationException::class)
-    fun libreTubePlaylists(text: String): SharedImport {
+    suspend fun libreTubePlaylists(text: String): SharedImport = offMain { libreTubePlaylistsNow(text) }
+
+    private fun libreTubePlaylistsNow(text: String): SharedImport {
         val root = root(text)
         val stamp = now()
         val playlists = mutableListOf<SharedImportPlaylist>()
@@ -356,6 +385,24 @@ object FlowImport {
         } else {
             ""
         }
+
+    /** A video's title and channel, or nil when YouTube doesn't give them. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun videoDetails(videoId: String): SharedImportDetails? {
+        val details = YouTube.videoSummary(videoId).getOrNull()?.videoDetails ?: return null
+        val title = details.title?.takeIf { it.isNotBlank() } ?: return null
+        return SharedImportDetails(
+            title,
+            details.author.orEmpty(),
+            details.channelId,
+            details.lengthSeconds.toIntOrNull() ?: 0,
+            details.viewCount?.toLongOrNull() ?: 0L,
+            ThumbnailUrlResolver.normalizeVideoThumbnail(
+                videoId,
+                details.thumbnail?.thumbnails?.maxByOrNull { it.height ?: 0 }?.url,
+            ),
+        )
+    }
 
     /** Seeds FlowNeuro with imported subscriptions, as Android's imports do. */
     @Throws(Throwable::class, CancellationException::class)
@@ -491,7 +538,9 @@ class SharedTakeout internal constructor() {
             isYouTubeTakeoutCsvEntry(name)
 
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun add(name: String, text: String) {
+    suspend fun add(name: String, text: String) = offMain { addNow(name, text) }
+
+    private suspend fun addNow(name: String, text: String) {
         val english = name.endsWith(ENGLISH_TAKEOUT_WATCH_HISTORY, ignoreCase = true)
         when {
             english || isYouTubeTakeoutHtmlEntry(name) -> {
@@ -540,7 +589,9 @@ class SharedTakeout internal constructor() {
         }
 
     @Throws(Throwable::class, CancellationException::class)
-    fun result(): SharedImport {
+    suspend fun result(): SharedImport = offMain { resultNow() }
+
+    private fun resultNow(): SharedImport {
         val musicIds = HashSet<String>()
         watches.filter { it.isMusic }.mapTo(musicIds) { it.videoId }
         librarySongs.mapTo(musicIds) { it.videoId }

@@ -467,6 +467,52 @@ final class LibraryModel {
         Task { await refreshSubscriptions() }
     }
 
+    // MARK: Imports from other apps
+
+    /// Adds another app's data. Throws, changing nothing, if it can't be saved.
+    ///
+    /// Not `replaceLibrary`: nothing already here is swapped out.
+    func add(_ imported: ImportedData) throws -> ImportSummary {
+        var next = data
+        let summary = next.add(imported)
+        try writer.sync { try dataStore.save(next) }
+        data = next
+        subscriptions.sync(data)
+        aiList.follow(data.subscriptions.map(\.id))
+        updateHome()
+        home.refresh()
+        Task { await refreshSubscriptions() }
+        return summary
+    }
+
+    /// Videos already looked up since the app opened.
+    private var detailsAttempted: Set<String> = []
+    private var isFillingDetails = false
+
+    /// Looks up playlist videos saved without a title, and likes without a channel, as Android does
+    /// when you open the list: 50 at a time, five between pauses.
+    func fillInDetails(of videos: [Video], likes: Bool) {
+        let stubs = videos.filter { ($0.title.isEmpty || (likes && $0.channelId == nil)) && !detailsAttempted.contains($0.id) }
+            .prefix(50).map(\.id)
+        guard !stubs.isEmpty, !isFillingDetails else { return }
+        isFillingDetails = true
+        detailsAttempted.formUnion(stubs)
+        Task {
+            defer { isFillingDetails = false }
+            for start in stride(from: 0, to: stubs.count, by: 5) {
+                var found: [String: MissingVideoDetails] = [:]
+                for id in stubs[start..<min(start + 5, stubs.count)] {
+                    found[id] = await SharedVideoDetails.look(up: id)
+                }
+                if !found.isEmpty {
+                    data.fillIn(found)
+                    save()
+                }
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+        }
+    }
+
     // MARK: The video menu, as Android's quick actions: each says what it did, with Undo
 
     func announce(_ message: String, undo: (@MainActor () -> Void)? = nil) {
