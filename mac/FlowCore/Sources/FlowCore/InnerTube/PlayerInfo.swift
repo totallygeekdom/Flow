@@ -129,6 +129,16 @@ public struct PlayerInfo: Sendable {
         return bestMuxed.map(PlaybackSource.muxed)
     }
 
+    /// The pictures to try, best first, when `picture` won't play: one for each quality under it.
+    public func lowerPictures(than picture: StreamFormat) -> [StreamFormat] {
+        let lower = adaptiveFormats.filter {
+            $0.isVideo && $0.isAVFoundationCompatible && ($0.qualityClass ?? 0) < (picture.qualityClass ?? 0)
+        }
+        return Dictionary(grouping: lower) { $0.qualityClass ?? 0 }
+            .sorted { $0.key > $1.key }
+            .compactMap { $0.value.max { $0.bitrate < $1.bitrate } }
+    }
+
     /// The dub to start with for Android's "Preferred audio language" (a code such as "de", or
     /// "original"); nil leaves the video's own.
     public func preferredAudioTrack(language: String) -> String? {

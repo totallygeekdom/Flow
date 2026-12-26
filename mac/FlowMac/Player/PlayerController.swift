@@ -136,9 +136,9 @@ final class PlayerController {
         let ticket = request
         let cap = heightCap
         do {
-            let item = try await Self.makeItem(for: source, fallback: info, quality: cap)
+            let (item, used) = try await Self.makeItem(for: source, fallback: info, quality: cap)
             guard ticket == request else { return }
-            if case .hls = source {
+            if case .hls = used {
                 await Self.preferAudio(UserDefaults.standard.string(forKey: "preferredAudioLanguage") ?? "original", on: item)
                 guard ticket == request else { return }
             }
@@ -155,8 +155,8 @@ final class PlayerController {
             }
             streamQuality = cap
             audioTrackID = track
-            useLoudness(of: source, in: info)
-            streamURL = Self.url(of: source)
+            useLoudness(of: used, in: info)
+            streamURL = Self.url(of: used)
             if wasPlaying { player.rate = playRate }
         } catch {
             print("Audio track: couldn't switch to \(name): \(error)")
@@ -578,7 +578,7 @@ final class PlayerController {
                 guard ticket == request else { return }
                 streamQuality = heightCap
                 do {
-                    item = try await Self.makeItem(for: chosen, fallback: info, quality: heightCap, allowSingleFile: false)
+                    (item, chosen) = try await Self.makeItem(for: chosen, fallback: info, quality: heightCap, settle: false)
                 } catch {
                     // Picture and sound didn't join. Ask YouTube once more before settling for
                     // the single low-quality file.
@@ -596,7 +596,7 @@ final class PlayerController {
                     chosen = again
                     await Self.loadMaster(of: chosen, into: &info)
                     guard ticket == request else { return }
-                    item = try await Self.makeItem(for: chosen, fallback: info, quality: heightCap)
+                    (item, chosen) = try await Self.makeItem(for: chosen, fallback: info, quality: heightCap)
                 }
                 source = chosen
                 if case .hls = chosen { await Self.preferAudio(language, on: item) }
@@ -1015,14 +1015,14 @@ final class PlayerController {
             await Self.loadMaster(of: source, into: &fresh)
             guard ticket == request else { return }
             let cap = heightCap
-            let item = try await Self.makeItem(for: source, fallback: fresh, quality: cap)
+            let (item, used) = try await Self.makeItem(for: source, fallback: fresh, quality: cap)
             guard ticket == request else { return }
             streamQuality = cap
             applyQualityCap(to: item)
             fresh.video = info.video
             self.info = fresh
-            useLoudness(of: source, in: fresh)
-            streamURL = Self.url(of: source)
+            useLoudness(of: used, in: fresh)
+            streamURL = Self.url(of: used)
             let resume = currentTime
             let wasPlaying = player.timeControlStatus != .paused || player.currentItem?.status == .failed
             await AudioEffects.shared.apply(to: item)
@@ -1097,10 +1097,11 @@ final class PlayerController {
         info.hlsMaster = await SharedEngine.hlsMaster(url, userAgent: info.userAgent)
     }
 
-    /// `quality` is the chosen one, or `.max` for Auto. `allowSingleFile` settles for the one
-    /// low-quality file when picture and sound won't join, rather than failing.
+    /// `quality` is the chosen one, or `.max` for Auto. When picture and sound won't join,
+    /// `settle` tries each quality below, then the one low-quality file, rather than failing.
+    /// Returns what's being played, which after settling isn't what was asked for.
     private static func makeItem(for source: PlaybackSource, fallback info: PlayerInfo, quality: Int,
-                                 allowSingleFile: Bool = true) async throws -> AVPlayerItem {
+                                 settle: Bool = true) async throws -> (AVPlayerItem, PlaybackSource) {
         if !info.passedOver.isEmpty {
             qualityLog.notice("\(info.video.id, privacy: .public): passed over \(info.passedOver, privacy: .public)")
         }
@@ -1113,29 +1114,40 @@ final class PlayerController {
                     let asset = PinnedPlaylist.asset(pinned.playlist, userAgent: info.userAgent)
                     if (try? await asset.load(.isPlayable)) == true {
                         qualityLog.notice("\(info.video.id, privacy: .public): asked \(quality)p, playing only \(pinned.quality)p")
-                        return AVPlayerItem(asset: asset)
+                        return (AVPlayerItem(asset: asset), source)
                     }
                 }
                 qualityLog.error("\(info.video.id, privacy: .public): couldn't hold \(quality)p, so the quality follows the network")
             }
-            return AVPlayerItem(asset: asset(for: url, userAgent: info.userAgent))
+            return (AVPlayerItem(asset: asset(for: url, userAgent: info.userAgent)), source)
         case .muxed(let format):
-            return AVPlayerItem(asset: asset(for: format.url, userAgent: info.userAgent))
-        case .separate(let videoFormat, let audioFormat):
-            do {
-                return AVPlayerItem(asset: try await combine(video: videoFormat.url, audio: audioFormat.url, userAgent: info.userAgent))
-            } catch {
-                // If AVFoundation can't stitch the two streams, fall back to the single 360p file.
-                let failure = error as NSError
-                let underlying = failure.userInfo[NSUnderlyingErrorKey] as? NSError
-                let client = URLComponents(url: videoFormat.url, resolvingAgainstBaseURL: false)?
-                    .queryItems?.first { $0.name == "c" }?.value ?? "?"
-                qualityLog.error("\(info.video.id, privacy: .public): picture \(videoFormat.itag) and sound \(audioFormat.itag) from \(client, privacy: .public) didn't join: \(failure.domain, privacy: .public) \(failure.code), underlying \(underlying?.domain ?? "none", privacy: .public) \(underlying?.code ?? 0)")
-                guard allowSingleFile, let muxed = info.bestMuxed else { throw error }
-                qualityLog.error("\(info.video.id, privacy: .public): playing the single \(muxed.height ?? 0)p file")
-                return AVPlayerItem(asset: asset(for: muxed.url, userAgent: info.userAgent))
+            return (AVPlayerItem(asset: asset(for: format.url, userAgent: info.userAgent)), source)
+        case .separate(let wanted, let sound):
+            var failure: Error = InnerTubeError.noPlayableStream
+            for picture in [wanted] + (settle ? info.lowerPictures(than: wanted) : []) {
+                do {
+                    let joined = try await combine(video: picture.url, audio: sound.url, userAgent: info.userAgent)
+                    qualityLog.notice("\(info.video.id, privacy: .public): joined \(picture.qualityClass ?? 0)p picture and sound")
+                    return (AVPlayerItem(asset: joined), .separate(video: picture, audio: sound))
+                } catch {
+                    failure = error
+                    logFailedJoin(of: picture, and: sound, in: info, error: error)
+                    // Left early, or a newer video took over: nothing else is worth trying.
+                    try Task.checkCancellation()
+                }
             }
+            guard settle, let muxed = info.bestMuxed else { throw failure }
+            qualityLog.error("\(info.video.id, privacy: .public): playing the single \(muxed.height ?? 0)p file")
+            return (AVPlayerItem(asset: asset(for: muxed.url, userAgent: info.userAgent)), .muxed(muxed))
         }
+    }
+
+    private static func logFailedJoin(of picture: StreamFormat, and sound: StreamFormat, in info: PlayerInfo, error: Error) {
+        let failure = error as NSError
+        let underlying = failure.userInfo[NSUnderlyingErrorKey] as? NSError
+        let client = URLComponents(url: picture.url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "c" }?.value ?? "?"
+        qualityLog.error("\(info.video.id, privacy: .public): picture \(picture.itag) and sound \(sound.itag) from \(client, privacy: .public) didn't join: \(failure.domain, privacy: .public) \(failure.code), underlying \(underlying?.domain ?? "none", privacy: .public) \(underlying?.code ?? 0)")
     }
 
     /// YouTube sends HD video and audio as two separate files. An
