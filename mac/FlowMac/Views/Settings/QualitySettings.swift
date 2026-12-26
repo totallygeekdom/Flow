@@ -10,7 +10,7 @@ extension SettingsPage {
 struct QualitySettings: View {
     static let video = SettingInfo("Video quality", keywords: ["resolution", "1080p", "preferred quality"])
     static let remember = SettingInfo("Remember Quality", "The next video starts at the quality you last picked in the player")
-    static let lowerWhenSmall = SettingInfo("Lower Quality When Small", "Use less data in the mini player and Picture in Picture")
+    static let lowerWhenSmall = SettingInfo("Lower Quality When Small", "Auto uses up to 480p while the video is small")
     static let shorts = SettingInfo("Shorts quality", keywords: ["resolution"])
 
     @Environment(PlayerController.self) private var player

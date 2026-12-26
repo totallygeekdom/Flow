@@ -36,6 +36,14 @@ public struct StreamFormat: Sendable, Hashable {
         self.isDefaultAudioTrack = isDefaultAudioTrack
     }
 
+    /// The number in "1080p", as in the shared engine's FlowHls: the short side of the picture,
+    /// or what a wide picture's length stands for.
+    public var qualityClass: Int? {
+        guard let height else { return nil }
+        guard let width else { return height }
+        return max(min(width, height), Int((Double(max(width, height)) * 9 / 16).rounded()))
+    }
+
     public var isVideo: Bool { mimeType.hasPrefix("video/") }
     public var isAudio: Bool { mimeType.hasPrefix("audio/") }
 
@@ -80,6 +88,10 @@ public struct PlayerInfo: Sendable {
     public var userAgent = ""
     /// YouTube's description of the preview pictures shown while seeking.
     public var storyboardSpec: String?
+    /// Why YouTube clients asked earlier weren't used, for the log; empty when the first one did.
+    public var passedOver = ""
+    /// The HLS master playlist's text, once fetched: what the stream really offers.
+    public var hlsMaster: String?
     /// The video's own loudness gain in dB, for streams that carry their sound inside (HLS).
     public var loudnessGainDb = 0.0
 
@@ -102,7 +114,7 @@ public struct PlayerInfo: Sendable {
 
         let videos = adaptiveFormats.filter { $0.isVideo && $0.isAVFoundationCompatible }
         let audios = adaptiveFormats.filter { $0.isAudio && $0.isAVFoundationCompatible }
-        let fitting = videos.filter { ($0.height ?? 0) <= maxHeight }
+        let fitting = videos.filter { ($0.qualityClass ?? 0) <= maxHeight }
         let bestVideo = (fitting.isEmpty ? videos : fitting).max {
             (($0.height ?? 0), $0.bitrate) < (($1.height ?? 0), $1.bitrate)
         }
@@ -115,6 +127,16 @@ public struct PlayerInfo: Sendable {
         if let bestVideo, let bestAudio { return .separate(video: bestVideo, audio: bestAudio) }
 
         return bestMuxed.map(PlaybackSource.muxed)
+    }
+
+    /// The pictures to try, best first, when `picture` won't play: one for each quality under it.
+    public func lowerPictures(than picture: StreamFormat) -> [StreamFormat] {
+        let lower = adaptiveFormats.filter {
+            $0.isVideo && $0.isAVFoundationCompatible && ($0.qualityClass ?? 0) < (picture.qualityClass ?? 0)
+        }
+        return Dictionary(grouping: lower) { $0.qualityClass ?? 0 }
+            .sorted { $0.key > $1.key }
+            .compactMap { $0.value.max { $0.bitrate < $1.bitrate } }
     }
 
     /// The dub to start with for Android's "Preferred audio language" (a code such as "de", or
