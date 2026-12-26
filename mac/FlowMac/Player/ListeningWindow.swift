@@ -41,6 +41,8 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     private var link: CADisplayLink?
     /// The window as it was when the edge being dragged was picked up.
     private var drag: MiniPlayerResize.Start?
+    private var dragFrame: NSRect?
+    private var sideDrag = false
     /// The queue or transcript under the player: its height when first opened, and the least
     /// that is kept when an edge is let go.
     static let defaultDrawer: CGFloat = 420
@@ -168,10 +170,20 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         guard let drag else { return sender.frame.size }
         let result = MiniPlayerResize.dragged(from: drag, to: frameSize)
+        // A side edge leaves the height to the player, which may make it taller: see below.
+        sideDrag = abs(frameSize.height - drag.size.height) < 0.5
         state.width = result.width
         state.progress = result.progress
         if drag.hasDrawer { state.drawerHeight = result.drawer }
         return NSSize(width: result.width, height: result.height)
+    }
+
+    /// AppKit keeps the top where it was; a window made taller from a side grows both ways.
+    func windowDidResize(_ notification: Notification) {
+        guard drag != nil, sideDrag, let window, let dragFrame, let screen = window.screen else { return }
+        let top = MiniPlayerResize.top(growing: dragFrame, to: window.frame.height, on: screen.visibleFrame)
+        guard abs(window.frame.maxY - top) > 0.5 else { return }
+        window.setFrameOrigin(NSPoint(x: window.frame.minX, y: top - window.frame.height))
     }
 
     func windowWillStartLiveResize(_ notification: Notification) {
@@ -194,6 +206,8 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         state.dragStartedLarge = state.progress > 0.5
         drag = MiniPlayerResize.Start(size: window.frame.size, progress: state.progress,
                                       drawer: state.hasDrawer ? state.drawerHeight : 0, hasDrawer: state.hasDrawer)
+        dragFrame = window.frame
+        sideDrag = false
         state.isResizing = true
     }
 

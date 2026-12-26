@@ -4,7 +4,9 @@ import Foundation
 /// window so it can be tested.
 ///
 /// As Apple Music's MiniPlayer: one height runs from the small player through the artwork to the
-/// queue or transcript under it, and only a side edge or a corner changes the width.
+/// queue or transcript under it, and only a side edge or a corner changes the width. The window is
+/// never shorter than the artwork needs: widening uses up what's under the artwork and then grows
+/// the window, and narrowing keeps the height, the queue or transcript taking what's freed.
 public enum MiniPlayerResize {
     /// One width for both layouts, from Apple Music's narrowest up.
     public static let minWidth: CGFloat = 320
@@ -72,6 +74,15 @@ public enum MiniPlayerResize {
         return result
     }
 
+    /// Where the top goes (y upwards, as AppKit's) when a side edge makes the window taller: it
+    /// grows as much up as down, as Apple Music's, and stays on the screen.
+    public static func top(growing start: CGRect, to height: CGFloat, on screen: CGRect) -> CGFloat {
+        guard height > start.height else { return start.maxY }
+        let centred = start.maxY + (height - start.height) / 2
+        // The top last: the window's buttons have to stay reachable.
+        return min(max(centred, screen.minY + height), screen.maxY)
+    }
+
     /// `proposed` is the size AppKit would give the window, measured from where the drag began.
     public static func dragged(from start: Start, to proposed: CGSize) -> Outcome {
         let across = proposed.width - start.size.width
@@ -80,12 +91,15 @@ public enum MiniPlayerResize {
         let sideways = abs(across) >= 0.5 && (abs(down) < 0.5 || abs(across) >= sidewaysSlack)
         var result = Outcome(width: sideways ? clamped(start.size.width + across) : start.size.width,
                              progress: start.progress, drawer: start.drawer)
-        if start.drawer > 0, sideways || start.progress < 0.5 {
-            // Something open under a small player, or a corner: the drawer takes the height.
+        if start.drawer > 0, start.progress < 0.5 {
+            // Something open under a small player: the drawer takes the height.
             result.drawer = max(start.drawer + down, 0)
         } else if start.progress > 0.5, sideways {
-            // A side or corner of the artwork: it stays 16:9, the height following the width.
+            // A side or corner of the artwork: it stays 16:9. The height is the edge's, or the
+            // artwork's when that's more, and the drawer takes what the artwork leaves.
+            let total = playerHeight(at: start.progress, width: start.size.width) + start.drawer + down
             result.progress = 1
+            result.drawer = start.hasDrawer ? max(total - result.width * 9 / 16, 0) : 0
         } else {
             // The top or bottom edge: the drawer goes first on the way up and comes last on the
             // way down, with the artwork between it and the small player. With nothing under it,

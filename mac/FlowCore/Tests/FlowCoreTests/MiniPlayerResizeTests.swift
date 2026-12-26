@@ -35,11 +35,69 @@ final class MiniPlayerResizeTests: XCTestCase {
         XCTAssertEqual(result.height, 180)
     }
 
-    func testSideEdgeKeepsTheArtworkSixteenByNine() {
-        let from = start(width: 320, progress: 1)
-        let result = Resize.dragged(from: from, to: CGSize(width: 480, height: from.size.height))
-        XCTAssertEqual(result.width, 480)
-        XCTAssertEqual(result.height, 270)
+    private func side(_ from: Resize.Start, to width: CGFloat) -> Resize.Outcome {
+        Resize.dragged(from: from, to: CGSize(width: width, height: from.size.height))
+    }
+
+    func testWideningWithOnlyTheArtworkGrowsTheHeight() {
+        for open in [false, true] {
+            let result = side(start(width: 320, progress: 1, open: open), to: 480)
+            XCTAssertEqual(result, Resize.Outcome(width: 480, progress: 1, drawer: 0))
+            XCTAssertEqual(result.height, 270)
+        }
+    }
+
+    func testNarrowingKeepsTheHeightAndTheDrawerTakesWhatIsFreed() {
+        // Nothing open: the drawer was put there, at no height, when the drag started.
+        let artwork = side(start(width: 480, progress: 1, open: true), to: 320)
+        XCTAssertEqual(artwork, Resize.Outcome(width: 320, progress: 1, drawer: 90))
+        XCTAssertEqual(artwork.height, 270)
+        let open = side(start(width: 480, progress: 1, drawer: 200, open: true), to: 320)
+        XCTAssertEqual(open, Resize.Outcome(width: 320, progress: 1, drawer: 290))
+    }
+
+    func testWideningUsesUpTheDrawerBeforeGrowing() {
+        let from = start(width: 320, progress: 1, drawer: 200, open: true)
+        let within = side(from, to: 480)
+        XCTAssertEqual(within, Resize.Outcome(width: 480, progress: 1, drawer: 110))
+        XCTAssertEqual(within.height, 380)
+        let past = side(from, to: 960)
+        XCTAssertEqual(past, Resize.Outcome(width: 960, progress: 1, drawer: 0))
+        XCTAssertEqual(past.height, 540)
+    }
+
+    func testSideEdgeNeverMakesTheWindowShorterThanItWasOrTheArtwork() {
+        for width in [320, 480, 960] as [CGFloat] {
+            for drawer in [0, 100, 420] as [CGFloat] {
+                let from = start(width: width, progress: 1, drawer: drawer, open: true)
+                for to in stride(from: 320, through: 960, by: 13) as StrideThrough<CGFloat> {
+                    XCTAssertEqual(side(from, to: to).height, max(from.size.height, to * 9 / 16), accuracy: 0.001,
+                                   "width \(width) drawer \(drawer) to \(to)")
+                }
+            }
+        }
+    }
+
+    func testCornerDragFollowsBothAndNeverCutsTheArtwork() {
+        let from = start(width: 480, progress: 1, drawer: 200, open: true)
+        let out = Resize.dragged(from: from, to: CGSize(width: 640, height: 570))
+        XCTAssertEqual(out, Resize.Outcome(width: 640, progress: 1, drawer: 210))
+        let flat = Resize.dragged(from: from, to: CGSize(width: 800, height: 300))
+        XCTAssertEqual(flat, Resize.Outcome(width: 800, progress: 1, drawer: 0))
+    }
+
+    func testGrowingFromASideStaysCentredAndOnTheScreen() {
+        let screen = CGRect(x: 0, y: 50, width: 1400, height: 800)
+        let middle = CGRect(x: 100, y: 400, width: 320, height: 180)
+        XCTAssertEqual(Resize.top(growing: middle, to: 280, on: screen), 630)
+        // Against the top, it grows downwards only.
+        let high = CGRect(x: 100, y: 670, width: 320, height: 180)
+        XCTAssertEqual(Resize.top(growing: high, to: 400, on: screen), 850)
+        // Against the bottom, upwards only.
+        let low = CGRect(x: 100, y: 50, width: 320, height: 180)
+        XCTAssertEqual(Resize.top(growing: low, to: 400, on: screen), 450)
+        // No taller: the top stays put.
+        XCTAssertEqual(Resize.top(growing: middle, to: 180, on: screen), 580)
     }
 
     func testSideEdgeLeavesTheSmallPlayerItsHeight() {
