@@ -79,7 +79,9 @@ struct PlayerKeys: NSViewRepresentable {
             }
             guard let window, event.window === window, window.attachedSheet == nil, !isHiddenOrHasHiddenAncestor,
                   !AppLock.shared.locked,
-                  isListeningWindow || (videoID == nil ? controller.showsMiniPlayer : controller.requestedID == videoID),
+                  isListeningWindow || (videoID == nil
+                      ? appState.map { controller.showsMiniPlayer(in: $0) } == true
+                      : controller.requestedID == videoID),
                   event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
                   (window.firstResponder as? NSTextView)?.isEditable != true else { return false }
             let shift = event.modifierFlags.contains(.shift)

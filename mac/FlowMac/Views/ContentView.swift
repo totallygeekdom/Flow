@@ -1,7 +1,7 @@
 import SwiftUI
 import FlowCore
 
-/// The main window: a sidebar on the left and the selected section on the right.
+/// A main window or tab: a sidebar on the left and the selected section on the right.
 ///
 /// `NavigationSplitView` gives us the standard Mac sidebar for free, including
 /// the toggle button and the translucent sidebar material.
@@ -11,7 +11,6 @@ struct ContentView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
     @Environment(NotificationsModel.self) private var notifications
-    @State private var playlistName = ""
     /// The detail column's size, for what floats over it.
     @State private var detailSize = CGSize.zero
     /// Settings > Appearance > Notifications button (Android's default: on).
@@ -22,23 +21,7 @@ struct ContentView: View {
         // `@Bindable` lets us create two-way bindings ($...) into an @Observable object.
         @Bindable var appState = appState
 
-        NavigationSplitView(columnVisibility: Binding(
-            // Theater mode hides the sidebar on top of whatever you chose; leaving it restores your choice.
-            get: { appState.isTheaterMode || appState.isVideoFullscreen ? .detailOnly : sidebarVisibility },
-            set: { newValue in
-                if appState.isTheaterMode || appState.isVideoFullscreen {
-                    if newValue != .detailOnly {
-                        appState.setVideoFullscreen(false)
-                        appState.isTheaterMode = false
-                        sidebarVisibility = newValue
-                    }
-                } else {
-                    // The toolbar button and View > Hide Sidebar land here. This used to be dropped,
-                    // so the sidebar could never be hidden.
-                    sidebarVisibility = newValue
-                }
-            }
-        )) {
+        NavigationSplitView(columnVisibility: columnVisibility) {
             // Search has no row: it's the field above. While it's open, no row is picked.
             List(SidebarItem.allCases.filter { $0 != .search }, selection: Binding(
                 get: { appState.selectedSection == .search ? nil : appState.selectedSection },
@@ -98,7 +81,7 @@ struct ContentView: View {
         // Autoplay: swap the finished video's page for the next one, so Back
         // still returns to where you came from. In the mini player, just play it.
         .onChange(of: playerController.autoplayRequest) { _, next in
-            guard let next else { return }
+            guard let next, AppTabs.shared.playbackTab === appState else { return }
             playerController.autoplayRequest = nil
             if playerController.isOnVideoPage, appState.openedVideo != nil {
                 appState.replaceOpenedVideo(next)
@@ -108,70 +91,45 @@ struct ContentView: View {
         }
         // A clicked macOS notification opens its video.
         .onChange(of: notifications.videoToOpen) { _, video in
-            guard let video else { return }
+            guard let video, isFront else { return }
             notifications.videoToOpen = nil
             appState.open(video)
         }
-        // "Download new items in downloaded playlists", for your own lists.
-        .onChange(of: library.data.userPlaylists) { _, lists in
-            for list in lists { downloads.playlistChanged(id: list.id, videos: list.videos) }
-        }
-        .onChange(of: library.data.watchLater) { _, videos in downloads.playlistChanged(id: "Watch Later", videos: videos) }
-        .onChange(of: library.data.liked) { _, videos in downloads.playlistChanged(id: "Liked Videos", videos: videos) }
-        // The Download button's sheet, for whichever page asked.
-        .sheet(item: Binding(
-            get: { downloads.sheetVideo.flatMap { $0.id == downloads.panelHost ? nil : $0 } },
-            set: { downloads.sheetVideo = $0 }
-        )) { video in
-            DownloadSheet(video: video)
-        }
-        // Details, from any video's right-click menu.
-        .sheet(item: Binding(get: { library.detailsVideo }, set: { library.detailsVideo = $0 })) { video in
-            VideoDetailsSheet(video: video)
-        }
-        .sheet(item: Binding(get: { library.collaboratorRequest }, set: { library.collaboratorRequest = $0 })) { request in
-            CollaboratorSheet(request: request)
-        }
-        .sheet(item: Binding(get: { library.aiReportVideo }, set: { library.aiReportVideo = $0 })) { video in
-            AiReportSheet(video: video)
-        }
-        .sheet(item: Binding(get: { library.noteChannel }, set: { library.noteChannel = $0 })) { channel in
-            ChannelNoteSheet(channel: channel)
-        }
-        .newGroupPrompt(for: Binding(get: { library.newGroupChannel }, set: { library.newGroupChannel = $0 }),
-                        model: library.subscriptions)
-        .overlay(alignment: .bottom) { ActionToastView() }
-        // Asks for a playlist's name when something sets `library.nameRequest`.
-        .alert(
-            library.nameRequest?.renaming == nil ? "New Playlist" : "Rename Playlist",
-            isPresented: Binding(get: { library.nameRequest != nil }, set: { if !$0 { library.nameRequest = nil } })
-        ) {
-            TextField("Name", text: $playlistName)
-            Button("Save") {
-                let name = playlistName.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !name.isEmpty, let request = library.nameRequest {
-                    if let playlist = request.renaming {
-                        library.renamePlaylist(playlist.id, to: name)
-                    } else {
-                        let id = library.createPlaylist(named: name, adding: request.adding)
-                        if !request.addingAll.isEmpty { library.addToPlaylist(request.addingAll, to: id) }
-                    }
-                }
-                library.nameRequest = nil
-            }
-            Button("Cancel", role: .cancel) { library.nameRequest = nil }
-        }
-        .onChange(of: library.nameRequest?.id) {
-            playlistName = library.nameRequest?.renaming?.name ?? ""
-        }
+        .modifier(PlaylistDownloads(tab: appState))
+        .modifier(SharedPopups(tab: appState))
         // Full screen is dark even in a light app, menus and pop-ups included. It has to be asked
         // of SwiftUI: an appearance set on the window directly is put back within a frame or two.
         .preferredColorScheme(appState.isVideoFullscreen ? .dark : nil)
         // Two-finger swipe right and the mouse back button go back a page.
         .backGesture(appState)
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
+            // This window, or another tab of it.
+            guard let window = appState.videoWindow, let left = note.object as? NSWindow,
+                  left === window || window.tabbedWindows?.contains(left) == true else { return }
             appState.windowLeftFullscreen()
         }
+    }
+
+    private var isFront: Bool { AppTabs.shared.front === appState }
+
+    private var columnVisibility: Binding<NavigationSplitViewVisibility> {
+        Binding(
+            // Theater mode hides the sidebar on top of whatever you chose; leaving it restores your choice.
+            get: { appState.isTheaterMode || appState.isVideoFullscreen ? .detailOnly : sidebarVisibility },
+            set: { newValue in
+                if appState.isTheaterMode || appState.isVideoFullscreen {
+                    if newValue != .detailOnly {
+                        appState.setVideoFullscreen(false)
+                        appState.isTheaterMode = false
+                        sidebarVisibility = newValue
+                    }
+                } else {
+                    // The toolbar button and View > Hide Sidebar land here. This used to be dropped,
+                    // so the sidebar could never be hidden.
+                    sidebarVisibility = newValue
+                }
+            }
+        )
     }
 
     /// The chosen section's first page.
@@ -195,6 +153,121 @@ struct ContentView: View {
                 ToolbarItem { NotificationsButton() }
             }
         }
+    }
+}
+
+/// "Download new items in downloaded playlists", for your own lists. Passed on by the front tab
+/// only, not once by every tab.
+private struct PlaylistDownloads: ViewModifier {
+    let tab: AppState
+    @Environment(LibraryModel.self) private var library
+    @Environment(DownloadManager.self) private var downloads
+
+    private var isFront: Bool { AppTabs.shared.front === tab }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: library.data.userPlaylists) { _, lists in
+                guard isFront else { return }
+                for list in lists { downloads.playlistChanged(id: list.id, videos: list.videos) }
+            }
+            .onChange(of: library.data.watchLater) { _, videos in
+                if isFront { downloads.playlistChanged(id: "Watch Later", videos: videos) }
+            }
+            .onChange(of: library.data.liked) { _, videos in
+                if isFront { downloads.playlistChanged(id: "Liked Videos", videos: videos) }
+            }
+    }
+}
+
+/// The sheets, toast and name prompt for things the whole app shares. Each appears only in the
+/// front tab, not once in every tab.
+///
+/// Kept in pieces with named bindings: as one chain in `ContentView`, the compiler gave up.
+private struct SharedPopups: ViewModifier {
+    let tab: AppState
+    @Environment(LibraryModel.self) private var library
+    @Environment(DownloadManager.self) private var downloads
+    @State private var playlistName = ""
+
+    private var isFront: Bool { AppTabs.shared.front === tab }
+
+    /// The Download button's sheet, unless a video page is showing the choices itself.
+    private var downloadSheet: Binding<Video?> {
+        Binding(
+            get: {
+                guard isFront, let video = downloads.sheetVideo, video.id != downloads.panelHost else { return nil }
+                return video
+            },
+            set: { downloads.sheetVideo = $0 }
+        )
+    }
+
+    private func ifFront<Value>(_ path: ReferenceWritableKeyPath<LibraryModel, Value?>) -> Binding<Value?> {
+        Binding(
+            get: { isFront ? library[keyPath: path] : nil },
+            set: { library[keyPath: path] = $0 }
+        )
+    }
+
+    private var namePrompt: Binding<Bool> {
+        Binding(
+            get: { isFront && library.nameRequest != nil },
+            set: { if !$0 { library.nameRequest = nil } }
+        )
+    }
+
+    func body(content: Content) -> some View {
+        naming(sheets(content))
+    }
+
+    private func sheets(_ content: Content) -> some View {
+        content
+            .sheet(item: downloadSheet) { video in
+                DownloadSheet(video: video)
+            }
+            // Details, from any video's right-click menu.
+            .sheet(item: ifFront(\.detailsVideo)) { video in
+                VideoDetailsSheet(video: video)
+            }
+            .sheet(item: ifFront(\.collaboratorRequest)) { request in
+                CollaboratorSheet(request: request)
+            }
+            .sheet(item: ifFront(\.aiReportVideo)) { video in
+                AiReportSheet(video: video)
+            }
+            .sheet(item: ifFront(\.noteChannel)) { channel in
+                ChannelNoteSheet(channel: channel)
+            }
+            .newGroupPrompt(for: ifFront(\.newGroupChannel), model: library.subscriptions)
+            .overlay(alignment: .bottom) { ActionToastView() }
+    }
+
+    /// Asks for a playlist's name when something sets `library.nameRequest`.
+    private func naming(_ content: some View) -> some View {
+        content
+            .alert(
+                library.nameRequest?.renaming == nil ? "New Playlist" : "Rename Playlist",
+                isPresented: namePrompt
+            ) {
+                TextField("Name", text: $playlistName)
+                Button("Save") {
+                    let name = playlistName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !name.isEmpty, let request = library.nameRequest {
+                        if let playlist = request.renaming {
+                            library.renamePlaylist(playlist.id, to: name)
+                        } else {
+                            let id = library.createPlaylist(named: name, adding: request.adding)
+                            if !request.addingAll.isEmpty { library.addToPlaylist(request.addingAll, to: id) }
+                        }
+                    }
+                    library.nameRequest = nil
+                }
+                Button("Cancel", role: .cancel) { library.nameRequest = nil }
+            }
+            .onChange(of: library.nameRequest?.id) {
+                playlistName = library.nameRequest?.renaming?.name ?? ""
+            }
     }
 }
 
