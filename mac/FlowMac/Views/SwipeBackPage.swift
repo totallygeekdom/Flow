@@ -33,7 +33,7 @@ struct SwipeBackPage: ViewModifier {
                 }
             }
             .opacity(1 - min(progress / 0.3, 1))
-            .offset(x: collapsing ? 0 : appState.swipeOffset, y: 27 * progress)
+            .offset(x: collapsing ? 0 : appState.swipeOffset, y: AppState.pageDrop * progress)
             // The page's own width, without the sidebar, is how far it has to slide.
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { appState.pageWidth = $0 }
             .onAppear {

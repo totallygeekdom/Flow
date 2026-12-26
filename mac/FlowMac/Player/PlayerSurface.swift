@@ -15,11 +15,19 @@ struct PlayerSurface: NSViewRepresentable {
     /// Lets whatever is behind show where the video leaves black bars.
     var clearBackground = false
     var gravity: AVLayerVideoGravity = .resizeAspect
+    /// Told once the first frame can be seen.
+    var onReady: (() -> Void)?
 
     func makeNSView(context: Context) -> PlayerLayerView {
         let view = PlayerLayerView()
         view.playerLayer.player = playerController.player
         view.playerLayer.videoGravity = gravity
+        if let onReady {
+            view.readiness = view.playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { layer, _ in
+                guard layer.isReadyForDisplay else { return }
+                Task { @MainActor in onReady() }
+            }
+        }
         if ownsPictureInPicture {
             view.onShown = { [weak playerController, weak view] in
                 if let view { playerController?.pageSurfaces.add(view) }
@@ -48,6 +56,7 @@ final class PlayerLayerView: NSView {
     /// Told each time the view reaches a window, including on coming back to its page.
     var onShown: (() -> Void)?
     private var occlusionObserver: NSObjectProtocol?
+    var readiness: NSKeyValueObservation?
     private var settling: Task<Void, Never>?
 
     override func viewDidMoveToWindow() {
