@@ -61,6 +61,17 @@ struct Layer: View {
     }
 }
 
+/// What `SwipeBackPage` does for the app's pushed pages.
+struct Pushed: ViewModifier {
+    let model: Model
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden(model.video != nil)
+            .covered { model.video }
+    }
+}
+
 struct Harness: View {
     @Bindable var model: Model
     @State private var detail = CGSize.zero
@@ -71,12 +82,11 @@ struct Harness: View {
         } detail: {
             NavigationStack(path: $model.numbers) {
                 Page(name: "root", model: model)
+                    .covered { model.video }
                     .navigationDestination(for: Int.self) { _ in
-                        Page(name: "pushed", model: model)
-                            .navigationBarBackButtonHidden(model.video != nil)
+                        Page(name: "pushed", model: model).modifier(Pushed(model: model))
                     }
             }
-            .environment(\.coveringTitle, model.video)
             .background { SearchFieldCover(covered: model.video != nil) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { detail = $0 }

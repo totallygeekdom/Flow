@@ -12,6 +12,11 @@ extension EnvironmentValues {
 }
 
 extension View {
+    /// Tells the pages inside which video lies over them. The stack's first page and each pushed
+    /// page need this of their own: on the Mac a pushed page is hosted apart, and a value set
+    /// around the stack doesn't reach it.
+    func covered(by title: @escaping () -> String?) -> some View { modifier(Covered(title: title)) }
+
     /// A page's `.navigationTitle`, which gives way to the video's.
     func pageTitle(_ title: String) -> some View { modifier(PageTitle(title: title)) }
 
@@ -23,6 +28,15 @@ extension View {
     /// The same for toolbar items with placements of their own.
     func pageToolbar<Items: ToolbarContent>(@ToolbarContentBuilder _ items: @escaping () -> Items) -> some View {
         modifier(PageItems(items: items))
+    }
+}
+
+private struct Covered: ViewModifier {
+    let title: () -> String?
+
+    // Read in here, so a change redraws the page it's on.
+    func body(content: Content) -> some View {
+        content.environment(\.coveringTitle, title())
     }
 }
 
