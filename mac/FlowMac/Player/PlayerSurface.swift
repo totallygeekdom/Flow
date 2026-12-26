@@ -21,7 +21,9 @@ struct PlayerSurface: NSViewRepresentable {
         view.playerLayer.player = playerController.player
         view.playerLayer.videoGravity = gravity
         if ownsPictureInPicture {
-            view.onShown = { [weak playerController, weak view] in playerController?.pageSurface = view }
+            view.onShown = { [weak playerController, weak view] in
+                if let view { playerController?.pageSurfaces.add(view) }
+            }
             playerController.pictureInPicture = AVPictureInPictureController(playerLayer: view.playerLayer)
         }
         if ownsPictureInPicture || watchesWindow {

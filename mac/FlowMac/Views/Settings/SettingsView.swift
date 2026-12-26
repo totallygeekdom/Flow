@@ -14,12 +14,6 @@ struct SettingsView: View {
     @State private var query = ""
     @State private var choice: Choice?
     @State private var highlighted: String?
-    /// A trial of `PageStack`, off unless set by hand.
-    @AppStorage("keepPagesAlive") private var keepsPagesAlive = false
-
-    /// A new identity per page, so each one starts from the top.
-    private var rootPage: some View { detail(SettingsPage.named(pageID)).id(pageID) }
-    private var subpages: Subpages<some View> { Subpages { subpage(SettingsPage.named($0)) } }
 
     private enum Choice: Hashable {
         case page(String)
@@ -56,12 +50,10 @@ struct SettingsView: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
             .toolbar(removing: .sidebarToggle)
         } detail: {
-            if keepsPagesAlive {
-                PageStack(navigation: navigation, destinations: subpages) { rootPage }
-            } else {
-                NavigationStack(path: $navigation.path) {
-                    rootPage.modifier(subpages)
-                }
+            NavigationStack(path: $navigation.path) {
+                // A new identity per page, so each one starts from the top.
+                detail(SettingsPage.named(pageID)).id(pageID)
+                    .navigationDestination(for: String.self) { subpage(SettingsPage.named($0)) }
             }
         }
         .environment(navigation)
@@ -130,7 +122,7 @@ struct SettingsView: View {
             page.content()
                 .formStyle(.grouped)
                 .modifier(ReadableSettingsWidth())
-                .pageChrome { $0.navigationTitle(page.title) }
+                .navigationTitle(page.title)
                 .environment(\.highlightedSetting, highlighted)
                 .task(id: highlighted) {
                     guard let highlighted else { return }
@@ -139,14 +131,5 @@ struct SettingsView: View {
                     withAnimation { proxy.scrollTo(highlighted, anchor: .center) }
                 }
         }
-    }
-}
-
-/// The sub-pages a Settings page opens, by id.
-private struct Subpages<Page: View>: ViewModifier {
-    let page: (String) -> Page
-
-    func body(content: Content) -> some View {
-        content.navigationDestination(for: String.self) { page($0) }
     }
 }

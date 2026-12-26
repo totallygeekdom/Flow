@@ -269,8 +269,8 @@ final class PlayerController {
 
     static let qualityOptions = [2160, 1440, 1080, 720, 480, 360]
 
-    /// The video page's own picture, for its shrink into the mini player.
-    @ObservationIgnored weak var pageSurface: PlayerLayerView?
+    /// The video pages' own pictures, for the shrink into the mini player.
+    @ObservationIgnored let pageSurfaces = NSHashTable<PlayerLayerView>.weakObjects()
     /// Set by `PlayerSurface` once the video layer exists.
     @ObservationIgnored var pictureInPicture: AVPictureInPictureController? {
         didSet {
@@ -300,7 +300,7 @@ final class PlayerController {
         // The window coming into view must not also close the floating window, mid-way.
         startedAutoPictureInPicture = false
         NSApp.unhide(nil)
-        let window = pageSurface?.window ?? NSApp.windows.first {
+        let window = pageSurfaces.allObjects.compactMap(\.window).first ?? NSApp.windows.first {
             $0.canBecomeMain && ($0.isVisible || $0.isMiniaturized)
         }
         if let window {

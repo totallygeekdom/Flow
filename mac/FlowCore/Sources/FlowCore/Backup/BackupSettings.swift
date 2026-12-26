@@ -112,7 +112,6 @@ public enum BackupSettings {
         "listeningWindowLarge", "listeningWindowWidth", // and the size you left it
         "videoPageResize",   // a Mac-only switch for comparing how the video page resizes
         "settingsPage",      // the Settings page you were last on
-        "keepPagesAlive",    // the Mac's trial of keeping covered pages loaded
         // Device-only on Android, never in its backups.
         "stream_client", "app_lock_enabled", "app_lock_delay_minutes",
         "translation_use_server", "translation_server_type", "translation_server_url",
