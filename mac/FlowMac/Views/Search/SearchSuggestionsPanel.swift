@@ -189,6 +189,8 @@ final class SearchSuggestionWindow {
     private weak var field: NSView?
     private var observers: [NSObjectProtocol] = []
     private var height: CGFloat = 40
+    /// How far the box drawn around the field reaches beyond it; the list lines up with the box.
+    var margins = NSEdgeInsets()
     /// Called when a resize or leaving the app closes the list.
     var dismissed: () -> Void = {}
 
@@ -235,7 +237,10 @@ final class SearchSuggestionWindow {
 
     private func place() {
         guard let panel, let field, let window = field.window else { return }
-        let anchor = window.convertToScreen(field.convert(field.bounds, to: nil))
+        let box = NSRect(x: field.bounds.minX - margins.left, y: field.bounds.minY - margins.top,
+                         width: field.bounds.width + margins.left + margins.right,
+                         height: field.bounds.height + margins.top + margins.bottom)
+        let anchor = window.convertToScreen(field.convert(box, to: nil))
         let width = max(anchor.width, 340)
         panel.setFrame(NSRect(x: anchor.minX, y: anchor.minY - 6 - height, width: width, height: height), display: true)
         panel.invalidateShadow()
