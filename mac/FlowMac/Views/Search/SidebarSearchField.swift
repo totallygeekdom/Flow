@@ -8,8 +8,46 @@ import FlowCore
 struct SidebarSearchField: View {
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
+    @State private var hasCursor = false
 
     var body: some View {
+        HStack(spacing: SearchCapsule.gap) {
+            // Centred where the sidebar rows' icons are, so the text lines up with their titles.
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: SearchCapsule.iconWidth)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            field
+            if !appState.searchText.isEmpty {
+                IconButton("Clear search", systemImage: "xmark.circle.fill") { appState.searchText = "" }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+                    .clickable()
+            }
+        }
+        .padding(.horizontal, SearchCapsule.edge)
+        .frame(height: SearchCapsule.height)
+        .background {
+            Capsule()
+                .fill(.quaternary.opacity(0.6))
+                .strokeBorder(hasCursor ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator),
+                              lineWidth: hasCursor ? 2 : 1)
+                .contentShape(Capsule())
+                .onTapGesture { appState.focusSearch() }
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 2)
+        .padding(.bottom, 10)
+        .alert(appState.search.notice ?? "",
+               isPresented: Binding(get: { appState.search.notice != nil }, set: { if !$0 { appState.search.notice = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private var field: some View {
         NativeSearchField(
             text: appState.searchText,
             focusRequest: appState.searchFocusRequest,
@@ -18,20 +56,32 @@ struct SidebarSearchField: View {
             submit: { text, filter in
                 appState.searchText = text
                 Task { await appState.submitSearch(text, filter: filter, library: library) }
-            }
+            },
+            // Later, as the cursor can leave in the middle of a view update.
+            focusChanged: { focused in DispatchQueue.main.async { hasCursor = focused } }
         )
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 10)
-        .padding(.bottom, 6)
-        .alert(appState.search.notice ?? "",
-               isPresented: Binding(get: { appState.search.notice != nil }, set: { if !$0 { appState.search.notice = nil } })) {
-            Button("OK", role: .cancel) {}
-        }
     }
 }
 
-/// The system's own search field. SwiftUI's `.searchable` belongs to a page, and several pages
-/// already have one for filtering, so the sidebar's is made directly.
+/// The search capsule's measurements, taken from the sidebar rows: as tall as one, its icon over
+/// theirs and its text starting where their titles do.
+private enum SearchCapsule {
+    static let height: CGFloat = 32
+    static let edge: CGFloat = 8
+    static let iconWidth: CGFloat = 22
+    static let gap: CGFloat = 4
+    static let textHeight: CGFloat = 17
+
+    /// How far the capsule reaches beyond the text field inside it.
+    static var margins: NSEdgeInsets {
+        let vertical = (height - textHeight) / 2
+        return NSEdgeInsets(top: vertical, left: edge + iconWidth + gap, bottom: vertical, right: edge)
+    }
+}
+
+/// The system's text field, inside the capsule drawn above. SwiftUI's `.searchable` belongs to a
+/// page, and the system search field won't grow as tall as a sidebar row.
 private struct NativeSearchField: NSViewRepresentable {
     let text: String
     /// Goes up each time something asks for the cursor to be put here.
@@ -40,21 +90,33 @@ private struct NativeSearchField: NSViewRepresentable {
     let page: String
     let changed: (String) -> Void
     let submit: (String, QueryFilter?) -> Void
+    let focusChanged: (Bool) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> Field {
         let field = Field()
         field.placeholderString = "Search YouTube"
-        field.controlSize = .large
-        field.sendsWholeSearchString = true
+        field.font = .systemFont(ofSize: 13)
+        field.isBordered = false
+        field.drawsBackground = false
+        // The capsule shows where the cursor is.
+        field.focusRingType = .none
+        field.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        field.cell?.lineBreakMode = .byTruncatingTail
+        context.coordinator.list.margins = SearchCapsule.margins
         field.delegate = context.coordinator
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.setAccessibilityLabel("Search YouTube")
         context.coordinator.field = field
         field.used = { [weak coordinator = context.coordinator] in coordinator?.showList() }
-        field.released = { [weak list = context.coordinator.list] in list?.hide() }
+        field.released = { [weak coordinator = context.coordinator] in
+            coordinator?.list.hide()
+            coordinator?.parent.focusChanged(false)
+        }
+        field.focused = { [weak coordinator = context.coordinator] in coordinator?.parent.focusChanged(true) }
         field.isSuggestionWindow = { [weak list = context.coordinator.list] in list?.owns($0) ?? false }
         field.page = page
         return field
@@ -62,7 +124,14 @@ private struct NativeSearchField: NSViewRepresentable {
 
     func updateNSView(_ field: Field, context: Context) {
         context.coordinator.parent = self
-        if field.stringValue != text { field.stringValue = text }
+        if field.stringValue != text {
+            field.stringValue = text
+            // The ✕ empties the field with the cursor still in it, so the list follows.
+            if field.currentEditor() != nil {
+                let suggester = context.coordinator.suggester
+                DispatchQueue.main.async { suggester.update(text) }
+            }
+        }
         // Before a focus request, which can arrive in the same update (⌘F in theater mode).
         if field.page != page {
             field.page = page
@@ -82,11 +151,12 @@ private struct NativeSearchField: NSViewRepresentable {
     /// Takes the cursor only when you ask for it (a click, Tab, ⌘F) and gives it up as soon as you
     /// do something else, so Space and the arrows reach the player. Left alone, macOS hands a
     /// window's first text field the cursor, and a click on the page never takes it away.
-    final class Field: NSSearchField {
+    final class Field: NSTextField {
         /// Clicked, or given the cursor by a shortcut.
         var used: (() -> Void)?
         /// The cursor was taken out.
         var released: (() -> Void)?
+        var focused: (() -> Void)?
         var isSuggestionWindow: (NSWindow?) -> Bool = { _ in false }
         var focusRequest = 0
         var page = ""
@@ -112,6 +182,7 @@ private struct NativeSearchField: NSViewRepresentable {
         override func becomeFirstResponder() -> Bool {
             guard isWanted, super.becomeFirstResponder() else { return false }
             watch()
+            focused?()
             return true
         }
 
@@ -156,8 +227,12 @@ private struct NativeSearchField: NSViewRepresentable {
             super.viewWillMove(toWindow: newWindow)
         }
 
+        /// Anywhere in the capsule, the ✕ included.
         private func isInside(_ event: NSEvent) -> Bool {
-            bounds.contains(convert(event.locationInWindow, from: nil))
+            let margins = SearchCapsule.margins
+            let capsule = NSRect(x: bounds.minX - margins.left, y: bounds.minY - margins.top,
+                                 width: bounds.width + margins.left + 28, height: bounds.height + margins.top * 2)
+            return capsule.contains(convert(event.locationInWindow, from: nil))
         }
 
         /// While the cursor is here: a click anywhere else, or the window going full screen, ends it.
@@ -190,7 +265,7 @@ private struct NativeSearchField: NSViewRepresentable {
     }
 
     @MainActor
-    final class Coordinator: NSObject, NSSearchFieldDelegate {
+    final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: NativeSearchField
         weak var field: Field?
         let suggester = SearchSuggester()
@@ -259,7 +334,7 @@ private struct NativeSearchField: NSViewRepresentable {
         }
 
         func controlTextDidChange(_ notification: Notification) {
-            guard let field = notification.object as? NSSearchField else { return }
+            guard let field = notification.object as? NSTextField else { return }
             parent.changed(field.stringValue)
             // Emptied while the cursor is elsewhere: nothing to hang a list from.
             guard field.currentEditor() != nil else { return }
@@ -283,8 +358,10 @@ private struct NativeSearchField: NSViewRepresentable {
                 } else {
                     run(control.stringValue)
                 }
+            case #selector(NSResponder.insertTab(_:)):
+                leave()
             case #selector(NSResponder.cancelOperation(_:)):
-                // Escape closes the list and gives the keys back; the field's ✕ empties it.
+                // Escape closes the list and gives the keys back; the capsule's ✕ empties it.
                 leave()
             default:
                 return false
