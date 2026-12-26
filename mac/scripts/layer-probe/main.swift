@@ -26,6 +26,7 @@ struct Mark: NSViewRepresentable {
 @Observable final class Model {
     var numbers: [Int] = []
     var layer = false
+    var tick = 0
 }
 
 struct Page: View {
@@ -40,6 +41,17 @@ struct Page: View {
         .toolbar {
             ToolbarItem { Button(button) {} }
         }
+    }
+}
+
+struct Root: View {
+    let model: Model
+    @State private var query = ""
+
+    var body: some View {
+        Page(name: "root", button: "R\(model.tick)")
+            .searchable(text: $query, placement: .toolbar)
+            .navigationSubtitle("tick \(model.tick)")
     }
 }
 
@@ -68,7 +80,7 @@ struct Harness: View {
             List(["library"], id: \.self) { Text($0) }.navigationSplitViewColumnWidth(200)
         } detail: {
             NavigationStack(path: $model.numbers) {
-                Page(name: "root", button: "R")
+                Root(model: model)
                     .navigationDestination(for: Int.self) { _ in Page(name: "pushed", button: "PushedPushed") }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -111,9 +123,28 @@ struct Harness: View {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
+/// Hides what was in the title bar before the video opened, leaving the sidebar's own.
+@MainActor func hide(_ before: Set<String>, _ window: NSWindow) {
+    for item in window.toolbar?.items ?? [] {
+        let name = item.itemIdentifier.rawValue
+        if before.contains(name), !name.localizedCaseInsensitiveContains("sidebar"),
+           !name.localizedCaseInsensitiveContains("separator") {
+            item.isHidden = true
+        }
+    }
+    window.title = "forced title"
+}
+
+@MainActor func list(_ window: NSWindow) {
+    for item in window.toolbar?.items ?? [] {
+        print("    \(item.itemIdentifier.rawValue) | \(type(of: item)) | hidden \(item.isHidden)")
+    }
+    print("    subtitle '\(window.subtitle)'")
+}
+
 Task { @MainActor in
-    for ownStack in [false, true] {
-        print("######## layer with its own stack: \(ownStack)")
+    for pushed in [false, true] {
+        print("######## hiding the page's title bar items, pushed page: \(pushed)")
         Found.views = [:]
         let model = Model()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
@@ -122,25 +153,34 @@ Task { @MainActor in
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Harness(model: model, ownStack: ownStack))
+        window.contentView = NSHostingView(rootView: Harness(model: model, ownStack: false))
         window.orderFrontRegardless()
         await pause()
-        report("first page only", window)
+        if pushed { model.numbers = [1]; await pause() }
+        report("before the video", window)
+        list(window)
+        let before = Set(window.toolbar?.items.map(\.itemIdentifier.rawValue) ?? [])
         model.layer = true
         await pause()
-        report("video over the first page", window)
+        report("video open", window)
+        list(window)
+        hide(before, window)
+        await pause()
+        report("page's items hidden", window)
+        list(window)
+        model.tick += 1
+        await pause()
+        report("after the page underneath changed", window)
+        list(window)
+        window.setContentSize(NSSize(width: 1000, height: 700))
+        await pause()
+        report("after a resize", window)
+        list(window)
+        for item in window.toolbar?.items ?? [] { item.isHidden = false }
         model.layer = false
         await pause()
         report("video closed", window)
-        model.numbers = [1]
-        await pause()
-        report("a page pushed", window)
-        model.layer = true
-        await pause()
-        report("video over the pushed page", window)
-        model.layer = false
-        await pause()
-        report("video closed again", window)
+        list(window)
         window.close()
     }
     exit(0)
