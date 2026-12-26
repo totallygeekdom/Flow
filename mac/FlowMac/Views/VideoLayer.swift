@@ -36,7 +36,7 @@ struct VideoLayer: View {
                             ToolbarItem(placement: .navigation) {
                                 IconButton("Exit Full Screen", systemImage: "arrow.down.right.and.arrow.up.left",
                                            shortcut: "Esc") {
-                                    appState.setVideoFullscreen(false)
+                                    appState.setVideoFullscreen(false, animated: true)
                                 }
                                 .onHover { appState.pointerOnFullScreenTitle = $0 }
                             }

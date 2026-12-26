@@ -37,6 +37,7 @@ final class AppState {
         }
     }
     @ObservationIgnored private let fullScreenChrome = FullScreenChrome()
+    @ObservationIgnored private let videoZoom = VideoZoom()
     /// The player's controls are up, so the full screen toolbar's items are too.
     @ObservationIgnored var fullScreenControlsShown = true {
         didSet {
@@ -58,8 +59,26 @@ final class AppState {
     @ObservationIgnored private var fullScreenAskedBy = ""
 
     /// Every way in and out of the video's full screen comes through here.
-    func setVideoFullscreen(_ on: Bool, file: String = #fileID, line: Int = #line) {
-        MainActor.assumeIsolated { changeVideoFullscreen(on, askedBy: "\(file):\(line)") }
+    /// `animated` is for the player's own button, key and click: the video then grows into
+    /// place. Leaving because the page is going away is not animated.
+    func setVideoFullscreen(_ on: Bool, animated: Bool = false, file: String = #fileID, line: Int = #line) {
+        MainActor.assumeIsolated {
+            let askedBy = "\(file):\(line)"
+            guard animated else {
+                videoZoom.cancel()
+                return changeVideoFullscreen(on, askedBy: askedBy)
+            }
+            // A second press while the video is on its way waits for it to arrive.
+            guard !videoZoom.isRunning, on != isVideoFullscreen else { return }
+            let window = videoWindow ?? FullScreenChrome.appWindow()
+            let windowIsFull = window?.styleMask.contains(.fullScreen) == true
+            let windowMoves: Notification.Name? = on
+                ? (windowIsFull ? nil : NSWindow.didEnterFullScreenNotification)
+                : (windowIsFull && tookWindowFullscreen ? NSWindow.didExitFullScreenNotification : nil)
+            videoZoom.run(entering: on, in: window, windowMoves: windowMoves) { [weak self] in
+                self?.changeVideoFullscreen(on, askedBy: askedBy)
+            }
+        }
     }
 
     /// The layout changes only once the window is full screen or on its way there: macOS can
@@ -123,6 +142,8 @@ final class AppState {
 
     /// The window left full screen by its own means (green button, menu), so the video does too.
     func windowLeftFullscreen() {
+        // Our own way out also ends here, with the video still on its way back to the page.
+        if isVideoFullscreen { MainActor.assumeIsolated { videoZoom.cancel() } }
         stopWaitingForFullScreen()
         fullScreenAttempt += 1
         fullScreenAskedBy = "window leaving full screen"

@@ -398,7 +398,7 @@ struct PlayerOverlay: View {
             IconButton(appState.isVideoFullscreen ? "Exit Full Screen" : "Full Screen",
                        systemImage: appState.isVideoFullscreen ? "arrow.down.right.and.arrow.up.left"
                            : "arrow.up.left.and.arrow.down.right") {
-                appState.setVideoFullscreen(!appState.isVideoFullscreen)
+                appState.setVideoFullscreen(!appState.isVideoFullscreen, animated: true)
             }
         }
         .font(.system(size: 13, weight: .medium))
