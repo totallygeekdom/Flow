@@ -1,11 +1,11 @@
 package io.github.aedev.flow.shared.compat
 
 /**
- * The String.format patterns the YouTube code uses: %d, %s, %x, %f with flags "0", "-", ","
+ * The String.format patterns the YouTube code uses: %c, %d, %s, %x, %f with flags "0", "-", ","
  * and a width or precision, plus %%. Anything else is copied through as written.
  */
 fun String.format(vararg args: Any?): String {
-    val spec = Regex("""%([-0,]*)(\d+)?(?:\.(\d+))?([dsxXf%])""")
+    val spec = Regex("""%([-0,]*)(\d+)?(?:\.(\d+))?([cdsxXf%])""")
     var next = 0
     return spec.replace(this) { match ->
         val (flags, width, precision, conversion) = match.destructured
@@ -30,6 +30,9 @@ fun String.format(vararg args: Any?): String {
         body
     }
 }
+
+/** `format(locale, args)`: every pattern here formats the same in any locale. */
+fun String.format(locale: Locale, vararg args: Any?): String = format(*args)
 
 private fun fixed(value: Double, digits: Int): String {
     if (value.isNaN() || value.isInfinite()) return value.toString()

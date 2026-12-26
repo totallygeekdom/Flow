@@ -106,6 +106,8 @@ public enum BackupSettings {
         "lastDownloadHeight",            // device-only on Android, never in its backups
         "lastDownloadCodec",             // device-only on Android, never in its backups
         "lastDownloadAudioLabel",        // device-only on Android, never in its backups
+        "syncAutomatically", // Android keeps its auto-sync switch per device, out of backups
+        "syncLastPort", "syncMustLeave", // this Mac's own sync state
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
         "listeningWindowOnTop", "listeningWindowShowsQueue", // the Mac's own floating listening window

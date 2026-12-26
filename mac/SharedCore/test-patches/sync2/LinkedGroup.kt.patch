@@ -1,0 +1,54 @@
+Room is opened as the Mac opens it, and restoring (linking/Recovery.kt) isn't built yet.
+<<<<<<< FIND
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+=======
+import io.github.aedev.flow.shared.compat.File
+import io.github.aedev.flow.shared.linkedDatabaseBuilder
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync2.linking.DeviceMeta
+import io.github.aedev.flow.sync2.linking.restore
+=======
+>>>>>>>
+<<<<<<< FIND
+import kotlin.io.path.createTempDirectory
+=======
+import kotlin.random.Random
+>>>>>>>
+<<<<<<< FIND
+val RESTORED = DeviceMeta("app-restored", "Restored", "android")
+
+/** A device restored onto an empty database, as `restoreGroup` leaves it: no link chosen yet. */
+suspend fun TestScope.restoredDevice(g: LinkedGroup): Pair<MemberSecrets, LinkedDatabase> {
+    val device = newMember()
+    val restored = restore(g.store, g.store, g.recovery, device, RESTORED)
+    val db = emptyDb()
+    db.groups().addEntries(restored.entries)
+    db.groups().saveGroup(GroupRecord(SyncBytes.toHex(g.group), "memory", null, link = ""))
+    return device to db
+}
+=======
+>>>>>>>
+<<<<<<< FIND
+fun heldStore(db: LinkedDatabase): LocalStore = LocalStore(createTempDirectory("held").toFile(), db.held())
+
+// Queries run on the test's scheduler, so its virtual clock never races real database work.
+fun TestScope.emptyDb(): LinkedDatabase =
+    Room
+        .inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), LinkedDatabase::class.java)
+        .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
+        .build()
+=======
+private fun scratch() = File("build/test-databases/${Random.nextLong()}").apply { mkdirs() }
+
+fun heldStore(db: LinkedDatabase): LocalStore = LocalStore(scratch(), db.held())
+
+// Queries run on the test's scheduler, so its virtual clock never races real database work.
+fun TestScope.emptyDb(): LinkedDatabase =
+    linkedDatabaseBuilder(File(scratch(), "linked.db").path)
+        .setDriver(BundledSQLiteDriver())
+        .setQueryCoroutineContext(StandardTestDispatcher(testScheduler))
+        .build()
+>>>>>>>

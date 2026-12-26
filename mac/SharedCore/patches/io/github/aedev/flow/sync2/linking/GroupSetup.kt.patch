@@ -1,0 +1,94 @@
+The Mac can create a LAN group; a group on a server or WebDAV folder isn't built yet.
+<<<<<<< FIND
+import io.github.aedev.flow.sync.protocol.SyncSerialization
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync2.data.WEBDAV_STORE
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync2.store.Appended
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync2.store.FileLayout
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync2.store.ServerStore
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync2.store.WebDavStore
+=======
+>>>>>>>
+<<<<<<< FIND
+import kotlinx.serialization.json.buildJsonObject
+=======
+>>>>>>>
+<<<<<<< FIND
+import kotlinx.serialization.json.put
+=======
+>>>>>>>
+<<<<<<< FIND
+/**
+ * Creates the group, claims the server with the operator's admin token, and returns the recovery
+ * words to show once.
+ */
+suspend fun createGroup(
+    db: LinkedDatabase,
+    storeUrl: String,
+    adminToken: String,
+    device: MemberSecrets,
+    meta: DeviceMeta,
+    link: String,
+): String {
+    val genesis = Genesis(device, meta)
+    val store = ServerStore.connect(storeUrl, device, null, SyncBytes.toHex(genesis.group))
+    store.claim(adminToken, genesis.entry, genesis.wraps)
+    val roster = store.rosterAfter(-1)
+    if (roster.map(::entryHash) != listOf(entryHash(genesis.entry))) throw LinkedException.Unexpected()
+    db.groups().addEntries(roster)
+    db.profiles().saveGroup(GroupRecord(SyncBytes.toHex(genesis.group), storeUrl, store.identity().first, link), profile = link)
+    return genesis.words
+}
+
+/**
+ * Creates the group in an empty WebDAV folder: probes it, marks it with `store.json`, then writes the
+ * genesis with its wraps (spec/store.md, Layout). Returns the recovery words to show once, and
+ * whether the server honours `If-None-Match`.
+ */
+suspend fun createWebDavGroup(
+    db: LinkedDatabase,
+    files: WebDavStore,
+    device: MemberSecrets,
+    meta: DeviceMeta,
+    link: String,
+): Pair<String, Boolean> {
+    val conditional = files.probe()
+    if (files.get(STORE_JSON) != null) throw LinkedException.ServerHasGroup()
+    val genesis = Genesis(device, meta)
+    val group = SyncBytes.toHex(genesis.group)
+    files.put(
+        STORE_JSON,
+        SyncSerialization
+            .canonicalJson(
+                buildJsonObject {
+                    put("format", "FLOW-SYNC/2")
+                    put("group", group)
+                },
+            ).toByteArray(),
+    )
+    val layout = FileLayout(files, SyncBytes.toHex(device.did))
+    if (layout.appendRoster("", genesis.entry, genesis.wraps, null) != Appended.Done) throw LinkedException.ServerHasGroup()
+    db.groups().addEntries(listOf(genesis.entry))
+    db.profiles().saveGroup(GroupRecord(group, WEBDAV_STORE + files.location, null, link), profile = link)
+    return genesis.words to conditional
+}
+=======
+>>>>>>>
+<<<<<<< FIND
+private const val STORE_JSON = "store.json"
+=======
+>>>>>>>

@@ -1,0 +1,6 @@
+Kotlin/Native allows no comma in a name.
+<<<<<<< FIND
+    fun `on a tie the copy that knows what the note is about wins, from either side`() {
+=======
+    fun `on a tie the copy that knows what the note is about wins from either side`() {
+>>>>>>>

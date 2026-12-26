@@ -1,0 +1,10 @@
+The Mac's WsClient (twins) runs on ktor, where Android's runs on OkHttp.
+<<<<<<< FIND
+import okhttp3.OkHttpClient
+=======
+>>>>>>>
+<<<<<<< FIND
+WsClient(OkHttpClient(), MAX_LAN_FRAME)
+=======
+WsClient(MAX_LAN_FRAME)
+>>>>>>>

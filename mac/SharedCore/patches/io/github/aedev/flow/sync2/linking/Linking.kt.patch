@@ -1,0 +1,28 @@
+The Mac links over the local network only; it has no Flow server or WebDAV client yet.
+<<<<<<< FIND
+import io.github.aedev.flow.sync2.store.ServerStore
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync2.store.WebDavStore
+=======
+>>>>>>>
+<<<<<<< FIND
+    /** The group's shared store, opened as [device]; null for a LAN group. */
+    fun remote(device: MemberSecrets): Remote? {
+        val store = welcome.store
+        val url = store.u ?: return null
+        return when (store.k) {
+            "server" -> ServerStore.connect(url, device, store.i, group)
+            "webdav" -> FileLayout(WebDavStore.connect(url, store.n.orEmpty(), store.w.orEmpty()), SyncBytes.toHex(device.did))
+            else -> null
+        }
+    }
+=======
+    /** The group's shared store; null for a LAN group, the only kind the Mac can join so far. */
+    fun remote(device: MemberSecrets): Remote? {
+        if (welcome.store.u != null) throw UnsupportedOperationException("The Mac can't join a group on a server or WebDAV folder yet")
+        return null
+    }
+
+>>>>>>>

@@ -56,6 +56,13 @@ final class LibraryModel {
     let subscriptions: SubscriptionsModel
     /// Android's AI channel filter.
     let aiList = AiListModel()
+    /// Sync listens to these: a change was saved, or a whole library was swapped in.
+    var onSaved: (() -> Void)?
+    var onReplaced: (() -> Void)?
+    /// Set while this library must not be synced with the group it was in: it was replaced, or
+    /// there was no readable library at launch. Missing records would read as removals.
+    private(set) var mustLeaveSync = false
+    private static let mustLeaveKey = "syncMustLeave"
 
     init() {
         // Quitting waits for a save that's still being written.
@@ -63,7 +70,12 @@ final class LibraryModel {
                                                object: nil, queue: .main) { [writer] _ in
             writer.sync {}
         }
-        let loaded = dataStore.load() ?? LibraryData()
+        let saved = dataStore.load()
+        let mustLeave = saved == nil || UserDefaults.standard.bool(forKey: Self.mustLeaveKey)
+        // Kept until sync has left, in case the app quits first.
+        if mustLeave { UserDefaults.standard.set(true, forKey: Self.mustLeaveKey) }
+        mustLeaveSync = mustLeave
+        let loaded = saved ?? LibraryData()
         data = loaded
         subscriptions = SubscriptionsModel(library: loaded)
         aiList.follow(loaded.subscriptions.map(\.id))
@@ -86,12 +98,14 @@ final class LibraryModel {
         let probe = Video(id: "", title: "", channelName: channel.name, channelId: channel.id)
         if data.isSubscribed(channel.id) {
             data.subscriptions.removeAll { $0.id == channel.id }
+            data.subscribedDates[channel.id] = nil
             subscriptionFeed.removeAll { $0.channelId == channel.id }
             learn(.unsubscribed, video: probe)
             home.dropChannel(channel.id)
         } else {
             // Newest first, as Android orders them; the screen has its own sort choices.
             data.subscriptions.insert(channel, at: 0)
+            data.subscribedDates[channel.id] = .now
             learn(.subscribed, video: probe)
         }
         save()
@@ -107,6 +121,7 @@ final class LibraryModel {
         let new = channels.filter { !data.isSubscribed($0.id) }
         guard !new.isEmpty else { return 0 }
         data.subscriptions.insert(contentsOf: new, at: 0)
+        for channel in new { data.subscribedDates[channel.id] = .now }
         save()
         return new.count
     }
@@ -458,13 +473,61 @@ final class LibraryModel {
 
     /// Swaps in a whole library: importing a backup, or undoing that. Throws, changing nothing, if it can't be saved.
     func replaceLibrary(with newData: LibraryData) throws {
-        try writer.sync { try dataStore.save(newData) }
+        // Blocks sync before the new library can be read by it.
+        let blocked = mustLeaveSync
+        mustLeaveSync = true
+        UserDefaults.standard.set(true, forKey: Self.mustLeaveKey)
+        do {
+            try writer.sync { try dataStore.save(newData) }
+        } catch {
+            if !blocked { didLeaveSync() }
+            throw error
+        }
         data = newData
+        onReplaced?()
         subscriptions.sync(data)
         aiList.follow(data.subscriptions.map(\.id))
         updateHome()
         home.refresh()
         Task { await refreshSubscriptions() }
+    }
+
+    // MARK: Sync
+
+    /// The library as sync sends it, or nil when it must not be synced.
+    func syncRecords() -> [String: [String]]? {
+        mustLeaveSync ? nil : LibraryRecords.records(from: data)
+    }
+
+    /// Takes in what sync merged and returns what the library now holds. It is saved before this
+    /// returns: sync then counts these records as held, so one missing later reads as removed.
+    func applySynced(_ merged: [String: [String]]) throws -> [String: [String]]? {
+        guard !mustLeaveSync else { return nil }
+        var next = data
+        LibraryRecords.apply(merged, to: &next)
+        try writer.sync { try dataStore.save(next) }
+        data = next
+        subscriptions.sync(data)
+        aiList.follow(data.subscriptions.map(\.id))
+        updateHome()
+        return LibraryRecords.records(from: data)
+    }
+
+    /// Keeps a copy of the library as it was before linking, in "Before Sync" beside it.
+    func copyBeforeSync() throws {
+        let folder = dataStore.url.deletingLastPathComponent()
+        // Saving the library itself too, so there is one to find at the next launch.
+        try writer.sync {
+            try LibraryCopy.beforeSync(data, in: folder)
+            try dataStore.save(data)
+        }
+        // A new membership has no record of what was synced, so nothing can read as removed.
+        didLeaveSync()
+    }
+
+    func didLeaveSync() {
+        mustLeaveSync = false
+        UserDefaults.standard.removeObject(forKey: Self.mustLeaveKey)
     }
 
     // MARK: The video menu, as Android's quick actions: each says what it did, with Undo
@@ -746,5 +809,6 @@ final class LibraryModel {
             }
         }
         updateHome()
+        onSaved?()
     }
 }

@@ -1,0 +1,14 @@
+Kotlin/Native has no Java system properties, and needs the compat appendCodePoint by name.
+<<<<<<< FIND
+import org.junit.Assert.fail
+=======
+import io.github.aedev.flow.shared.compat.appendCodePoint
+import org.junit.Assert.fail
+>>>>>>>
+<<<<<<< FIND
+    val cases: Int = System.getProperty("flow.fuzz.cases")?.toIntOrNull() ?: 100
+    val seed: Long = System.getProperty("flow.fuzz.seed")?.toLongOrNull() ?: Random.nextLong()
+=======
+    val cases: Int = 100
+    val seed: Long = Random.nextLong()
+>>>>>>>

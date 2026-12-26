@@ -21,3 +21,13 @@ internal actual fun platformWriteFile(path: String, text: String): Boolean =
     }.isSuccess
 
 internal actual fun platformListDirectory(path: String): List<String>? = java.io.File(path).list()?.toList()
+
+internal actual fun platformIsFile(path: String): Boolean = java.io.File(path).isFile
+
+internal actual fun platformReadBytes(path: String): ByteArray? = java.io.File(path).takeIf { it.isFile }?.readBytes()
+
+internal actual fun platformWriteBytes(path: String, bytes: ByteArray): Boolean = runCatching { java.io.File(path).writeBytes(bytes) }.isSuccess
+
+internal actual fun platformRename(from: String, to: String): Boolean = java.io.File(from).renameTo(java.io.File(to))
+
+internal actual fun platformDeleteRecursively(path: String): Boolean = java.io.File(path).deleteRecursively()
