@@ -98,6 +98,8 @@ struct AirPlayButton: NSViewRepresentable {
     let player: AVPlayer
     /// Called as the device list opens, to say what AirPlay can't send.
     var opened: () -> Void = {}
+    /// In full screen. The device list is macOS's own, so the picker is told as well as the window.
+    var dark = false
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -120,6 +122,7 @@ struct AirPlayButton: NSViewRepresentable {
     }
 
     func updateNSView(_ picker: AVRoutePickerView, context: Context) {
+        picker.appearance = dark ? NSAppearance(named: .darkAqua) : nil
         context.coordinator.opened = opened
     }
 }

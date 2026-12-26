@@ -1,4 +1,5 @@
 import AppKit
+import os
 
 /// While the video is full screen, keeps its window without a toolbar and dark, so that menus
 /// and pop-ups (windows of their own, which don't see SwiftUI's colour scheme) match the player
@@ -8,6 +9,8 @@ import AppKit
 /// while full screen could put the toolbar and the light appearance back on top of the video.
 @MainActor
 final class FullScreenChrome {
+    /// `log show --predicate 'category == "fullscreen"' --last 1h` after a failure.
+    private static let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen")
     private weak var window: NSWindow?
     private var observers: [NSObjectProtocol] = []
     /// The window's own appearance from before, usually none: it follows the app's.
@@ -22,8 +25,20 @@ final class FullScreenChrome {
             ?? preferred.first
     }
 
-    func set(_ on: Bool) {
+    func set(_ on: Bool, askedBy: String) {
+        let target = window ?? Self.appWindow()
+        let step = on ? "hide" : "restore"
+        Self.log.notice("\(step, privacy: .public) asked by \(askedBy, privacy: .public); before \(Self.state(target), privacy: .public)")
         if on { apply() } else { restore() }
+        Self.log.notice("\(step, privacy: .public) done; after \(Self.state(target), privacy: .public)")
+    }
+
+    private static func state(_ window: NSWindow?) -> String {
+        guard let window else { return "no window" }
+        let toolbar = window.toolbar.map { $0.isVisible ? "shown" : "hidden" } ?? "none"
+        let appearance = window.appearance?.name.rawValue ?? "the app's"
+        let full = window.styleMask.contains(.fullScreen)
+        return "\(window.className) #\(window.windowNumber) toolbar \(toolbar), appearance \(appearance), full screen \(full)"
     }
 
     private func apply() {
@@ -43,6 +58,9 @@ final class FullScreenChrome {
     /// Changes only what has drifted: this runs often.
     private func hold() {
         guard let window else { return }
+        if window.appearance?.name != .darkAqua || window.toolbar?.isVisible == true {
+            Self.log.notice("putting back; was \(Self.state(window), privacy: .public)")
+        }
         if window.appearance?.name != .darkAqua { window.appearance = NSAppearance(named: .darkAqua) }
         if window.toolbar?.isVisible == true { window.toolbar?.isVisible = false }
     }

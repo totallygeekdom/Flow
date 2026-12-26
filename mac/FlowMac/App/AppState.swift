@@ -27,15 +27,22 @@ final class AppState {
     /// The video alone on the whole screen, Android's full screen. The window's green button is
     /// not this: it makes the app full screen and leaves the page as it is.
     private(set) var isVideoFullscreen = false {
-        didSet { MainActor.assumeIsolated { fullScreenChrome.set(isVideoFullscreen) } }
+        didSet {
+            let (on, by) = (isVideoFullscreen, fullScreenAskedBy)
+            MainActor.assumeIsolated { fullScreenChrome.set(on, askedBy: by) }
+        }
     }
     @ObservationIgnored private let fullScreenChrome = FullScreenChrome()
     /// Whether going full screen for the video also took the window there, to be undone after.
     @ObservationIgnored private var tookWindowFullscreen = false
 
+    /// Where the latest change to full screen came from, for the log.
+    @ObservationIgnored private var fullScreenAskedBy = ""
+
     /// Every way in and out of the video's full screen comes through here.
-    func setVideoFullscreen(_ on: Bool) {
+    func setVideoFullscreen(_ on: Bool, file: String = #fileID, line: Int = #line) {
         guard on != isVideoFullscreen else { return }
+        fullScreenAskedBy = "\(file):\(line)"
         isVideoFullscreen = on
         guard let window = MainActor.assumeIsolated({ FullScreenChrome.appWindow() }) else { return }
         let windowIsFull = window.styleMask.contains(.fullScreen)
@@ -50,6 +57,7 @@ final class AppState {
 
     /// The window left full screen by its own means (green button, menu), so the video does too.
     func windowLeftFullscreen() {
+        fullScreenAskedBy = "window leaving full screen"
         tookWindowFullscreen = false
         isVideoFullscreen = false
     }

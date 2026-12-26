@@ -272,11 +272,11 @@ struct PlayerOverlay: View {
                 .popover(isPresented: settingsShown(fromMoon: true)) { settingsPopover }
             }
             if airPlayButton {
-                AirPlayButton(player: controller.player) {
+                AirPlayButton(player: controller.player, opened: {
                     if controller.player.currentItem?.asset is AVComposition {
                         controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
                     }
-                }
+                }, dark: appState.isVideoFullscreen)
                 .frame(width: 18, height: 18)
                 .tooltip("AirPlay (sound only for most videos)")
             }
@@ -387,12 +387,12 @@ struct PlayerOverlay: View {
                 IconButton("Listen in Mini Player", systemImage: "headphones") { openListeningWindow() }
             }
             if airPlayButton {
-                AirPlayButton(player: controller.player) {
+                AirPlayButton(player: controller.player, opened: {
                     // Most videos are picture and sound joined here, which AirPlay can't send as picture.
                     if controller.player.currentItem?.asset is AVComposition {
                         controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
                     }
-                }
+                }, dark: appState.isVideoFullscreen)
                 .frame(width: 18, height: 18)
                 .tooltip("AirPlay (sound only for most videos)")
             }
