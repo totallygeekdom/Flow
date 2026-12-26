@@ -12,7 +12,7 @@ extension SettingsPage {
             PlaybackSettings.customSpeeds, PlaybackSettings.speedSlider, PlaybackSettings.holdSpeed,
             PlaybackSettings.autoPip, PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage,
             PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
-            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.commentGifs, PlaybackSettings.commentGifsWifiOnly, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.normalizeVolume, PlaybackSettings.stableVolume, PlaybackSettings.skipSilence, PlaybackSettings.equalizer, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
+            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.commentGifs, PlaybackSettings.commentGifsWifiOnly, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.normalizeVolume, PlaybackSettings.stableVolume, PlaybackSettings.skipSilence, PlaybackSettings.equalizer, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.disableShortsPlayer, PlaybackSettings.shortsSuggestion, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
             PlaybackSettings.shortsPictureInPicture,
             PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.airPlayButton,
             PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
@@ -59,6 +59,8 @@ struct PlaybackSettings: View {
     static let commentGifs = SettingInfo("Comment GIFs", "Show the GIFs and pictures in comments")
     static let commentGifsWifiOnly = SettingInfo("GIFs on Wi-Fi only", "Click to load them on a hotspot")
     static let liveChat = SettingInfo("Live chat", "Show the chat of live streams and its replay")
+    static let disableShortsPlayer = SettingInfo("Disable Shorts Player", "Play Shorts in the regular video player")
+    static let shortsSuggestion = SettingInfo("Shorts player suggestion", "Ask before opening videos under 2 minutes as Shorts")
     static let shortsMode = SettingInfo("Shorts Playback Mode")
     static let shortsBackground = SettingInfo("Shorts Background Play",
                                               "Continue playing Shorts when app is in background")
@@ -120,6 +122,9 @@ struct PlaybackSettings: View {
     @State private var editingEqualizer = false
     @AppStorage("commentGifsEnabled") private var commentGifs = true
     @AppStorage("commentGifsWifiOnly") private var commentGifsWifiOnly = false
+    @AppStorage("disableShortsPlayer") private var disableShortsPlayer = false
+    @AppStorage("shortsPlayerPrompt") private var shortsSuggestion = true
+    @AppStorage("shortsContentEnabled") private var shortsContent = true
     @AppStorage("hashtagsAboveTitle") private var hashtagsAboveTitle = true
     @AppStorage("showRelatedCollections") private var showRelatedCollections = true
     @AppStorage("overlayAutoplayEnabled") private var autoplayButton = false
@@ -289,6 +294,14 @@ struct PlaybackSettings: View {
         // Lets `$player.…` bind to the player, so a change applies to the video that's playing.
         @Bindable var player = player
         return Section("Shorts player") {
+            // Switching Shorts off turns their player off too, as on Android.
+            SettingToggle(Self.disableShortsPlayer, isOn: Binding(
+                get: { disableShortsPlayer || !shortsContent },
+                set: { disableShortsPlayer = $0 }
+            ))
+            .disabled(!shortsContent)
+            SettingToggle(Self.shortsSuggestion, isOn: $shortsSuggestion)
+                .disabled(!shortsContent || disableShortsPlayer)
             SettingToggle(Self.shortsContinue, isOn: $shortsContinue)
             SettingToggle(Self.shortsBackground, isOn: $shortsBackgroundPlay)
             SettingToggle(Self.shortsPictureInPicture, isOn: $shortsPip)

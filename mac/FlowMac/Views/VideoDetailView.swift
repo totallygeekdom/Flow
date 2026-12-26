@@ -21,6 +21,11 @@ struct VideoDetailView: View {
     @State private var votes: VoteCounts?
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @State private var deArrowTitle: (id: String, title: String?)?
+    /// Android's "Shorts player suggestion", on by default, and what turns it off.
+    @AppStorage("shortsPlayerPrompt") private var shortsPrompt = true
+    @AppStorage("disableShortsPlayer") private var shortsPlayerDisabled = false
+    @State private var suggestsShorts = false
+    @State private var suggestedShortsFor: String?
     /// Android's "Original titles".
     @AppStorage("originalTitles") private var originalTitles = false
     @State private var originalTitle: (id: String, title: String?)?
@@ -172,6 +177,23 @@ struct VideoDetailView: View {
         .task(id: "\(video.id)\(showVoteCounts)") {
             votes = nil
             if showVoteCounts, !LocalMedia.isLocal(video.id) { votes = await SharedExtras.votes(videoId: video.id) }
+        }
+        // Android suggests the Shorts player once for a video of 80 seconds or less that isn't
+        // part of a queue, a second after it opens. (Its wording says two minutes.)
+        .task(id: "\(video.id) \(Int(shown.duration ?? 0))") {
+            guard shortsPrompt, !shortsPlayerDisabled, shortsEnabled, suggestedShortsFor != video.id,
+                  !LocalMedia.isLocal(video.id), playerController.queue.videos.count <= 1,
+                  let duration = shown.duration, duration > 0, duration <= 80 else { return }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            suggestedShortsFor = video.id
+            suggestsShorts = true
+        }
+        .onChange(of: video.id) { suggestsShorts = false }
+        .alert("Play Mode Suggestion", isPresented: $suggestsShorts) {
+            Button("Shorts Player") { appState.moveToShortsPlayer(shown, controller: playerController) }
+            Button("Close", role: .cancel) {}
+        } message: {
+            Text("This video is less than 2 minutes long. Would you like to switch to a specialized player?")
         }
         .task(id: "\(video.id) \(originalTitles)") {
             guard originalTitles, !LocalMedia.isLocal(video.id) else { return }
@@ -942,7 +964,7 @@ struct VideoDetailView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(Array(shorts.enumerated()), id: \.element.id) { index, short in
-                                PageLink(ShortsSelection(shorts: shorts, index: index)) {
+                                ShortsLink(ShortsSelection(shorts: shorts, index: index)) {
                                     ShortCard(video: short)
                                 }
                                 .buttonStyle(.plain)

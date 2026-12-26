@@ -287,7 +287,13 @@ final class PlayerController {
     var autoplayRequest: Video?
 
     /// What plays next (see `PlayerController+Queue`).
-    let queue = PlaybackQueue()
+    private(set) var queue = PlaybackQueue()
+    /// The video that was up when Shorts took the player, with its queue and place. Android
+    /// pauses it and hides its mini player while you're in Shorts, and it's there afterwards.
+    @ObservationIgnored private var setAside: (video: Video, queue: PlaybackQueue, seconds: Double)?
+    @ObservationIgnored private var holdsShort = false
+    /// A video coming back after Shorts, which loads paused.
+    @ObservationIgnored private var loadsPaused: String?
     /// The tab whose video or Shorts page has the player (`AppState.tabID`); nil once playback is
     /// closed. A page in any other tab leaves the player alone until asked.
     private(set) var pageOwner: UUID?
@@ -523,7 +529,41 @@ final class PlayerController {
     // MARK: Loading
 
     /// Fetches stream URLs for `video` and starts playing it.
-    func play(_ video: Video) async {
+    func play(_ video: Video) async { await play(video, isShort: false) }
+
+    /// A Short, played by its own player: whatever video was up waits for you to leave.
+    func playShort(_ video: Video) async { await play(video, isShort: true) }
+
+    /// Stops the Short and brings back what Shorts took over from, paused where it was.
+    func leaveShorts() {
+        let waiting = setAside
+        stop()
+        guard let waiting else { return }
+        queue = waiting.queue
+        advancingTo = waiting.video.id
+        loadsPaused = waiting.video.id
+        if waiting.seconds > 0 { startAt = (waiting.video.id, waiting.seconds) }
+        Task { await play(waiting.video) }
+    }
+
+    private func play(_ video: Video, isShort: Bool) async {
+        if isShort {
+            if !holdsShort, let current = nowPlaying, current.id != video.id {
+                let loaded = info?.video.id == current.id
+                let asked = startAt?.videoId == current.id ? startAt?.seconds : nil
+                // A live stream comes back at its newest part.
+                let seconds = loaded && info?.isLive != true ? currentTime : asked ?? 0
+                setAside = (current, queue, seconds)
+                queue = PlaybackQueue()
+            }
+            holdsShort = true
+        } else if video.id != nowPlaying?.id {
+            // Some other video takes over for good.
+            holdsShort = false
+            setAside = nil
+        }
+        let startsPaused = loadsPaused == video.id
+        loadsPaused = nil
         let advancing = advancingTo
         advancingTo = nil
         if info?.video.id == video.id, player.currentItem != nil {
@@ -691,7 +731,7 @@ final class PlayerController {
             }
             if !loopsCurrentVideo { applyStartSpeed(channelId: info.video.channelId) }
             pausedAt = nil
-            if !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
+            if !startsPaused, !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
             updateNowPlayingInfo()
             if copy != nil { Task { await self.fillDetails(for: info.video.id) } }
             if !isLocal {
@@ -899,6 +939,9 @@ final class PlayerController {
         queue.clear()
         queue.clearHistory()
         nowPlaying = nil
+        setAside = nil
+        holdsShort = false
+        loadsPaused = nil
         finishCurrentVideo()
         currentTime = 0
         duration = 0

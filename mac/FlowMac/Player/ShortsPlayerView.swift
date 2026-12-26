@@ -7,6 +7,8 @@ struct ShortsSelection: Hashable {
     let index: Int
     /// From the Subscriptions shelf, which reads on through older subscription Shorts.
     var fromSubscriptions = false
+    /// One Short to start from, with the feed after it whatever the queue setting says.
+    var seeded = false
 }
 
 /// Where more Shorts come from when you near the end of the list. Only the Shorts feed has one.
@@ -49,6 +51,7 @@ struct ShortsPlayerView: View {
     private var isAway: Bool { hasClaimed && controller.pageOwner != appState.tabID }
     /// Keyboard focus, so the keys reach this page without a click first.
     @FocusState private var isFocused: Bool
+    @Environment(\.coveringTitle) private var covering
 
     init(selection: ShortsSelection, source: ShortsSource? = nil) {
         self.selection = selection
@@ -76,14 +79,9 @@ struct ShortsPlayerView: View {
         // One glow for the whole page, not one for each Short: up behind the title bar, and
         // behind the side panel so it shows around it.
         .background {
-            ZStack(alignment: .top) {
+            ZStack {
                 Color.black
-                if ambientMode {
-                    AmbientPicture().opacity(0.6)
-                    // Keeps the title readable over a bright picture.
-                    LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 90)
-                }
+                if ambientMode { AmbientPicture().opacity(0.6) }
             }
             .ignoresSafeArea(.container, edges: .top)
         }
@@ -112,7 +110,18 @@ struct ShortsPlayerView: View {
         }
         .pageTitle("Shorts")
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .toolbarColorScheme(.dark, for: .windowToolbar)
+        // The window's title follows the app's theme, black over this dark page in light mode,
+        // so the page draws its own. A video over the page brings its title, which stays.
+        .toolbar(removing: covering == nil ? .title : nil)
+        .pageToolbar {
+            ToolbarItem(placement: .navigation) {
+                Text("Shorts")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .padding(.leading, 6)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }
         // In a view of its own: reading the time here would redraw the page four times a second,
@@ -148,21 +157,27 @@ struct ShortsPlayerView: View {
             // Shorts don't continue in the mini player. Another page may already be playing something else.
             if controller.pageOwner == appState.tabID, let id = controller.requestedID,
                shorts.contains(where: { $0.id == id }) {
-                controller.stop()
+                controller.leaveShorts()
             }
             // Back on this page later, it takes the player again.
             hasClaimed = false
         }
     }
 
-    /// The scrolling Shorts, filling the space below the title bar.
+    /// The scrolling Shorts. They rest below the title bar and pass under it as they scroll.
     private var reel: some View {
         GeometryReader { outer in
-            // The title bar's height is padding here, not a safe area the scroll view has to allow
-            // for: re-placing its Short after a change of size (the comments opening), it counted
-            // that twice and stopped a title bar's height low.
-            pages
-                .padding(.top, outer.safeAreaInsets.top)
+            // The title bar's height is part of each Short's page, not a safe area or a margin the
+            // scroll view has to allow for: re-placing its Short after a change of size (the
+            // comments opening), it counted a safe area twice and stopped that much low.
+            let titleBar = outer.safeAreaInsets.top
+            pages(titleBar: titleBar)
+                // Shades what passes under, so the title reads over any picture.
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: titleBar + 20)
+                        .allowsHitTesting(false)
+                }
                 .ignoresSafeArea(.container, edges: .top)
                 .overlay { playHereButton }
         }
@@ -181,8 +196,9 @@ struct ShortsPlayerView: View {
         }
     }
 
-    private var pages: some View {
+    private func pages(titleBar: CGFloat) -> some View {
         GeometryReader { geometry in
+            let size = CGSize(width: geometry.size.width, height: max(geometry.size.height - titleBar, 0))
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
@@ -192,11 +208,12 @@ struct ShortsPlayerView: View {
                                 info: details[short.id],
                                 isActive: short.id == currentID && !isAway,
                                 isBoosting: isBoosting,
-                                size: geometry.size,
+                                size: size,
                                 like: { likeOnly(video(for: short)) },
                                 boost: boost,
                                 showDescription: { panel = .description }
                             )
+                            .padding(.top, titleBar)
                             .id(short.id)
                         }
                     }
@@ -207,9 +224,8 @@ struct ShortsPlayerView: View {
                 .contentMargins(.vertical, 0, for: .scrollContent)
                 .scrollPosition(id: $currentID)
                 .scrollIndicators(.hidden)
-                // The Short you've scrolled past must not show behind the title bar.
+                // The shade above does this job; the system's needs a safe area.
                 .scrollEdgeEffectHidden(true, for: .top)
-                .clipped()
                 // Stay lined up on this Short when the window, sidebar or panel changes the size.
                 .onChange(of: geometry.size) {
                     Task { proxy.scrollTo(currentID, anchor: .top) }
@@ -276,7 +292,7 @@ struct ShortsPlayerView: View {
         }
         // Android reads on once six or fewer are left.
         if shorts.count - index <= 6 { Task { await loadMore() } }
-        await controller.play(video(for: short))
+        await controller.playShort(video(for: short))
         // Only once this one is up, so the next ones never hold it back.
         guard currentID == id else { return }
         for offset in 1...2 {
@@ -322,7 +338,7 @@ struct ShortsPlayerView: View {
     private func loadMore() async {
         guard !isLoadingMore else { return }
         // A source that has run out hands over to the feed.
-        if source?.continuation == nil { guard continueIntoFeed, shortsEnabled else { return } }
+        if source?.continuation == nil { guard continueIntoFeed || selection.seeded, shortsEnabled else { return } }
         isLoadingMore = true
         defer { isLoadingMore = false }
         do {
@@ -447,6 +463,7 @@ extension Array {
 struct ShortsFeedView: View {
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
+    @Environment(PlayerController.self) private var controller
     @State private var first: [Video]?
     @State private var errorMessage: String?
 
@@ -472,6 +489,8 @@ struct ShortsFeedView: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        // Android pauses the video the moment you're in Shorts, while the feed is still coming.
+        .onAppear { if appState.openedVideo == nil { controller.pause() } }
         .task { if first == nil { await load() } }
         .pageToolbar {
             IconButton("Search", systemImage: "magnifyingglass") { appState.focusSearch() }

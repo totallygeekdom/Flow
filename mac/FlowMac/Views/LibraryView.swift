@@ -206,7 +206,7 @@ struct LibraryView: View {
                 titled(section) {
                     row {
                         ForEach(Array(shorts.prefix(shelfLimit).enumerated()), id: \.element.id) { index, short in
-                            NavigationLink(value: ShortsSelection(shorts: shorts, index: index)) {
+                            ShortsLink(ShortsSelection(shorts: shorts, index: index)) {
                                 ShortCard(video: short)
                             }
                             .buttonStyle(.plain)

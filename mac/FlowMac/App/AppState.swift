@@ -37,12 +37,12 @@ final class AppState {
         }
     }
     @ObservationIgnored private let fullScreenChrome = FullScreenChrome()
-    /// The player's controls are up, so the full screen toolbar is too.
+    /// The player's controls are up, so the full screen toolbar's items are too.
     @ObservationIgnored var fullScreenControlsShown = true {
         didSet {
             let shown = fullScreenControlsShown
             guard shown != oldValue else { return }
-            MainActor.assumeIsolated { fullScreenChrome.showToolbar(shown) }
+            MainActor.assumeIsolated { fullScreenChrome.showToolbarItems(shown) }
         }
     }
     /// The pointer is on the full screen exit button or title, which keeps them up.
@@ -441,6 +441,13 @@ final class AppState {
         setVideoFullscreen(false)
         isTheaterMode = false
         completeBack()
+    }
+
+    /// Takes the video's page down at once, with no mini player left behind.
+    func closeVideoPage() {
+        setVideoFullscreen(false)
+        isTheaterMode = false
+        openedVideo = nil
     }
 
     /// Leaves the current page: theater mode first, then the page itself.
