@@ -347,9 +347,9 @@ struct MiniPlayer: View {
                 }
                 Spacer()
             }
-            .padding(10)
+            .padding(5)
             if showSkip {
-                HStack(spacing: width * 0.3) {
+                HStack(spacing: width * 0.3 - 10) {
                     iconButton("gobackward.\(skipSeconds)", size: 20, help: "Back \(skipSeconds) Seconds") { controller.skipBack() }
                     iconButton("goforward.\(skipSeconds)", size: 20, help: "Forward \(skipSeconds) Seconds") { controller.skipForward() }
                 }
@@ -379,7 +379,7 @@ struct MiniPlayer: View {
                 }
                 Spacer()
             }
-            .padding(10)
+            .padding(5)
             ZStack {
                 Circle().stroke(.white.opacity(0.3), lineWidth: 3)
                 Circle()
@@ -401,7 +401,9 @@ struct MiniPlayer: View {
                 .foregroundStyle(.white)
                 .padding(6)
                 .background(.black.opacity(0.45), in: Circle())
-                .contentShape(Circle())
+                // Takes clicks a little past the circle that's drawn.
+                .padding(5)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .tooltip(help)

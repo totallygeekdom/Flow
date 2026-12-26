@@ -180,12 +180,13 @@ struct PlayerOverlay: View {
         VStack(spacing: 10) {
             ZStack {
                 transportRow
-                HStack(spacing: 8) {
+                HStack(spacing: 4) {
                     Button {
                         volume.wrappedValue = volume.wrappedValue > 0 ? 0 : 1
                     } label: {
                         Image(systemName: volumeIcon(volume.wrappedValue)).frame(width: 20)
                     }
+                    .buttonStyle(BarSymbolStyle())
                     .tooltip(volume.wrappedValue > 0 ? "Mute" : "Unmute")
                     SlimSlider(label: "Volume", value: Binding(
                         get: { Double(volume.wrappedValue) },
@@ -203,10 +204,14 @@ struct PlayerOverlay: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .glassBackground(in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        // A click that misses a button on the bar is not a click on the video.
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .onTapGesture {}
     }
 
     private var transportRow: some View {
-        HStack(spacing: 18) {
+        // No gaps between them: each takes the room up to its neighbour.
+        HStack(spacing: 0) {
             if nextPreviousButtons {
                 barButton("backward.end.fill", "Previous Video", shortcut: "⇧⌘←") { controller.playPreviousVideo() }
                     .disabled(!controller.canPlayPrevious)
@@ -240,7 +245,7 @@ struct PlayerOverlay: View {
             Image(systemName: symbol)
                 .symbolSwap(symbol)
                 .font(.system(size: size, weight: .semibold))
-                .frame(width: 32, height: 32)
+                .frame(width: 50, height: 36)
                 .contentShape(Rectangle())
         }
         .tooltip(label, shortcut: shortcut)
@@ -248,7 +253,7 @@ struct PlayerOverlay: View {
 
     /// Panels and settings. Android's other top bar buttons are in the More menu.
     private var fullScreenButtons: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 0) {
             if captionsButton, !controller.captionTracks.isEmpty { captionsToggle }
             if commentsButton, let openComments {
                 IconButton("Comments", systemImage: "text.bubble", action: openComments)
@@ -272,7 +277,7 @@ struct PlayerOverlay: View {
                         controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
                     }
                 }, dark: appState.isVideoFullscreen)
-                .frame(width: 18, height: 18)
+                .frame(width: 32, height: 32)
                 .tooltip("AirPlay (sound only for most videos)")
             }
             IconButton("Player Settings", systemImage: "gearshape") { openSettings(.main) }
@@ -359,7 +364,7 @@ struct PlayerOverlay: View {
     }
 
     private var topLeftPill: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 0) {
             // While the video floats, the button to bring it back is always there.
             if pipButton || controller.isPictureInPictureActive {
                 IconButton(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture",
@@ -383,7 +388,7 @@ struct PlayerOverlay: View {
                         controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
                     }
                 }, dark: appState.isVideoFullscreen)
-                .frame(width: 18, height: 18)
+                .frame(width: 32, height: 32)
                 .tooltip("AirPlay (sound only for most videos)")
             }
             IconButton(appState.isTheaterMode ? "Exit Theater Mode" : "Theater Mode",
@@ -397,7 +402,7 @@ struct PlayerOverlay: View {
             }
         }
         .font(.system(size: 13, weight: .medium))
-        .pill()
+        .buttonPill()
         .clickable()
     }
 
@@ -423,7 +428,7 @@ struct PlayerOverlay: View {
     }
 
     private func volumePill(volume: Binding<Float>) -> some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 1) {
             SlimSlider(label: "Volume", value: Binding(
                 get: { Double(volume.wrappedValue) },
                 set: { volume.wrappedValue = Float($0) }
@@ -438,7 +443,8 @@ struct PlayerOverlay: View {
             .tooltip(volume.wrappedValue > 0 ? "Mute" : "Unmute")
         }
         .font(.system(size: 13, weight: .medium))
-        .pill()
+        .padding(.leading, 7)
+        .buttonPill()
         .clickable()
     }
 
@@ -598,7 +604,7 @@ struct PlayerOverlay: View {
     }
 
     private var optionsPill: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 0) {
             // The way to the queue in full screen and theater mode, where the page's card is hidden.
             if fills, controller.queue.isVisible {
                 IconButton("Playlist queue", systemImage: "list.triangle") {
@@ -650,7 +656,7 @@ struct PlayerOverlay: View {
             }
         }
         .font(.system(size: 13, weight: .medium))
-        .pill()
+        .buttonPill()
         .clickable()
         .popover(isPresented: $showsSettings) { settingsPopover }
     }
@@ -831,9 +837,12 @@ struct PlayerOverlay: View {
                 Text(showsRemaining
                      ? "-" + (Video.format(seconds: max(controller.duration - controller.currentTime, 0)) ?? "0:00")
                      : Video.format(seconds: controller.duration) ?? "0:00")
+                    .padding(8)
+                    .contentShape(Rectangle())
             }
             .tooltip(showsRemaining ? "Show Length" : "Show Time Left")
             .clickable()
+            .padding(-8)
         }
         .font(.caption.monospacedDigit().weight(.medium))
         .foregroundStyle(.white.opacity(0.85))
@@ -900,6 +909,17 @@ extension View {
             .glassBackground(in: Capsule())
     }
 
+    /// A capsule of buttons, drawn like `pill()`. Every button takes the capsule's full height and
+    /// half the room to each neighbour, so the whole shape answers to the pointer.
+    func buttonPill() -> some View {
+        buttonStyle(PillButtonStyle())
+            .padding(.horizontal, 5)
+            .glassBackground(in: Capsule())
+            // The ends of the capsule are not the video.
+            .contentShape(Capsule())
+            .onTapGesture {}
+    }
+
     /// Liquid Glass on macOS 26 and later, a translucent material before that.
     /// `#available` checks the OS at run time, so one build works on both.
     @ViewBuilder
@@ -927,6 +947,8 @@ private struct PlayerPopup: ViewModifier {
         // No background of our own: the pop-up is already the system's glass, and a material
         // behind the content put a second, heavier blur over it.
         content
+            // Not the style of the group of buttons it hangs from.
+            .buttonStyle(.plain)
             .modifier(EscapeClosesPopup())
             .environment(\.colorScheme, fullScreen ? .dark : theme)
             .foregroundStyle(Color.primary)
@@ -961,11 +983,22 @@ private struct EscapeClosesPopup: ViewModifier {
     }
 }
 
+/// A button inside `buttonPill()`. The tooltip and pointer cover what this covers.
+private struct PillButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 7)
+            .frame(minHeight: 32)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
 /// A symbol in the full screen bar, clickable over a square as big as the transport buttons'.
 private struct BarSymbolStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .frame(minWidth: 28, minHeight: 32)
+            .frame(minWidth: 32, minHeight: 36)
             .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.6 : 1)
     }
@@ -984,6 +1017,8 @@ private struct SeekRowSurface: ViewModifier {
                 .padding(.vertical, 9)
                 // A capsule at its usual height, and still the same corners when taller.
                 .glassBackground(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .onTapGesture {}
         }
     }
 }
@@ -1108,7 +1143,9 @@ struct SlimSlider: View {
                     }
             )
         }
-        .frame(height: 14)
+        // Takes clicks over twice the height it takes up.
+        .frame(height: 28)
+        .padding(.vertical, -7)
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue(percentage)
