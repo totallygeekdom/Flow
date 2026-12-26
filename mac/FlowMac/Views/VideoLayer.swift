@@ -58,3 +58,19 @@ struct SeeThroughTitleBar: ViewModifier {
         content.toolbarBackgroundVisibility(gone ? .automatic : .hidden, for: .windowToolbar)
     }
 }
+
+/// Keeps the page's own controls and finished picture out of sight while the moving picture
+/// stands in for the player, and fades them back as it lands.
+struct AsideWhileMoving: ViewModifier {
+    enum Part { case picture, controls }
+    @Environment(AppState.self) private var appState
+    let part: Part
+
+    func body(content: Content) -> some View {
+        let moving = appState.collapseFrom != nil && appState.copyOpacity > 0
+            && (part == .controls || appState.isCopyReady)
+        content
+            .opacity(moving ? 0 : 1)
+            .animation(.easeOut(duration: 0.15), value: moving)
+    }
+}

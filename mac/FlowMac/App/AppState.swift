@@ -155,6 +155,7 @@ final class AppState {
     private(set) var collapseStill: CGImage?
     /// Set by `CollapseAnchor`.
     @ObservationIgnored var frameOnScreen: (() -> CGImage?)?
+    @ObservationIgnored var videoHasEnded: (() -> Bool)?
     /// The video's page is on its way out, so its Back button goes.
     private(set) var isLeavingVideo = false
     /// On the way from the mini player to the page.
@@ -202,7 +203,8 @@ final class AppState {
     /// With the frame in hand the picture can move at once, instead of after its own first one.
     private func takeStill() {
         collapseStill = frameOnScreen?()
-        if collapseStill != nil { copyBecameReady() }
+        // A finished video's moving picture never gets a frame, so there's nothing to wait for.
+        if collapseStill != nil || videoHasEnded?() == true { copyBecameReady() }
     }
 
     /// The moving picture can be seen now.

@@ -350,8 +350,11 @@ struct VideoDetailView: View {
             }
             PlayerSurface(playerController: playerController, clearBackground: ambientMode,
                           gravity: [.resizeAspect, .resize, .resizeAspectFill][resizeMode])
+            EndPicture()
+                .modifier(AsideWhileMoving(part: .picture))
             PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments,
                           fills: appState.isTheaterMode || appState.isVideoFullscreen, resizeMode: $resizeMode)
+                .modifier(AsideWhileMoving(part: .controls))
             if playerController.showsStats {
                 PlayerStatsView()
             }
