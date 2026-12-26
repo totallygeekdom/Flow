@@ -28,7 +28,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     /// What the panel and its title bar controls both need to know.
     let state = ListeningPanelState()
 
-    private var window: PanelWindow?
+    private var window: MiniPlayerPanel?
     private var isOpen = false
     /// The windows put away to make room, to be brought back.
     private var hidden: [NSWindow] = []
@@ -43,6 +43,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     private var drag: MiniPlayerResize.Start?
     private var dragFrame: NSRect?
     private var sideDrag = false
+    private var pendingFit: CGSize?
     /// The queue or transcript under the player: its height when first opened, and the least
     /// that is kept when an edge is let go.
     static let defaultDrawer: CGFloat = 420
@@ -124,7 +125,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     }
 
     /// The see-through material with the panel on it, and the controls in the title bar.
-    private func fill(_ panel: PanelWindow, with content: (Bool) -> AnyView) {
+    private func fill(_ panel: MiniPlayerPanel, with content: (Bool) -> AnyView) {
         let blur = NSVisualEffectView()
         blur.material = .popover
         blur.blendingMode = .behindWindow
@@ -334,8 +335,21 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
 
     /// Matches the window to its contents when something opens or closes under the player.
     func fit(_ size: CGSize) {
+        // Later: this is called from inside SwiftUI's layout pass, where AppKit can skip a
+        // window resize. Only the latest size counts.
+        let isWaiting = pendingFit != nil
+        pendingFit = size
+        guard !isWaiting else { return }
+        Task {
+            guard let size = pendingFit else { return }
+            pendingFit = nil
+            fitNow(size)
+        }
+    }
+
+    private func fitNow(_ size: CGSize) {
         // During a drag or an animation the window leads and the contents follow.
-        guard let window, settle == nil, !state.isResizing, size.height > 0,
+        guard isOpen, let window, settle == nil, !state.isResizing, size.height > 0,
               abs(window.frame.width - size.width) > 0.5 || abs(window.frame.height - size.height) > 0.5 else { return }
         setSize(size, animated: hasFitted)
         hasFitted = true
@@ -357,8 +371,8 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         }
     }
 
-    private func makeWindow() -> PanelWindow {
-        let window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: Self.minWidth, height: Self.smallHeight),
+    private func makeWindow() -> MiniPlayerPanel {
+        let window = MiniPlayerPanel(contentRect: NSRect(x: 0, y: 0, width: Self.minWidth, height: Self.smallHeight),
                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                  backing: .buffered, defer: false)
         window.delegate = self
@@ -405,18 +419,6 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
             try? await Task.sleep(for: .seconds(3))
             waiting.cancel()
         }
-    }
-
-    private final class PanelWindow: NSWindow {
-        var onClose: (() -> Void)?
-        var onHover: ((Bool) -> Void)?
-        var place: ((NSRect) -> NSRect)?
-        /// Size and position change together, so the window never shows in the wrong place first.
-        override func setFrame(_ frameRect: NSRect, display flag: Bool) {
-            super.setFrame(place?(frameRect) ?? frameRect, display: flag)
-        }
-        override func mouseEntered(with event: NSEvent) { onHover?(true) }
-        override func mouseExited(with event: NSEvent) { onHover?(false) }
     }
 }
 
