@@ -56,18 +56,15 @@ struct LocalMediaView: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    Group {
-                        if twoPane {
-                            HStack(spacing: 0) {
+                    // The folders are an inset of the videos, so that macOS's own blur behind the
+                    // title bar runs across both.
+                    content(state, showsFolders: !twoPane && state.listsFolders)
+                        .safeAreaInset(edge: .leading, spacing: 0) {
+                            if twoPane {
                                 ScrollView { folderList(state).padding() }.frame(width: 320)
-                                content(state, showsFolders: false)
                             }
-                        } else {
-                            content(state, showsFolders: state.listsFolders)
                         }
-                    }
-                    .oneTitleBarBlur()
-                    .topBar { filterBar(state) }
+                        .topBar { filterBar(state) }
                     if selecting { selectionBar(state) }
                 }
             }
