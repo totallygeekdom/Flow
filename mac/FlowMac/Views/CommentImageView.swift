@@ -2,17 +2,26 @@ import AppKit
 import SwiftUI
 
 /// The GIF or picture under a comment's text, as on Android; click it for the full size.
-/// Android's "only on Wi-Fi" isn't here: it's about a phone's mobile data.
+/// In Low Data Mode, or with "GIFs on Wi-Fi only" on a hotspot, nothing loads until you ask.
 struct CommentImageView: View {
     let url: URL
     /// Width over height.
     let ratio: Double
 
     @AppStorage("commentGifsEnabled") private var enabled = true
+    @AppStorage("commentGifsWifiOnly") private var wifiOnly = false
     @State private var showsFullSize = false
+    @State private var requested = false
+
+    private var loads: Bool {
+        requested || !(NetworkCost.shared.isConstrained || (wifiOnly && NetworkCost.shared.isExpensive))
+    }
 
     var body: some View {
-        if enabled {
+        if enabled, !loads {
+            Button("Show GIF") { requested = true }
+                .clickable()
+        } else if enabled {
             Button { showsFullSize = true } label: {
                 AnimatedImage(url: url)
                     .aspectRatio(ratio, contentMode: .fit)

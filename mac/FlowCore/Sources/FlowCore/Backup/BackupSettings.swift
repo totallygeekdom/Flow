@@ -260,6 +260,8 @@ public enum BackupSettings {
         .toggle("hashtagsAboveTitle", "video_hashtags_above_title"),
         .toggle("showRelatedCollections", "show_related_collections"),
         .toggle("commentGifsEnabled", "comment_gifs_enabled"),
+        .toggle("commentGifsWifiOnly", "comment_gifs_wifi_only"),
+        .toggle("timedCommentsFollow", "timed_comments_follow"),
         .toggle("fullscreenZoomToFill", "fullscreen_zoom_to_fill"),
         .choice("portraitIdleProgressBar", "portrait_idle_progress_bar", ["ON_VIDEO", "BELOW_VIDEO", "OFF"]),
         .toggle("overlayAutoplayEnabled", "overlay_autoplay_enabled"),
