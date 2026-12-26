@@ -177,10 +177,11 @@ struct PlayerOverlay: View {
                 .shadow(radius: 4)
                 Spacer()
             }
-            // Beside the window's buttons and level with them while they're showing: the 24 is
-            // the padding round the controls, the 18 half the exit button.
+            // Beside the window's buttons while they're showing. Not up level with them: macOS's
+            // title bar, about 32 points there, takes every click inside it, and the exit button
+            // moved into it did nothing. It only goes down, if the bar comes lower than that.
             .padding(.leading, windowButtons.map { max(0, $0.right + 14 - 24) } ?? 0)
-            .offset(y: windowButtons.map { max(8, $0.middle - 18) - 24 } ?? 0)
+            .offset(y: windowButtons.map { max(0, 2 * $0.middle - 32) } ?? 0)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: windowButtons)
             Spacer()
             VStack(alignment: .leading, spacing: 8) {
