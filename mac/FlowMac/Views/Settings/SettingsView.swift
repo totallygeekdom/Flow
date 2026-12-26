@@ -73,6 +73,9 @@ struct SettingsView: View {
                minHeight: SettingsWindowSize.minimumSize.height, idealHeight: 600, maxHeight: .infinity)
         .background(SettingsWindowSize())
         .onAppear { choice = .page(pageID) }
+        .onChange(of: SettingsRouter.shared.requestedPage, initial: true) { _, page in
+            if let page { show(page) }
+        }
         .onChange(of: choice) { _, choice in open(choice) }
         .onChange(of: query) { _, query in
             if query.isEmpty { choice = .page(pageID) }
@@ -91,6 +94,15 @@ struct SettingsView: View {
             }
             .tag(Choice.result(entry))
         }
+    }
+
+    /// Goes to a page asked for from outside, leaving any search or sub-page.
+    private func show(_ page: String) {
+        SettingsRouter.shared.requestedPage = nil
+        // Directly too: the sidebar choice doesn't change when one of its sub-pages is open.
+        open(.page(page))
+        choice = .page(pageID)
+        query = ""
     }
 
     private func open(_ choice: Choice?) {

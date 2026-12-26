@@ -27,11 +27,25 @@ struct SettingsWindow<Content: View>: Scene {
     }
 }
 
-/// Flow > Settings…
+/// The page something outside the window wants shown, whether or not the window is open already.
+@MainActor @Observable
+final class SettingsRouter {
+    static let shared = SettingsRouter()
+    var requestedPage: String?
+}
+
+/// Flow > About Flow and Flow > Settings…
 private struct SettingsCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        // Settings has an About page, so there is no separate About window.
+        CommandGroup(replacing: .appInfo) {
+            Button("About \(Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Flow")") {
+                SettingsRouter.shared.requestedPage = SettingsPage.about.id
+                openWindow(id: SettingsWindow<EmptyView>.id)
+            }
+        }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { openWindow(id: SettingsWindow<EmptyView>.id) }
                 .keyboardShortcut(",")
@@ -48,8 +62,7 @@ struct SettingsButton<Label: View>: View {
 
     var body: some View {
         Button {
-            // The Settings window opens on the page named here.
-            if let page { UserDefaults.standard.set(page, forKey: "settingsPage") }
+            if let page { SettingsRouter.shared.requestedPage = page }
             openWindow(id: SettingsWindow<EmptyView>.id)
         } label: {
             label()
