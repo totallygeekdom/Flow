@@ -115,6 +115,23 @@ struct Harness: View {
     return "'\(window.title)' [\(kinds.joined(separator: " "))]"
 }
 
+/// Why a search field is still there: every toolbar item, and what the cover saw of them.
+@MainActor func explain(_ window: NSWindow) {
+    var views = [window.contentView!]
+    while let view = views.popLast() {
+        if let cover = view as? SearchFieldCover.Watcher {
+            let put = cover.putAway.map { "\(Unmanaged.passUnretained($0).toOpaque())" }
+            print("   cover: covered \(cover.covered), in this window \(cover.window === window), put away \(put)")
+        }
+        views.append(contentsOf: view.subviews)
+    }
+    print("   toolbar \(window.toolbar.map { "\(Unmanaged.passUnretained($0).toOpaque())" } ?? "none")")
+    for item in window.toolbar?.items ?? [] {
+        print("   item \(Unmanaged.passUnretained(item).toOpaque()) \(type(of: item)) '\(item.itemIdentifier.rawValue)' "
+            + "hidden \(item.isHidden) visible \(item.isVisible)")
+    }
+}
+
 /// Does `change`, then watches the title bar for a second and returns each state it passed through.
 @MainActor func watch(_ name: String, _ window: NSWindow, _ change: () -> Void) async -> [String] {
     var seen = [titleBar(window)]
@@ -172,6 +189,15 @@ Task { @MainActor in
         var states = await watch("video opens", window) { model.video = "A video" }
         check("opening changes the title once", titles(states) == ["'\(page)' ", "'A video' "])
         check("the page's button and search field are gone", !states.last!.contains("search"))
+        if states.last!.contains("search") {
+            explain(window)
+            // Does hiding it now, by hand, stick?
+            for item in window.toolbar?.items ?? [] where item is NSSearchToolbarItem { item.isHidden = true }
+            print("   hidden by hand: \(titleBar(window))")
+            try? await Task.sleep(for: .seconds(1))
+            print("   a second later: \(titleBar(window))")
+            explain(window)
+        }
         check("clicks go to the video", clicked(window) == "video")
         check("the page behind stays in the window", behind?.window === window)
 

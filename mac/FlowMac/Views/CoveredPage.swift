@@ -84,7 +84,7 @@ struct SearchFieldCover: NSViewRepresentable {
             }
         }
         private var observers: [NSObjectProtocol] = []
-        private var putAway: [NSToolbarItem] = []
+        private(set) var putAway: [NSToolbarItem] = []
         private var watches: [NSKeyValueObservation] = []
 
         // It's only here to know the window.

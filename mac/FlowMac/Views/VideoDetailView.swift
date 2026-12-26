@@ -274,7 +274,7 @@ struct VideoDetailView: View {
                 if ambientGlow, !theater { PageGlow(anchor: glow) }
             }
         }
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .modifier(SeeThroughTitleBar())
         .clearTitleBarInFullScreen()
     }
 

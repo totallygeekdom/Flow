@@ -45,3 +45,16 @@ struct VideoLayer: View {
         }
     }
 }
+
+/// The video page's see-through title bar. It's the window's own, so hiding its background also
+/// takes away the blur of the page underneath: only do that while the video's page is what you see,
+/// not while it's shrinking away (or still on its way in), or the blur pops in afterwards.
+struct SeeThroughTitleBar: ViewModifier {
+    @Environment(AppState.self) private var appState
+
+    func body(content: Content) -> some View {
+        // Android's page is gone by 30% of the way.
+        let gone = appState.isLeavingVideo || appState.collapseProgress >= 0.3
+        content.toolbarBackgroundVisibility(gone ? .automatic : .hidden, for: .windowToolbar)
+    }
+}
