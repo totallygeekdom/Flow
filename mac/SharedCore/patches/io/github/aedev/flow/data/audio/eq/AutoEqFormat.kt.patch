@@ -1,0 +1,13 @@
+String.format is Java's; the same fixed decimals, written out.
+<<<<<<< FIND
+    private fun Double.format(decimals: Int): String = String.format(Locale.ROOT, "%.${decimals}f", this)
+=======
+    private fun Double.format(decimals: Int): String {
+        val factor = 10.0.pow(decimals)
+        val scaled = kotlin.math.round(kotlin.math.abs(this) * factor).toLong()
+        val whole = scaled / factor.toLong()
+        val sign = if (this < 0 && scaled != 0L) "-" else ""
+        if (decimals == 0) return "$sign$whole"
+        return "$sign$whole." + (scaled % factor.toLong()).toString().padStart(decimals, '0')
+    }
+>>>>>>>

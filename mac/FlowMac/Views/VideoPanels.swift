@@ -196,7 +196,7 @@ struct PlayerSettingsPanel: View {
                 }
             }
         case .equalizer:
-            EqualizerView().padding(12)
+            EqualizerQuickPanel().padding(12)
         case .playback:
             playbackRows
         case .sound:
@@ -285,7 +285,7 @@ struct PlayerSettingsPanel: View {
                 open(.audio)
             }
         }
-        PanelRow(title: "Equalizer", value: AudioEffects.shared.equalizer.enabled ? nil : "Off", opensPage: true) {
+        PanelRow(title: "Equalizer", value: AudioEffects.shared.equalizer.enabled ? AudioEffects.shared.equalizer.presetName : "Off", opensPage: true) {
             open(.equalizer)
         }
         switchRow("Skip Silence", isOn: $skipSilence)
