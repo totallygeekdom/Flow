@@ -76,13 +76,16 @@ struct LiveChatPanel: View {
             }
             .overlay(alignment: .bottomTrailing) {
                 if !following {
-                    IconButton("Jump to latest", systemImage: "chevron.down.circle.fill") {
+                    Button {
                         following = true
                         withAnimation { proxy.scrollTo("end", anchor: .bottom) }
+                    } label: {
+                        Image(systemName: "chevron.down").font(.body.weight(.semibold)).roundIconLabel()
                     }
-                    .buttonStyle(.plain)
-                    .font(.title)
-                    .foregroundStyle(.tint)
+                    .roundGlass()
+                    .tooltip("Jump to latest")
+                    .accessibilityLabel("Jump to latest")
+                    .clickable()
                     .padding(12)
                 }
             }
