@@ -48,8 +48,10 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         isLeaving = false
         closeAsked = false
 
-        let window = FreeWindow(contentRect: start,
-                                styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+        // Lying over a full screen window it has no frame at all: square corners to the screen's
+        // edges, and no window buttons, which could only mislead there.
+        let framed: NSWindow.StyleMask = [.titled, .closable, .resizable, .fullSizeContentView]
+        let window = FreeWindow(contentRect: start, styleMask: ownSpace ? framed : .borderless,
                                 backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.titlebarAppearsTransparent = true
@@ -57,17 +59,11 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         window.tabbingMode = .disallowed
         window.animationBehavior = .none
         window.backgroundColor = .black
+        window.hasShadow = ownSpace
         // Dark for as long as it exists, so nothing has to be switched back.
         window.appearance = NSAppearance(named: .darkAqua)
         window.collectionBehavior = ownSpace ? [.fullScreenPrimary] : [.fullScreenAuxiliary]
         window.delegate = self
-        // Lying over a full screen window, its own traffic lights would sit on the video.
-        if !ownSpace {
-            for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-                window.standardWindowButton(button)?.isHidden = true
-            }
-        }
-
         let content = NSView(frame: CGRect(origin: .zero, size: start.size))
         let picture = PlayerLayerView(frame: content.bounds)
         picture.autoresizingMask = [.width, .height]
@@ -293,5 +289,18 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
     /// AppKit keeps a titled window under the menu bar, which this one has to cover.
     private final class FreeWindow: NSWindow {
         override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+
+        // A window with no frame takes neither the keyboard nor ⌘W unless told to.
+        override var canBecomeKey: Bool { true }
+        override var canBecomeMain: Bool { true }
+
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            if !styleMask.contains(.titled), event.charactersIgnoringModifiers == "w",
+               event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command {
+                _ = delegate?.windowShouldClose?(self)
+                return true
+            }
+            return super.performKeyEquivalent(with: event)
+        }
     }
 }
