@@ -246,9 +246,11 @@ final class SearchSuggestionWindow {
 
     private func place() {
         guard let panel, let field, let window = field.window else { return }
-        let box = NSRect(x: field.bounds.minX - margins.left, y: field.bounds.minY - margins.top,
-                         width: field.bounds.width + margins.left + margins.right,
-                         height: field.bounds.height + margins.top + margins.bottom)
+        // Layout goes by the alignment rectangle, which a text field's bounds overhang at the sides.
+        let inner = field.alignmentRect(forFrame: field.bounds)
+        let box = NSRect(x: inner.minX - margins.left, y: inner.minY - margins.top,
+                         width: inner.width + margins.left + margins.right,
+                         height: inner.height + margins.top + margins.bottom)
         let anchor = window.convertToScreen(field.convert(box, to: nil))
         let width = max(anchor.width, 340)
         let top = anchor.minY - 6
