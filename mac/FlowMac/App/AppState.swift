@@ -260,7 +260,7 @@ final class AppState {
         }
     }
 
-    /// The sidebar's search field is in use: show Search, from its first page.
+    /// A search was run: show Search, from its first page.
     func openSearch() {
         if selectedSection != .search {
             selectedSection = .search
@@ -273,7 +273,6 @@ final class AppState {
     func focusSearch() {
         setVideoFullscreen(false)
         isTheaterMode = false
-        openSearch()
         searchFocusRequest += 1
     }
 
