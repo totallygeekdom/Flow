@@ -13,11 +13,14 @@ struct FlowMacApp: App {
     @State private var playerController: PlayerController
     @State private var downloads: DownloadManager
     @State private var notifications: NotificationsModel
+    @State private var sync: SyncModel
 
     init() {
         // The player tells the library what you watched, so both share one instance.
         let library = LibraryModel()
         _library = State(initialValue: library)
+        let sync = SyncModel(library: library)
+        _sync = State(initialValue: sync)
         let downloads = DownloadManager()
         _downloads = State(initialValue: downloads)
         let notifications = NotificationsModel(subscriptions: library.subscriptions)
@@ -53,8 +56,11 @@ struct FlowMacApp: App {
             TabRoot()
                 .environment(playerController)
                 .environment(library)
+                .environment(sync)
                 .environment(downloads)
                 .environment(notifications)
+                // Once per launch however many windows open; it does nothing until this Mac is linked.
+                .task { await sync.start() }
         }
         .commands {
             SidebarCommands()
@@ -68,6 +74,7 @@ struct FlowMacApp: App {
         SettingsWindow {
             SettingsView()
                 .environment(library)
+                .environment(sync)
                 .environment(playerController)
                 .environment(downloads)
                 .environment(notifications)
