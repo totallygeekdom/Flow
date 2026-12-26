@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 import FlowCore
 
 /// A panel of the video page. Android opens these as sheets, or beside the video on a tablet;
@@ -70,7 +71,10 @@ private struct PanelRow: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            popupLog.notice("row pressed: \(title, privacy: .public)")
+            action()
+        } label: {
             HStack(spacing: 8) {
                 Text(title)
                 Spacer()
@@ -86,6 +90,9 @@ private struct PanelRow: View {
         .clickable()
     }
 }
+
+/// `log show --predicate 'category == "popup"' --last 1h`, for rows that don't respond.
+private let popupLog = Logger(subsystem: "io.github.aedev.flow.mac", category: "popup")
 
 /// Android's player settings sheet: quality, speed, captions and picture in picture.
 struct PlayerSettingsPanel: View {
@@ -124,6 +131,11 @@ struct PlayerSettingsPanel: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .animation(.easeInOut(duration: 0.2), value: rowsHeight)
+        .onAppear { popupLog.notice("opened on \(title, privacy: .public)") }
+        .onChange(of: page) { popupLog.notice("page now \(title, privacy: .public)") }
+        .onDisappear { popupLog.notice("closed on \(title, privacy: .public)") }
+        // A press that lands in the pop-up but on no button shows here and not above.
+        .simultaneousGesture(TapGesture().onEnded { popupLog.notice("click in the pop-up") })
     }
 
     private var title: String {
