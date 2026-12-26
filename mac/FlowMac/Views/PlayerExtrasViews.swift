@@ -59,7 +59,7 @@ struct SleepTimerPanel: View {
                     }
                     .monospacedDigit()
                     .frame(width: 52, height: 24)
-                    .background(Color.primary.opacity(0.1), in: .capsule)
+                    .background(.white.opacity(0.12), in: .capsule)
                     Text("min")
                 }
                 Toggle("Close app when timer ends", isOn: $closeApp)

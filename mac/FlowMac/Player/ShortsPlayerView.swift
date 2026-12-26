@@ -420,7 +420,7 @@ struct ShortsFeedView: View {
         }
         .task { if first == nil { await load() } }
         .toolbar {
-            IconButton("Search", systemImage: "magnifyingglass") { appState.focusSearch() }
+            IconButton("Search", systemImage: "magnifyingglass") { appState.selectedSection = .search }
         }
     }
 

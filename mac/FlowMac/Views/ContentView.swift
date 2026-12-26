@@ -39,11 +39,7 @@ struct ContentView: View {
                 }
             }
         )) {
-            // Search has no row: it's the field above. While it's open, no row is picked.
-            List(SidebarItem.allCases.filter { $0 != .search }, selection: Binding(
-                get: { appState.selectedSection == .search ? nil : appState.selectedSection },
-                set: { if let section = $0 { appState.selectedSection = section } }
-            )) { item in
+            List(SidebarItem.allCases, selection: $appState.selectedSection) { item in
                 Label(item.title, systemImage: item.systemImage)
                     .tag(item)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,7 +49,6 @@ struct ContentView: View {
                         if appState.selectedSection == item { appState.reselect(item) }
                     })
             }
-            .safeAreaInset(edge: .top, spacing: 0) { SidebarSearchField() }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
             // Each section gets its own navigation stack, so clicking a video
@@ -82,7 +77,6 @@ struct ContentView: View {
             .overlay { CollapsingVideo() }
             .overlay { PlayerNoticeBanner() }
         }
-        .onChange(of: appState.searchFocusRequest) { sidebarVisibility = .all }
         // Autoplay: swap the finished video's page for the next one, so Back
         // still returns to where you came from. In the mini player, just play it.
         .onChange(of: playerController.autoplayRequest) { _, next in
