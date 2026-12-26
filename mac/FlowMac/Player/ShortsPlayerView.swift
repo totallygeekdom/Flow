@@ -7,6 +7,8 @@ struct ShortsSelection: Hashable {
     let index: Int
     /// From the Subscriptions shelf, which reads on through older subscription Shorts.
     var fromSubscriptions = false
+    /// One Short to start from, with the feed after it whatever the queue setting says.
+    var seeded = false
 }
 
 /// Where more Shorts come from when you near the end of the list. Only the Shorts feed has one.
@@ -289,7 +291,7 @@ struct ShortsPlayerView: View {
     private func loadMore() async {
         guard !isLoadingMore else { return }
         // A source that has run out hands over to the feed.
-        if source?.continuation == nil { guard continueIntoFeed, shortsEnabled else { return } }
+        if source?.continuation == nil { guard continueIntoFeed || selection.seeded, shortsEnabled else { return } }
         isLoadingMore = true
         defer { isLoadingMore = false }
         do {

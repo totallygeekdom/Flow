@@ -15,7 +15,7 @@ extension AppState {
         case .video(let id, let isShort):
             var video = (try? await SharedEngine.player(videoId: id))?.video ?? Video(id: id, title: "", channelName: "")
             video.isShort = isShort
-            if isShort {
+            if isShort, !ShortsPlayerChoice.isDisabled {
                 path.append(ShortsSelection(shorts: [video], index: 0))
             } else {
                 open(video)
