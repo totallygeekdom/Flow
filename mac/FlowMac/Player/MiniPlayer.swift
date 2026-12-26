@@ -300,6 +300,7 @@ struct MiniPlayer: View {
     private func card(_ video: Video) -> some View {
         ZStack {
             PlayerSurface(playerController: controller, ownsPictureInPicture: false)
+            EndPicture()
             if controller.isLoading { ProgressView().controlSize(.small) }
             if let countdown = controller.countdown {
                 countdownCard(countdown)
