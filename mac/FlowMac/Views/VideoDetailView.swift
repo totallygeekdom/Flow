@@ -318,6 +318,8 @@ struct VideoDetailView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        // In one column the panel is in here, and the comments below it move with it.
+        .animation(wide ? nil : panelMotion(open: openedPanel != nil), value: openedPanel)
     }
 
     /// [side] is whether there's a column for panels; without one the player opens popovers.
@@ -373,8 +375,7 @@ struct VideoDetailView: View {
     /// while the panel slides, so it isn't resized on every frame.
     private func fullScreen(height: CGFloat) -> some View {
         let open = openedPanel != nil
-        // Android's expressive motion, the quicker one for closing, stopping without a bounce.
-        let slide: Animation? = reduceMotion ? nil : .spring(response: open ? 0.32 : 0.22, dampingFraction: 1)
+        let slide = panelMotion(open: open)
         let size = playerController.player.currentItem?.presentationSize ?? .zero
         let aspect = size.height > 0 ? size.width / size.height : 16 / 9
         return ZStack(alignment: .trailing) {
@@ -475,22 +476,39 @@ struct VideoDetailView: View {
             || (panel == .comments && !showsComments) ? nil : panel
     }
 
+    /// Android's expressive motion, the quicker one for closing, stopping without a bounce.
+    private func panelMotion(open: Bool) -> Animation? {
+        reduceMotion ? nil : .spring(response: open ? 0.32 : 0.22, dampingFraction: 1)
+    }
+
     /// The open panel, or the queue when none is, with related videos below. In one column
     /// ([panelHeight] nil) the queue stays where it is.
     @ViewBuilder
     private func sideContent(asGrid: Bool, panelHeight: CGFloat?, listWidth: CGFloat?) -> some View {
-        if openedPanel == nil || panelHeight == nil {
-            QueueColumn(height: panelHeight ?? 400)
+        let opened = openedPanel
+        // Beside the video the panel takes the queue's place, so the two are laid over each
+        // other; in one column they follow each other. One layout, so the queue's list stays.
+        let layout = panelHeight == nil ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(ZStackLayout(alignment: .top))
+        VStack(spacing: 0) {
+            layout {
+                if opened == nil || panelHeight == nil {
+                    QueueColumn(height: panelHeight ?? 400)
+                }
+                if let opened {
+                    panelView(opened)
+                        .frame(height: panelHeight ?? 440)
+                        .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
+                        .glassEffect(.regular, in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .padding(.bottom, opened != nil || playerController.queue.isVisible ? 12 : 0)
+            upNext(asGrid: asGrid)
+                .frame(width: listWidth)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        if let opened = openedPanel {
-            panelView(opened)
-                .frame(height: panelHeight ?? 440)
-                .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
-                .glassEffect(.regular, in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
-        }
-        upNext(asGrid: asGrid)
-            .frame(width: listWidth)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        // The box comes in and what's below moves down, in the full screen panel's motion.
+        .animation(panelMotion(open: opened != nil), value: opened)
     }
 
     /// The widest step that fits, during a resize; nil, so the column's own width, otherwise.
