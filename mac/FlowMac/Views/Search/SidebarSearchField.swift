@@ -13,6 +13,7 @@ struct SidebarSearchField: View {
         NativeSearchField(
             text: appState.searchText,
             focusRequest: appState.searchFocusRequest,
+            page: "\(appState.selectedSection?.rawValue ?? "") \(appState.path.count) \(appState.isVideoFullscreen) \(appState.isTheaterMode)",
             changed: { appState.searchText = $0 },
             submit: { text, filter in
                 appState.searchText = text
@@ -35,6 +36,8 @@ private struct NativeSearchField: NSViewRepresentable {
     let text: String
     /// Goes up each time something asks for the cursor to be put here.
     let focusRequest: Int
+    /// Changes when a page or video opens or goes full screen, which takes the cursor out.
+    let page: String
     let changed: (String) -> Void
     let submit: (String, QueryFilter?) -> Void
 
@@ -51,12 +54,20 @@ private struct NativeSearchField: NSViewRepresentable {
         field.setAccessibilityLabel("Search YouTube")
         context.coordinator.field = field
         field.used = { [weak coordinator = context.coordinator] in coordinator?.showList() }
+        field.released = { [weak list = context.coordinator.list] in list?.hide() }
+        field.isSuggestionWindow = { [weak list = context.coordinator.list] in list?.owns($0) ?? false }
+        field.page = page
         return field
     }
 
     func updateNSView(_ field: Field, context: Context) {
         context.coordinator.parent = self
         if field.stringValue != text { field.stringValue = text }
+        // Before a focus request, which can arrive in the same update (⌘F in theater mode).
+        if field.page != page {
+            field.page = page
+            field.release()
+        }
         if field.focusRequest != focusRequest {
             field.focusRequest = focusRequest
             field.focus()
@@ -64,13 +75,45 @@ private struct NativeSearchField: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ field: Field, coordinator: Coordinator) {
+        field.release()
         coordinator.list.hide()
     }
 
+    /// Takes the cursor only when you ask for it (a click, Tab, ⌘F) and gives it up as soon as you
+    /// do something else, so Space and the arrows reach the player. Left alone, macOS hands a
+    /// window's first text field the cursor, and a click on the page never takes it away.
     final class Field: NSSearchField {
         /// Clicked, or given the cursor by a shortcut.
         var used: (() -> Void)?
+        /// The cursor was taken out.
+        var released: (() -> Void)?
+        var isSuggestionWindow: (NSWindow?) -> Bool = { _ in false }
         var focusRequest = 0
+        var page = ""
+
+        /// A shortcut's request still waiting for the sidebar to be there.
+        private var isPending = false
+        private var isAsked = false
+        private var monitor: Any?
+        private var fullScreenObserver: NSObjectProtocol?
+
+        private var isWanted: Bool {
+            if isAsked { return true }
+            guard let event = NSApp.currentEvent, event.window === window else { return false }
+            switch event.type {
+            case .leftMouseDown, .rightMouseDown: return isInside(event)
+            case .keyDown: return event.keyCode == 48  // Tab
+            default: return false
+            }
+        }
+
+        override var acceptsFirstResponder: Bool { isWanted && super.acceptsFirstResponder }
+
+        override func becomeFirstResponder() -> Bool {
+            guard isWanted, super.becomeFirstResponder() else { return false }
+            watch()
+            return true
+        }
 
         override func mouseDown(with event: NSEvent) {
             used?()
@@ -79,22 +122,70 @@ private struct NativeSearchField: NSViewRepresentable {
 
         /// Tried twice: a sidebar that is still sliding back in can't take the cursor yet.
         func focus() {
+            isPending = true
             for delay in [0.05, 0.4] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                    guard let self else { return }
-                    if currentEditor() == nil { window?.makeFirstResponder(self) }
-                    if currentEditor() != nil { used?() }
+                    guard let self, isPending else { return }
+                    if currentEditor() == nil {
+                        isAsked = true
+                        window?.makeFirstResponder(self)
+                        isAsked = false
+                    }
+                    if currentEditor() != nil {
+                        isPending = false
+                        used?()
+                    }
                 }
             }
         }
 
-        /// A new window hands the cursor to its first field, which would take the player's keys.
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-                guard let self, focusRequest == 0, currentEditor() != nil else { return }
-                window?.makeFirstResponder(nil)
+        func release() {
+            isPending = false
+            stopWatching()
+            if currentEditor() != nil { window?.makeFirstResponder(nil) }
+            released?()
+        }
+
+        override func viewDidHide() {
+            super.viewDidHide()
+            release()
+        }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow == nil { release() }
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        private func isInside(_ event: NSEvent) -> Bool {
+            bounds.contains(convert(event.locationInWindow, from: nil))
+        }
+
+        /// While the cursor is here: a click anywhere else, or the window going full screen, ends it.
+        private func watch() {
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(
+                matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+            ) { [weak self] event in
+                MainActor.assumeIsolated {
+                    guard let self, !self.isSuggestionWindow(event.window),
+                          event.window !== self.window || !self.isInside(event) else { return }
+                    self.release()
+                }
+                return event
             }
+            guard let window else { return }
+            fullScreenObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.willEnterFullScreenNotification, object: window, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.release() }
+            }
+        }
+
+        private func stopWatching() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            if let fullScreenObserver { NotificationCenter.default.removeObserver(fullScreenObserver) }
+            fullScreenObserver = nil
         }
     }
 
@@ -108,7 +199,7 @@ private struct NativeSearchField: NSViewRepresentable {
         init(_ parent: NativeSearchField) {
             self.parent = parent
             super.init()
-            // A click elsewhere also takes the cursor out, so the player's keys work again.
+            // Leaving the app or resizing closes the list and takes the cursor out.
             list.dismissed = { [weak self] in self?.leave() }
         }
 
@@ -132,7 +223,7 @@ private struct NativeSearchField: NSViewRepresentable {
 
         private func leave() {
             list.hide()
-            if let field, field.currentEditor() != nil { field.window?.makeFirstResponder(nil) }
+            field?.release()
         }
 
         private func run(_ text: String, filter: QueryFilter? = nil) {
@@ -170,6 +261,8 @@ private struct NativeSearchField: NSViewRepresentable {
         func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSSearchField else { return }
             parent.changed(field.stringValue)
+            // Emptied while the cursor is elsewhere: nothing to hang a list from.
+            guard field.currentEditor() != nil else { return }
             suggester.update(field.stringValue)
             showList()
         }
@@ -191,9 +284,8 @@ private struct NativeSearchField: NSViewRepresentable {
                     run(control.stringValue)
                 }
             case #selector(NSResponder.cancelOperation(_:)):
-                // Escape closes the list first, and empties the field the next time.
-                guard list.isShown else { return false }
-                list.hide()
+                // Escape closes the list and gives the keys back; the field's ✕ empties it.
+                leave()
             default:
                 return false
             }
