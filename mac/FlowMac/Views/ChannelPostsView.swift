@@ -152,7 +152,7 @@ struct PostCard: View {
                     .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8))
             }
             if let video = post.video {
-                NavigationLink(value: video) { VideoCard(video: video) }
+                VideoLink(video) { VideoCard(video: video) }
                     .buttonStyle(.plain)
                     .frame(maxWidth: 360)
             }

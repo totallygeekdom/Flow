@@ -286,7 +286,7 @@ private struct NotificationsPanel: View {
         HStack(spacing: 10) {
             Button {
                 close()
-                Task { appState.path.append(await notifications.video(for: item)) }
+                Task { appState.open(await notifications.video(for: item)) }
             } label: {
                 HStack(spacing: 12) {
                     thumbnail(item.thumbnailURL)

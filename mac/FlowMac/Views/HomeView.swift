@@ -381,7 +381,7 @@ private struct MixCard: View {
 
     private func play() {
         let start = playerController.queue.set(mix.videos, startIndex: 0, title: title, shuffle: false)
-        if let start { appState.path.append(start) }
+        if let start { appState.open(start) }
     }
 }
 
@@ -485,7 +485,7 @@ private struct ContinueWatchingCard: View {
     @State private var isHovering = false
 
     var body: some View {
-        NavigationLink(value: entry.video) { card }
+        VideoLink(entry.video) { card }
             .buttonStyle(.plain)
             .contextMenu {
                 VideoMenuItems(video: entry.video) {

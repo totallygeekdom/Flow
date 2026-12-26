@@ -89,7 +89,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         if let pageVideoID, let video = player.nowPlaying, video.id != pageVideoID,
            !appState.path.isEmpty, appState.videoPages[appState.path.count] == true {
             appState.path.removeLast()
-            appState.path.append(video)
+            appState.open(video)
         }
         window?.orderOut(nil)
         // Later: this may be running inside one of the panel's own buttons.

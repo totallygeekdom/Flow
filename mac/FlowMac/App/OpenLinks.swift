@@ -64,7 +64,7 @@ final class LinkOpener: NSObject {
     func playNow(_ id: String) {
         Task {
             let video = (try? await SharedEngine.player(videoId: id))?.video ?? Video(id: id, title: "", channelName: "")
-            appState?.path.append(video)
+            appState?.open(video)
         }
     }
 
@@ -121,7 +121,7 @@ struct OpenedFromOutside: ViewModifier {
             ), presenting: appState.sharedLink) { video in
                 Button("Play now") {
                     appState.isTheaterMode = false
-                    appState.path.append(video)
+                    appState.open(video)
                 }
                 Button("Play next") { player.addToQueueNext(video) }
                 Button("Add to queue") { player.addToQueue(video) }
@@ -154,7 +154,7 @@ extension OpenedFromOutside {
             case "video":
                 if let video = library.data.history.first(where: { $0.video.id == id })?.video
                     ?? library.data.watchLater.first(where: { $0.id == id }) {
-                    appState.path.append(video)
+                    appState.open(video)
                 } else {
                     LinkOpener.shared.playNow(id)
                 }

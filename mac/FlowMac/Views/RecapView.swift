@@ -266,8 +266,8 @@ struct RecapView: View {
                 .buttonStyle(.plain)
                 .clickable()
             } else {
-                NavigationLink(value: Video(id: row.id, title: row.name, channelName: row.detail,
-                                            thumbnailURL: URL(string: row.imageUrl))) {
+                VideoLink(Video(id: row.id, title: row.name, channelName: row.detail,
+                                thumbnailURL: URL(string: row.imageUrl))) {
                     rankedRow(index, row, unit: unit)
                 }
                 .buttonStyle(.plain)

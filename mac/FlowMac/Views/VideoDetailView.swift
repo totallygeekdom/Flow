@@ -166,7 +166,7 @@ struct VideoDetailView: View {
             // Again after coming back from another page, which stopped it.
             startChat()
             playerController.setPage(pageID, visible: true)
-            playerController.openVideoPage = { [weak appState] in appState?.path.append($0) }
+            playerController.openVideoPage = { [weak appState] in appState?.open($0) }
             pageDepth = appState.path.count
             hostDownloads()
         }
@@ -887,7 +887,7 @@ struct VideoDetailView: View {
                         VideoGrid(videos: segment.videos, isInset: false)
                     } else {
                         ForEach(segment.videos) { video in
-                            NavigationLink(value: video) { VideoRow(video: video) }
+                            VideoLink(video) { VideoRow(video: video) }
                                 .buttonStyle(.plain)
                                 .contextMenu {
                                     VideoMenuItems(video: video)

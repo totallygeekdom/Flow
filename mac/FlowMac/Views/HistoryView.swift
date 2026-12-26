@@ -69,7 +69,7 @@ struct HistoryRow: View {
 
     var body: some View {
         HStack {
-            NavigationLink(value: entry.video) {
+            VideoLink(entry.video) {
                 HStack {
                     VideoRow(video: entry.video)
                         .overlay(alignment: .bottomLeading) {

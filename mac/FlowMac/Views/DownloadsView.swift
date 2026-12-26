@@ -197,7 +197,7 @@ struct DownloadsView: View {
         let videos = shown.map(\.video)
         let index = videos.firstIndex { $0.id == item.id } ?? 0
         if let start = player.queue.set(videos, startIndex: index, title: "Downloads", shuffle: false) {
-            appState.path.append(start)
+            appState.open(start)
         }
     }
 

@@ -91,7 +91,7 @@ struct ContentView: View {
             playerController.autoplayRequest = nil
             if playerController.isOnVideoPage, !appState.path.isEmpty {
                 appState.path.removeLast()
-                appState.path.append(next)
+                appState.open(next)
             } else {
                 Task { await playerController.play(next) }
             }
@@ -100,7 +100,7 @@ struct ContentView: View {
         .onChange(of: notifications.videoToOpen) { _, video in
             guard let video else { return }
             notifications.videoToOpen = nil
-            appState.path.append(video)
+            appState.open(video)
         }
         // "Download new items in downloaded playlists", for your own lists.
         .onChange(of: library.data.userPlaylists) { _, lists in

@@ -275,6 +275,6 @@ struct UserPlaylistView: View {
     private func play(_ videos: [Video], from index: Int, title: String, shuffle: Bool = false) {
         let start = playerController.queue.set(videos, startIndex: index, title: title, shuffle: shuffle)
         playerController.queue.source = list
-        if let start { appState.path.append(start) }
+        if let start { appState.open(start) }
     }
 }

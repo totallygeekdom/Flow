@@ -421,7 +421,7 @@ struct NotesView: View {
 
     private func play(_ note: Note, at seconds: Double?) {
         if let seconds { playerController.start(note.targetId, at: seconds) }
-        appState.path.append(Video(id: note.targetId, title: note.info.title ?? "",
+        appState.open(Video(id: note.targetId, title: note.info.title ?? "",
                                    channelName: note.info.channelName ?? "", channelId: note.info.channelId,
                                    duration: note.info.duration, thumbnailURL: note.info.thumbnailURL))
     }

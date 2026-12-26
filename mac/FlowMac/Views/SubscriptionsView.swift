@@ -336,7 +336,7 @@ struct SubscriptionsView: View {
         } else {
             LazyVStack(alignment: .leading, spacing: 4) {
                 ForEach(state.videos) { video in
-                    NavigationLink(value: video) {
+                    VideoLink(video) {
                         VideoRow(video: video, badge: state.badges[video.id])
                     }
                     .buttonStyle(.plain)

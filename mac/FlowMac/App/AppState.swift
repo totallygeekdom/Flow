@@ -395,6 +395,11 @@ final class AppState {
         searchFocusRequest += 1
     }
 
+    /// Opens a video's page.
+    func open(_ video: Video) {
+        path.append(video)
+    }
+
     /// Leaves the current page: theater mode first, then the page itself.
     func goBack() {
         if isVideoFullscreen {

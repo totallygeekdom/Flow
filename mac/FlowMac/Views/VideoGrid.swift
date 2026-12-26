@@ -57,7 +57,7 @@ struct VideoGridCell: View {
         VStack(spacing: 6) {
             // As on Android, a list row has no rating buttons, only the watched mark at its end.
             HStack(alignment: .top) {
-                NavigationLink(value: video) {
+                VideoLink(video) {
                     if asRow {
                         VideoRow(video: video, badge: badge).frame(maxWidth: .infinity, alignment: .leading)
                     } else {

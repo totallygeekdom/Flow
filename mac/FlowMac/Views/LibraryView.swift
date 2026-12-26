@@ -446,7 +446,7 @@ struct PlaylistsView: View {
                 IconButton("Play \(title)", systemImage: "play.circle") {
                     let start = playerController.queue.set(videos, startIndex: 0, title: title, shuffle: false)
                     playerController.queue.source = source
-                    if let start { appState.path.append(start) }
+                    if let start { appState.open(start) }
                 }
                 .buttonStyle(.borderless)
                 .font(.title2)

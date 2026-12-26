@@ -174,7 +174,7 @@ struct PlaylistView: View {
             let page = try await SharedEngine.playlist(id: id, continuation: token)
             return (page.videos, page.continuation)
         }
-        if let start { appState.path.append(start) }
+        if let start { appState.open(start) }
     }
 
     private func loadAll() async {

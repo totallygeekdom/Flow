@@ -124,7 +124,7 @@ private struct ShelfRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(shelf.videos) { video in
-                        NavigationLink(value: video) { VideoCard(video: video) }
+                        VideoLink(video) { VideoCard(video: video) }
                             .buttonStyle(.plain)
                             .frame(width: 280)
                     }

@@ -290,7 +290,7 @@ struct LocalMediaView: View {
         .contextMenu {
             Button("Play Next") {
                 if let start = playerController.queue.playNext(file.video, playing: playerController.nowPlaying) {
-                    appState.path.append(start)
+                    appState.open(start)
                 }
             }
             Button("Add to Queue") { addToQueue([file]) }
@@ -334,13 +334,13 @@ struct LocalMediaView: View {
     private func play(_ files: [LocalFile], from index: Int, shuffle: Bool = false) {
         let start = playerController.queue.set(files.map(\.video), startIndex: index, title: "Local media",
                                                shuffle: shuffle)
-        if let start { appState.path.append(start) }
+        if let start { appState.open(start) }
     }
 
     private func addToQueue(_ files: [LocalFile]) {
         for file in files {
             if let start = playerController.queue.add(file.video, playing: playerController.nowPlaying) {
-                appState.path.append(start)
+                appState.open(start)
             }
         }
     }
