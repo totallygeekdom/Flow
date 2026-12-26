@@ -191,7 +191,7 @@ struct RecapStoryView: View {
             Button { dismiss() } label: { Image(systemName: "xmark") }
                 .buttonStyle(.borderless)
                 .keyboardShortcut(.cancelAction)
-                .help("Close")
+                .hoverHelp("Close")
                 .clickable()
         }
     }
@@ -204,7 +204,7 @@ struct RecapStoryView: View {
             }
             .buttonStyle(.glass)
             .keyboardShortcut(.space, modifiers: [])
-            .help(paused ? "Play" : "Pause")
+            .hoverHelp(paused ? "Play" : "Pause")
             .clickable()
             if page == pages.count - 1, let shareImage, let recap {
                 ShareLink(

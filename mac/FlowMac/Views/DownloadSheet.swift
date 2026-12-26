@@ -92,15 +92,13 @@ struct DownloadSheet: View {
                 Text(video.channelName).foregroundStyle(.secondary)
             }
             LabeledContent {
-                SettingsLink { Text("Change") }
-                    // The Settings window opens on the page named here.
-                    .simultaneousGesture(TapGesture().onEnded { UserDefaults.standard.set("downloads", forKey: "settingsPage") })
+                SettingsButton(page: "downloads") { Text("Change") }
             } label: {
                 Label(folder.lastPathComponent, systemImage: "folder")
                 Text("\(free) free")
             }
             // The whole path, without taking a line for it.
-            .help(folder.path(percentEncoded: false))
+            .hoverHelp(folder.path(percentEncoded: false))
         }
     }
 

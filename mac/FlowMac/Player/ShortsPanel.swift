@@ -83,7 +83,7 @@ struct ShortsPanel: View {
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .fixedSize()
-        .help("Sort comments")
+        .hoverHelp("Sort comments")
         .clickable()
     }
 

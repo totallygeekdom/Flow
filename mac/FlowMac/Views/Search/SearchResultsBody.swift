@@ -180,7 +180,7 @@ private struct SearchChannelCard: View {
                                 if result.isVerified {
                                     Image(systemName: "checkmark.circle.fill")
                                         .font(.caption)
-                                        .help("Verified")
+                                        .hoverHelp("Verified")
                                         .accessibilityLabel("Verified")
                                 }
                             }

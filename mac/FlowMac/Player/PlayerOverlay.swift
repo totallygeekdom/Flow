@@ -58,6 +58,8 @@ struct PlayerOverlay: View {
     @State private var menuOpen = false
     @State private var hideTask: Task<Void, Never>?
     @State private var isScrubbing = false
+    /// The pointer is over the seek bar, which keeps the controls up.
+    @State private var pointerOnBar = false
 
     var body: some View {
         @Bindable var controller = controller
@@ -108,6 +110,8 @@ struct PlayerOverlay: View {
         // "Zoom to fill screen" starts full screen zoomed; leaving it goes back to fit.
         .onChange(of: fills, initial: true) { resizeMode = fills && zoomToFill ? 2 : 0 }
         .animation(.easeInOut(duration: 0.25), value: isVisible)
+        // The bar, and what sits above it, move together as the graph comes and goes.
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: showsGraph)
     }
 
     private func controls(volume: Binding<Float>) -> some View {
@@ -173,10 +177,11 @@ struct PlayerOverlay: View {
                 .shadow(radius: 4)
                 Spacer()
             }
-            // Beside the window's buttons and level with them while they're showing: the 24 is
-            // the padding round the controls, the 18 half the exit button.
+            // Beside the window's buttons while they're showing. Not up level with them: macOS's
+            // title bar, about 32 points there, takes every click inside it, and the exit button
+            // moved into it did nothing. It only goes down, if the bar comes lower than that.
             .padding(.leading, windowButtons.map { max(0, $0.right + 14 - 24) } ?? 0)
-            .offset(y: windowButtons.map { max(8, $0.middle - 18) - 24 } ?? 0)
+            .offset(y: windowButtons.map { max(0, 2 * $0.middle - 32) } ?? 0)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: windowButtons)
             Spacer()
             VStack(alignment: .leading, spacing: 8) {
@@ -547,10 +552,10 @@ struct PlayerOverlay: View {
             .pill()
             .contentShape(Capsule())
         }
-        .help("Chapters")
+        .hoverHelp("Chapters")
         .clickable()
         .popover(isPresented: $showsChapters) {
-            ChaptersPanel { showsChapters = false }
+            ChaptersPanel()
                 .frame(width: 360, height: 420)
                 .modifier(popup)
         }
@@ -600,7 +605,7 @@ struct PlayerOverlay: View {
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .help(skipButtonLabel(segment))
+                .hoverHelp(skipButtonLabel(segment))
                 .accessibilityLabel(skipButtonLabel(segment))
                 .clickable()
             }
@@ -689,8 +694,7 @@ struct PlayerOverlay: View {
     }
 
     private var settingsPopover: some View {
-        PlayerSettingsPanel(page: settingsPage, root: settingsRoot, open: { settingsPage = $0 },
-                            onClose: { showsSettings = false })
+        PlayerSettingsPanel(page: settingsPage, root: settingsRoot, open: { settingsPage = $0 })
             .frame(width: 320)
             .modifier(popup)
     }
@@ -769,9 +773,32 @@ struct PlayerOverlay: View {
         let peak = controller.heatmap.flatMap { map in
             map.peak?.contains(time) == true && !map.peakLabel.isEmpty ? map.peakLabel : nil
         }
-        let parts = [controller.currentChapter?.title, peak].compactMap { $0 }
+        let parts = [Chapter.current(in: controller.chapters, at: time)?.title, peak].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
+
+    /// Android's order from the bar up: the preview pictures, then the time and chapter.
+    private func scrubPreview(at time: Double, fraction: Double) -> some View {
+        let storyboard = storyboard
+        return ZStack(alignment: .top) {
+            ScrubReadout(time: time, chapter: scrubTitle(at: time), segment: segmentAt(time), fraction: fraction)
+                .offset(y: storyboard == nil ? -36 : -(previewHeight + 44))
+            if let storyboard {
+                ScrubPreview(storyboard: storyboard, time: time, fraction: fraction, style: previewStyle)
+                    .offset(y: -(previewHeight + 12))
+            }
+        }
+        // Above the taller bar.
+        .offset(y: showsGraph ? -Self.graphRoom : 0)
+        .allowsHitTesting(false)
+    }
+
+    /// The most replayed curve is showing: this video has one and you're on the bar.
+    private var showsGraph: Bool {
+        controller.heatmap != nil && controller.duration > 0 && (isScrubbing || pointerOnBar)
+    }
+
+    private static let graphRoom: CGFloat = 22
 
     private var seekBar: some View {
         HStack(spacing: 10) {
@@ -799,31 +826,30 @@ struct PlayerOverlay: View {
                 .allowsHitTesting(false)
             }
             .background(alignment: .top) {
-                if let heatmap = controller.heatmap, controller.duration > 0 {
-                    HeatmapCurve(heatmap: heatmap, duration: controller.duration)
-                        .frame(height: 24)
-                        .offset(y: -28)
+                // Only while you're on the bar, as Android draws it only during a scrub. It rests
+                // on the track, 5 points down; the bar's glass grows to hold it.
+                if showsGraph, let heatmap = controller.heatmap {
+                    HeatmapCurve(heatmap: heatmap, duration: controller.duration,
+                                 played: controller.currentTime / controller.duration)
+                        .frame(height: 28)
+                        .offset(y: -23)
                         .allowsHitTesting(false)
+                        .transition(.opacity)
                 }
             }
             .overlay(alignment: .top) {
                 if isScrubbing {
-                    let fraction = controller.currentTime / max(controller.duration, 1)
-                    // Android's order from the bar up: the preview pictures, then the time and chapter.
-                    ScrubReadout(
-                        time: controller.currentTime,
-                        chapter: scrubTitle(at: controller.currentTime),
-                        segment: segmentAt(controller.currentTime),
-                        fraction: fraction
-                    )
-                    .offset(y: storyboard == nil ? -36 : -(previewHeight + 44))
-                    if let storyboard {
-                        ScrubPreview(storyboard: storyboard, time: controller.currentTime,
-                                     fraction: fraction, style: previewStyle)
-                            .offset(y: -(previewHeight + 12))
-                    }
+                    scrubPreview(at: controller.currentTime,
+                                 fraction: controller.currentTime / max(controller.duration, 1))
                 }
             }
+            // Pointing at the bar shows what's there without going to it.
+            .modifier(ScrubHover(duration: controller.duration, dragging: isScrubbing) { time, fraction in
+                scrubPreview(at: time, fraction: fraction)
+            } hovering: { over in
+                pointerOnBar = over
+                if !over { showControls() }
+            })
             Button { showsRemaining.toggle() } label: {
                 Text(showsRemaining
                      ? "-" + (Video.format(seconds: max(controller.duration - controller.currentTime, 0)) ?? "0:00")
@@ -834,6 +860,8 @@ struct PlayerOverlay: View {
         }
         .font(.caption.monospacedDigit().weight(.medium))
         .foregroundStyle(.white.opacity(0.85))
+        // Room above the track, so the bar grows upwards and the track stays under the pointer.
+        .padding(.top, showsGraph ? Self.graphRoom : 0)
         .modifier(SeekRowSurface(bare: appState.isVideoFullscreen))
     }
 
@@ -861,7 +889,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !menuOpen else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !pointerOnBar, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !menuOpen else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }
@@ -911,7 +939,7 @@ extension View {
 }
 
 /// What pops up from the player's controls: in the app's own theme, though the controls are
-/// always dark, and dark and see-through in full screen like the menus beside it.
+/// always dark, and dark in full screen like the menus beside it.
 private struct PlayerPopup: ViewModifier {
     let fullScreen: Bool
     let theme: ColorScheme
@@ -919,14 +947,40 @@ private struct PlayerPopup: ViewModifier {
     func body(content: Content) -> some View {
         // The pop-up inherits the controls' dark scheme and white text, so both are set again.
         // `Color.primary` and not `.primary`, which would mean the inherited white.
-        let themed = content
+        // No background of our own: the pop-up is already the system's glass, and a material
+        // behind the content put a second, heavier blur over it.
+        content
+            .modifier(EscapeClosesPopup())
             .environment(\.colorScheme, fullScreen ? .dark : theme)
             .foregroundStyle(Color.primary)
-        if fullScreen {
-            themed.presentationBackground(.ultraThinMaterial)
-        } else {
-            themed
-        }
+    }
+}
+
+/// The player's pop-ups that are open. One may not have the keyboard, and then Esc reaches the
+/// player's window, where it would leave full screen instead.
+@MainActor
+enum OpenPopups {
+    fileprivate static var closers: [(id: UUID, close: () -> Void)] = []
+
+    /// Closes the newest pop-up; false if there is none.
+    static func closeNewest() -> Bool {
+        guard let newest = closers.popLast() else { return false }
+        newest.close()
+        return true
+    }
+}
+
+private struct EscapeClosesPopup: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                let dismiss = dismiss
+                OpenPopups.closers.append((id, { dismiss() }))
+            }
+            .onDisappear { OpenPopups.closers.removeAll { $0.id == id } }
     }
 }
 
@@ -951,8 +1005,50 @@ private struct SeekRowSurface: ViewModifier {
             content
                 .padding(.horizontal, 14)
                 .padding(.vertical, 9)
-                .glassBackground(in: Capsule())
+                // A capsule at its usual height, and still the same corners when taller.
+                .glassBackground(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
+    }
+}
+
+/// The preview and a lighter fill under the pointer. Where the pointer is lives here, so that
+/// moving it redraws this and not the whole player.
+private struct ScrubHover<Preview: View>: ViewModifier {
+    let duration: Double
+    let dragging: Bool
+    @ViewBuilder let preview: (_ time: Double, _ fraction: Double) -> Preview
+    let hovering: (Bool) -> Void
+    @State private var fraction: Double?
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .overlay(alignment: .leading) {
+                if let fraction, !dragging {
+                    Capsule().fill(.white.opacity(0.35))
+                        .frame(width: width * fraction, height: 4)
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay(alignment: .top) {
+                if let fraction, !dragging, duration > 0 { preview(duration * fraction, fraction) }
+            }
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let point):
+                    if fraction == nil { hovering(true) }
+                    fraction = min(max(point.x / max(width, 1), 0), 1)
+                case .ended:
+                    fraction = nil
+                    hovering(false)
+                }
+            }
+            // Gone with the controls while the pointer was on it, as for a live stream taking over.
+            .onDisappear {
+                if fraction != nil { hovering(false) }
+                fraction = nil
+            }
     }
 }
 
@@ -1089,39 +1185,54 @@ struct MouseMoveTracker: NSViewRepresentable {
     }
 }
 
-/// Android's "most replayed" curve above the seek bar, with the peak filled harder.
+/// Android's "most replayed" curve: brighter where it's been played past, and easing brighter
+/// still over the stretch YouTube labels.
 struct HeatmapCurve: View {
     let heatmap: Heatmap
     let duration: Double
+    /// How far the video is, 0 to 1.
+    let played: Double
 
     var body: some View {
         Canvas { context, size in
-            guard let first = heatmap.points.first, let last = heatmap.points.last else { return }
+            guard let first = heatmap.points.first, let last = heatmap.points.last, duration > 0 else { return }
             func point(_ at: Heatmap.Point) -> CGPoint {
                 CGPoint(x: min(max(at.seconds / duration, 0), 1) * size.width,
                         y: size.height - min(max(at.intensity, 0.1), 1) * size.height)
             }
-            var path = Path()
-            path.move(to: CGPoint(x: 0, y: size.height))
-            path.addLine(to: CGPoint(x: 0, y: point(first).y))
+            // Smooth through the midpoints between samples.
+            var top = Path()
+            top.move(to: CGPoint(x: 0, y: point(first).y))
             var previous = point(first)
             for sample in heatmap.points.dropFirst() {
                 let current = point(sample)
-                path.addQuadCurve(to: CGPoint(x: (previous.x + current.x) / 2, y: (previous.y + current.y) / 2),
-                                  control: previous)
+                top.addQuadCurve(to: CGPoint(x: (previous.x + current.x) / 2, y: (previous.y + current.y) / 2),
+                                 control: previous)
                 previous = current
             }
-            path.addLine(to: CGPoint(x: size.width, y: point(last).y))
-            path.addLine(to: CGPoint(x: size.width, y: size.height))
-            path.closeSubpath()
-            context.fill(path, with: .color(.white.opacity(0.22)))
+            top.addLine(to: CGPoint(x: size.width, y: point(last).y))
+            var area = top
+            area.addLine(to: CGPoint(x: size.width, y: size.height))
+            area.addLine(to: CGPoint(x: 0, y: size.height))
+            area.closeSubpath()
+
+            context.fill(area, with: .color(.white.opacity(0.2)))
+            var past = context
+            past.clip(to: Path(CGRect(x: 0, y: 0, width: size.width * min(max(played, 0), 1), height: size.height)))
+            past.fill(area, with: .color(.white.opacity(0.25)))
             if let peak = heatmap.peak {
-                let left = peak.lowerBound / duration * size.width
-                let right = peak.upperBound / duration * size.width
-                var clipped = context
-                clipped.clip(to: Path(CGRect(x: left, y: 0, width: right - left, height: size.height)))
-                clipped.fill(path, with: .color(.white.opacity(0.3)))
+                let left = min(max(peak.lowerBound / duration, 0), 1)
+                let right = min(max(peak.upperBound / duration, left), 1)
+                let soft = 0.04
+                let stops: [Gradient.Stop] = [
+                    .init(color: .clear, location: max(left - soft, 0)),
+                    .init(color: .white.opacity(0.4), location: (left + right) / 2),
+                    .init(color: .clear, location: min(right + soft, 1)),
+                ]
+                context.fill(area, with: .linearGradient(Gradient(stops: stops), startPoint: .zero,
+                                                         endPoint: CGPoint(x: size.width, y: 0)))
             }
+            context.stroke(top, with: .color(.white.opacity(0.4)), lineWidth: 0.75)
         }
     }
 }

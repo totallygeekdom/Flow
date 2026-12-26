@@ -147,7 +147,7 @@ struct MiniPlayer: View {
             .gesture(dragGesture(in: container))
             .onHover { isOverTab = $0 }
             .onDisappear { isOverTab = false }
-            .help("Show the mini player")
+            .hoverHelp("Show the mini player")
             .pointerStyle(.columnResize)
     }
 
@@ -300,6 +300,7 @@ struct MiniPlayer: View {
     private func card(_ video: Video) -> some View {
         ZStack {
             PlayerSurface(playerController: controller, ownsPictureInPicture: false)
+            EndPicture()
             if controller.isLoading { ProgressView().controlSize(.small) }
             if let countdown = controller.countdown {
                 countdownCard(countdown)
@@ -326,7 +327,7 @@ struct MiniPlayer: View {
         .onTapGesture { appState.openFromMiniPlayer(video) }
         // SwiftUI's onHover doesn't fire over the video layer; track the mouse in AppKit.
         .background(MouseMoveTracker(onMove: { isHovering = true }, onExit: { isHovering = false }))
-        .help("\(video.title) · click to return, drag to move")
+        .hoverHelp("\(video.title) · click to return, drag to move")
         .clickable()
     }
 

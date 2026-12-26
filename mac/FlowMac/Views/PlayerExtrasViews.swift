@@ -54,7 +54,7 @@ struct SleepTimerPanel: View {
                         } else {
                             Button("\(Int(minutes))") { typingMinutes = true }
                                 .buttonStyle(.plain)
-                                .help("Type a custom time")
+                                .hoverHelp("Type a custom time")
                         }
                     }
                     .monospacedDigit()

@@ -34,18 +34,16 @@ struct HomeOfflineView: View {
                     }
                 } header: {
                     Button { appState.selectedSection = .library } label: {
-                        HStack {
+                        ShelfHeading {
                             VStack(alignment: .leading) {
                                 Text("Downloads").font(.headline)
                                 Text("Saved on this Mac, ready to play").font(.caption).foregroundStyle(.secondary)
                             }
-                            Spacer()
-                            Image(systemName: "chevron.right")
                         }
-                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Open Library")
+                    .clickable()
+                    .tooltip("Show all")
                 }
             }
         }

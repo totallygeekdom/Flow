@@ -21,7 +21,7 @@ struct CommentImageView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
-            .help("Show full size")
+            .hoverHelp("Show full size")
             .clickable()
             .popover(isPresented: $showsFullSize) {
                 AnimatedImage(url: url)

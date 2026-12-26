@@ -55,13 +55,27 @@ struct SettingsView: View {
                 detail(SettingsPage.named(pageID)).id(pageID)
                     .navigationDestination(for: String.self) { subpage(SettingsPage.named($0)) }
             }
+            // Always there, greyed out on a sidebar page, as in System Settings. A window with no
+            // toolbar button gets a short title bar, so this also keeps it one height throughout.
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
+                        navigation.completeBack()
+                    }
+                    .keyboardShortcut("[", modifiers: .command)
+                    .disabled(navigation.path.isEmpty)
+                }
+            }
         }
         .environment(navigation)
         .backGesture(navigation)
-        .frame(minWidth: SettingsWindowStyle.minimumSize.width, idealWidth: 780, maxWidth: .infinity,
-               minHeight: SettingsWindowStyle.minimumSize.height, idealHeight: 600, maxHeight: .infinity)
-        .background(SettingsWindowStyle())
+        .frame(minWidth: SettingsWindowSize.minimumSize.width, idealWidth: 780, maxWidth: .infinity,
+               minHeight: SettingsWindowSize.minimumSize.height, idealHeight: 600, maxHeight: .infinity)
+        .background(SettingsWindowSize())
         .onAppear { choice = .page(pageID) }
+        .onChange(of: SettingsRouter.shared.requestedPage, initial: true) { _, page in
+            if let page { show(page) }
+        }
         .onChange(of: choice) { _, choice in open(choice) }
         .onChange(of: query) { _, query in
             if query.isEmpty { choice = .page(pageID) }
@@ -80,6 +94,15 @@ struct SettingsView: View {
             }
             .tag(Choice.result(entry))
         }
+    }
+
+    /// Goes to a page asked for from outside, leaving any search or sub-page.
+    private func show(_ page: String) {
+        SettingsRouter.shared.requestedPage = nil
+        // Directly too: the sidebar choice doesn't change when one of its sub-pages is open.
+        open(.page(page))
+        choice = .page(pageID)
+        query = ""
     }
 
     private func open(_ choice: Choice?) {
@@ -101,20 +124,12 @@ struct SettingsView: View {
         navigation.path.append(page.id)
     }
 
-    /// A page opened from a row on another page. Its Back button is ours rather than the stack's,
-    /// so that it has a tooltip and answers ⌘[.
+    /// A page opened from a row on another page. Its Back button is the toolbar's, not the
+    /// stack's own, so that it has a tooltip and answers ⌘[.
     private func subpage(_ page: SettingsPage) -> some View {
         detail(page)
             .modifier(SwipeBackPage())
             .navigationBarBackButtonHidden()
-            .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
-                        navigation.completeBack()
-                    }
-                    .keyboardShortcut("[", modifiers: .command)
-                }
-            }
     }
 
     private func detail(_ page: SettingsPage) -> some View {

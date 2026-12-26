@@ -24,7 +24,7 @@ struct SubscribeButton: View {
                         .labelStyle(.titleAndIcon)
                         .pillLabel()
                 }
-                .help(belled ? "Turn off notifications for \(channel.name)" : "Turn on notifications for \(channel.name)")
+                .hoverHelp(belled ? "Turn off notifications for \(channel.name)" : "Turn on notifications for \(channel.name)")
                 Divider().frame(height: 16)
                 Menu {
                     ChannelAlertItems(channelId: channel.id)
@@ -41,7 +41,7 @@ struct SubscribeButton: View {
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
-                .help("Notifications and more for \(channel.name)")
+                .hoverHelp("Notifications and more for \(channel.name)")
                 .accessibilityLabel("Notifications and more for \(channel.name)")
             }
             .buttonStyle(.plain)
@@ -61,7 +61,7 @@ struct SubscribeButton: View {
             .controlSize(.large)
             .clickable()
             .tint(.red)
-            .help("Subscribe to \(channel.name)")
+            .hoverHelp("Subscribe to \(channel.name)")
         }
     }
 }

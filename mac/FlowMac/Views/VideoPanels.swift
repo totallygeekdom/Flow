@@ -41,7 +41,8 @@ struct PanelHeader: View {
     var onBack: (() -> Void)?
     /// A panel's own menu, beside the close button.
     var accessory: AnyView?
-    var onClose: () -> Void
+    /// Nil in a pop-up, which closes by a click outside or Esc.
+    var onClose: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -55,8 +56,10 @@ struct PanelHeader: View {
             }
             Spacer()
             accessory
-            IconButton("Close", systemImage: "xmark", action: onClose)
-                .buttonStyle(.borderless)
+            if let onClose {
+                IconButton("Close", systemImage: "xmark", action: onClose)
+                    .buttonStyle(.borderless)
+            }
         }
         .padding(12)
     }
@@ -100,7 +103,6 @@ struct PlayerSettingsPanel: View {
     /// Where the pop-up started: the gear's first page, or the page a player button opened.
     var root = PlayerSettingsPage.main
     var open: (PlayerSettingsPage) -> Void
-    var onClose: () -> Void
     @Environment(PlayerController.self) private var controller
     @AppStorage("speedSliderEnabled") private var speedSlider = false
     @AppStorage("videoVolumeNormalization") private var normalizeVolume = true
@@ -120,7 +122,7 @@ struct PlayerSettingsPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: title, onBack: page == .main || page == root ? nil : { open(page.parent) }, onClose: onClose)
+            PanelHeader(title: title, onBack: page == .main || page == root ? nil : { open(page.parent) })
             Divider()
             ScrollView {
                 VStack(spacing: 0) { rows }
@@ -185,7 +187,7 @@ struct PlayerSettingsPanel: View {
                 }
             }
             Divider()
-            SettingsLink { Text("Subtitle Style…") }
+            SettingsButton { Text("Subtitle Style…") }
                 .padding(12)
         case .audio:
             ForEach(audioTracks) { track in

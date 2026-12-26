@@ -89,7 +89,7 @@ struct SubscriptionsManageView: View {
                 } label: {
                     Label("Sort channels", systemImage: "arrow.up.arrow.down")
                 }
-                .help("Sort channels")
+                .hoverHelp("Sort channels")
                 IconButton("Import NewPipe Backup", systemImage: "square.and.arrow.down") { choosingFile = true }
                     .disabled(isImporting)
             }
@@ -185,7 +185,7 @@ struct SubscriptionsManageView: View {
             .menuStyle(.borderlessButton)
             .foregroundStyle(.secondary)
             .fixedSize()
-            .help("Options for \(item.channel.name)")
+            .hoverHelp("Options for \(item.channel.name)")
         }
         .padding(12)
         .panelSurface()

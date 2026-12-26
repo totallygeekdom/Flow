@@ -97,7 +97,7 @@ struct PlayerKeys: NSViewRepresentable {
             case 126: controller.volume = min(1, controller.volume + 0.05)
             case 125: controller.volume = max(0, controller.volume - 0.05)
             case 53:  // Escape
-                if closePanel?() == true {
+                if OpenPopups.closeNewest() || closePanel?() == true {
                     break
                 } else if appState?.isVideoFullscreen == true {
                     appState?.setVideoFullscreen(false)

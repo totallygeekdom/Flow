@@ -87,12 +87,13 @@ struct Harness: View {
                         Page(name: "pushed", model: model).modifier(Pushed(model: model))
                     }
             }
-            .background { SearchFieldCover(covered: model.video != nil) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { detail = $0 }
         }
         .overDetail(detail) {
-            Color.clear.allowsHitTesting(false).overlay { if model.video != nil { Layer() } }
+            Color.clear.allowsHitTesting(false)
+                .background { SearchFieldCover(covered: model.video != nil) }
+                .overlay { if model.video != nil { Layer() } }
         }
     }
 }

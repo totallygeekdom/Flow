@@ -31,7 +31,7 @@ struct PlayerErrorPanel: View {
                     NSPasteboard.general.setString(report, forType: .string)
                 }
                 .buttonStyle(.glass)
-                .help("Copy the details of this failure")
+                .hoverHelp("Copy the details of this failure")
                 Button("Open in YouTube", systemImage: "safari") {
                     if let url = URL(string: "https://www.youtube.com/watch?v=\(videoId)") {
                         NSWorkspace.shared.open(url)

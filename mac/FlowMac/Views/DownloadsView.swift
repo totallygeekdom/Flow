@@ -154,7 +154,7 @@ struct DownloadsView: View {
             } label: {
                 Label("Sort downloads", systemImage: "arrow.up.arrow.down")
             }
-            .help("Sort downloads")
+            .hoverHelp("Sort downloads")
             IconButton("Select all downloads", systemImage: "checklist") {
                 selection = selection.count == shown.count ? [] : Set(shown.map(\.id))
             }

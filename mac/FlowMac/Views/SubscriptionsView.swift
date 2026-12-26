@@ -200,7 +200,7 @@ struct SubscriptionsView: View {
         }
         .buttonStyle(.plain)
         .clickable()
-        .help(item.channel.name)
+        .hoverHelp(item.channel.name)
         .contextMenu {
             Button(item.isPinned ? "Unpin" : "Pin to start") { model.togglePin(item.id) }
             NavigationLink("Open channel", value: item.channel)

@@ -56,18 +56,15 @@ struct LocalMediaView: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    Group {
-                        if twoPane {
-                            HStack(spacing: 0) {
+                    // The folders are an inset of the videos, so that macOS's own blur behind the
+                    // title bar runs across both.
+                    content(state, showsFolders: !twoPane && state.listsFolders)
+                        .safeAreaInset(edge: .leading, spacing: 0) {
+                            if twoPane {
                                 ScrollView { folderList(state).padding() }.frame(width: 320)
-                                content(state, showsFolders: false)
                             }
-                        } else {
-                            content(state, showsFolders: state.listsFolders)
                         }
-                    }
-                    .oneTitleBarBlur()
-                    .topBar { filterBar(state) }
+                        .topBar { filterBar(state) }
                     if selecting { selectionBar(state) }
                 }
             }
@@ -93,17 +90,17 @@ struct LocalMediaView: View {
             Button { gridChoice = !asGrid } label: {
                 Image(systemName: asGrid ? "list.bullet" : "square.grid.2x2")
             }
-            .help(asGrid ? "Show as a list" : "Show as a grid")
+            .hoverHelp(asGrid ? "Show as a list" : "Show as a grid")
             Button {
                 selecting.toggle()
                 selected = []
             } label: {
                 Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
             }
-            .help(selecting ? "Stop selecting" : "Select")
+            .hoverHelp(selecting ? "Stop selecting" : "Select")
             .disabled(state.items.isEmpty)
             Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                .help("Rescan")
+                .hoverHelp("Rescan")
             Menu {
                 Button("Add Folder…") { store.addFolders() }
                 if !store.folders.isEmpty {
@@ -123,7 +120,7 @@ struct LocalMediaView: View {
             } label: {
                 Image(systemName: "folder.badge.gearshape")
             }
-            .help("Folders")
+            .hoverHelp("Folders")
         }
     }
 

@@ -355,6 +355,8 @@ struct VideoDetailView: View {
                     .foregroundStyle(.secondary)
             }
         }
+        // In one column the panel is in here, and the comments below it move with it.
+        .animation(wide ? nil : panelMotion(open: openedPanel != nil), value: openedPanel)
     }
 
     /// [side] is whether there's a column for panels; without one the player opens popovers.
@@ -396,8 +398,11 @@ struct VideoDetailView: View {
             }
             PlayerSurface(playerController: playerController, clearBackground: ambientMode,
                           gravity: [.resizeAspect, .resize, .resizeAspectFill][resizeMode])
+            EndPicture()
+                .modifier(AsideWhileMoving(part: .picture))
             PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments,
                           fills: appState.isTheaterMode || appState.isVideoFullscreen, resizeMode: $resizeMode)
+                .modifier(AsideWhileMoving(part: .controls))
             if playerController.showsStats {
                 PlayerStatsView()
             }
@@ -416,29 +421,23 @@ struct VideoDetailView: View {
     /// The video alone, or beside a panel: as on Android's tablet, a panel narrows the video
     /// rather than covering it. The player keeps its place, so opening one doesn't interrupt it.
     ///
-    /// As Android does, the video is laid out at its new width once, and scaled and shifted
-    /// while the panel slides, so it isn't resized on every frame.
+    /// One animation moves both, so they can't come apart: scaling the video to its new size
+    /// instead ran out of step with the panel, and scaled the title and controls with it.
     private func fullScreen(height: CGFloat) -> some View {
         let open = openedPanel != nil
-        // Android's expressive motion, the quicker one for closing, stopping without a bounce.
-        let slide: Animation? = reduceMotion ? nil : .spring(response: open ? 0.32 : 0.22, dampingFraction: 1)
-        let size = playerController.player.currentItem?.presentationSize ?? .zero
-        let aspect = size.height > 0 ? size.width / size.height : 16 / 9
+        let slide = panelMotion(open: open)
         return ZStack(alignment: .trailing) {
             player(openPanel: { togglePanel($0) },
                    openComments: showsComments ? { togglePanel(.comments) } : nil,
                    glowBehind: true)
-                .animation(slide) {
-                    $0.modifier(PanelSlide(progress: open ? 1 : 0, open: open,
-                                           room: Self.panelRoom, aspect: aspect))
-                }
                 .padding(.trailing, open ? Self.panelRoom : 0)
             ZStack {
                 if let opened = openedPanel {
                     let shape = RoundedRectangle(cornerRadius: Design.panelRadius, style: .continuous)
-                    fullScreenPanel(opened, height: height)
+                    AfterSlide { fullScreenPanel(opened, height: height) }
                         .frame(width: Self.panelRoom - 24)
                         .frame(maxHeight: .infinity)
+                        .background(Self.panelScrim)
                         .clipShape(shape)
                         // The player bar's glass, so both read as the same thing floating.
                         .glassBackground(in: shape)
@@ -447,8 +446,8 @@ struct VideoDetailView: View {
                         .transition(.move(edge: .trailing))
                 }
             }
-            .animation(slide, value: open)
         }
+        .animation(slide, value: open)
         // One glow behind the video and the panel, so the glass has something to show.
         .background {
             ZStack {
@@ -458,6 +457,9 @@ struct VideoDetailView: View {
         }
         .ignoresSafeArea()
     }
+
+    /// Steadies what's read on a panel's glass, whatever glow is behind it.
+    private static let panelScrim = Color(nsColor: .windowBackgroundColor).opacity(0.5)
 
     /// The width a full screen panel takes from the video, its margins included.
     private static let panelRoom: CGFloat = 404
@@ -521,22 +523,40 @@ struct VideoDetailView: View {
             || (panel == .comments && !showsComments) ? nil : panel
     }
 
+    /// Android's expressive motion, the quicker one for closing, stopping without a bounce.
+    private func panelMotion(open: Bool) -> Animation? {
+        reduceMotion ? nil : .spring(response: open ? 0.32 : 0.22, dampingFraction: 1)
+    }
+
     /// The open panel, or the queue when none is, with related videos below. In one column
     /// ([panelHeight] nil) the queue stays where it is.
     @ViewBuilder
     private func sideContent(asGrid: Bool, panelHeight: CGFloat?, listWidth: CGFloat?) -> some View {
-        if openedPanel == nil || panelHeight == nil {
-            QueueColumn(height: panelHeight ?? 400)
+        let opened = openedPanel
+        // Beside the video the panel takes the queue's place, so the two are laid over each
+        // other; in one column they follow each other. One layout, so the queue's list stays.
+        let layout = panelHeight == nil ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(ZStackLayout(alignment: .top))
+        VStack(spacing: 0) {
+            layout {
+                if opened == nil || panelHeight == nil {
+                    QueueColumn(height: panelHeight ?? 400)
+                }
+                if let opened {
+                    AfterSlide { panelView(opened) }
+                        .frame(height: panelHeight ?? 440)
+                        .background(Self.panelScrim)
+                        .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
+                        .glassEffect(.regular, in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                }
+            }
+            .padding(.bottom, opened != nil || playerController.queue.isVisible ? 12 : 0)
+            upNext(asGrid: asGrid)
+                .frame(width: listWidth)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        if let opened = openedPanel {
-            panelView(opened)
-                .frame(height: panelHeight ?? 440)
-                .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
-                .glassEffect(.regular, in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
-        }
-        upNext(asGrid: asGrid)
-            .frame(width: listWidth)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        // The box comes in and what's below moves down, in the full screen panel's motion.
+        .animation(panelMotion(open: opened != nil), value: opened)
     }
 
     /// The widest step that fits, during a resize; nil, so the column's own width, otherwise.
@@ -589,7 +609,7 @@ struct VideoDetailView: View {
                     Button("#\(tag)") { searchHashtag(tag) }
                         .buttonStyle(.plain)
                         .foregroundStyle(.tint)
-                        .help("Search #\(tag)")
+                        .hoverHelp("Search #\(tag)")
                         .clickable()
                 }
             }
@@ -601,7 +621,7 @@ struct VideoDetailView: View {
             .font(.title2.bold())
             .lineLimit(titleLines == 0 ? nil : titleLines)
             .selectableText()
-            .help(displayTitle)
+            .hoverHelp(displayTitle)
         if width >= 640 {
             HStack(spacing: 16) {
                 channelRow(openList: openCollaborators)
@@ -659,7 +679,7 @@ struct VideoDetailView: View {
             if descriptionOpen, hasTranscript {
                 Button("Show transcript") { panel = .transcript }
                     .clickable()
-                    .help("Read along with the captions")
+                    .hoverHelp("Read along with the captions")
             }
             if descriptionText != nil || hasChapters || hasTranscript {
                 Button(descriptionOpen ? "Show less" : "...more") { descriptionOpen.toggle() }
@@ -689,7 +709,7 @@ struct VideoDetailView: View {
         }
         .buttonStyle(.plain)
         .clickable()
-        .help(isReplay ? "Show the chat replay" : "Show the live chat")
+        .hoverHelp(isReplay ? "Show the chat replay" : "Show the live chat")
     }
 
     private var chapterStrip: some View {
@@ -750,7 +770,7 @@ struct VideoDetailView: View {
         }
         .buttonStyle(.plain)
         .clickable()
-        .help("Show comments")
+        .hoverHelp("Show comments")
     }
 
     /// The count and the order.
@@ -770,7 +790,7 @@ struct VideoDetailView: View {
                         .pillLabel()
                 }
                 .glassPill()
-                .help("Sort comments")
+                .hoverHelp("Sort comments")
                 .clickable()
             }
         }
@@ -810,7 +830,7 @@ struct VideoDetailView: View {
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
-            .help(liked ? "Remove Like" : "Like")
+            .hoverHelp(liked ? "Remove Like" : "Like")
             Divider().frame(height: 16)
             Button {
                 library.toggleDislike(shown, description: playerController.info?.description)
@@ -828,7 +848,7 @@ struct VideoDetailView: View {
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
             }
-            .help(disliked ? "Remove Dislike" : "Dislike")
+            .hoverHelp(disliked ? "Remove Dislike" : "Dislike")
         }
         .buttonStyle(.plain)
         .frame(height: 28)
@@ -1017,28 +1037,24 @@ private struct TitleBarBlur: View {
     }
 }
 
-/// Draws the already resized video where the room beside a moving panel would put it.
-private struct PanelSlide: ViewModifier, Animatable {
-    /// 0 with the panel away, 1 with it in place.
-    var progress: CGFloat
-    var open: Bool
-    let room: CGFloat
-    let aspect: CGFloat
+/// An empty box until it has slid into place, so a heavy panel (a long chat) doesn't hold up
+/// the slide by being built during it.
+private struct AfterSlide<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var ready = false
 
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        let (progress, open, room, aspect) = (progress, open, room, aspect)
-        content.visualEffect { effect, proxy in
-            // The width laid out now, and the width there is at this moment of the slide.
-            let settled = proxy.size.width
-            let now = max(settled, settled + (open ? room : 0) - room * progress)
-            let fits = proxy.size.height * aspect
-            let scale = min(now, fits) / max(1, min(settled, fits))
-            return effect.scaleEffect(scale).offset(x: (now - settled) / 2)
+    var body: some View {
+        ZStack {
+            if ready || reduceMotion {
+                content().transition(.opacity)
+            } else {
+                Color.clear
+            }
+        }
+        .task {
+            try? await Task.sleep(for: .milliseconds(330))
+            withAnimation(.easeOut(duration: 0.12)) { ready = true }
         }
     }
 }
