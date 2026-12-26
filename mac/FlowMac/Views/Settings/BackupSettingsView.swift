@@ -8,6 +8,7 @@ extension SettingsPage {
         id: "backup", title: "Backup & restore", symbol: "externaldrive",
         settings: [
             BackupSettingsView.masterBackup, BackupSettingsView.appDataBackup, BackupSettingsView.engineBackup,
+            BackupSettingsView.newPipeExport, BackupSettingsView.historyExport, BackupSettingsView.playlistsExport,
             BackupSettingsView.importBackup, BackupSettingsView.frequency, BackupSettingsView.backupType,
             BackupSettingsView.folder, BackupSettingsView.lastRun,
         ]
@@ -22,6 +23,15 @@ struct BackupSettingsView: View {
         "App Data Backup", "Your subscriptions, watch history, playlists, and settings", keywords: ["export", "json"])
     static let engineBackup = SettingInfo(
         "Engine Profile", "What the recommendations have learned about you", keywords: ["export", "brain", "taste"])
+    static let newPipeExport = SettingInfo(
+        "Export subscriptions (NewPipe format)", "A NewPipe JSON file. In NewPipe, use Import from previous export.",
+        keywords: ["export", "newpipe", "json"])
+    static let historyExport = SettingInfo(
+        "Watch history", "Export as YouTube-history JSON (imports into LibreTube and Flow)",
+        keywords: ["export", "takeout", "libretube", "json"])
+    static let playlistsExport = SettingInfo(
+        "Playlists", "Your playlists, Watch later, likes and Saved Shorts in one file Flow can import",
+        keywords: ["export", "watch later", "liked", "zip"])
     static let frequency = SettingInfo("Schedule", keywords: ["automatic", "daily", "weekly", "monthly"])
     static let backupType = SettingInfo("Backup Type", keywords: ["automatic"])
     static let folder = SettingInfo("Backup Folder", keywords: ["automatic"])
@@ -38,6 +48,8 @@ struct BackupSettingsView: View {
     @AppStorage("autoBackupLastRun") private var lastBackup = 0.0
     @State private var isBackingUp = false
     @State private var exportError: String?
+    /// What an export left out.
+    @State private var exportNote: String?
 
     var body: some View {
         Form {
@@ -46,10 +58,15 @@ struct BackupSettingsView: View {
                 exportRow(Self.appDataBackup, .appData)
                 exportRow(Self.engineBackup, .engine)
             } header: {
-                Text("Export")
+                Text("Full backup")
             } footer: {
-                Text("Your phone restores these in Flow's settings. It takes past searches, blocked channels and what the recommendations learned from the file, replacing its own. Downloads stay on this Mac, and saved YouTube playlists go without their video lists.")
+                Text("Your phone restores these in Flow's settings. It takes past searches, blocked channels, what the recommendations learned and, from a master backup, the Flow Recap statistics from the file, replacing its own. Downloads stay on this Mac, and saved YouTube playlists go without their video lists.")
                     .foregroundStyle(.secondary)
+            }
+            Section("Individual exports") {
+                actionRow(Self.newPipeExport) { exportNewPipe() }
+                actionRow(Self.historyExport) { exportHistory() }
+                actionRow(Self.playlistsExport) { exportPlaylists() }
             }
             Section {
                 LabeledContent {
@@ -81,6 +98,9 @@ struct BackupSettingsView: View {
         .sheet(item: $importer.opened) { opened in
             BackupImportSheet(importer: importer, opened: opened)
         }
+        .alert("Export", isPresented: Binding(get: { exportNote != nil }, set: { if !$0 { exportNote = nil } })) {} message: {
+            Text(exportNote ?? "")
+        }
         .alert("Backup failed", isPresented: Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })) {} message: {
             Text(exportError ?? "")
         }
@@ -98,8 +118,12 @@ struct BackupSettingsView: View {
     }
 
     private func exportRow(_ info: SettingInfo, _ kind: BackupKind) -> some View {
+        actionRow(info) { export(kind) }
+    }
+
+    private func actionRow(_ info: SettingInfo, action: @escaping () -> Void) -> some View {
         LabeledContent {
-            Button("Export…") { export(kind) }
+            Button("Export…", action: action)
                 .disabled(isBackingUp)
         } label: {
             SettingLabel(info)
@@ -146,10 +170,37 @@ struct BackupSettingsView: View {
     }
 
     private func export(_ kind: BackupKind) {
+        save(as: kind.fileName(at: .now)) { try await BackupExporter.data(kind, library: library.data) }
+    }
+
+    private func exportNewPipe() {
+        save(as: "newpipe_subscriptions_\(Self.stamp).json") {
+            let export = SubscriptionsModel.newPipeExport(library.data.subscriptions)
+            if export.skipped > 0 {
+                exportNote = export.skipped == 1
+                    ? "Exported, but 1 channel without a channel ID was left out"
+                    : "Exported, but \(export.skipped) channels without a channel ID were left out"
+            }
+            return Data(export.json.utf8)
+        }
+    }
+
+    private func exportHistory() {
+        save(as: "flow-watch-history.json") { try BackupExport(library: library.data).watchHistoryTakeout() }
+    }
+
+    private func exportPlaylists() {
+        _ = PlaylistFiles.saveAll(library.exportablePlaylists, named: "flow_playlists_\(Self.stamp).zip")
+    }
+
+    /// Android ends these file names with the time in milliseconds.
+    private static var stamp: Int64 { Int64(Date.now.timeIntervalSince1970 * 1000) }
+
+    private func save(as name: String, _ contents: @escaping @MainActor () async throws -> Data) {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = kind.fileName(at: .now)
+        panel.nameFieldStringValue = name
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        work { try await BackupExporter.data(kind, library: library.data).write(to: url, options: .atomic) }
+        work { try await contents().write(to: url, options: .atomic) }
     }
 
     private func pickFolder() {
@@ -229,6 +280,7 @@ struct BackupImportSheet: View {
             // already learned, would be overwritten, so those wait for you to tick them.
             parts = Set(BackupPart.allCases.filter { opened.count($0) > 0 && $0 != .settings })
             if library.totalInteractions > 0 { parts.remove(.recommendations) }
+            if opened.hasRecapHere { parts.remove(.recap) }
         }
         .onDisappear { importer.errorMessage = nil }
         .confirmationDialog("Replace what's on this Mac?", isPresented: $confirmingReplace) {
@@ -246,7 +298,9 @@ struct BackupImportSheet: View {
     @ViewBuilder private var choices: some View {
         Section("Library") {
             ForEach(BackupPart.allCases.filter(\.isInLibrary)) { part in
-                toggle(part, detail: opened.count(part).formatted())
+                toggle(part, detail: opened.count(part).formatted()
+                    + (part == .subscriptions && opened.backup.groupsJSON != nil
+                        ? " + \(opened.backup.appData.subscriptionGroups?.count ?? 0) groups" : ""))
             }
             Picker("Items already on this Mac", selection: $mode) {
                 Text("Keep and add to them").tag(BackupMode.add)
@@ -255,11 +309,12 @@ struct BackupImportSheet: View {
         }
         Section {
             toggle(.recommendations, detail: opened.count(.recommendations) == 0 ? "None" : "")
+            toggle(.recap, detail: opened.count(.recap) == 0 ? "None" : "")
             toggle(.settings, detail: opened.count(.settings).formatted())
         } header: {
             Text("Always replaced")
         } footer: {
-            Text("Recommendations replaces what this Mac has learned (\(library.totalInteractions) videos so far). Settings changes the ones both apps have.")
+            Text("Recommendations replaces what this Mac has learned (\(library.totalInteractions) videos so far). Flow Recap statistics replaces this Mac's watching statistics. Settings changes the ones both apps have.")
                 .foregroundStyle(.secondary)
         }
         if !opened.contents.skipped.isEmpty {
@@ -274,7 +329,7 @@ struct BackupImportSheet: View {
             ForEach(BackupPart.allCases.filter { report.added[$0] != nil }) { part in
                 LabeledContent(part.title, value: "\(report.added[part] ?? 0) new")
             }
-            ForEach(BackupPart.allCases.filter { !$0.isInLibrary && parts.contains($0) }) { part in
+            ForEach(report.replaced) { part in
                 LabeledContent(part.title, value: "Replaced")
             }
         }

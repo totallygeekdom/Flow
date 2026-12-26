@@ -68,6 +68,32 @@ struct BackupExportTests {
         #expect(settings["sbUserId"] == nil)
     }
 
+    @Test func masterBackupCarriesGroupsAndTheRecap() throws {
+        var original = try export()
+        original.recapJSON = #"{"version":1,"video":{"months":{}}}"#
+        let backup = try AndroidBackup(file: original.masterBackup())
+        #expect(backup.recapJSON == original.recapJSON)
+        let groups = try #require(backup.groupsJSON)
+        #expect(groups.contains("UCa,UCb"))
+        // App data alone has no recap, and a library without groups has none to restore.
+        #expect(try AndroidBackup(file: original.appData()).recapJSON == nil)
+        #expect(try AndroidBackup(file: BackupExport(library: LibraryData()).appData()).groupsJSON == nil)
+    }
+
+    @Test func watchHistoryIsATakeoutList() throws {
+        var original = try export()
+        original.library.history.append(HistoryEntry(video: Video(id: "local_1", title: "File", channelName: ""), watchedAt: when))
+        original.library.history.append(HistoryEntry(video: Video(id: "h2", title: "No channel", channelName: ""), watchedAt: when))
+        let list = try #require(try JSONSerialization.jsonObject(with: original.watchHistoryTakeout()) as? [[String: Any]])
+        #expect(list.compactMap { $0["titleUrl"] as? String } == [
+            "https://www.youtube.com/watch?v=h1", "https://www.youtube.com/watch?v=h2",
+        ])
+        #expect(list[0]["title"] as? String == "Watched Title h1")
+        #expect(list[0]["time"] as? String == "2023-11-14T22:13:20.000Z")
+        // "UCa" isn't a full channel id, and no name reads as YouTube, both as on Android.
+        #expect(list[1]["subtitles"] as? [[String: String]] == [["name": "YouTube", "url": "https://www.youtube.com/"]])
+    }
+
     @Test func appDataAloneImportsToo() throws {
         let backup = try AndroidBackup(file: export().appData())
         #expect(backup.appData.subscriptions?.count == 2)

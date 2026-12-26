@@ -20,6 +20,8 @@ public struct BackupExport {
     public var searchHistory: String?
     /// FlowNeuro's brain, from the shared engine.
     public var brainJSON: String?
+    /// The recap's numbers, from the shared engine. Restoring a master backup replaces the phone's with these.
+    public var recapJSON: String?
     public var date: Date
 
     public init(library: LibraryData, date: Date = .now) {
@@ -27,10 +29,11 @@ public struct BackupExport {
         self.date = date
     }
 
-    /// A master backup: `app_data.json` and `engine_brain.json`.
+    /// A master backup: `app_data.json`, `engine_brain.json` and `recap_stats.json`.
     public func masterBackup() throws -> Data {
         var files = [(name: AndroidBackup.appDataName, data: try appData())]
         if let brainJSON { files.append((AndroidBackup.brainName, Data(brainJSON.utf8))) }
+        if let recapJSON { files.append((AndroidBackup.recapName, Data(recapJSON.utf8))) }
         return ZipWriter.archive(files)
     }
 
@@ -59,6 +62,30 @@ public struct BackupExport {
             "settings": try JSONSerialization.jsonObject(with: settingsData),
         ]
         return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+    }
+
+    /// Android's "Watch history" export: a YouTube Takeout list, which LibreTube and Flow read back.
+    /// Videos that are files on this Mac are left out, as they mean nothing elsewhere.
+    public func watchHistoryTakeout() throws -> Data {
+        let time = ISO8601DateFormatter()
+        time.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let items: [[String: Any]] = library.history.compactMap { entry in
+            guard !entry.id.isEmpty, !entry.id.hasPrefix("local_") else { return nil }
+            let channelId = entry.video.channelId ?? ""
+            let channelURL = channelId.range(of: "UC[0-9A-Za-z_-]{22}", options: .regularExpression)
+                .map { "https://www.youtube.com/channel/\(channelId[$0])" } ?? "https://www.youtube.com/"
+            let channelName = entry.video.channelName.trimmingCharacters(in: .whitespaces)
+            return [
+                "header": "YouTube",
+                "title": "Watched \(entry.video.title)",
+                "titleUrl": "https://www.youtube.com/watch?v=\(entry.id)",
+                "subtitles": [["name": channelName.isEmpty ? "YouTube" : entry.video.channelName, "url": channelURL]],
+                "time": time.string(from: entry.watchedAt),
+                "products": ["YouTube"],
+                "activityControls": ["YouTube watch history"],
+            ]
+        }
+        return try JSONSerialization.data(withJSONObject: items, options: [.withoutEscapingSlashes])
     }
 
     // MARK: Records, field for field as Android's classes have them

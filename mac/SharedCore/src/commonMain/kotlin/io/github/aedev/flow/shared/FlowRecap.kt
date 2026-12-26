@@ -11,6 +11,7 @@ import io.github.aedev.flow.data.stats.RankedItem
 import io.github.aedev.flow.data.stats.RecapAggregates
 import io.github.aedev.flow.data.stats.RecapPeriod
 import io.github.aedev.flow.data.stats.VideoStatsRecorder
+import io.github.aedev.flow.data.stats.VideoStatsSnapshot
 import io.github.aedev.flow.data.stats.ViewFormat
 import io.github.aedev.flow.shared.compat.Context
 import io.github.aedev.flow.shared.compat.File
@@ -25,6 +26,11 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 
 /** One row of a ranked list. [kind] is Android's RankedKind: CHANNEL, VIDEO or OTHER. */
 data class SharedRecapRow(
@@ -88,6 +94,8 @@ data class SharedRecap(
  * a period's numbers come from Android's `RecapAggregates`. Call it from the main thread.
  */
 object FlowRecap {
+    private val recapJson = Json { ignoreUnknownKeys = true }
+
     private class Session(
         val video: Video,
         val format: ViewFormat,
@@ -221,6 +229,40 @@ object FlowRecap {
                 recorder.awaitWrites()
             }
         }
+    }
+
+    /**
+     * A master backup's `recap_stats.json` (Android's RecapBackup, video half only: no music on the
+     * Mac yet), or null when there is nothing to save. Restoring replaces, so an empty ledger is
+     * never written.
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun backupJson(): String? {
+        val snapshot = recorder?.snapshot()?.takeIf { it.months.isNotEmpty() } ?: return null
+        val entry = buildJsonObject {
+            put("version", JsonPrimitive(1))
+            put("video", recapJson.encodeToJsonElement(VideoStatsSnapshot.serializer(), snapshot))
+        }
+        return entry.toString()
+    }
+
+    /** Puts [json] back as the video ledger, replacing it. False if it holds no readable video half. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun restoreBackup(json: String): Boolean {
+        val recorder = recorder ?: return false
+        val snapshot =
+            runCatching {
+                val video = recapJson.parseToJsonElement(json).jsonObject["video"] as? JsonObject
+                video?.let { recapJson.decodeFromJsonElement(VideoStatsSnapshot.serializer(), it) }
+            }.getOrNull() ?: return false
+        recorder.restore(snapshot)
+        return true
+    }
+
+    /** Takes the video ledger back to empty, for undoing an import on a Mac that had none. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun clearBackup() {
+        recorder?.restore(VideoStatsSnapshot())
     }
 
     /** [query] is null when search history is off, so only the count is kept. */
