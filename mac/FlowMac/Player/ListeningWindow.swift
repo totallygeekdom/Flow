@@ -16,12 +16,11 @@ import FlowCore
 @MainActor
 final class ListeningWindow: NSObject, NSWindowDelegate {
     static let shared = ListeningWindow()
-    /// One width for both layouts, dragged and remembered, from Apple Music's narrowest up.
-    static let minWidth: CGFloat = 320
-    static let maxWidth: CGFloat = 960
+    /// One width for both layouts, dragged and remembered. Its limits are `MiniPlayerResize`'s.
+    static let minWidth = MiniPlayerResize.minWidth
     static let widthKey = "listeningWindowWidth"
     static let largeKey = "listeningWindowLarge"
-    static let smallHeight: CGFloat = 154
+    static let smallHeight = MiniPlayerResize.smallHeight
 
     /// The panel's contents, or the controls in its title bar, with the app's models in them;
     /// set once at launch.
@@ -41,7 +40,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     private var unzoomed: Shape?
     private var link: CADisplayLink?
     /// The window as it was when the edge being dragged was picked up.
-    private var drag: (size: NSSize, progress: CGFloat, drawer: CGFloat, hasDrawer: Bool)?
+    private var drag: MiniPlayerResize.Start?
     /// The queue or transcript under the player: its height when first opened, and the least
     /// that is kept when an edge is let go.
     static let defaultDrawer: CGFloat = 420
@@ -75,7 +74,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         state.reset()
         state.progress = UserDefaults.standard.bool(forKey: Self.largeKey) ? 1 : 0
         // Zero when nothing is saved yet, which is raised to the narrowest.
-        state.width = Self.clamped(UserDefaults.standard.double(forKey: Self.widthKey))
+        state.width = MiniPlayerResize.clamped(UserDefaults.standard.double(forKey: Self.widthKey))
         let drawer = UserDefaults.standard.object(forKey: Self.drawerKey) as? Double
         state.drawerHeight = drawer.map { CGFloat($0) } ?? Self.defaultDrawer
         hasFitted = false
@@ -159,56 +158,23 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
 
     // MARK: Size
     //
-    // As Apple Music's: one height, dragged by the bottom edge, runs from the small player through
-    // the artwork to the queue or transcript under it. The artwork fades in with the height.
+    // The math, and how it follows Apple Music's, is `MiniPlayerResize`.
 
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         guard let drag else { return sender.frame.size }
-        // Measured from where the drag began.
-        let across = frameSize.width - drag.size.width
-        let down = frameSize.height - drag.size.height
-        let sideways = abs(across) >= 0.5
-        var width = Self.clamped(drag.size.width + across)
-        var progress = drag.progress
-        var drawer = drag.drawer
-        if drag.drawer > 0, sideways || drag.progress < 0.5 {
-            // Something open under a small player, or a corner: the drawer takes the height.
-            drawer = max(drag.drawer + down, 0)
-        } else if drag.progress > 0.5, sideways {
-            // A side or corner of the artwork: it grows and shrinks, always 16:9.
-            let along = down * 16 / 9
-            width = Self.clamped(drag.size.width + (abs(across) > abs(along) ? across : along))
-            progress = 1
-        } else {
-            // The bottom edge: the drawer goes first on the way up and comes last on the way
-            // down, with the artwork between it and the small player.
-            let total = Self.playerHeight(at: drag.progress, width: drag.size.width) + drag.drawer + down
-            let artwork = width * 9 / 16
-            drawer = 0
-            if total > artwork {
-                progress = 1
-                if drag.hasDrawer {
-                    drawer = total - artwork
-                } else {
-                    // Nothing under it: pulled past its own height, the artwork gets bigger.
-                    width = Self.clamped(total * 16 / 9)
-                }
-            } else {
-                progress = min(max((total - Self.smallHeight) / (artwork - Self.smallHeight), 0), 1)
-            }
-        }
-        state.width = width
-        state.progress = progress
-        if drag.hasDrawer { state.drawerHeight = drawer }
-        let below = drag.hasDrawer ? drawer : 0
-        return NSSize(width: width, height: Self.playerHeight(at: progress, width: width) + below)
+        let result = MiniPlayerResize.dragged(from: drag, to: frameSize)
+        state.width = result.width
+        state.progress = result.progress
+        if drag.hasDrawer { state.drawerHeight = result.drawer }
+        return NSSize(width: result.width, height: result.height)
     }
 
     func windowWillStartLiveResize(_ notification: Notification) {
         guard let window else { return }
         stopSettling()
         unzoomed = nil
-        drag = (window.frame.size, state.progress, state.hasDrawer ? state.drawerHeight : 0, state.hasDrawer)
+        drag = MiniPlayerResize.Start(size: window.frame.size, progress: state.progress,
+                                      drawer: state.hasDrawer ? state.drawerHeight : 0, hasDrawer: state.hasDrawer)
         state.isResizing = true
     }
 
@@ -220,13 +186,6 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         if state.hasDrawer, target.drawer < Self.minDrawer { target.drawer = 0 }
         animate(to: target)
     }
-
-    /// The player part of the window, part way between small (0) and large (1).
-    static func playerHeight(at progress: CGFloat, width: CGFloat) -> CGFloat {
-        smallHeight + (width * 9 / 16 - smallHeight) * progress
-    }
-
-    private static func clamped(_ width: CGFloat) -> CGFloat { min(max(width, minWidth), maxWidth) }
 
     /// The layout, the width, the height under the player and where the top left corner is.
     private struct Shape {
@@ -259,8 +218,8 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
             return
         }
         guard let window, let visible = window.screen?.visibleFrame else { return }
-        let below = window.frame.height - Self.playerHeight(at: state.progress, width: state.width)
-        let width = Self.clamped(min(visible.width, (visible.height - below) * 16 / 9))
+        let below = window.frame.height - MiniPlayerResize.playerHeight(at: state.progress, width: state.width)
+        let width = MiniPlayerResize.clamped(min(visible.width, (visible.height - below) * 16 / 9))
         // Zoomed already, from last time: the click makes it its narrowest instead.
         if state.progress == 1, abs(state.width - width) < 1 {
             animate(to: Shape(progress: 1, width: Self.minWidth, drawer: state.drawerHeight, topLeft: shape.topLeft))
@@ -297,7 +256,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         state.width = between(settle.from.width, settle.to.width)
         state.drawerHeight = between(settle.from.drawer, settle.to.drawer)
         let below = state.hasDrawer ? state.drawerHeight : 0
-        let height = Self.playerHeight(at: state.progress, width: state.width) + below
+        let height = MiniPlayerResize.playerHeight(at: state.progress, width: state.width) + below
         setSize(NSSize(width: state.width, height: height),
                 topLeft: NSPoint(x: between(settle.from.topLeft.x, settle.to.topLeft.x),
                                  y: between(settle.from.topLeft.y, settle.to.topLeft.y)))
@@ -442,7 +401,7 @@ struct ListeningWindowView: View {
     private var hasQueue: Bool { controller.queue.isVisible }
     private var showsControls: Bool { state.showsControls }
     private var isLarge: Bool { state.progress > 0.5 }
-    private var playerHeight: CGFloat { ListeningWindow.playerHeight(at: state.progress, width: width) }
+    private var playerHeight: CGFloat { MiniPlayerResize.playerHeight(at: state.progress, width: width) }
     private var width: CGFloat { state.width }
     @Environment(\.colorScheme) private var colorScheme
     /// The video's picture, loaded once for both sizes so changing size never blanks it.
