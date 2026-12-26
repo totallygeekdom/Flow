@@ -29,7 +29,7 @@ struct PlaylistView: View {
     var body: some View {
         PlaylistPanes(coverURL: shown.thumbnailURL ?? videos.first?.thumbnailURL) {
             header
-        } rows: { showsHeader in
+        } rows: { showsHeader, covered in
             // A ScrollView with a lazy stack, like the channel page, rather than a List: the
             // load-more row's task didn't fire dependably as the last row of a Mac List.
             ScrollView {
@@ -39,6 +39,7 @@ struct PlaylistView: View {
                 }
                 .padding(.vertical, 8)
             }
+            .contentMargins(.leading, covered, for: .scrollContent)
         }
         .pageTitle(shown.title)
         .playlistSearchAndSort(query: $query, order: $order, isLocal: false)
