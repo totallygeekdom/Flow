@@ -14,7 +14,9 @@ import os
 @MainActor
 final class PlayerScreen: NSObject, NSWindowDelegate {
     /// The full screen page with the app's environment, set by the app at launch.
-    static var content: (() -> AnyView)?
+    static var content: ((AppState) -> AnyView)?
+    /// The tab whose video this is: each window and tab has its own pages.
+    weak var tab: AppState?
 
     /// `log show --predicate 'category == "fullscreen"' --last 1h` after a failure.
     private static let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen")
@@ -118,7 +120,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         guard let window = screenWindow, let content = window.contentView else { return }
         isArriving = false
         if closeAsked { return close() }
-        guard let root = Self.content?() else { return Self.log.error("player screen has no content") }
+        guard let tab, let root = Self.content?(tab) else { return Self.log.error("player screen has no content") }
         let host = NSHostingView(rootView: root)
         host.sizingOptions = []
         host.sceneBridgingOptions = [.toolbars]

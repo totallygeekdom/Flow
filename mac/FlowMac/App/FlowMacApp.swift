@@ -49,9 +49,9 @@ struct FlowMacApp: App {
             return inTitlebar ? AnyView(view) : AnyView(view.appLockable())
         }
         // The video's full screen window.
-        PlayerScreen.content = {
+        PlayerScreen.content = { tab in
             AnyView(PlayerScreenView()
-                .environment(appState)
+                .environment(tab)
                 .environment(player)
                 .environment(library)
                 .environment(downloads)

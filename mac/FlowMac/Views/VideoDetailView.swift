@@ -176,7 +176,6 @@ struct VideoDetailView: View {
                                closePanel: { closeFullScreenPanel() }))
         .pageSelection()
         .onChange(of: displayTitle, initial: true) { appState.videoTitle = displayTitle }
-        .background(VideoWindowReader { [appState] in appState.videoWindow = $0 })
         // `.task(id:)` runs when the view appears and again if the id changes.
         .onChange(of: chatSource?.token, initial: true) { startChat() }
         .onChange(of: openedPanel == .liveChat) { _, open in chat.setVisible(open) }
