@@ -393,6 +393,7 @@ struct VideoDetailView: View {
                     fullScreenPanel(opened, height: height)
                         .frame(width: Self.panelRoom - 24)
                         .frame(maxHeight: .infinity)
+                        .background(Self.panelScrim)
                         .clipShape(shape)
                         // The player bar's glass, so both read as the same thing floating.
                         .glassBackground(in: shape)
@@ -413,6 +414,9 @@ struct VideoDetailView: View {
         .ignoresSafeArea()
         .background(VideoWindowReader { [appState] in appState.videoWindow = $0 })
     }
+
+    /// Steadies what's read on a panel's glass, whatever glow is behind it.
+    private static let panelScrim = Color(nsColor: .windowBackgroundColor).opacity(0.5)
 
     /// The width a full screen panel takes from the video, its margins included.
     private static let panelRoom: CGFloat = 404
@@ -497,6 +501,7 @@ struct VideoDetailView: View {
                 if let opened {
                     panelView(opened)
                         .frame(height: panelHeight ?? 440)
+                        .background(Self.panelScrim)
                         .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
                         .glassEffect(.regular, in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
                         .transition(.move(edge: .trailing).combined(with: .opacity))
