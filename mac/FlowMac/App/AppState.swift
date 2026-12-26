@@ -36,6 +36,7 @@ final class AppState {
     /// Whether going full screen for the video also took the window there, to be undone after.
     @ObservationIgnored private var tookWindowFullscreen = false
 
+    @ObservationIgnored private var fullScreenAttempt = 0
     /// Where the latest change to full screen came from, for the log.
     @ObservationIgnored private var fullScreenAskedBy = ""
 
@@ -48,10 +49,31 @@ final class AppState {
         let windowIsFull = window.styleMask.contains(.fullScreen)
         if on {
             tookWindowFullscreen = !windowIsFull
-            if !windowIsFull { window.toggleFullScreen(nil) }
+            if !windowIsFull { takeFullScreen(window) }
         } else {
             if tookWindowFullscreen, windowIsFull { window.toggleFullScreen(nil) }
             tookWindowFullscreen = false
+        }
+    }
+
+    /// macOS can ignore the request, without a word, from an app that isn't in front. Then the
+    /// video leaves full screen too, or its layout would sit in an ordinary window.
+    private func takeFullScreen(_ window: NSWindow) {
+        fullScreenAttempt += 1
+        let attempt = fullScreenAttempt
+        MainActor.assumeIsolated {
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+            window.toggleFullScreen(nil)
+        }
+        Task { @MainActor in
+            // The style says full screen from the start of the animation, not its end.
+            try? await Task.sleep(for: .seconds(2))
+            guard attempt == fullScreenAttempt, isVideoFullscreen, !window.styleMask.contains(.fullScreen)
+            else { return }
+            Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen")
+                .notice("the window never went full screen; leaving the video's")
+            setVideoFullscreen(false)
         }
     }
 
