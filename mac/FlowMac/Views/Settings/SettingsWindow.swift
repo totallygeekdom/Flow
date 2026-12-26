@@ -1,0 +1,56 @@
+import SwiftUI
+
+/// The Settings window, as an ordinary single window rather than SwiftUI's `Settings` scene.
+///
+/// That scene keeps its window from being resized. Putting the style back by hand meant SwiftUI
+/// took it off again on every update, and the green button flickered while a page scrolled.
+/// A `Window` has no such rule, so the app supplies what `Settings` gave: the menu item and ⌘,.
+struct SettingsWindow<Content: View>: Scene {
+    static var id: String { "settings" }
+    @ViewBuilder let content: () -> Content
+
+    var body: some Scene {
+        Window("Settings", id: Self.id) {
+            content()
+                .windowFullScreenBehavior(.disabled)
+        }
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 780, height: 600)
+        // Only opened when asked for, never brought back at launch.
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        // Drops the Window menu's "Settings" entry; the menu item below is the way in.
+        .commandsRemoved()
+        .commands { SettingsCommands() }
+    }
+}
+
+/// Flow > Settings…
+private struct SettingsCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { openWindow(id: SettingsWindow<EmptyView>.id) }
+                .keyboardShortcut(",")
+        }
+    }
+}
+
+/// A button that opens Settings, on `page` if one is named. Takes the place of `SettingsLink`,
+/// which only opens a `Settings` scene.
+struct SettingsButton<Label: View>: View {
+    var page: String?
+    @ViewBuilder let label: () -> Label
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button {
+            // The Settings window opens on the page named here.
+            if let page { UserDefaults.standard.set(page, forKey: "settingsPage") }
+            openWindow(id: SettingsWindow<EmptyView>.id)
+        } label: {
+            label()
+        }
+    }
+}

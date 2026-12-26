@@ -5,7 +5,7 @@ import FlowCore
 ///
 /// A SwiftUI app is made of *scenes*. We have two:
 /// - `WindowGroup`: the main window (you can open several with ⌘N).
-/// - `Settings`: the window macOS opens from Flow > Settings… (⌘,).
+/// - `SettingsWindow`: the window opened from Flow > Settings… (⌘,).
 @main
 struct FlowMacApp: App {
     /// Shared app state. `@State` keeps one instance alive for the app's lifetime.
@@ -92,7 +92,7 @@ struct FlowMacApp: App {
             DeepFlowCommands()
         }
 
-        Settings {
+        SettingsWindow {
             SettingsView()
                 .environment(library)
                 .environment(playerController)
@@ -101,7 +101,5 @@ struct FlowMacApp: App {
                 .appLockable()
                 .themed()
         }
-        // The window can be dragged larger than its smallest layout.
-        .windowResizability(.contentMinSize)
     }
 }

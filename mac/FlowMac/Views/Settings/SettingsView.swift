@@ -58,9 +58,9 @@ struct SettingsView: View {
         }
         .environment(navigation)
         .backGesture(navigation)
-        .frame(minWidth: SettingsWindowStyle.minimumSize.width, idealWidth: 780, maxWidth: .infinity,
-               minHeight: SettingsWindowStyle.minimumSize.height, idealHeight: 600, maxHeight: .infinity)
-        .background(SettingsWindowStyle())
+        .frame(minWidth: SettingsWindowSize.minimumSize.width, idealWidth: 780, maxWidth: .infinity,
+               minHeight: SettingsWindowSize.minimumSize.height, idealHeight: 600, maxHeight: .infinity)
+        .background(SettingsWindowSize())
         .onAppear { choice = .page(pageID) }
         .onChange(of: choice) { _, choice in open(choice) }
         .onChange(of: query) { _, query in
