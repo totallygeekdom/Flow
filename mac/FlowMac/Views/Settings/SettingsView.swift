@@ -55,6 +55,17 @@ struct SettingsView: View {
                 detail(SettingsPage.named(pageID)).id(pageID)
                     .navigationDestination(for: String.self) { subpage(SettingsPage.named($0)) }
             }
+            // Always there, greyed out on a sidebar page, as in System Settings. A window with no
+            // toolbar button gets a short title bar, so this also keeps it one height throughout.
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
+                        navigation.completeBack()
+                    }
+                    .keyboardShortcut("[", modifiers: .command)
+                    .disabled(navigation.path.isEmpty)
+                }
+            }
         }
         .environment(navigation)
         .backGesture(navigation)
@@ -101,20 +112,12 @@ struct SettingsView: View {
         navigation.path.append(page.id)
     }
 
-    /// A page opened from a row on another page. Its Back button is ours rather than the stack's,
-    /// so that it has a tooltip and answers ⌘[.
+    /// A page opened from a row on another page. Its Back button is the toolbar's, not the
+    /// stack's own, so that it has a tooltip and answers ⌘[.
     private func subpage(_ page: SettingsPage) -> some View {
         detail(page)
             .modifier(SwipeBackPage())
             .navigationBarBackButtonHidden()
-            .toolbar {
-                ToolbarItem(placement: .navigation) {
-                    IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
-                        navigation.completeBack()
-                    }
-                    .keyboardShortcut("[", modifiers: .command)
-                }
-            }
     }
 
     private func detail(_ page: SettingsPage) -> some View {

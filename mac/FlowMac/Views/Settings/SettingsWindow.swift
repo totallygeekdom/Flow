@@ -14,6 +14,8 @@ struct SettingsWindow<Content: View>: Scene {
             content()
                 .windowFullScreenBehavior(.disabled)
         }
+        // The full-height title bar, as the main window and System Settings have.
+        .windowToolbarStyle(.unified)
         .windowResizability(.contentMinSize)
         .defaultSize(width: 780, height: 600)
         // Only opened when asked for, never brought back at launch.
