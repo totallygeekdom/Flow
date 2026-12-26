@@ -10,6 +10,7 @@ import os
 struct VideoDetailView: View {
     let video: Video
     @Environment(PlayerController.self) private var playerController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
@@ -367,22 +368,39 @@ struct VideoDetailView: View {
 
     /// The video alone, or beside a panel: as on Android's tablet, a panel narrows the video
     /// rather than covering it. The player keeps its place, so opening one doesn't interrupt it.
+    ///
+    /// As Android does, the video is laid out at its new width once, and scaled and shifted
+    /// while the panel slides, so it isn't resized on every frame.
     private func fullScreen(height: CGFloat) -> some View {
-        HStack(spacing: 0) {
+        let open = openedPanel != nil
+        // Android's expressive motion, the quicker one for closing, stopping without a bounce.
+        let slide: Animation? = reduceMotion ? nil : .spring(response: open ? 0.32 : 0.22, dampingFraction: 1)
+        let size = playerController.player.currentItem?.presentationSize ?? .zero
+        let aspect = size.height > 0 ? size.width / size.height : 16 / 9
+        return ZStack(alignment: .trailing) {
             player(openPanel: { togglePanel($0) },
                    openComments: showsComments ? { togglePanel(.comments) } : nil,
                    glowBehind: true)
-            if let opened = openedPanel {
-                let shape = RoundedRectangle(cornerRadius: Design.panelRadius, style: .continuous)
-                fullScreenPanel(opened, height: height)
-                    .frame(width: 380)
-                    .frame(maxHeight: .infinity)
-                    .clipShape(shape)
-                    // The player bar's glass, so both read as the same thing floating.
-                    .glassBackground(in: shape)
-                    .padding(12)
-                    .environment(\.colorScheme, .dark)
+                .animation(slide) {
+                    $0.modifier(PanelSlide(progress: open ? 1 : 0, open: open,
+                                           room: Self.panelRoom, aspect: aspect))
+                }
+                .padding(.trailing, open ? Self.panelRoom : 0)
+            ZStack {
+                if let opened = openedPanel {
+                    let shape = RoundedRectangle(cornerRadius: Design.panelRadius, style: .continuous)
+                    fullScreenPanel(opened, height: height)
+                        .frame(width: Self.panelRoom - 24)
+                        .frame(maxHeight: .infinity)
+                        .clipShape(shape)
+                        // The player bar's glass, so both read as the same thing floating.
+                        .glassBackground(in: shape)
+                        .padding(12)
+                        .environment(\.colorScheme, .dark)
+                        .transition(.move(edge: .trailing))
+                }
             }
+            .animation(slide, value: open)
         }
         // One glow behind the video and the panel, so the glass has something to show.
         .background {
@@ -394,6 +412,9 @@ struct VideoDetailView: View {
         .ignoresSafeArea()
         .background(VideoWindowReader { [appState] in appState.videoWindow = $0 })
     }
+
+    /// The width a full screen panel takes from the video, its margins included.
+    private static let panelRoom: CGFloat = 404
 
     private func togglePanel(_ wanted: VideoPanel) {
         // For a first press of Comments that showed nothing: was the click lost, or was the
@@ -947,6 +968,32 @@ private struct TitleBarBlur: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .ignoresSafeArea(.container, edges: .top)
             .allowsHitTesting(false)
+    }
+}
+
+/// Draws the already resized video where the room beside a moving panel would put it.
+private struct PanelSlide: ViewModifier, Animatable {
+    /// 0 with the panel away, 1 with it in place.
+    var progress: CGFloat
+    var open: Bool
+    let room: CGFloat
+    let aspect: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let (progress, open, room, aspect) = (progress, open, room, aspect)
+        content.visualEffect { effect, proxy in
+            // The width laid out now, and the width there is at this moment of the slide.
+            let settled = proxy.size.width
+            let now = max(settled, settled + (open ? room : 0) - room * progress)
+            let fits = proxy.size.height * aspect
+            let scale = min(now, fits) / max(1, min(settled, fits))
+            return effect.scaleEffect(scale).offset(x: (now - settled) / 2)
+        }
     }
 }
 
