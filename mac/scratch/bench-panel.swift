@@ -1,0 +1,246 @@
+// Scroll benchmark for Flow Mac's FULL SCREEN comments panel (380 wide, glass, dark). Runs in an invisible window placed off screen;
+// it never takes focus and captures nothing.
+//   swiftc -O -parse-as-library bench-panel.swift -o bench-panel && ./bench-panel
+// Each variant copies the app's current row and page layout, then changes ONE thing.
+import AppKit
+import SwiftUI
+import Translation
+
+struct V: OptionSet, Hashable {
+    let rawValue: Int
+    static let noTick = V(rawValue: 1)        // page body does not read the player's time
+    static let noTranslate = V(rawValue: 2)   // no translationPresentation on each row
+    static let noSelect = V(rawValue: 4)      // no textSelection
+    static let plainText = V(rawValue: 8)     // no link/timestamp parsing
+    static let cachedParse = V(rawValue: 16)  // parsed text cached, one shared detector
+    static let noAvatar = V(rawValue: 32)
+    static let noPointer = V(rawValue: 64)
+    static let flat = V(rawValue: 128)        // LazyVStack not nested in the page's stacks
+    static let paused = V(rawValue: 256)      // time never changes
+    static let flips = V(rawValue: 512)       // window appearance reset and written back ~14 times a second
+    static let noGlass = V(rawValue: 1024)    // flat fill behind the panel
+}
+
+@MainActor var rowBodies = 0
+@MainActor var parses = 0
+
+@Observable @MainActor final class Ticker { var time = 0.0 }
+
+struct Item: Identifiable { let id: Int; let author: String; let text: String; let avatar: URL }
+
+@MainActor var cache: [String: AttributedString] = [:]
+let sharedDetector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+@MainActor func attributed(_ text: String, _ v: V) -> AttributedString {
+    if v.contains(.cachedParse), let hit = cache[text] { return hit }
+    parses += 1
+    var result = AttributedString(text)
+    func link(_ range: Range<String.Index>, to url: URL) {
+        guard let lower = AttributedString.Index(range.lowerBound, within: result),
+              let upper = AttributedString.Index(range.upperBound, within: result) else { return }
+        result[lower..<upper].link = url
+    }
+    let detector = v.contains(.cachedParse) ? sharedDetector
+        : try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+    if let detector {
+        for match in detector.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            if let range = Range(match.range, in: text), let url = match.url { link(range, to: url) }
+        }
+    }
+    for match in text.matches(of: #/(?:(\d{1,2}):)?(\d{1,2}):(\d{2})/#) {
+        if let url = URL(string: "flow-seek://1") { link(match.range, to: url) }
+    }
+    if v.contains(.cachedParse) { cache[text] = result }
+    return result
+}
+
+struct Body_: View {
+    let text: String
+    let v: V
+    @State private var popover = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Group {
+                let t = v.contains(.plainText) ? Text(text) : Text(attributed(text, v))
+                if v.contains(.noSelect) { t } else { t.textSelection(.enabled) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            if v.contains(.noTranslate) {
+                Button("Translate") {}.buttonStyle(.link).font(.caption)
+            } else {
+                Button("Translate") { popover = true }
+                    .translationPresentation(isPresented: $popover, text: text)
+                    .buttonStyle(.link).font(.caption)
+            }
+        }
+    }
+}
+
+struct Pointer: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on { content.pointerStyle(.link) } else { content }
+    }
+}
+
+struct Row: View {
+    let item: Item
+    let v: V
+    var body: some View {
+        rowBodies += 1
+        return HStack(alignment: .top, spacing: 10) {
+            if v.contains(.noAvatar) {
+                Circle().fill(.quaternary).frame(width: 32, height: 32)
+            } else {
+                AsyncImage(url: item.avatar) { $0.resizable().scaledToFill() } placeholder: { Circle().fill(.quaternary) }
+                    .frame(width: 32, height: 32).clipShape(Circle())
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Button { } label: { Text(item.author).fontWeight(.semibold) }
+                        .buttonStyle(.plain).modifier(Pointer(on: !v.contains(.noPointer)))
+                    Text("2 days ago").foregroundStyle(.secondary)
+                }.font(.subheadline)
+                Body_(text: item.text, v: v)
+                HStack(spacing: 12) {
+                    Label("1.2K", systemImage: "hand.thumbsup")
+                    Button { } label: { Label("12 replies", systemImage: "chevron.down") }
+                        .buttonStyle(.link).modifier(Pointer(on: !v.contains(.noPointer)))
+                }.font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct Panel: ViewModifier {
+    let glass: Bool
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        if glass {
+            content.clipShape(shape).glassEffect(.regular, in: shape)
+        } else {
+            content.background(Color(white: 0.12), in: shape).clipShape(shape)
+        }
+    }
+}
+
+struct Page: View {
+    let items: [Item]
+    let v: V
+    let ticker: Ticker
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Color.black
+            VStack(spacing: 0) {
+                Text("1,234 Comments").font(.title3.bold()).padding(14)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        LazyVStack(alignment: .leading, spacing: 14) {
+                            ForEach(items) { Row(item: $0, v: v) }
+                        }
+                    }
+                    .padding([.horizontal, .bottom], 14)
+                }
+            }
+            .frame(width: 380)
+            .modifier(Panel(glass: !v.contains(.noGlass)))
+            .padding(12)
+            .environment(\.colorScheme, .dark)
+        }
+        .background(LinearGradient(colors: [.purple, .blue], startPoint: .top, endPoint: .bottom))
+    }
+}
+
+func findScroll(_ view: NSView) -> NSScrollView? {
+    if let s = view as? NSScrollView { return s }
+    for sub in view.subviews { if let s = findScroll(sub) { return s } }
+    return nil
+}
+
+@MainActor func pump(_ seconds: Double = 0) {
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+    CATransaction.flush()
+}
+
+@MainActor func run(_ name: String, _ v: V, _ items: [Item]) {
+    rowBodies = 0; parses = 0; cache = [:]
+    let ticker = Ticker()
+    let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 1470, height: 956),
+                          styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: .darkAqua)
+    let host = NSHostingView(rootView: Page(items: items, v: v, ticker: ticker))
+    window.contentView = host
+    window.orderFrontRegardless()
+    let opened = CFAbsoluteTimeGetCurrent()
+    host.layoutSubtreeIfNeeded(); window.displayIfNeeded(); pump()
+    let openMs = (CFAbsoluteTimeGetCurrent() - opened) * 1000
+    pump(1)
+    let initialRows = rowBodies
+    guard let scroll = findScroll(host) else { print("\(name): no scroll view"); return }
+    var times: [Double] = []
+    var y = 0.0
+    // 40 points a frame, down then back up.
+    for step in 0..<600 {
+        y += step < 300 ? 40 : -40
+        let start = CFAbsoluteTimeGetCurrent()
+        if step % 15 == 0 && !v.contains(.paused) { ticker.time += 0.25 }
+        if v.contains(.flips) && step % 4 == 0 {
+            window.appearance = nil
+            window.appearance = NSAppearance(named: .darkAqua)
+        }
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: max(y, 0)))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        host.layoutSubtreeIfNeeded(); window.displayIfNeeded(); pump()
+        let took = (CFAbsoluteTimeGetCurrent() - start) * 1000
+        times.append(took)
+        Thread.sleep(forTimeInterval: max(0, (16.7 - took) / 1000))
+    }
+    let sorted = times.sorted()
+    print(String(format: "%@ open %6.0fms  mean %6.2f  p95 %6.2f  p99 %6.2f  max %7.2f  >16.7ms %3d/600  rowsAtOpen %d  rowBodies %d  parses %d  end y %.0f",
+                 name.padding(toLength: 14, withPad: " ", startingAt: 0), openMs,
+                 times.reduce(0, +) / Double(times.count), sorted[570], sorted[594], sorted[599],
+                 times.filter { $0 > 16.7 }.count, initialRows, rowBodies, parses,
+                 scroll.contentView.bounds.origin.y))
+    window.orderOut(nil); window.contentView = nil; window.close()
+}
+
+@main struct Main {
+    @MainActor static func main() {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let dir = FileManager.default.temporaryDirectory.appending(path: "flow-bench")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let avatars: [URL] = (0..<20).map { i in
+            let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 88, pixelsHigh: 88, bitsPerSample: 8,
+                                       samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                       colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            NSColor(hue: Double(i) / 20, saturation: 0.6, brightness: 0.8, alpha: 1).setFill()
+            NSRect(x: 0, y: 0, width: 88, height: 88).fill()
+            NSGraphicsContext.restoreGraphicsState()
+            let url = dir.appending(path: "\(i).png")
+            try! rep.representation(using: .png, properties: [:])!.write(to: url)
+            return url
+        }
+        let texts = [
+            "Great video 😂😂 the part at 3:41 got me",
+            "I've been waiting for this for months. The explanation of the second half is so much clearer than anything else I've found, and the examples really help.\nThanks for making it.",
+            "source: https://example.com/a/long/path?x=1 — see 12:05 and 1:02:33",
+            "first",
+            "This is a much longer comment. " + String(repeating: "It keeps going with more thoughts about the topic and a few emoji 🎉. ", count: 6),
+        ]
+        let items = (0..<300).map {
+            Item(id: $0, author: "@viewer\($0)", text: "\(texts[$0 % texts.count]) #\($0)", avatar: avatars[$0 % 20])
+        }
+        print("warm-up:"); run("warmup", [], items)
+        print("results:")
+        // The first row is the panel as it was on the build that stuttered.
+        for (name, v): (String, V) in [
+            ("flips", .flips), ("noFlips", []), ("flips+noGlass", [.flips, .noGlass]),
+            ("noGlass", .noGlass), ("noSelect", .noSelect), ("noTranslate", .noTranslate),
+            ("noAvatar", .noAvatar), ("plainText", .plainText), ("flips-again", .flips),
+        ] { run(name, v.union(.noTick), items) }
+    }
+}
