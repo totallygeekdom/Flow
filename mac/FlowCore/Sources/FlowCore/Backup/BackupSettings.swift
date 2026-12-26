@@ -97,6 +97,7 @@ public enum BackupSettings {
 
     /// Keys the Mac app saves that have nothing to import.
     static let macOnly: Set<String> = [
+        "airPlayButtonEnabled", // AirPlay is Apple's; Android's "Cast button" is the Cast to TV one
         // The AI list server is a per-device setting on Android, so backups don't carry it.
         "aiListSourceUrl", "aiListSourceKey",
         "deepFlowActive", "deepFlowActivatedAt", // whether it is on right now belongs to this device
