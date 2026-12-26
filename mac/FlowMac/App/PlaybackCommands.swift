@@ -3,7 +3,6 @@ import SwiftUI
 /// The Playback menu. Media keys also work, through `PlayerController`.
 struct PlaybackCommands: Commands {
     let playerController: PlayerController
-    let appState: AppState
 
     var body: some Commands {
         CommandMenu("Playback") {
@@ -21,7 +20,8 @@ struct PlaybackCommands: Commands {
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .shift])
             Divider()
             Button("Switch to Mini Player") {
-                ListeningWindow.shared.open(player: playerController, appState: appState)
+                guard let tab = AppTabs.shared.playbackTab else { return }
+                ListeningWindow.shared.open(player: playerController, appState: tab)
             }
             .keyboardShortcut("m", modifiers: [.command, .shift])
         }

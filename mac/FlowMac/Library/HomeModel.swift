@@ -21,6 +21,16 @@ final class HomeModel {
 
     func hide() { send("hide") { try await SharedHome.hide() } }
 
+    /// Home pages on screen, one in each tab that shows Home.
+    @ObservationIgnored private var pages: Set<UUID> = []
+
+    func pageShown(_ page: UUID) { pages.insert(page) }
+
+    func pageGone(_ page: UUID) {
+        pages.remove(page)
+        if pages.isEmpty { hide() }
+    }
+
     /// The library or a Home setting changed.
     func update(data: LibraryData, feed: [Video]) {
         start()

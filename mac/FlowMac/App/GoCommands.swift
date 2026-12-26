@@ -5,19 +5,21 @@ import FlowCore
 ///
 /// Menus and keyboard shortcuts are what make an app feel like a Mac app.
 struct GoCommands: Commands {
-    let appState: AppState
+    /// The front tab's place in the app.
+    private var appState: AppState? { AppTabs.shared.front }
 
     var body: some Commands {
         CommandMenu("Go") {
-            Button("Back") { appState.completeBack() }
+            Button("Back") { appState?.completeBack() }
                 .keyboardShortcut("[", modifiers: .command)
-                .disabled(!appState.canGoBack)
+                .disabled(appState?.canGoBack != true)
             // A page with a filter of its own (Subscriptions, a playlist) takes ⌘F for that.
-            Button("Search YouTube") { appState.focusSearch() }
+            Button("Search YouTube") { appState?.focusSearch() }
                 .keyboardShortcut("f", modifiers: .command)
             Divider()
             ForEach(SidebarItem.allCases) { item in
                 Button(item.title) {
+                    guard let appState else { return }
                     // Search is a field, not a page to switch to.
                     if item == .search { return appState.focusSearch() }
                     // Choosing the section you're in goes back to its first page; on Home's, it scrolls up or refreshes.
