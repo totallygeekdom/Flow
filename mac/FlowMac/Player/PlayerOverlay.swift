@@ -814,11 +814,15 @@ struct PlayerOverlay: View {
                 .allowsHitTesting(false)
             }
             .background(alignment: .top) {
-                if let heatmap = controller.heatmap, controller.duration > 0 {
-                    HeatmapCurve(heatmap: heatmap, duration: controller.duration)
-                        .frame(height: 24)
-                        .offset(y: -28)
+                // Only while you're on the bar, as Android draws it only during a scrub. It rests
+                // on the track (5 points down) and is low enough to stay on the bar's glass.
+                if let heatmap = controller.heatmap, controller.duration > 0, isScrubbing || pointerOnBar {
+                    HeatmapCurve(heatmap: heatmap, duration: controller.duration,
+                                 played: controller.currentTime / controller.duration)
+                        .frame(height: 13)
+                        .offset(y: -8)
                         .allowsHitTesting(false)
+                        .transition(.opacity)
                 }
             }
             .overlay(alignment: .top) {
@@ -1166,39 +1170,54 @@ struct MouseMoveTracker: NSViewRepresentable {
     }
 }
 
-/// Android's "most replayed" curve above the seek bar, with the peak filled harder.
+/// Android's "most replayed" curve: brighter where it's been played past, and easing brighter
+/// still over the stretch YouTube labels.
 struct HeatmapCurve: View {
     let heatmap: Heatmap
     let duration: Double
+    /// How far the video is, 0 to 1.
+    let played: Double
 
     var body: some View {
         Canvas { context, size in
-            guard let first = heatmap.points.first, let last = heatmap.points.last else { return }
+            guard let first = heatmap.points.first, let last = heatmap.points.last, duration > 0 else { return }
             func point(_ at: Heatmap.Point) -> CGPoint {
                 CGPoint(x: min(max(at.seconds / duration, 0), 1) * size.width,
                         y: size.height - min(max(at.intensity, 0.1), 1) * size.height)
             }
-            var path = Path()
-            path.move(to: CGPoint(x: 0, y: size.height))
-            path.addLine(to: CGPoint(x: 0, y: point(first).y))
+            // Smooth through the midpoints between samples.
+            var top = Path()
+            top.move(to: CGPoint(x: 0, y: point(first).y))
             var previous = point(first)
             for sample in heatmap.points.dropFirst() {
                 let current = point(sample)
-                path.addQuadCurve(to: CGPoint(x: (previous.x + current.x) / 2, y: (previous.y + current.y) / 2),
-                                  control: previous)
+                top.addQuadCurve(to: CGPoint(x: (previous.x + current.x) / 2, y: (previous.y + current.y) / 2),
+                                 control: previous)
                 previous = current
             }
-            path.addLine(to: CGPoint(x: size.width, y: point(last).y))
-            path.addLine(to: CGPoint(x: size.width, y: size.height))
-            path.closeSubpath()
-            context.fill(path, with: .color(.white.opacity(0.22)))
+            top.addLine(to: CGPoint(x: size.width, y: point(last).y))
+            var area = top
+            area.addLine(to: CGPoint(x: size.width, y: size.height))
+            area.addLine(to: CGPoint(x: 0, y: size.height))
+            area.closeSubpath()
+
+            context.fill(area, with: .color(.white.opacity(0.2)))
+            var past = context
+            past.clip(to: Path(CGRect(x: 0, y: 0, width: size.width * min(max(played, 0), 1), height: size.height)))
+            past.fill(area, with: .color(.white.opacity(0.25)))
             if let peak = heatmap.peak {
-                let left = peak.lowerBound / duration * size.width
-                let right = peak.upperBound / duration * size.width
-                var clipped = context
-                clipped.clip(to: Path(CGRect(x: left, y: 0, width: right - left, height: size.height)))
-                clipped.fill(path, with: .color(.white.opacity(0.3)))
+                let left = min(max(peak.lowerBound / duration, 0), 1)
+                let right = min(max(peak.upperBound / duration, left), 1)
+                let soft = 0.04
+                let stops: [Gradient.Stop] = [
+                    .init(color: .clear, location: max(left - soft, 0)),
+                    .init(color: .white.opacity(0.4), location: (left + right) / 2),
+                    .init(color: .clear, location: min(right + soft, 1)),
+                ]
+                context.fill(area, with: .linearGradient(Gradient(stops: stops), startPoint: .zero,
+                                                         endPoint: CGPoint(x: size.width, y: 0)))
             }
+            context.stroke(top, with: .color(.white.opacity(0.4)), lineWidth: 0.75)
         }
     }
 }
