@@ -31,12 +31,6 @@ struct SearchView: View {
         }
         .pageTitle(search.query.isEmpty ? "Search" : search.query)
         .pageToolbar {
-            ToolbarItem {
-                Button(action: dictate) {
-                    Label("Voice Search", systemImage: "mic")
-                }
-                .tooltip("Voice search: speak with macOS Dictation, then press Return")
-            }
             if !search.query.isEmpty {
                 ToolbarItemGroup {
                     Button {
@@ -65,16 +59,6 @@ struct SearchView: View {
             guard let query = appState.pendingSearch else { return }
             appState.pendingSearch = nil
             submit(query)
-        }
-    }
-
-    /// Android opens the system's speech recogniser; on the Mac that is Dictation, typing into the
-    /// search field.
-    private func dictate() {
-        appState.focusSearch()
-        // The field has to be editing before Dictation has somewhere to type.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
         }
     }
 
