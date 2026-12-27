@@ -68,12 +68,14 @@ extension PlayerController {
     }
 
     func addToQueueNext(_ video: Video) {
+        if playElsewhere?(video, true) == true { return }
         let start = queue.playNext(video, playing: nowPlaying)
         announce("Will play next")
         if let start { openVideo(start, keepingQueue: true) }
     }
 
     func addToQueue(_ video: Video) {
+        if playElsewhere?(video, false) == true { return }
         let start = queue.add(video, playing: nowPlaying)
         announce("Added to queue")
         if let start { openVideo(start, keepingQueue: true) }

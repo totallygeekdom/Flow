@@ -21,6 +21,8 @@ import io.github.aedev.flow.sync2.lan.LanPeer
 import io.github.aedev.flow.sync2.lan.MAX_LAN_FRAME
 import io.github.aedev.flow.sync2.lan.connectLink
 import io.github.aedev.flow.sync2.lan.dialLink
+import io.github.aedev.flow.sync2.live.LiveTransport
+import io.github.aedev.flow.sync2.live.startSessionLive
 import io.github.aedev.flow.sync2.roster.replayRoster
 import io.github.aedev.flow.sync2.store.GroupStore
 import io.github.aedev.flow.sync2.store.LocalStore
@@ -28,6 +30,7 @@ import io.ktor.network.selector.SelectorManager
 import io.ktor.network.sockets.aSocket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -52,7 +55,12 @@ class SharedLanSync(
     private val device: MemberSecrets,
     private val sync: SharedSyncRun,
     private val scope: CoroutineScope,
+    /** Whether a meeting merges now ("Sync automatically", or "Sync now" running); live messages travel either way. */
+    private val merges: () -> Boolean = { true },
 ) {
+    /** Set to carry "Play on"'s live messages on the sessions. */
+    internal var live: PlayOnLink? = null
+    private var carrying: Job? = null
     private var server: WsServer? = null
     private var name: String? = null
     private var tags = emptySet<String>()
@@ -79,6 +87,11 @@ class SharedLanSync(
         tags = listOf(now - HOUR_S, now, now + HOUR_S).map { SyncBytes.toHex(lanTag(lanKey, it)) }.toSet()
         val advertised = "Flow-" + SyncBytes.toHex(SyncCrypto.randomBytes(2))
         name = advertised
+        live?.let { link ->
+            // A live message dials out to carry itself, as on Android; members met before hear this Mac at once.
+            carrying = scope.launch { link.channel.envelopes.collect { carry(it) } }
+            scope.launch { reach() }
+        }
         return LanService(advertised, port, SyncBytes.toHex(lanTag(lanKey, now)))
     }
 
@@ -90,6 +103,8 @@ class SharedLanSync(
             }
 
     fun stop() {
+        carrying?.cancel()
+        carrying = null
         server?.stop()
         server = null
         name = null
@@ -170,20 +185,38 @@ class SharedLanSync(
         return delivered
     }
 
+    private suspend fun carry(envelope: ByteArray) =
+        coroutineScope {
+            val online = live?.devices?.online?.value.orEmpty()
+            for (row in db.lan().addresses()) {
+                val last = guard.withLock { dialed["${row.host}:${row.port}"] }
+                if (row.did in online || last == null || System.currentTimeMillis() - last >= REDIAL_MS) {
+                    scope.launch { dial(row.host, row.port, envelope) }
+                }
+            }
+        }
+
     private suspend fun dial(
         host: String,
         peerPort: Int,
+        envelope: ByteArray? = null,
     ) {
         val address = "$host:$peerPort"
         if (!guard.withLock { open.add(address) }) return
         var link: LanLink? = null
         try {
             guard.withLock { dialed[address] = System.currentTimeMillis() }
-            syncHere()
+            mergeHere()
             val session = session() ?: return
-            link = dialLink(session, port) { connect(address) } ?: return
-            converse(link, session)
+            link = dialLink(session, port) { connect(address) }
+            if (link == null) {
+                val gone = db.lan().at(host, peerPort).toSet()
+                live?.devices?.lanPeers { it - gone }
+                return
+            }
+            converse(link, session, envelope = envelope)
             db.lan().save(LanAddressRow(link.peer, host, peerPort))
+            met(link.peer)
             afterMeeting()
         } catch (e: CancellationException) {
             throw e
@@ -206,7 +239,7 @@ class SharedLanSync(
     ) {
         try {
             // What changed here is written first, so this meeting carries it.
-            syncHere()
+            mergeHere()
             val (link, session) = greeter.greet(connection) ?: return
             converse(link, session)
             // A device this one removed only takes the roster that says so.
@@ -214,6 +247,7 @@ class SharedLanSync(
             val host = connection.remoteHost
             val peerPort = link.peerPort
             if (host != null && peerPort != null) db.lan().save(LanAddressRow(link.peer, LocalNetworkAddress.urlHost(host), peerPort))
+            met(link.peer)
             afterMeeting()
         } catch (e: CancellationException) {
             throw e
@@ -229,18 +263,42 @@ class SharedLanSync(
         link: LanLink,
         session: Session,
         serveOnly: Boolean = false,
+        envelope: ByteArray? = null,
     ) = coroutineScope {
-        val peer = LanPeer(link, session, local)
+        // A removed device neither hears nor is heard.
+        val channel = live?.channel?.takeUnless { link.peerRemoved }
+        val peer = LanPeer(link, session, local) { channel?.receive(it) }
         val reader = peer.start(this)
-        if (!serveOnly && !link.peerRemoved) peer.pull()
-        peer.awaitQuiet(QUIET_MS)
+        val detach =
+            channel?.let {
+                startSessionLive(
+                    object : LiveTransport {
+                        override suspend fun send(envelope: ByteArray) = peer.sendLive(envelope)
+                    },
+                    waiting = envelope,
+                    attach = if (serveOnly) null else it::attach,
+                )
+            }
+        try {
+            if (!serveOnly && !link.peerRemoved) peer.pull()
+            peer.awaitQuiet(QUIET_MS)
+        } finally {
+            detach?.invoke()
+        }
         link.close()
         reader.join()
     }
 
+    private suspend fun mergeHere(): SyncRunResult? = if (merges()) syncHere() else null
+
+    private fun met(did: String) {
+        live?.nearby?.met(did, System.currentTimeMillis())
+        live?.devices?.lanPeers { it + did }
+    }
+
     /** Merges what arrived, and forgets the addresses of devices no longer in the group. */
     private suspend fun afterMeeting() {
-        val result = syncHere()
+        val result = mergeHere()
         if (result != null) lastMetMs = System.currentTimeMillis()
         db.lan().keepOnly(replayRoster(db.groups().roster().toEntries()).members.keys.toList())
         // Changes written only now need one more meeting to travel.

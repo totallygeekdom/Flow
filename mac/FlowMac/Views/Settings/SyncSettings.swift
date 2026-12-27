@@ -4,7 +4,7 @@ import FlowCore
 extension SettingsPage {
     static let linkedDevices = SettingsPage(
         id: "linkedDevices", title: "Linked devices", symbol: "laptopcomputer.and.iphone",
-        settings: [SyncSettings.link, SyncSettings.automatic, SyncSettings.syncNow, SyncSettings.leave]
+        settings: [SyncSettings.link, SyncSettings.automatic, SyncSettings.syncNow, SyncSettings.consent, SyncSettings.leave]
     ) { SyncSettings() }
 }
 
@@ -13,6 +13,8 @@ struct SyncSettings: View {
     static let link = SettingInfo("Link your phone", "Show a code for a linked device to scan", keywords: ["sync", "pair"])
     static let automatic = SettingInfo("Sync automatically", "On open, after changes, every hour and when your devices meet")
     static let syncNow = SettingInfo("Sync now")
+    static let consent = SettingInfo("Playback from this device", "Whether a linked device may play on this Mac and control it",
+                                     keywords: ["play on", "handoff", "remote"])
     static let leave = SettingInfo("Leave the group", keywords: ["unlink"])
 
     @Environment(SyncModel.self) private var sync
@@ -62,6 +64,14 @@ struct SyncSettings: View {
             Section("Devices") {
                 ForEach(sync.devices) { device in
                     LabeledContent(device.name.isEmpty ? "Unnamed device" : device.name, value: device.platform.capitalized)
+                    Picker(Self.consent.title, selection: Binding(
+                        get: { sync.consent[device.id] ?? "ask" },
+                        set: { answer in Task { await sync.setConsent(device.id, answer) } }
+                    )) {
+                        Text("Ask each time").tag("ask")
+                        Text("Allowed").tag("allowed")
+                        Text("Not allowed").tag("declined")
+                    }
                 }
                 LabeledContent("Last synced") {
                     if let date = sync.lastSynced {

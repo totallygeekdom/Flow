@@ -43,6 +43,7 @@ struct PlayerOverlay: View {
     @State private var showsCast = false
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
+    @Environment(PlayOnModel.self) private var playOn
     @Environment(\.isPlayerScreen) private var isPlayerScreen
     @Environment(\.needsExitButton) private var needsExitButton
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -299,6 +300,7 @@ struct PlayerOverlay: View {
                 .tooltip("Sleep Timer")
                 .popover(isPresented: settingsShown(fromMoon: true)) { settingsPopover }
             }
+            PlayOnButton()
             if castButton || airPlayButton { castToTVButton }
             IconButton("Player Settings", systemImage: "gearshape") { openSettings(.main) }
                 .popover(isPresented: settingsShown(fromMoon: false)) { settingsPopover }
@@ -406,6 +408,7 @@ struct PlayerOverlay: View {
                     resizeMode = (resizeMode + 1) % 3
                 }
             }
+            PlayOnButton()
             if castButton || airPlayButton { castToTVButton }
             IconButton(appState.isTheaterMode ? "Exit Theater Mode" : "Theater Mode",
                        systemImage: appState.isTheaterMode ? "rectangle.inset.filled.and.person.filled" : "rectangle.inset.filled") {
@@ -910,7 +913,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !pointerOnBar, !appState.pointerOnFullScreenTitle, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !showsCast, !menuOpen else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !pointerOnBar, !appState.pointerOnFullScreenTitle, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !showsCast, !menuOpen, !playOn.isPanelShown else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }

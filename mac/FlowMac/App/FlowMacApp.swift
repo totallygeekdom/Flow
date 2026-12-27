@@ -14,6 +14,7 @@ struct FlowMacApp: App {
     @State private var downloads: DownloadManager
     @State private var notifications: NotificationsModel
     @State private var sync: SyncModel
+    @State private var playOn: PlayOnModel
 
     init() {
         ImageCache.apply()
@@ -36,6 +37,9 @@ struct FlowMacApp: App {
             }
         }
         _playerController = State(initialValue: player)
+        let playOn = PlayOnModel(player: player)
+        _playOn = State(initialValue: playOn)
+        sync.playOn = playOn
         // Listening with the picture off, in its own panel.
         ListeningWindow.shared.content = { inTitlebar in
             let view = ListeningWindowView(inTitlebar: inTitlebar)
@@ -56,6 +60,7 @@ struct FlowMacApp: App {
                 .environment(library)
                 .environment(downloads)
                 .environment(notifications)
+                .environment(playOn)
                 .themed()
                 .appLockable())
         }
@@ -71,6 +76,7 @@ struct FlowMacApp: App {
     var body: some Scene {
         WindowGroup {
             TabRoot()
+                .environment(playOn)
                 .environment(playerController)
                 .environment(library)
                 .environment(sync)

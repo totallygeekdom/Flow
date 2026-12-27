@@ -34,6 +34,10 @@ final class SyncModel {
     static let automaticKey = "syncAutomatically"
     private var automatic: Bool { UserDefaults.standard.object(forKey: Self.automaticKey) as? Bool ?? true }
 
+    /// Set once at launch.
+    @ObservationIgnored var playOn: PlayOnModel?
+    /// Per device: "ask", "allowed" or "declined" (Android's "Playback from this device").
+    private(set) var consent: [String: String] = [:]
     private let library: LibraryModel
     private var core: SharedSync?
     private let discovery = SyncDiscovery()
@@ -56,6 +60,7 @@ final class SyncModel {
     private func shared() -> SharedSync {
         if let core { return core }
         let new = SharedSync(directory: Self.directory.path, keys: SyncKeychain(), host: SyncLibrary(library: library))
+        new.automatic = automatic
         core = new
         return new
     }
@@ -78,7 +83,15 @@ final class SyncModel {
             return
         }
         await refresh()
-        if isLinked, automatic { serve() }
+        // Listening even with automatic sync off, so "Play on" reaches this Mac.
+        if isLinked {
+            serve()
+            await attachPlayOn()
+        }
+    }
+
+    private func attachPlayOn() async {
+        await playOn?.attach(to: shared())
     }
 
     /// False when sync's own records couldn't be read, so whether this Mac is linked is unknown.
@@ -95,6 +108,9 @@ final class SyncModel {
             }
             isRemoved = status.problem == "removed"
             if let problem = status.problem, !isRemoved { message = problem }
+            var answers: [String: String] = [:]
+            for device in devices { answers[device.id] = try await core.consent(did: device.id) }
+            consent = answers
             return true
         } catch {
             message = error.localizedDescription
@@ -122,6 +138,7 @@ final class SyncModel {
             pairing = nil
             await refresh()
             serve()
+            await attachPlayOn()
         } catch {
             // Closing the sheet cancels, which needs no message.
             if pairing != nil { message = "Linking failed: \(error.localizedDescription)" }
@@ -155,7 +172,8 @@ final class SyncModel {
         serving = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.listen()
-                await self?.exchange()
+                if self?.automatic == true { await self?.exchange() }
+                await self?.refresh()
                 let hour = 3600.0
                 let left = hour - Foundation.Date().timeIntervalSince1970.truncatingRemainder(dividingBy: hour)
                 try? await Task.sleep(for: .seconds(left + 1))
@@ -218,7 +236,18 @@ final class SyncModel {
 
     func setAutomatic(_ on: Bool) {
         UserDefaults.standard.set(on, forKey: Self.automaticKey)
-        if on, isLinked { serve() } else { stopServing() }
+        core?.automatic = on
+        if isLinked { serve() }
+    }
+
+    /// Whether a device may play here and control playback; "ask" asks again next time.
+    func setConsent(_ device: String, _ answer: String) async {
+        do {
+            try await shared().setConsent(did: device, answer: answer)
+            consent[device] = answer
+        } catch {
+            message = error.localizedDescription
+        }
     }
 
     // MARK: Leaving
@@ -226,6 +255,7 @@ final class SyncModel {
     func leave() async {
         stopServing()
         pendingPush?.cancel()
+        playOn?.detach()
         do {
             let told = try await shared().leave().boolValue
             SyncKeyStore().delete()
