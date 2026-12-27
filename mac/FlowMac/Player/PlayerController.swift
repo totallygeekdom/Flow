@@ -264,8 +264,16 @@ final class PlayerController {
     var isSponsorBlockOffForVideo = false
     /// The seek bar is being dragged, so nothing is skipped until it's let go.
     var isScrubbing = false {
-        didSet { if oldValue, !isScrubbing { seek(to: currentTime) } }
+        didSet {
+            if isScrubbing, !oldValue { scrubTarget = nil }
+            // Where the bar was put, not `currentTime`, which the player may have moved since.
+            if oldValue, !isScrubbing, let scrubTarget { seek(to: scrubTarget) }
+        }
     }
+    @ObservationIgnored private var scrubTarget: Double?
+    /// A seek hasn't landed, so the player still says where it was.
+    @ObservationIgnored private var isSeeking = false
+    @ObservationIgnored private var latestSeek = 0
     /// The video's chapters, in order.
     private(set) var chapters: [Chapter] = []
     var currentChapter: Chapter? { Chapter.current(in: chapters, at: currentTime) }
@@ -439,11 +447,15 @@ final class PlayerController {
         ) { [weak self] time in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.currentTime = time.seconds.isFinite ? time.seconds : 0
-                self.furthestTime = max(self.furthestTime, self.currentTime)
+                // Letting go of the seek bar must not find the old time written back over it.
+                let isSettled = !self.isScrubbing && !self.isSeeking
+                if isSettled {
+                    self.currentTime = time.seconds.isFinite ? time.seconds : 0
+                    self.furthestTime = max(self.furthestTime, self.currentTime)
+                }
                 // A new item (the queue moving on) arrives with its picture on.
                 if self.isSoundOnly { self.applyPicture() }
-                if !self.isScrubbing { self.sponsorBlockTick() }
+                if isSettled { self.sponsorBlockTick() }
                 self.reportToRecap()
                 if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 {
                     self.hasShownFrames = true
@@ -1334,6 +1346,7 @@ final class PlayerController {
     }
 
     func seek(to seconds: Double) {
+        if isScrubbing { scrubTarget = seconds }
         jump(to: isScrubbing ? seconds : sponsorBlockTarget(for: seconds))
     }
 
@@ -1344,7 +1357,16 @@ final class PlayerController {
         pausedAt = nil
         cancelCountdown()
         currentTime = seconds
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        latestSeek += 1
+        let seek = latestSeek
+        isSeeking = true
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
+                    toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            // A seek that a newer one cut short finishes too, and leaves the newer one's flag alone.
+            Task { @MainActor [weak self] in
+                if self?.latestSeek == seek { self?.isSeeking = false }
+            }
+        }
     }
 
     /// Settings > Player & playback > Seek Duration (Android's default: 10).
