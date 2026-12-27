@@ -83,6 +83,9 @@ struct ShortPage: View {
         }
         .animation(.easeOut(duration: 0.2), value: controller.hasShownFrames)
         .frame(width: width, height: height)
+        // Text that comes to lie over the video as it narrows starts in its place on it, instead of
+        // sliding in from beside it, cut off at the edge.
+        .geometryGroup()
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .offset(x: beside ? shift : min(shift, 0))
         .frame(width: size.width, height: size.height)

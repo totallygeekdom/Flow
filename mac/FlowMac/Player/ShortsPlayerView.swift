@@ -237,6 +237,9 @@ struct ShortsPlayerView: View {
             ShortsRailButton("Next Short", systemImage: "chevron.down", shortcut: "↓") { move(by: 1) }
         }
         .padding(.trailing, 20)
+        // One unit as the panel moves it: a button redrawn by the click that opens the panel
+        // otherwise took its new place at once, ahead of the column it's in.
+        .geometryGroup()
     }
 
     /// The fullest copy of a Short so far: the feed gives only its id and picture.
