@@ -27,13 +27,12 @@ struct PlayerScreenView: View {
     }
 }
 
-/// The title and channel beside the window buttons, shown with the player's controls.
+/// The title beside the window buttons, shown with the player's controls.
 struct PlayerScreenTitle: View {
     @Environment(AppState.self) private var appState
-    @Environment(PlayerController.self) private var controller
 
     var body: some View {
-        FullScreenTitle(title: appState.videoTitle, channel: controller.info?.video.channelName ?? "")
+        FullScreenTitle(title: appState.videoTitle)
             .foregroundStyle(.white)
             .opacity(appState.fullScreenControlsShown ? 1 : 0)
             .animation(.easeInOut(duration: 0.25), value: appState.fullScreenControlsShown)

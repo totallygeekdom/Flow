@@ -192,7 +192,7 @@ struct PlayerOverlay: View {
             circleButton("arrow.down.right.and.arrow.up.left", label: "Exit Full Screen", shortcut: "Esc", size: 40) {
                 appState.setVideoFullscreen(false)
             }
-            FullScreenTitle(title: appState.videoTitle, channel: controller.info?.video.channelName ?? "")
+            FullScreenTitle(title: appState.videoTitle)
             Spacer(minLength: 0)
         }
         .frame(height: 40)
