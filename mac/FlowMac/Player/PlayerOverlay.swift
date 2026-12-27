@@ -18,6 +18,9 @@ struct PlayerOverlay: View {
     @AppStorage("airPlayButtonEnabled") private var airPlayButton = true
     @AppStorage("overlayCcEnabled") private var captionsButton = false
     @AppStorage("overlayPipEnabled") private var pipButton = false
+    @AppStorage("appPalette") private var palette = "SYSTEM"
+    /// The colour Android's progress bars take.
+    private var themeColor: Color { ThemePalette.tint(for: palette) ?? .accentColor }
     @AppStorage("overlayAutoplayEnabled") private var autoplayButton = false
     @AppStorage("overlaySpeedIndicatorEnabled") private var speedIndicator = false
     @AppStorage("overlayCommentsEnabled") private var commentsButton = true
@@ -430,7 +433,7 @@ struct PlayerOverlay: View {
                 let fraction = controller.duration > 0 ? min(controller.currentTime / controller.duration, 1) : 0
                 ZStack(alignment: .leading) {
                     Rectangle().fill(.white.opacity(0.25))
-                    Rectangle().fill(Color.accentColor).frame(width: geometry.size.width * fraction)
+                    Rectangle().fill(themeColor).frame(width: geometry.size.width * fraction)
                 }
             }
             .frame(height: 3)
@@ -823,6 +826,8 @@ struct PlayerOverlay: View {
                 gaps: controller.duration > 0 ? controller.chapters.map { $0.start / controller.duration } : [],
                 marks: seekBarMarks,
                 buffered: controller.bufferedTime / max(controller.duration, 1),
+                // Full screen stays white, like macOS's own player.
+                activeColor: isPlayerScreen ? nil : themeColor,
                 onEditingChanged: { isScrubbing = $0; controller.isScrubbing = $0; showControls() }
             )
             .overlay {
