@@ -1,7 +1,10 @@
 package io.github.aedev.flow.shared
 
 import io.github.aedev.flow.shared.compat.File
+import io.github.aedev.flow.shared.compat.System
 import io.github.aedev.flow.sync.crypto.SyncBytes
+import io.github.aedev.flow.sync2.crypto.MemberSecrets
+import io.github.aedev.flow.sync2.data.ConsentRow
 import io.github.aedev.flow.sync2.data.LinkedDatabase
 import io.github.aedev.flow.sync2.data.toEntries
 import io.github.aedev.flow.sync2.device.SecretSlot
@@ -9,14 +12,20 @@ import io.github.aedev.flow.sync2.device.deviceKeys
 import io.github.aedev.flow.sync2.device.freshDeviceKeys
 import io.github.aedev.flow.sync2.engine.LinkedException
 import io.github.aedev.flow.sync2.engine.Session
+import io.github.aedev.flow.sync2.lan.LanSync
 import io.github.aedev.flow.sync2.linking.DeviceMeta
 import io.github.aedev.flow.sync2.linking.answerShown
 import io.github.aedev.flow.sync2.linking.deviceNames
 import io.github.aedev.flow.sync2.linking.leaveGroup
 import io.github.aedev.flow.sync2.linking.listenOn
 import io.github.aedev.flow.sync2.linking.newOffer
+import io.github.aedev.flow.sync2.live.LiveChannel
+import io.github.aedev.flow.sync2.live.LiveConsent
+import io.github.aedev.flow.sync2.live.LiveDevices
+import io.github.aedev.flow.sync2.live.RemoteChoice
 import io.github.aedev.flow.sync2.roster.Role
 import io.github.aedev.flow.sync2.roster.replayRoster
+import io.github.aedev.flow.sync2.service.LinkedActions
 import io.github.aedev.flow.sync2.store.GroupStore
 import io.github.aedev.flow.sync2.store.LocalStore
 import io.github.aedev.flow.utils.LanAddress
@@ -80,6 +89,12 @@ class SharedSync(
     private var lan: SharedLanSync? = null
     private val guard = Mutex()
     private var pairing: Job? = null
+    private var link: PlayOnLink? = null
+    private var playOn: FlowPlayOn? = null
+
+    /** "Sync automatically". Off, meetings still carry "Play on" but merge only while [syncNow] runs. */
+    var automatic: Boolean = true
+    private var syncAskedMs = 0L
 
     // Swift starts a call on the main thread, and reading, merging and encryption don't belong there.
     private suspend fun <T> offMain(block: suspend () -> T): T = withContext(Dispatchers.Default) { block() }
@@ -169,11 +184,46 @@ class SharedSync(
     suspend fun syncNow(): SyncRunResult? =
         offMain {
             lan()?.let { lan ->
+                syncAskedMs = System.currentTimeMillis()
                 val result = lan.syncHere()
                 lan.reach()
                 result
             }
         }
+
+    /** "Play on" for [player]; null while this Mac isn't linked. It lasts until the Mac leaves the group. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun playOn(
+        player: PlayOnPlayer,
+        listener: PlayOnListener,
+    ): FlowPlayOn? =
+        offMain {
+            lan()
+            guard.withLock { playOn ?: link?.let { FlowPlayOn(it, player, listener).also { made -> playOn = made } } }
+        }
+
+    /** Whether [did] may play here and control playback: "ask", "allowed" or "declined". */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun consent(did: String): String =
+        offMain {
+            when (db.live().consent(did)) {
+                true -> "allowed"
+                false -> "declined"
+                null -> "ask"
+            }
+        }
+
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun setConsent(
+        did: String,
+        answer: String,
+    ) = offMain {
+        when (answer) {
+            "allowed" -> db.live().setConsent(ConsentRow(did, true))
+            "declined" -> db.live().setConsent(ConsentRow(did, false))
+            else -> db.live().clearConsent(did)
+        }
+    }
 
     /**
      * Leaves the group and forgets it here: its database, what it holds and what was synced. The library stays.
@@ -206,6 +256,9 @@ class SharedSync(
     /** Forgets the group without telling anyone, for when its records can't be trusted any more. */
     private suspend fun forget() {
         stop()
+        playOn?.close()
+        playOn = null
+        link = null
         val idle = lan
         lan = null
         val clear = {
@@ -218,6 +271,7 @@ class SharedSync(
 
     fun close() {
         stop()
+        playOn?.close()
         scope.cancel()
         db.close()
     }
@@ -231,11 +285,33 @@ class SharedSync(
             } else {
                 val device = deviceKeys(keys)
                 val run = SharedSyncRun(db, stores.local, device, stores.library, host)
-                SharedLanSync(db, stores.local, device, run, scope).also { lan = it }
+                val linked = playOnLink(device)
+                val merges = { automatic || System.currentTimeMillis() - syncAskedMs < ASKED_MS }
+                SharedLanSync(db, stores.local, device, run, scope, merges).also {
+                    it.live = linked
+                    link = linked
+                    lan = it
+                }
             }
         }
 
+    private fun playOnLink(device: MemberSecrets): PlayOnLink {
+        val database = db
+        return PlayOnLink(
+            LiveChannel(database, { device }, stores.local),
+            LiveDevices(),
+            LanSync(),
+            LiveConsent(database),
+            RemoteChoice(),
+            LinkedActions(database, stores.local) { device },
+            database,
+        )
+    }
+
     private companion object {
+        /** How long after "Sync now" meetings still merge. */
+        const val ASKED_MS = 30_000L
+
         /** The Mac has one profile. */
         const val PROFILE = "mac"
     }
