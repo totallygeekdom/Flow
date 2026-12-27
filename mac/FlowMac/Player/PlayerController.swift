@@ -720,6 +720,7 @@ final class PlayerController {
             if !loopsCurrentVideo { applyStartSpeed(channelId: info.video.channelId) }
             pausedAt = nil
             if !startsPaused, !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
+            logWaiting(ticket)
             updateNowPlayingInfo()
             if copy != nil { Task { await self.fillDetails(for: info.video.id) } }
             if !isLocal {
@@ -987,6 +988,24 @@ final class PlayerController {
             \(asked.isShort ? "Short" : "video", privacy: .public), asked ahead \(asked.ahead): \
             \(step, privacy: .public) after \(waited.formatted(.units(allowed: [.milliseconds])), privacy: .public)
             """)
+    }
+
+    /// Some Shorts sit black until paused and played again: what the player says it's waiting for,
+    /// each second that no picture has come.
+    private func logWaiting(_ ticket: Int) {
+        Task {
+            for second in 1...20 {
+                try? await Task.sleep(for: .seconds(1))
+                guard ticket == request, !hasShownFrames, let item = player.currentItem else { return }
+                let loaded = item.loadedTimeRanges.first?.timeRangeValue.duration.seconds ?? 0
+                startLog.notice("""
+                    no picture after \(second) s: rate \(self.player.rate), control \(self.player.timeControlStatus.rawValue), \
+                    waiting \(self.player.reasonForWaitingToPlay?.rawValue ?? "no", privacy: .public), \
+                    item \(item.status.rawValue), likely \(item.isPlaybackLikelyToKeepUp), full \(item.isPlaybackBufferFull), \
+                    loaded \(loaded) s, error \(item.error?.localizedDescription ?? "none", privacy: .public)
+                    """)
+            }
+        }
     }
 
     /// Stream addresses asked for ahead of time, for the Shorts next in line.
@@ -1264,6 +1283,7 @@ final class PlayerController {
     func togglePlayPause() {
         // `info` is nil while the next video loads, when the player still holds the last one.
         guard info != nil, player.currentItem != nil else { return }
+        if !hasShownFrames { logStart(player.rate == 0 ? "played by hand" : "paused by hand") }
         if hasEnded { seek(to: 0) }
         if player.rate == 0 { player.rate = playRate } else { player.pause() }
     }

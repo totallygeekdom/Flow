@@ -107,9 +107,9 @@ struct ShortPage: View {
                               clearBackground: ambientMode)
                     // 16 of the height is padding above the channel; Android leaves 8.
                     .overlay { CaptionLayer(controlsVisible: false, above: textHeight - 8) }
-                // Black (the player's own background) stays over the player until frames are really
-                // playing, so there's no flash of the previous Short or of a differently framed picture.
-                if !controller.hasShownFrames { Color.black.transition(.opacity) }
+                // Android's poster stays over the player until frames are really playing, so there's
+                // no flash of the previous Short or of a differently framed picture.
+                if !controller.hasShownFrames { poster.transition(.opacity) }
             } else {
                 poster
             }
