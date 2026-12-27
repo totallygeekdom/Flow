@@ -73,6 +73,8 @@ struct SidebarSearchField: View {
             changed: { appState.searchText = $0 },
             submit: { text, filter in
                 appState.searchText = text
+                // General search here, whatever was last searched from Shorts.
+                let filter = filter ?? (appState.search.isFromShorts ? QueryFilter() : nil)
                 Task { await appState.submitSearch(text, filter: filter, library: library) }
             },
             // Later, as the cursor can leave in the middle of a view update.
