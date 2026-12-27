@@ -146,7 +146,42 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
         Task { @MainActor in
             await Self.wait(seconds: 1) { Self.surface(under: host)?.playerLayer.isReadyForDisplay == true }
             host.alphaValue = 1
+            // Twice, as the toolbar's window can come and go after arriving.
+            for seconds in [1.0, 4.0] {
+                try? await Task.sleep(for: .seconds(seconds))
+                guard self.screenWindow === window else { return }
+                report(window)
+            }
         }
+    }
+
+    /// The full screen title has gone missing three times with nothing to say why: what is on the
+    /// screen, and over what. To be taken out once that's known.
+    private func report(_ window: NSWindow) {
+        for (order, other) in NSApp.orderedWindows.enumerated() where other.isVisible {
+            Self.log.notice("""
+                window \(order) \(other.className, privacy: .public) \(NSStringFromRect(other.frame), privacy: .public) \
+                level \(other.level.rawValue) alpha \(other.alphaValue) opaque \(other.isOpaque) \
+                active space \(other.isOnActiveSpace) player \(other === window)
+                """)
+        }
+        let bars = NSApp.windows.filter { $0.isVisible && $0.className.contains("ToolbarFullScreen") }
+        for shown in [window] + bars {
+            guard let root = shown.contentView?.superview ?? shown.contentView else { continue }
+            report(root, of: shown.className, depth: 0)
+        }
+    }
+
+    private func report(_ view: NSView, of window: String, depth: Int) {
+        let fill = view.layer?.backgroundColor?.alpha ?? 0
+        Self.log.notice("""
+            view in \(window, privacy: .public) \(depth) \(view.className, privacy: .public) \
+            \(NSStringFromRect(view.convert(view.bounds, to: nil)), privacy: .public) \
+            hidden \(view.isHidden) alpha \(view.alphaValue) fill \(fill)
+            """)
+        // The SwiftUI page's own insides are not the question.
+        guard depth < 6, view !== controls else { return }
+        for child in view.subviews { report(child, of: window, depth: depth + 1) }
     }
 
     /// Down to the bare picture again.

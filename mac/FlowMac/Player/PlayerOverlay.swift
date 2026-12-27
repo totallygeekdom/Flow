@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import AVFoundation
 import FlowCore
@@ -197,6 +198,11 @@ struct PlayerOverlay: View {
         .padding(.leading, needsExitButton ? 0 : 66)
         .onHover { appState.pointerOnFullScreenTitle = $0 }
         .onDisappear { appState.pointerOnFullScreenTitle = false }
+        // For `PlayerScreen.report`: where the title landed, and whether it has any words.
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+            Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen")
+                .notice("title row \(NSStringFromRect(frame), privacy: .public) letters \(appState.videoTitle.count)")
+        }
         // 6 from the top, against the 24 around the controls: a toolbar's centre line.
         .padding(.top, -18)
     }
