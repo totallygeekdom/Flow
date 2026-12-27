@@ -65,6 +65,8 @@ struct VideoDetailView: View {
     @State private var heldWide: Bool?
     /// For comparing only (`videoPageResize` = "hold"): the whole page's size, kept for a drag.
     @State private var heldSize: CGSize?
+    /// Ends the stepping once a slide that isn't a drag (the sidebar) has settled.
+    @State private var settling: Task<Void, Never>?
     @State private var lastSize = SizeBox()
     @State private var comments = CommentsStore()
     @State private var pageID = UUID()
@@ -134,6 +136,9 @@ struct VideoDetailView: View {
         GeometryReader { geometry in
             let _ = lastSize.value = geometry.size
             page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
+            // The sidebar sliding changes the width at every frame, as a drag does, and the same
+            // text can't be laid out at each of them.
+            .onChange(of: geometry.size.width) { stepWhileSliding() }
             .onChange(of: heldWide ?? (geometry.size.width >= 840), initial: true) { _, room in
                 hasRoomBeside = room
                 hostDownloads()
@@ -616,6 +621,18 @@ struct VideoDetailView: View {
     }
 
     /// The widest step that fits, during a resize; nil, so the column's own width, otherwise.
+    private func stepWhileSliding() {
+        // A drag of the window's edge has its own start and end (`LiveResize`).
+        guard heldWide == nil else { return }
+        resizing = true
+        settling?.cancel()
+        settling = Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, heldWide == nil else { return }
+            resizing = false
+        }
+    }
+
     private func stepped(_ width: CGFloat) -> CGFloat? {
         resizing ? (width / 40).rounded(.down) * 40 : nil
     }
