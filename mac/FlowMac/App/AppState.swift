@@ -36,6 +36,15 @@ final class AppState {
 
     @MainActor
     func showPlayerScreen() { playerScreen.bringForward() }
+
+    /// What to do once the full screen window has gone, for things it would be in the way of.
+    @ObservationIgnored private var afterFullScreen: (() -> Void)?
+
+    @MainActor
+    func leaveFullScreen(then action: @escaping () -> Void) {
+        afterFullScreen = action
+        setVideoFullscreen(false)
+    }
     /// The pointer is on the full screen exit button or title, which keeps them up.
     @ObservationIgnored var pointerOnFullScreenTitle = false
     /// The window the video page is in: a pop-up or the listening window may have the keyboard.
@@ -62,7 +71,14 @@ final class AppState {
         }
         NSApp.activate()
         playerScreen.tab = self
-        isVideoFullscreen = playerScreen.open(from: window) { [weak self] in self?.isVideoFullscreen = false }
+        afterFullScreen = nil
+        isVideoFullscreen = playerScreen.open(from: window) { [weak self] in
+            guard let self else { return }
+            isVideoFullscreen = false
+            let next = afterFullScreen
+            afterFullScreen = nil
+            next?()
+        }
     }
 
     var canGoBack: Bool { openedVideo != nil || !path.isEmpty }

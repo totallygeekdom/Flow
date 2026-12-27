@@ -63,10 +63,13 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
             return
         }
         guard let content else { return }
+        // Full screen leaves first: this hides the app's windows, its own among them.
+        if appState.isVideoFullscreen {
+            return appState.leaveFullScreen { [weak self] in self?.open(player: player, appState: appState) }
+        }
         isOpen = true
         pageVideoID = player.isOnVideoPage ? player.requestedID : nil
         if player.pictureInPicture?.isPictureInPictureActive == true { player.togglePictureInPicture() }
-        appState.setVideoFullscreen(false)
         // Before hiding: Auto Picture-in-Picture leaves a sound-only video alone, as on Android.
         player.setSoundOnly(true)
         hidden = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }
@@ -363,7 +366,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
                                  backing: .buffered, defer: false)
         window.delegate = self
         window.place = { [weak self] in self?.placed($0) ?? $0 }
-        window.title = "Mini Player"
+        window.title = "Play in Background"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none

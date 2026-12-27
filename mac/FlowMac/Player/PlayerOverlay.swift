@@ -329,10 +329,15 @@ struct PlayerOverlay: View {
             Divider()
             if pipButton || controller.isPictureInPictureActive {
                 Button(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture") {
-                    controller.togglePictureInPicture()
+                    // The page's picture floats, so full screen leaves first.
+                    if controller.isPictureInPictureActive {
+                        controller.togglePictureInPicture()
+                    } else {
+                        appState.leaveFullScreen { controller.togglePictureInPicture() }
+                    }
                 }
             }
-            Button("Mini Player") { openListeningWindow() }
+            Button("Play in Background", systemImage: "headphones") { openListeningWindow() }
             if autoplayButton {
                 Toggle("Autoplay", isOn: Binding(get: { controller.autoplay }, set: { controller.autoplay = $0 }))
                     .disabled(controller.isLooping)
