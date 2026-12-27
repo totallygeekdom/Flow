@@ -405,7 +405,7 @@ struct MiniPlayer: View {
                 .padding(5)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.playerControl)
         .tooltip(help)
         .clickable()
     }

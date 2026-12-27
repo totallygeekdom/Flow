@@ -13,6 +13,7 @@ extension PlayerController {
 
     /// The Next button: the queue's next video, or the first related one.
     func playNextVideo() {
+        nudges[.next, default: 0] += 1
         if queue.hasNext {
             Task { await playNextInQueue() }
         } else if let next = upNext {
@@ -22,6 +23,7 @@ extension PlayerController {
 
     /// The Previous button: back in the queue, or else to the video you watched before this one.
     func playPreviousVideo() {
+        nudges[.previous, default: 0] += 1
         if let video = queue.movePrevious() {
             openVideo(video, keepingQueue: true)
         } else if let video = queue.previousInHistory() {

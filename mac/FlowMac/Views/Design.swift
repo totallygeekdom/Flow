@@ -226,17 +226,68 @@ struct TopBlur: View {
 }
 
 extension View {
-    /// Morphs one symbol into the next, play into pause, unless Reduce Motion is on.
+    /// What a control's symbol does when used: morphs into its new state (play into pause), and
+    /// the skip, step and previous or next symbols move their own way. Still with Reduce Motion.
     func symbolSwap(_ symbol: String) -> some View { modifier(SymbolSwap(symbol: symbol)) }
 }
 
 private struct SymbolSwap: ViewModifier {
     let symbol: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Optional: not every place with an icon button has the player.
+    @Environment(PlayerController.self) private var controller: PlayerController?
+
+    /// How often this symbol's action has run, by button, key or media key.
+    private func count(_ nudge: PlayerNudge) -> Int { controller?.nudges[nudge] ?? 0 }
+
+    func body(content: Content) -> some View {
+        moved(content)
+            .contentTransition(.symbolEffect(.replace))
+            .symbolEffectsRemoved(reduceMotion)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: symbol)
+    }
+
+    @ViewBuilder
+    private func moved(_ content: Content) -> some View {
+        if symbol.hasPrefix("gobackward") {
+            content.symbolEffect(.rotate.counterClockwise.byLayer, value: count(.back))
+        } else if symbol.hasPrefix("goforward") {
+            content.symbolEffect(.rotate.clockwise.byLayer, value: count(.forward))
+        } else if symbol == "backward.frame.fill" {
+            content.symbolEffect(.wiggle.backward, value: count(.stepBack))
+        } else if symbol == "forward.frame.fill" {
+            content.symbolEffect(.wiggle.forward, value: count(.stepForward))
+        } else if symbol == "backward.end.fill" || symbol == "backward.fill" {
+            content.symbolEffect(.wiggle.backward, value: count(.previous))
+        } else if symbol == "forward.end.fill" || symbol == "forward.fill" {
+            content.symbolEffect(.wiggle.forward, value: count(.next))
+        } else {
+            content
+        }
+    }
+}
+
+/// The player's buttons: plain, and they give under the click.
+struct PlayerButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(PressResponse(pressed: configuration.isPressed))
+    }
+}
+
+extension ButtonStyle where Self == PlayerButtonStyle {
+    static var playerControl: PlayerButtonStyle { PlayerButtonStyle() }
+}
+
+/// For the player's button styles. Only the button redraws, and only as it's pressed.
+struct PressResponse: ViewModifier {
+    let pressed: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
 
     func body(content: Content) -> some View {
         content
-            .contentTransition(.symbolEffect(.replace))
-            .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: symbol)
+            .scaleEffect(pressed && !reduceMotion ? 0.86 : 1)
+            .opacity(!isEnabled ? 0.4 : pressed ? 0.6 : 1)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.15), value: pressed)
     }
 }

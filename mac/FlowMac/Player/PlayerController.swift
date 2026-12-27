@@ -14,6 +14,11 @@ struct DownloadedCopy {
     var subtitle: URL?
 }
 
+/// A player action its button's symbol answers to.
+enum PlayerNudge: Hashable {
+    case back, forward, stepBack, stepForward, previous, next
+}
+
 /// Owns the one `AVPlayer` the app uses and everything about what's playing.
 ///
 /// `@MainActor` means all of this runs on the main thread, which SwiftUI and
@@ -228,6 +233,8 @@ final class PlayerController {
     /// Subtitles: the tracks on offer, the one showing (nil = off), and its lines.
     private(set) var captionTracks: [CaptionTrack] = []
     private(set) var selectedCaption: CaptionTrack?
+    /// Counts of the actions whose button symbols move (`symbolSwap`).
+    var nudges: [PlayerNudge: Int] = [:]
     private var captionCues: [CaptionCue] = []
     /// The lines to show right now, if subtitles are on.
     var currentCaption: String? { selectedCaption == nil ? nil : CaptionParser.text(in: captionCues, at: currentTime) }
@@ -1278,13 +1285,20 @@ final class PlayerController {
         return stored > 0 ? stored : 10
     }
 
-    func skipForward() { skip(by: Double(Self.skipSeconds)) }
-    func skipBack() { skip(by: -Double(Self.skipSeconds)) }
+    func skipForward() {
+        nudges[.forward, default: 0] += 1
+        skip(by: Double(Self.skipSeconds))
+    }
+    func skipBack() {
+        nudges[.back, default: 0] += 1
+        skip(by: -Double(Self.skipSeconds))
+    }
 
     /// Moves a paused video by one frame, for the frame-step buttons.
     /// Android seeks exactly to one frame away. (`AVPlayerItem.step` does nothing on streams.)
     func stepFrame(forward: Bool) {
         guard canStepFrames else { return }
+        nudges[forward ? .stepForward : .stepBack, default: 0] += 1
         // Clicks that arrive before the last seek lands carry on from where it was heading.
         let position = stepGoal ?? player.currentTime().seconds
         guard position.isFinite,
