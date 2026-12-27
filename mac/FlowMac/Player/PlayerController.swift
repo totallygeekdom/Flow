@@ -237,6 +237,8 @@ final class PlayerController {
     private(set) var selectedCaption: CaptionTrack?
     /// Counts of the actions whose button symbols move (`symbolSwap`).
     var nudges: [PlayerNudge: Int] = [:]
+    /// When Previous or Next was last used, for a button that appears just afterwards.
+    @ObservationIgnored var nudgedAt: [PlayerNudge: Date] = [:]
     private var captionCues: [CaptionCue] = []
     /// The lines to show right now, if subtitles are on.
     var currentCaption: String? { selectedCaption == nil ? nil : CaptionParser.text(in: captionCues, at: currentTime) }

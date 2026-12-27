@@ -258,11 +258,49 @@ private struct SymbolSwap: ViewModifier {
         } else if symbol == "forward.frame.fill" {
             content.symbolEffect(.wiggle.forward, value: count(.stepForward))
         } else if symbol == "backward.end.fill" || symbol == "backward.fill" {
-            content.symbolEffect(.wiggle.backward, value: count(.previous))
+            content.modifier(SkipSlide(nudge: .previous, direction: -1))
         } else if symbol == "forward.end.fill" || symbol == "forward.fill" {
-            content.symbolEffect(.wiggle.forward, value: count(.next))
+            content.modifier(SkipSlide(nudge: .next, direction: 1))
         } else {
             content
+        }
+    }
+}
+
+/// Previous and Next, as in Apple Music: the arrow leaves the way it points while the next one
+/// comes in behind it. Once for each use; still with Reduce Motion.
+private struct SkipSlide: ViewModifier {
+    let nudge: PlayerNudge
+    let direction: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(PlayerController.self) private var controller: PlayerController?
+    @State private var slides = 0
+
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content
+        } else {
+            KeyframeAnimator(initialValue: CGFloat(0), trigger: slides) { progress in
+                let direction = direction
+                ZStack {
+                    content
+                        .visualEffect { view, space in view.offset(x: direction * space.size.width * progress) }
+                        .opacity(1 - progress)
+                    content
+                        .visualEffect { view, space in view.offset(x: direction * space.size.width * (progress - 1)) }
+                        .opacity(progress)
+                }
+            } keyframes: { _ in
+                CubicKeyframe(1, duration: 0.3)
+                // The newcomer now stands where the first one did.
+                MoveKeyframe(0)
+            }
+            .onChange(of: controller?.nudges[nudge] ?? 0) { slides += 1 }
+            // A change of video can bring a new button: it finishes what the last one was clicked for.
+            .task {
+                guard let at = controller?.nudgedAt[nudge], at.timeIntervalSinceNow > -0.5 else { return }
+                slides += 1
+            }
         }
     }
 }
