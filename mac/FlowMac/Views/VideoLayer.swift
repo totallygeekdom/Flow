@@ -46,22 +46,18 @@ struct VideoLayer: View {
     }
 }
 
-/// The title and channel beside the full screen exit button.
+/// The title beside the window buttons or the full screen exit button. No channel name, though
+/// Android shows one there: Ryan expects the title alone.
 struct FullScreenTitle: View {
     let title: String
-    let channel: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.headline)
-            if !channel.isEmpty {
-                Text(channel).font(.subheadline).foregroundStyle(.secondary)
-            }
-        }
-        .lineLimit(1)
-        // Readable over a white picture too.
-        .shadow(color: .black.opacity(0.9), radius: 3)
-        .frame(maxWidth: 560, alignment: .leading)
+        Text(title)
+            .font(.headline)
+            .lineLimit(1)
+            // Readable over a white picture too.
+            .shadow(color: .black.opacity(0.9), radius: 3)
+            .frame(maxWidth: 560, alignment: .leading)
     }
 }
 
