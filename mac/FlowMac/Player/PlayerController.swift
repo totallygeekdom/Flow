@@ -1041,7 +1041,33 @@ final class PlayerController {
                     item \(item.status.rawValue), likely \(item.isPlaybackLikelyToKeepUp), full \(item.isPlaybackBufferFull), \
                     loaded \(loaded) s, error \(item.error?.localizedDescription ?? "none", privacy: .public)
                     """)
+                if second == 2 { logStream(item, ticket) }
             }
+        }
+    }
+
+    /// An item that stays at "unknown" with nothing loaded says nothing itself. This says what
+    /// kind it is, and whether YouTube's server answers for its address just then.
+    private func logStream(_ item: AVPlayerItem, _ ticket: Int) {
+        let url = streamURL
+        let kind = item.asset is AVComposition ? "picture and sound joined" : (item.asset as? AVURLAsset)?.url.scheme ?? "other"
+        let last = item.errorLog()?.events.last
+        startLog.notice("""
+            stuck item: \(kind, privacy: .public), tracks \(item.tracks.count), player \(self.player.status.rawValue), \
+            current \(self.player.currentItem === item), \
+            last logged error \(last?.errorStatusCode ?? 0) \(last?.errorComment ?? "none", privacy: .public)
+            """)
+        guard ticket == request, let url, url.scheme == "https", let userAgent = info?.userAgent else { return }
+        Task {
+            var probe = URLRequest(url: url, timeoutInterval: 10)
+            probe.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            probe.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+            let asked = ContinuousClock.now
+            let answer = try? await URLSession.shared.data(for: probe)
+            let waited = (ContinuousClock.now - asked).formatted(.units(allowed: [.milliseconds]))
+            startLog.notice("""
+                stuck item's server answered \((answer?.1 as? HTTPURLResponse)?.statusCode ?? 0) after \(waited, privacy: .public)
+                """)
         }
     }
 
