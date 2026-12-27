@@ -17,8 +17,11 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// state of the tab whose video it shows.
     static var content: ((AppState) -> AnyView)?
 
-    /// The title and channel beside the window buttons, likewise.
-    static var title: ((AppState) -> AnyView)?
+    /// The video's title and channel, for the window's own title.
+    static var names: ((AppState) -> (title: String, channel: String))?
+
+    /// Up in a Space of its own, where its title bar is macOS's alone.
+    private(set) static var hasOwnBar = false
 
     /// Set before `open`.
     weak var tab: AppState?
@@ -31,7 +34,6 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private weak var source: NSWindow?
     private var picture: PlayerLayerView?
     private var controls: NSView?
-    private var titleView: NSView?
     private var onClosed: (() -> Void)?
     private var ownSpace = false
     private var isArriving = false
@@ -48,6 +50,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
         self.source = source
         self.onClosed = onClosed
         ownSpace = !source.styleMask.contains(.fullScreen)
+        Self.hasOwnBar = ownSpace
         isArriving = true
         isLeaving = false
         closeAsked = false
@@ -146,7 +149,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
             toolbar.allowsUserCustomization = false
             window.toolbarStyle = .unified
             window.toolbar = toolbar
-            showTitle(on: window)
+            showNames(on: window)
         }
         Task { @MainActor in
             await Self.wait(seconds: 1) { Self.surface(under: host)?.playerLayer.isReadyForDisplay == true }
@@ -202,77 +205,24 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
         controls?.removeFromSuperview()
         controls = nil
-        titleView?.removeFromSuperview()
-        titleView = nil
     }
 
-    /// The title goes in with the window buttons. In full screen macOS keeps them in a window of
-    /// its own that lies over the top of this one, so anything drawn there on the page is covered;
-    /// and a title given to the toolbar as an item was laid out below that window, out of sight.
-    private func showTitle(on window: NSWindow) {
-        guard let tab, let root = Self.title?(tab) else { return Self.log.error("player screen has no title") }
-        let title = NSHostingView(rootView: root)
-        title.translatesAutoresizingMaskIntoConstraints = false
-        title.appearance = NSAppearance(named: .darkAqua)
-        titleView = title
-        Task { @MainActor in
-            var leading: NSLayoutConstraint?
-            // The buttons change windows after arriving, AppKit can rebuild their bar, and they
-            // come and go with the menu bar with nothing to say when.
-            while self.screenWindow === window, self.titleView === title {
-                if let button = window.standardWindowButton(.zoomButton), let bar = button.superview {
-                    // Where the title stands: past the buttons while they show, at the edge without.
-                    let place = Self.isShowing(button) ? button.frame.maxX + 18 : 20
-                    if title.superview !== bar {
-                        title.removeFromSuperview()
-                        bar.addSubview(title)
-                        let edge = title.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: place)
-                        NSLayoutConstraint.activate([
-                            edge, title.centerYAnchor.constraint(equalTo: button.centerYAnchor),
-                        ])
-                        leading = edge
-                        Self.log.notice("title put in \(bar.window?.className ?? "no window", privacy: .public)")
-                    } else if let leading, leading.constant != place {
-                        // The form with a completion handler: the bare one is the async one here.
-                        NSAnimationContext.runAnimationGroup({ context in
-                            context.duration = Self.motion == 0 ? 0 : 0.25
-                            leading.animator().constant = place
-                        }, completionHandler: nil)
-                    }
-                    if let around = bar.window, around !== window { Self.clear(around) }
-                }
-                try? await Task.sleep(for: .milliseconds(100))
-            }
+    /// The window's own title, so that macOS draws it and moves it with the window buttons and
+    /// the menu bar. Follows the video as the queue moves on.
+    private func showNames(on window: NSWindow) {
+        guard screenWindow === window, !isLeaving, let tab, let names = Self.names else { return }
+        let shown = withObservationTracking { names(tab) } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.showNames(on: window) }
         }
-    }
-
-    private static func isShowing(_ view: NSView) -> Bool {
-        sequence(first: view, next: \.superview).allSatisfy { !$0.isHidden && $0.alphaValue > 0.05 }
-    }
-
-    /// The window holding the buttons paints a solid strip across the video. Its own views for that
-    /// are hidden by `FullScreenTitleBar`; this takes away the window's paint and the scroll edge
-    /// shade. Neither holds the buttons or the title.
-    private static func clear(_ bar: NSWindow) {
-        if bar.isOpaque || bar.backgroundColor != .clear {
-            log.notice("title bar window was opaque \(bar.isOpaque), colour \(bar.backgroundColor.description, privacy: .public)")
-            bar.isOpaque = false
-            bar.backgroundColor = .clear
-        }
-        bar.titlebarAppearsTransparent = true
-        var views = [bar.contentView?.superview ?? bar.contentView].compactMap { $0 }
-        while let view = views.popLast() {
-            if view.className == "NSScrollPocket" {
-                view.isHidden = true
-            } else {
-                views.append(contentsOf: view.subviews)
-            }
-        }
+        window.title = shown.title
+        window.subtitle = shown.channel
+        window.titleVisibility = .visible
     }
 
     private func finish() {
         guard let window = screenWindow else { return }
         screenWindow = nil
+        Self.hasOwnBar = false
         tab?.videoIsInPlayerScreen = false
         picture?.playerLayer.player = nil
         picture = nil
@@ -313,12 +263,19 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     // MARK: NSToolbarDelegate
 
-    // Nothing in it but space: the title is drawn with the player's controls.
+    // Nothing in it but space: the title beside it is the window's own.
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.flexibleSpace] }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.flexibleSpace] }
 
     // MARK: NSWindowDelegate
+
+    /// The title bar stays away with the menu bar and comes down with it, as when "Always Show
+    /// Toolbar in Full Screen" is off.
+    func window(_ window: NSWindow, willUseFullScreenPresentationOptions
+                    proposedOptions: NSApplication.PresentationOptions = []) -> NSApplication.PresentationOptions {
+        proposedOptions.union([.fullScreen, .autoHideMenuBar, .autoHideToolbar])
+    }
 
     func customWindowsToEnterFullScreen(for window: NSWindow) -> [NSWindow]? { [window] }
 
