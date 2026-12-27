@@ -344,12 +344,7 @@ private struct NativeSearchField: NSViewRepresentable {
 
         private func confirmClear() {
             leave()
-            let alert = NSAlert()
-            alert.messageText = "Clear Search History?"
-            alert.informativeText = "Permanently delete all search history."
-            alert.addButton(withTitle: "Clear").hasDestructiveAction = true
-            alert.addButton(withTitle: "Cancel")
-            if alert.runModal() == .alertFirstButtonReturn { suggester.clearHistory() }
+            suggester.confirmClear()
         }
 
         func controlTextDidChange(_ notification: Notification) {

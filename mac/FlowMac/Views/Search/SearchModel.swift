@@ -29,10 +29,10 @@ final class SearchModel {
     /// The search came from the field on Shorts, so its filter isn't carried into the sidebar's.
     @ObservationIgnored private(set) var isFromShorts = false
 
-    func submitShorts(_ text: String, library: LibraryModel) {
+    func submitShorts(_ text: String, filter: QueryFilter?, library: LibraryModel) {
         var shorts = QueryFilter()
         shorts.type = .shorts
-        submit(text, filter: shorts, library: library)
+        submit(text, filter: filter ?? shorts, library: library)
         isFromShorts = true
     }
 

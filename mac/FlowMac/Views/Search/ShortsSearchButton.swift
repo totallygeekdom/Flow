@@ -17,18 +17,19 @@ struct ShortsSearchButton: View {
         }
     }
 
-    private func submit(_ text: String) {
+    private func submit(_ text: String, filter: QueryFilter?) {
         searching = false
-        Task { await appState.searchShorts(text, library: library) }
+        Task { await appState.searchShorts(text, filter: filter, library: library) }
     }
 }
 
 private struct ShortsSearchField: NSViewRepresentable {
-    let submit: (String) -> Void
+    let submit: (String, QueryFilter?) -> Void
     let close: () -> Void
 
     final class Field: NSSearchField {
-        var clickedAway: (() -> Void)?
+        var pressed: ((NSEvent) -> Void)?
+        var appeared: (() -> Void)?
         private var monitor: Any?
 
         override func viewDidMoveToWindow() {
@@ -38,37 +39,108 @@ private struct ShortsSearchField: NSViewRepresentable {
             guard window != nil else { return }
             // A click on the page takes no focus from a field, so it's watched for.
             monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-                MainActor.assumeIsolated {
-                    guard let self, self.stringValue.isEmpty else { return }
-                    let inside = event.window === self.window
-                        && self.bounds.contains(self.convert(event.locationInWindow, from: nil))
-                    if !inside { self.clickedAway?() }
-                }
+                MainActor.assumeIsolated { self?.pressed?(event) }
                 return event
             }
             // Once the toolbar has put it in place.
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                window?.makeFirstResponder(self)
+                guard let self, window?.makeFirstResponder(self) == true else { return }
+                appeared?()
             }
         }
     }
 
+    /// Recent searches and YouTube's suggestions as you type: the sidebar field's own list.
+    @MainActor
     final class Coordinator: NSObject, NSSearchFieldDelegate {
         var parent: ShortsSearchField
-        init(_ parent: ShortsSearchField) { self.parent = parent }
+        weak var field: Field?
+        let suggester = SearchSuggester()
+        let list = SearchSuggestionWindow()
+
+        init(_ parent: ShortsSearchField) {
+            self.parent = parent
+            super.init()
+        }
+
+        func showList() {
+            guard let field else { return }
+            if !list.isShown {
+                suggester.showsAll = false
+                suggester.update(field.stringValue)
+            }
+            list.show(under: field) {
+                SearchSuggestionList(
+                    suggester: suggester,
+                    activate: { [weak self] in self?.activate($0) },
+                    fill: { [weak self] in self?.fill($0) },
+                    clear: { [weak self] in
+                        self?.list.hide()
+                        self?.suggester.confirmClear()
+                    },
+                    contentChanged: { [weak self] in self?.list.refit() }
+                )
+            }
+        }
+
+        func pressed(_ event: NSEvent) {
+            guard let field, !list.owns(event.window) else { return }
+            if event.window === field.window, field.bounds.contains(field.convert(event.locationInWindow, from: nil)) {
+                return showList()
+            }
+            list.hide()
+            if field.stringValue.isEmpty { parent.close() }
+        }
+
+        private func run(_ text: String, filter: QueryFilter? = nil) {
+            guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            list.hide()
+            parent.submit(text, filter)
+        }
+
+        private func activate(_ row: SearchSuggester.Row) {
+            switch row {
+            case .recent(let entry): run(entry.query, filter: entry.filter)
+            case .suggestion(let suggestion): run(suggestion.text)
+            }
+        }
+
+        private func fill(_ text: String) {
+            guard let field else { return }
+            field.stringValue = text
+            field.currentEditor()?.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+            suggester.update(text)
+        }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field, field.currentEditor() != nil else { return }
+            suggester.update(field.stringValue)
+            showList()
+        }
+
+        func controlTextDidEndEditing(_ notification: Notification) {
+            list.hide()
+        }
 
         func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
-            if command == #selector(NSResponder.cancelOperation(_:)) {
+            switch command {
+            case #selector(NSResponder.moveDown(_:)):
+                if list.isShown { suggester.move(1) } else { showList() }
+            case #selector(NSResponder.moveUp(_:)):
+                suggester.move(-1)
+            case #selector(NSResponder.insertNewline(_:)):
+                if list.isShown, let row = suggester.selectedRow {
+                    activate(row)
+                } else {
+                    run(control.stringValue)
+                }
+            case #selector(NSResponder.cancelOperation(_:)):
+                list.hide()
                 parent.close()
-                return true
+            default:
+                return false
             }
-            if command == #selector(NSResponder.insertNewline(_:)) {
-                let text = control.stringValue.trimmingCharacters(in: .whitespaces)
-                if !text.isEmpty { parent.submit(text) }
-                return true
-            }
-            return false
+            return true
         }
     }
 
@@ -79,12 +151,17 @@ private struct ShortsSearchField: NSViewRepresentable {
         field.placeholderString = "Search Shorts"
         field.delegate = context.coordinator
         field.setAccessibilityLabel("Search Shorts")
-        field.clickedAway = close
+        context.coordinator.field = field
+        field.pressed = { [weak coordinator = context.coordinator] in coordinator?.pressed($0) }
+        field.appeared = { [weak coordinator = context.coordinator] in coordinator?.showList() }
         return field
     }
 
     func updateNSView(_ field: Field, context: Context) {
         context.coordinator.parent = self
-        field.clickedAway = close
+    }
+
+    static func dismantleNSView(_ field: Field, coordinator: Coordinator) {
+        coordinator.list.hide()
     }
 }
