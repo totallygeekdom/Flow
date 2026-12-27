@@ -2,15 +2,16 @@ import Foundation
 import FlowCore
 
 extension AppState {
-    /// What was typed into the field on Shorts: the results page, Shorts only. The sidebar's field
-    /// is left as it is. A pasted link opens as it does there.
+    /// What was typed or picked in the field on Shorts: the results page, Shorts only unless a
+    /// recent search brings filters of its own, as on Android. The sidebar's field is left as it
+    /// is. A pasted link opens as it does there.
     @MainActor
-    func searchShorts(_ text: String, library: LibraryModel) async {
+    func searchShorts(_ text: String, filter: QueryFilter? = nil, library: LibraryModel) async {
         guard case .search(let query) = await SharedEngine.submission(text) else {
             return await submitSearch(text, library: library)
         }
         openSearch()
-        search.submitShorts(query, library: library)
+        search.submitShorts(query, filter: filter, library: library)
     }
 
     /// Runs typed text as a search, or opens it when it's a YouTube link. A search shows the results

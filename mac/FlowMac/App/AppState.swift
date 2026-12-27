@@ -49,6 +49,8 @@ final class AppState {
     }
     /// The pointer is on the full screen exit button or title, which keeps them up.
     @ObservationIgnored var pointerOnFullScreenTitle = false
+    /// Whether the full screen player's controls are up, for the title beside the window buttons.
+    var fullScreenControlsShown = true
     /// This tab's window: a pop-up or the listening window may have the keyboard.
     @ObservationIgnored weak var videoWindow: NSWindow?
 
