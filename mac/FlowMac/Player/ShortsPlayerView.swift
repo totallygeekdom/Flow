@@ -456,7 +456,7 @@ struct ShortsFeedView: View {
         .onAppear { if appState.openedVideo == nil { controller.pause() } }
         .task { if first == nil { await load() } }
         .pageToolbar {
-            IconButton("Search", systemImage: "magnifyingglass") { appState.focusSearch() }
+            IconButton("Search Shorts", systemImage: "magnifyingglass") { appState.searchShorts() }
         }
     }
 

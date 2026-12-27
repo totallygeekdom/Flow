@@ -1,6 +1,15 @@
 import FlowCore
 
 extension AppState {
+    /// The search button on Shorts. Android opens search there on an empty query, for Shorts only.
+    @MainActor
+    func searchShorts() {
+        search.begin(.shorts)
+        openSearch()
+        // After the new page is up, as changing pages takes the cursor out of the field.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.focusSearch() }
+    }
+
     /// Runs typed text as a search, or opens it when it's a YouTube link. A search shows the results
     /// page; a link opens its own page over whatever you're on.
     @MainActor
