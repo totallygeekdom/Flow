@@ -1,0 +1,6 @@
+Kotlin/Native has no javaClass.
+<<<<<<< FIND
+"${error?.javaClass?.simpleName}, ${connection.sent.size} sent"
+=======
+"${error?.let { it::class.simpleName }}, ${connection.sent.size} sent"
+>>>>>>>

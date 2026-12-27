@@ -1,0 +1,48 @@
+The Mac starts at the current schema, so it needs no migrations. Room off Android wants a constructor it can generate.
+<<<<<<< FIND
+import androidx.room.AutoMigration
+
+=======
+import androidx.room.ConstructedBy
+
+>>>>>>>
+<<<<<<< FIND
+import androidx.room.RoomDatabase
+
+=======
+import androidx.room.RoomDatabase
+import androidx.room.RoomDatabaseConstructor
+
+>>>>>>>
+<<<<<<< FIND
+    exportSchema = true,
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3, spec = HoldObjects::class),
+        AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6, spec = SentPerLink::class),
+        AutoMigration(from = 6, to = 7),
+        AutoMigration(from = 7, to = 8),
+        AutoMigration(from = 8, to = 9),
+        AutoMigration(from = 9, to = 10),
+    ],
+)
+=======
+    exportSchema = false,
+)
+@ConstructedBy(LinkedDatabaseConstructor::class)
+>>>>>>>
+<<<<<<< FIND
+    abstract fun profiles(): LinkedProfileDao
+}
+=======
+    abstract fun profiles(): LinkedProfileDao
+}
+
+// Room writes the actual for each platform.
+@Suppress("KotlinNoActualForExpect", "EXPECT_ACTUAL_CLASSIFIERS_ARE_IN_BETA_WARNING")
+expect object LinkedDatabaseConstructor : RoomDatabaseConstructor<LinkedDatabase> {
+    override fun initialize(): LinkedDatabase
+}
+>>>>>>>

@@ -1,0 +1,21 @@
+The migration from an older schema, which the Mac never had.
+<<<<<<< FIND
+import androidx.room.migration.AutoMigrationSpec
+=======
+>>>>>>>
+<<<<<<< FIND
+import androidx.sqlite.db.SupportSQLiteDatabase
+=======
+>>>>>>>
+<<<<<<< FIND
+/** The one link a group had, and what was sent under it, now belong to Default's link. */
+class SentPerLink : AutoMigrationSpec {
+    override fun onPostMigrate(db: SupportSQLiteDatabase) {
+        db.execSQL("UPDATE sent SET link = COALESCE((SELECT link FROM group_record WHERE id = 1), '')")
+        db.execSQL(
+            "INSERT INTO profile_links (profile, link, caughtUp) SELECT '$DEFAULT_PROFILE', link, 1 FROM group_record WHERE id = 1 AND link != ''",
+        )
+    }
+}
+=======
+>>>>>>>

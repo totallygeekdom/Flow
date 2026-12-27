@@ -8,6 +8,9 @@ import kotlin.test.assertTrue
 class SharedDailyLimitTests {
     @Test
     fun warnsStopsAndStartsOverTheNextDay() {
+        // On a Mac these are real UserDefaults, which still hold the last run's tally.
+        listOf("dailyTallyDay", "dailyTallyPlayedMs", "dailyTallyExtraMs", "dailyTallyWarned", "dailyTallyReached")
+            .forEach { KeyValueStore.set(it, null) }
         KeyValueStore.set("dailyLimit", true)
         KeyValueStore.set("dailyLimitMinutes", 15L)
         val minute = 60_000L

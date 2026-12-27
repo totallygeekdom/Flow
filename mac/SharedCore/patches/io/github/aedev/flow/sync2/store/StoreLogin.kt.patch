@@ -1,0 +1,22 @@
+WebDAV stores aren't built for the Mac yet; only the login's format is, which a session reads.
+<<<<<<< FIND
+/** Whether the folder takes the login [files] was connected with, and still holds [group]. Returns the probe's answer, or null. */
+internal suspend fun checkFolder(
+    files: WebDavStore,
+    group: String,
+): Boolean? {
+    val conditional = files.probe()
+    val marker = files.get(STORE_JSON) ?: return null
+    val held =
+        runCatching {
+            Json
+                .parseToJsonElement(
+                    marker.decodeToString(),
+                ).jsonObject["group"]
+                ?.jsonPrimitive
+                ?.contentOrNull
+        }.getOrNull()
+    return conditional.takeIf { held == group }
+}
+=======
+>>>>>>>
