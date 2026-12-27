@@ -7,6 +7,8 @@ import FlowCore
 
 /// Why the picture is the quality it is, for reading in Console after the fact.
 private let qualityLog = Logger(subsystem: "io.github.aedev.flow.mac", category: "quality")
+/// How long a video takes to show its first picture, and where the time goes.
+private let startLog = Logger(subsystem: "io.github.aedev.flow.mac", category: "start")
 
 /// The files of a downloaded video.
 struct DownloadedCopy {
@@ -441,7 +443,10 @@ final class PlayerController {
                 if self.isSoundOnly { self.applyPicture() }
                 if !self.isScrubbing { self.sponsorBlockTick() }
                 self.reportToRecap()
-                if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 { self.hasShownFrames = true }
+                if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 {
+                    self.hasShownFrames = true
+                    self.logStart("first picture")
+                }
                 // Only on a change: every write redraws whatever reads it.
                 if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite,
                    itemDuration != self.duration {
@@ -600,6 +605,7 @@ final class PlayerController {
         captionCues = []
         isLoading = true
         clearError()
+        startAsked = (.now, isShort, prepared[video.id] != nil)
         hasShownFrames = false
         hasEnded = false
         player.pause()
@@ -624,6 +630,7 @@ final class PlayerController {
                     ? LocalMediaStore.shared.playerInfo(for: video)
                     : playerInfo(for: video.id)
                 guard ticket == request else { return }
+                logStart("streams known")
                 let language = UserDefaults.standard.string(forKey: "preferredAudioLanguage") ?? "original"
                 audioTrackID = info.preferredAudioTrack(language: language)
                 guard let best = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume) else {
@@ -635,6 +642,7 @@ final class PlayerController {
                 streamQuality = heightCap
                 do {
                     (item, chosen) = try await Self.makeItem(for: chosen, fallback: info, quality: heightCap, settle: false)
+                    logStart("item made")
                 } catch {
                     // Picture and sound didn't join. Ask YouTube once more before settling for
                     // the single low-quality file.
@@ -965,6 +973,18 @@ final class PlayerController {
         // Not you opening it: don't go fullscreen or hold it paused again.
         advancingTo = video.id
         await play(video)
+    }
+
+    /// When the video being started was asked for, and whether its streams were asked for ahead.
+    @ObservationIgnored private var startAsked: (at: ContinuousClock.Instant, isShort: Bool, ahead: Bool)?
+
+    private func logStart(_ step: String) {
+        guard let asked = startAsked else { return }
+        let waited = ContinuousClock.now - asked.at
+        startLog.notice("""
+            \(asked.isShort ? "Short" : "video", privacy: .public), asked ahead \(asked.ahead): \
+            \(step, privacy: .public) after \(waited.formatted(.units(allowed: [.milliseconds])), privacy: .public)
+            """)
     }
 
     /// Stream addresses asked for ahead of time, for the Shorts next in line.
