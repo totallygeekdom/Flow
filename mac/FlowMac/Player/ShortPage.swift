@@ -45,13 +45,15 @@ struct ShortPage: View {
         let width = height * 9 / 16
         // The room on each side of the video, and the column of text that goes in the left one.
         let side = (size.width - width) / 2
-        let beside = side >= 272
+        let beside = side >= 200
         let column = min(side - 32, 360)
+        // A narrow column has no room for Subscribe beside the channel's name.
+        let stacked = beside && column < 280
         ZStack(alignment: .bottomLeading) {
             picture
             status
             VStack(alignment: .leading, spacing: 6) {
-                if !beside { metadata(titleLines: 2) }
+                if !beside { metadata(titleLines: 2, stacked: false) }
                 if isActive && controller.duration > 0 {
                     SlimSlider(
                         label: "Position",
@@ -74,7 +76,7 @@ struct ShortPage: View {
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .bottomLeading) {
             if beside {
-                VStack(alignment: .leading, spacing: 6) { metadata(titleLines: 6) }
+                VStack(alignment: .leading, spacing: 6) { metadata(titleLines: 6, stacked: stacked) }
                     .foregroundStyle(.white)
                     .shadow(radius: 4)
                     .frame(width: column, alignment: .leading)
@@ -152,7 +154,7 @@ struct ShortPage: View {
     }
 
     @ViewBuilder
-    private func metadata(titleLines: Int) -> some View {
+    private func metadata(titleLines: Int, stacked: Bool) -> some View {
         if !video.channelName.isEmpty {
             HStack(spacing: 8) {
                 VideoChannelAvatar(video: video, size: 28)
@@ -162,13 +164,14 @@ struct ShortPage: View {
                     }
                     .buttonStyle(.plain)
                     .clickable()
-                    SubscribeButton(channel: Channel(id: channelId, name: video.channelName,
-                                                     thumbnailURL: video.channelThumbnailURL))
-                        .controlSize(.small)
+                    if !stacked { subscribe(channelId) }
                 } else {
                     Text(video.channelName).font(.headline)
                 }
             }
+        }
+        if stacked, let channelId = video.channelId, !video.channelName.isEmpty {
+            subscribe(channelId)
         }
         if !video.title.isEmpty {
             Button(action: showDescription) {
@@ -196,6 +199,11 @@ struct ShortPage: View {
         if let sound = info?.sound, !sound.isEmpty {
             SwiftUI.Label(sound, systemImage: "music.note").font(.caption).lineLimit(1)
         }
+    }
+
+    private func subscribe(_ channelId: String) -> some View {
+        SubscribeButton(channel: Channel(id: channelId, name: video.channelName, thumbnailURL: video.channelThumbnailURL))
+            .controlSize(.small)
     }
 
     /// "1.2M views · 3 days ago"
