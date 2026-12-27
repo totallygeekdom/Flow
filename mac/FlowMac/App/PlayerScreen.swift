@@ -233,6 +233,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
                         leading = edge
                         Self.log.notice("title put in \(bar.window?.className ?? "no window", privacy: .public)")
                     } else if let leading, leading.constant != place {
+                        // The form with a completion handler: the bare one is the async one here.
                         NSAnimationContext.runAnimationGroup({ context in
                             context.duration = Self.motion == 0 ? 0 : 0.25
                             leading.animator().constant = place
