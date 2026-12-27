@@ -17,6 +17,9 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// state of the tab whose video it shows.
     static var content: ((AppState) -> AnyView)?
 
+    /// The title and channel beside the window buttons, likewise.
+    static var title: ((AppState) -> AnyView)?
+
     /// Set before `open`.
     weak var tab: AppState?
 
@@ -28,6 +31,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
     private weak var source: NSWindow?
     private var picture: PlayerLayerView?
     private var controls: NSView?
+    private var titleView: NSView?
     private var onClosed: (() -> Void)?
     private var ownSpace = false
     private var isArriving = false
@@ -142,6 +146,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
             toolbar.allowsUserCustomization = false
             window.toolbarStyle = .unified
             window.toolbar = toolbar
+            showTitle(on: window)
         }
         Task { @MainActor in
             await Self.wait(seconds: 1) { Self.surface(under: host)?.playerLayer.isReadyForDisplay == true }
@@ -197,6 +202,35 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
         controls?.removeFromSuperview()
         controls = nil
+        titleView?.removeFromSuperview()
+        titleView = nil
+    }
+
+    /// The title goes in with the window buttons. In full screen macOS keeps them in a window of
+    /// its own that lies over the top of this one, so anything drawn there on the page is covered;
+    /// and a title given to the toolbar as an item was laid out below that window, out of sight.
+    private func showTitle(on window: NSWindow) {
+        guard let tab, let root = Self.title?(tab) else { return Self.log.error("player screen has no title") }
+        let title = NSHostingView(rootView: root)
+        title.translatesAutoresizingMaskIntoConstraints = false
+        title.appearance = NSAppearance(named: .darkAqua)
+        titleView = title
+        Task { @MainActor in
+            // The buttons change windows after arriving, and AppKit can rebuild their bar.
+            while self.screenWindow === window, self.titleView === title {
+                if let button = window.standardWindowButton(.zoomButton), let bar = button.superview,
+                   title.superview !== bar {
+                    title.removeFromSuperview()
+                    bar.addSubview(title)
+                    NSLayoutConstraint.activate([
+                        title.leadingAnchor.constraint(equalTo: button.trailingAnchor, constant: 18),
+                        title.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+                    ])
+                    Self.log.notice("title put in \(bar.window?.className ?? "no window", privacy: .public)")
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
     }
 
     private func finish() {
