@@ -87,7 +87,7 @@ final class PlayOnModel {
     private var isDriving: Bool { core?.isDriving ?? false }
 
     /// A video you opened goes to the driven device, with the playlist it was opened from.
-    private func playThere(_ video: Video) -> Bool {
+    private func playThere(_ video: FlowCore.Video) -> Bool {
         guard isDriving else { return false }
         // A file on this Mac plays here, which ends driving another device.
         guard !LocalMedia.isLocal(video.id) else {
@@ -104,7 +104,7 @@ final class PlayOnModel {
         return true
     }
 
-    private func queueThere(_ video: Video, next: Bool) -> Bool {
+    private func queueThere(_ video: FlowCore.Video, next: Bool) -> Bool {
         guard isDriving, !LocalMedia.isLocal(video.id) else { return false }
         core?.queueThere(videoId: video.id, next: next)
         return true
@@ -128,8 +128,8 @@ final class PlayOnModel {
             queueIndex: Int32(player.queue.currentIndex))
     }
 
-    private static func video(_ video: PlayOnVideo) -> Video {
-        Video(id: video.id, title: video.title, channelName: video.channel,
+    private static func video(_ video: PlayOnVideo) -> FlowCore.Video {
+        FlowCore.Video(id: video.id, title: video.title, channelName: video.channel,
               thumbnailURL: URL(string: "https://i.ytimg.com/vi/\(video.id)/hqdefault.jpg"))
     }
 
