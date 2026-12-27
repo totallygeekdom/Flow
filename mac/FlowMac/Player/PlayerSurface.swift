@@ -105,13 +105,22 @@ final class PlayerLayerView: NSView {
     }
 }
 
+/// Lets a row's text open the AirPlay list too. macOS has no call for that, only its own button,
+/// so this presses the button inside it; the button itself works either way.
+final class AirPlayOpener {
+    weak var picker: AVRoutePickerView?
+
+    @MainActor func open() {
+        picker?.subviews.lazy.compactMap { $0 as? NSButton }.first?.performClick(nil)
+    }
+}
+
 /// AppKit's AirPlay button, which shows the list of nearby AirPlay devices.
 struct AirPlayButton: NSViewRepresentable {
     let player: AVPlayer
     /// Called as the device list opens, to say what AirPlay can't send.
     var opened: () -> Void = {}
-    /// In full screen. The device list is macOS's own, so the picker is told as well as the window.
-    var dark = false
+    var opener: AirPlayOpener?
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -129,12 +138,13 @@ struct AirPlayButton: NSViewRepresentable {
         picker.delegate = context.coordinator
         picker.player = player
         picker.isRoutePickerButtonBordered = false
-        picker.setRoutePickerButtonColor(.white, for: .normal)
+        picker.setRoutePickerButtonColor(.labelColor, for: .normal)
+        opener?.picker = picker
         return picker
     }
 
     func updateNSView(_ picker: AVRoutePickerView, context: Context) {
-        picker.appearance = dark ? NSAppearance(named: .darkAqua) : nil
+        opener?.picker = picker
         context.coordinator.opened = opened
     }
 }

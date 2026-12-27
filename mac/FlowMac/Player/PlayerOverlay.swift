@@ -291,16 +291,7 @@ struct PlayerOverlay: View {
                 .tooltip("Sleep Timer")
                 .popover(isPresented: settingsShown(fromMoon: true)) { settingsPopover }
             }
-            if castButton { castToTVButton }
-            if airPlayButton {
-                AirPlayButton(player: controller.player, opened: {
-                    if controller.player.currentItem?.asset is AVComposition {
-                        controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
-                    }
-                }, dark: appState.isVideoFullscreen)
-                .frame(width: 18, height: 18)
-                .tooltip("AirPlay (sound only for most videos)")
-            }
+            if castButton || airPlayButton { castToTVButton }
             IconButton("Player Settings", systemImage: "gearshape") { openSettings(.main) }
                 .popover(isPresented: settingsShown(fromMoon: false)) { settingsPopover }
             fullScreenMoreMenu
@@ -402,17 +393,7 @@ struct PlayerOverlay: View {
                     resizeMode = (resizeMode + 1) % 3
                 }
             }
-            if castButton { castToTVButton }
-            if airPlayButton {
-                AirPlayButton(player: controller.player, opened: {
-                    // Most videos are picture and sound joined here, which AirPlay can't send as picture.
-                    if controller.player.currentItem?.asset is AVComposition {
-                        controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
-                    }
-                }, dark: appState.isVideoFullscreen)
-                .frame(width: 18, height: 18)
-                .tooltip("AirPlay (sound only for most videos)")
-            }
+            if castButton || airPlayButton { castToTVButton }
             IconButton(appState.isTheaterMode ? "Exit Theater Mode" : "Theater Mode",
                        systemImage: appState.isTheaterMode ? "rectangle.inset.filled.and.person.filled" : "rectangle.inset.filled") {
                 appState.isTheaterMode.toggle()
@@ -693,13 +674,17 @@ struct PlayerOverlay: View {
         showsSettings = true
     }
 
-    /// Android's Cast button, filled while a video plays on a TV.
+    /// One button for AirPlay and Android's Cast, filled while a video plays on a TV.
     private var castToTVButton: some View {
         Button { showsCast = true } label: {
-            Image(systemName: CastModel.shared.isCasting ? "tv.badge.wifi.fill" : "tv.badge.wifi")
+            Image(systemName: CastModel.shared.isCasting ? "tv.badge.wifi.fill"
+                  : castButton ? "tv.badge.wifi" : "airplayvideo")
         }
-        .tooltip("Cast to TV")
-        .popover(isPresented: $showsCast) { CastPanel { showsCast = false }.modifier(popup) }
+        .tooltip(!castButton ? "AirPlay" : airPlayButton ? "AirPlay and Cast to TV" : "Cast to TV")
+        // A TV already playing keeps its Stop Casting, whatever the setting says now.
+        .popover(isPresented: $showsCast) {
+            CastPanel(showsTVs: castButton || CastModel.shared.isCasting) { showsCast = false }.modifier(popup)
+        }
     }
 
     private var popup: PlayerPopup {
