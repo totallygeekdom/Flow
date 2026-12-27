@@ -87,7 +87,7 @@ struct ActionButtonsSheet: View {
         case .copyLink: "Copy link"
         case .copyAtTime: "Copy at time"
         case .note: "Note"
-        case .background: "Background"
+        case .background: "Play in Background"
         case .reportAI: "Report AI"
         }
     }

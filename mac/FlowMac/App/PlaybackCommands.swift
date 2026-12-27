@@ -19,7 +19,7 @@ struct PlaybackCommands: Commands {
             Button("Previous Video") { playerController.playPreviousVideo() }
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .shift])
             Divider()
-            Button("Switch to Mini Player") {
+            Button("Play in Background", systemImage: "headphones") {
                 guard let tab = AppTabs.shared.playbackTab else { return }
                 ListeningWindow.shared.open(player: playerController, appState: tab)
             }

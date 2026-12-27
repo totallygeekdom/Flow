@@ -155,7 +155,7 @@ struct PlayerOverlay: View {
         }
         .padding(12)
         .foregroundStyle(.white)
-        .buttonStyle(.plain)
+        .buttonStyle(.playerControl)
     }
 
     // MARK: Full screen
@@ -177,7 +177,7 @@ struct PlayerOverlay: View {
         }
         .padding(24)
         .foregroundStyle(.white)
-        .buttonStyle(.plain)
+        .buttonStyle(.playerControl)
         .clickable()
     }
 
@@ -205,7 +205,9 @@ struct PlayerOverlay: View {
                     Button {
                         volume.wrappedValue = volume.wrappedValue > 0 ? 0 : 1
                     } label: {
-                        Image(systemName: volumeIcon(volume.wrappedValue)).frame(width: 20)
+                        Image(systemName: volumeIcon(volume.wrappedValue))
+                            .symbolSwap(volumeIcon(volume.wrappedValue))
+                            .frame(width: 20)
                     }
                     .buttonStyle(BarSymbolStyle())
                     .tooltip(volume.wrappedValue > 0 ? "Mute" : "Unmute")
@@ -288,6 +290,7 @@ struct PlayerOverlay: View {
             if sleepTimerButton {
                 Button { openSettings(.sleepTimer, fromMoon: true) } label: {
                     Image(systemName: controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
+                        .symbolSwap(controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
                 }
                 .tooltip("Sleep Timer")
                 .popover(isPresented: settingsShown(fromMoon: true)) { settingsPopover }
@@ -329,10 +332,15 @@ struct PlayerOverlay: View {
             Divider()
             if pipButton || controller.isPictureInPictureActive {
                 Button(controller.isPictureInPictureActive ? "Exit Picture in Picture" : "Picture in Picture") {
-                    controller.togglePictureInPicture()
+                    // The page's picture floats, so full screen leaves first.
+                    if controller.isPictureInPictureActive {
+                        controller.togglePictureInPicture()
+                    } else {
+                        appState.leaveFullScreen { controller.togglePictureInPicture() }
+                    }
                 }
             }
-            Button("Mini Player") { openListeningWindow() }
+            Button("Play in Background", systemImage: "headphones") { openListeningWindow() }
             if autoplayButton {
                 Toggle("Autoplay", isOn: Binding(get: { controller.autoplay }, set: { controller.autoplay = $0 }))
                     .disabled(controller.isLooping)
@@ -461,6 +469,7 @@ struct PlayerOverlay: View {
                 volume.wrappedValue = volume.wrappedValue > 0 ? 0 : 1
             } label: {
                 Image(systemName: volumeIcon(volume.wrappedValue))
+                    .symbolSwap(volumeIcon(volume.wrappedValue))
                     .frame(width: 20)
             }
             .tooltip(volume.wrappedValue > 0 ? "Mute" : "Unmute")
@@ -535,7 +544,6 @@ struct PlayerOverlay: View {
                              action: @escaping () -> Void) -> some View {
         circleButton(symbol, label: label, shortcut: shortcut, size: 36, action: action)
             .disabled(!enabled)
-            .opacity(enabled ? 1 : 0.4)
     }
 
     private func frameStepButton(_ symbol: String, help: String, forward: Bool) -> some View {
@@ -654,6 +662,7 @@ struct PlayerOverlay: View {
             if autoplayButton {
                 Button { controller.autoplay.toggle() } label: {
                     Image(systemName: controller.autoplay ? "play.circle.fill" : "play.circle")
+                        .symbolSwap(controller.autoplay ? "play.circle.fill" : "play.circle")
                 }
                 .tooltip(controller.autoplay ? "Turn Autoplay Off" : "Turn Autoplay On")
                 .disabled(controller.isLooping)
@@ -667,6 +676,7 @@ struct PlayerOverlay: View {
             if sleepTimerButton {
                 Button { openSettings(.sleepTimer) } label: {
                     Image(systemName: controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
+                        .symbolSwap(controller.sleepTimer == nil ? "moon.zzz" : "moon.zzz.fill")
                 }
                 .tooltip("Sleep Timer")
             }
@@ -728,6 +738,7 @@ struct PlayerOverlay: View {
             }
         } label: {
             Image(systemName: controller.selectedCaption == nil ? "captions.bubble" : "captions.bubble.fill")
+                .symbolSwap(controller.selectedCaption == nil ? "captions.bubble" : "captions.bubble.fill")
         }
         .tooltip(controller.selectedCaption == nil ? "Turn Captions On" : "Turn Captions Off")
     }
@@ -1023,7 +1034,7 @@ private struct PillButtonStyle: ButtonStyle {
             .padding(.horizontal, 7)
             .frame(minHeight: 32)
             .contentShape(Rectangle())
-            .opacity(configuration.isPressed ? 0.6 : 1)
+            .modifier(PressResponse(pressed: configuration.isPressed))
     }
 }
 
@@ -1033,7 +1044,7 @@ private struct BarSymbolStyle: ButtonStyle {
         configuration.label
             .frame(minWidth: 32, minHeight: 36)
             .contentShape(Rectangle())
-            .opacity(configuration.isPressed ? 0.6 : 1)
+            .modifier(PressResponse(pressed: configuration.isPressed))
     }
 }
 
