@@ -298,7 +298,7 @@ struct PlayerOverlay: View {
                 .tooltip("Sleep Timer")
                 .popover(isPresented: settingsShown(fromMoon: true)) { settingsPopover }
             }
-            PlayOnButton()
+            PlayOnButton(popup: popup)
             if airPlayButton {
                 AirPlayButton(player: controller.player, opened: {
                     if controller.player.currentItem?.asset is AVComposition {
@@ -414,7 +414,7 @@ struct PlayerOverlay: View {
                     resizeMode = (resizeMode + 1) % 3
                 }
             }
-            PlayOnButton()
+            PlayOnButton(popup: popup)
             if airPlayButton {
                 AirPlayButton(player: controller.player, opened: {
                     // Most videos are picture and sound joined here, which AirPlay can't send as picture.
@@ -976,7 +976,7 @@ extension View {
 
 /// What pops up from the player's controls: in the app's own theme, though the controls are
 /// always dark, and dark in full screen like the menus beside it.
-private struct PlayerPopup: ViewModifier {
+struct PlayerPopup: ViewModifier {
     let fullScreen: Bool
     let theme: ColorScheme
 

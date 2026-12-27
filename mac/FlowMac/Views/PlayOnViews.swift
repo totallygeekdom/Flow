@@ -33,6 +33,8 @@ private struct SessionArtwork: View {
 
 /// Opens "Play on" when the group can reach another device. Tinted while the players drive another one.
 struct PlayOnButton: View {
+    /// The player's look for what opens from its controls, which are always dark.
+    let popup: PlayerPopup
     @Environment(PlayOnModel.self) private var playOn
     @State private var isShown = false
 
@@ -42,7 +44,7 @@ struct PlayOnButton: View {
                 isShown = true
             }
             .foregroundStyle(state.driving == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
-            .popover(isPresented: $isShown) { PlayOnPanel() }
+            .popover(isPresented: $isShown) { PlayOnPanel().modifier(popup) }
         }
     }
 }
@@ -68,6 +70,12 @@ struct PlayOnPanel: View {
                     ContentUnavailableView("Nothing is playing on your devices", systemImage: "hifispeaker.2",
                                            description: Text("Start a song or video, then pick where it plays."))
                         .frame(height: 170)
+                }
+                if let notice = state.notice {
+                    Label(notice, systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 devices(state)
             }
@@ -244,7 +252,9 @@ struct PlayOnBar: View {
                     SessionArtwork(videoId: shown.videoId, height: 44)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(shown.title).font(.headline).lineLimit(1)
-                        Text(shown.place).font(.caption).foregroundStyle(.tint).lineLimit(1)
+                        Text(playOn.state?.notice ?? shown.place).font(.caption)
+                            .foregroundStyle(playOn.state?.notice == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(.red))
+                            .lineLimit(2)
                     }
                     Spacer(minLength: 0)
                 }
@@ -255,7 +265,8 @@ struct PlayOnBar: View {
         .buttonStyle(.borderless)
         .padding(10)
         .frame(maxWidth: 520)
-        .glassBackground(in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        // Follows light and dark as the mini player does; the player's glass is made for video.
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .padding(.horizontal, 16)
     }
 }

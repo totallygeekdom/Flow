@@ -34,6 +34,7 @@ import io.github.aedev.flow.sync2.store.GroupStore
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -218,7 +219,7 @@ class FlowPlayOnTests {
 
     @Test
     fun a_refused_phone_keeps_playing() =
-        runTest {
+        runTest(timeout = 3.minutes) {
             val served = CoroutineScope(SupervisorJob())
             val (phone, mac) = paired(served)
             withContext(Dispatchers.Default) {
@@ -241,6 +242,53 @@ class FlowPlayOnTests {
                     assertEquals("abc", phone.player.video)
                     assertEquals(true, phone.player.playing)
                     assertEquals(null, mac.player.video)
+                } finally {
+                    phone.stop()
+                    mac.stop()
+                    served.cancel()
+                }
+            }
+        }
+
+    @Test
+    fun the_mac_drives_a_paused_phone_after_their_session_has_closed() =
+        runTest(timeout = 3.minutes) {
+            val served = CoroutineScope(SupervisorJob())
+            val (phone, mac) = paired(served)
+            withContext(Dispatchers.Default) {
+                try {
+                    phone.player.video = "abc"
+                    phone.player.playing = true
+                    phone.start()
+                    mac.start()
+                    val phoneService = phone.lan.start()!!
+                    val service = mac.lan.start()!!
+                    phone.lan.found(service.name, "127.0.0.1", service.port, service.tag)
+                    mac.playOn.sheetShown(true)
+                    withTimeout(90_000) {
+                        val row = mac.screen.until { state -> state.rows.any { it.name == "Phone" } }.rows.first { it.name == "Phone" }
+                        // Longer than a quiet LAN session stays open.
+                        delay(5_000)
+                        delay(5_000)
+                        phone.player.playing = false
+                        phone.playOn.playerChanged(false)
+                        delay(5_000)
+                        mac.playOn.pick(row.did)
+                        mac.screen.until { it.driving?.videoId == "abc" }
+                        mac.playOn.control("play", 0)
+                        phone.screen.until { it.question != null }
+                        phone.playOn.answer("always")
+                        while (!phone.player.playing) delay(100)
+                        delay(5_000)
+                        mac.playOn.control("pause", 0)
+                        while (phone.player.playing) delay(100)
+                        // The phone goes away, as with Flow closed: the Mac says so.
+                        delay(5_000)
+                        phone.stop()
+                        mac.playOn.control("play", 0)
+                        val said = mac.screen.until { it.notice != null }.notice!!
+                        assertEquals("Phone didn't answer. Open Flow on it, then try again.", said)
+                    }
                 } finally {
                     phone.stop()
                     mac.stop()

@@ -174,7 +174,7 @@ class SharedLanSync(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            println("LAN farewell failed: $e")
+                            platformLog("LAN farewell failed: $e")
                         } finally {
                             connection.close()
                         }
@@ -212,6 +212,7 @@ class SharedLanSync(
             if (link == null) {
                 val gone = db.lan().at(host, peerPort).toSet()
                 live?.devices?.lanPeers { it - gone }
+                platformLog("LAN dial failed")
                 return
             }
             converse(link, session, envelope = envelope)
@@ -221,7 +222,7 @@ class SharedLanSync(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            println("LAN session failed: $e")
+            platformLog("LAN session failed: $e")
         } finally {
             link?.close()
             guard.withLock { open.remove(address) }
@@ -252,7 +253,7 @@ class SharedLanSync(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            println("LAN session failed: $e")
+            platformLog("LAN session failed: $e")
         } finally {
             connection.close()
         }

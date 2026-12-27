@@ -30,7 +30,10 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -160,6 +163,8 @@ data class PlayOnState(
     val question: PlayOnQuestion?,
     val busy: Boolean,
     val isMoving: Boolean,
+    /** Why the last button did nothing; shown for a few seconds. */
+    val notice: String? = null,
 )
 
 interface PlayOnListener {
@@ -208,6 +213,7 @@ class FlowPlayOn internal constructor(
         )
     private var watching: Job? = null
     private var last = EMPTY
+    private val notice = MutableStateFlow<String?>(null)
 
     init {
         scope.launch { handoff.run() }
@@ -215,7 +221,14 @@ class FlowPlayOn internal constructor(
         scope.launch { link.choice.watch(merge(link.devices.devices, link.devices.online)) { link.devices.isOnline(it) } }
         scope.launch { nowPlaying.changes.collect { playback.nameUpcoming() } }
         scope.launch { handoff.controlledBy.collect { listener.controlledBy(text(R.string.play_on_controlled_by, model.nameOf(it))) } }
-        scope.launch { states().collect { if (it != last) listener.changed(it.also { state -> last = state }) } }
+        scope.launch {
+            handoff.refused.collectLatest { (did, reason) ->
+                notice.value = missed(model.nameOf(did), reason)
+                delay(NOTICE_MS)
+                notice.value = null
+            }
+        }
+        scope.launch { combine(states(), notice) { state, said -> state.copy(notice = said) }.collect { if (it != last) listener.changed(it.also { state -> last = state }) } }
     }
 
     fun close() {
@@ -304,6 +317,17 @@ class FlowPlayOn internal constructor(
 
     /** Something only this Mac can play starts here. */
     fun stopDriving() = link.choice.clear()
+
+    // Android says nothing here; its button just stops spinning.
+    private fun missed(
+        name: String,
+        reason: String?,
+    ): String =
+        when (reason) {
+            null -> "$name didn't answer. Open Flow on it, then try again."
+            "declined" -> "$name didn't allow it. Check this Mac under Linked devices on $name."
+            else -> "$name couldn't do that."
+        }
 
     private fun states(): Flow<PlayOnState> {
         val sheet =
@@ -430,6 +454,7 @@ class FlowPlayOn internal constructor(
     ): String = R.text(id).replace("%1\$s", argument)
 
     private companion object {
+        const val NOTICE_MS = 8_000L
         val EMPTY = PlayOnState(false, emptyList(), emptyList(), false, null, null, null, null, false, false)
     }
 }
