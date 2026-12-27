@@ -109,6 +109,10 @@ struct PlayerOverlay: View {
             showControls()
         }
         .onAppear { showControls() }
+        // The title in the full screen toolbar comes and goes with the controls.
+        .onChange(of: isVisible, initial: true) { _, shown in
+            if isPlayerScreen { appState.fullScreenControlsShown = shown }
+        }
         // "Zoom to fill screen" starts full screen zoomed; leaving it goes back to fit.
         .onChange(of: fills, initial: true) { resizeMode = fills && zoomToFill ? 2 : 0 }
         .animation(.easeInOut(duration: 0.25), value: isVisible)
@@ -160,7 +164,8 @@ struct PlayerOverlay: View {
     /// volume, transport, a few buttons and the timeline. Exit and title are at the top left.
     private func fullScreenControls(volume: Binding<Float>) -> some View {
         VStack(spacing: 0) {
-            exitRow
+            // In a Space of its own the window's toolbar has the title, and the green button.
+            if needsExitButton { exitRow }
             Spacer()
             VStack(alignment: .leading, spacing: 8) {
                 if let chapter = controller.currentChapter {
@@ -176,23 +181,20 @@ struct PlayerOverlay: View {
         .clickable()
     }
 
-    /// Drawn here rather than in a window toolbar, so it shows and hides with the rest and can't
-    /// go missing. Kept below the top strip, where macOS takes the clicks.
+    /// Over a full screen window, which has no toolbar of ours: the exit button and title, on the
+    /// line where a toolbar would have them.
     private var exitRow: some View {
         HStack(spacing: 10) {
-            if needsExitButton {
-                circleButton("arrow.down.right.and.arrow.up.left", label: "Exit Full Screen", shortcut: "Esc",
-                             size: 40) {
-                    appState.setVideoFullscreen(false)
-                }
+            circleButton("arrow.down.right.and.arrow.up.left", label: "Exit Full Screen", shortcut: "Esc", size: 40) {
+                appState.setVideoFullscreen(false)
             }
             FullScreenTitle(title: appState.videoTitle, channel: controller.info?.video.channelName ?? "")
             Spacer(minLength: 0)
         }
         .onHover { appState.pointerOnFullScreenTitle = $0 }
         .onDisappear { appState.pointerOnFullScreenTitle = false }
-        // With the 24 around the controls, clear of that strip.
-        .padding(.top, 20)
+        // 6 from the top, against the 24 around the controls: a toolbar's centre line.
+        .padding(.top, -18)
     }
 
     private func floatingBar(volume: Binding<Float>) -> some View {
