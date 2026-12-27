@@ -108,11 +108,11 @@ struct ShortsPlayerView: View {
             controller.seek(to: controller.duration * Double(tenth) / 10)
             return .handled
         }
-        .pageTitle("Shorts")
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         // The window's title follows the app's theme, black over this dark page in light mode,
-        // so the page draws its own. A video over the page brings its title, which stays.
-        .toolbar(removing: covering == nil ? .title : nil)
+        // so the page draws its own and the window's is left empty. It mustn't be removed: it's
+        // what holds the page's buttons at the right edge.
+        .pageTitle("")
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .pageToolbar {
             ToolbarItem(placement: .navigation) {
                 Text("Shorts")
@@ -121,8 +121,6 @@ struct ShortsPlayerView: View {
                     .padding(.leading, 6)
             }
             .sharedBackgroundVisibility(.hidden)
-            // The system's title is what held the page's buttons at the right edge.
-            ToolbarSpacer(.flexible)
         }
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }
@@ -495,7 +493,7 @@ struct ShortsFeedView: View {
         .onAppear { if appState.openedVideo == nil { controller.pause() } }
         .task { if first == nil { await load() } }
         .pageToolbar {
-            IconButton("Search", systemImage: "magnifyingglass") { appState.focusSearch() }
+            IconButton("Search Shorts", systemImage: "magnifyingglass") { appState.searchShorts() }
         }
     }
 
