@@ -1110,6 +1110,8 @@ struct SlimSlider: View {
     var buffered: Double = 0
     /// White on the player; the mini player's follows light and dark.
     var color: Color = .white
+    /// The played part and the knob, where they aren't the track's colour.
+    var activeColor: Color?
     var trackOpacity: Double = 0.25
     var fillOpacity: Double = 1
     var knobOnHoverOnly = false
@@ -1141,7 +1143,7 @@ struct SlimSlider: View {
                     Capsule().fill(color.opacity(trackOpacity))
                     Capsule().fill(color.opacity(0.3))
                         .frame(width: geometry.size.width * min(max(buffered, 0), 1))
-                    Capsule().fill(color.opacity(fillOpacity)).frame(width: geometry.size.width * fraction)
+                    Capsule().fill((activeColor ?? color).opacity(fillOpacity)).frame(width: geometry.size.width * fraction)
                     ForEach(marks.indices, id: \.self) { index in
                         let mark = marks[index]
                         // A highlight is a single moment, drawn as a small tick.
@@ -1154,7 +1156,7 @@ struct SlimSlider: View {
                 .frame(height: 4)
                 .mask(SegmentedTrack(fractions: gaps))
                 Circle()
-                    .fill(color)
+                    .fill(activeColor ?? color)
                     .opacity(!knobOnHoverOnly || isHovering || isDragging ? 1 : 0)
                     .frame(width: knob, height: knob)
                     .offset(x: geometry.size.width * fraction - knob / 2)

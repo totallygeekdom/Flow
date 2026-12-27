@@ -35,6 +35,7 @@ struct ShortPage: View {
 
     /// Android's "Shorts Picture-in-Picture", off by default.
     @AppStorage("shortsPipEnabled") private var shortsPip = false
+    @AppStorage("appPalette") private var palette = "SYSTEM"
     @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
     /// The title, channel and timeline with their padding.
     @State private var textHeight: CGFloat = 0
@@ -55,7 +56,9 @@ struct ShortPage: View {
                     SlimSlider(
                         label: "Position",
                         value: Binding(get: { controller.currentTime }, set: { controller.seek(to: $0) }),
-                        range: 0...controller.duration
+                        range: 0...controller.duration,
+                        // Android's seek bar is the theme's colour.
+                        activeColor: ThemePalette.tint(for: palette) ?? .accentColor
                     )
                     .frame(height: 16)
                 }
