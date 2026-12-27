@@ -55,7 +55,7 @@ struct FullScreenTitle: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(.headline)
             if !channel.isEmpty {
-                Text(channel).font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                Text(channel).font(.subheadline).foregroundStyle(.secondary)
             }
         }
         .lineLimit(1)
