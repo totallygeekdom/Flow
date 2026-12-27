@@ -43,6 +43,8 @@ struct ShortsPlayerView: View {
     @State private var details: [String: ShortInfo] = [:]
     @State private var currentID: String?
     @State private var panel: ShortsPanel.Kind?
+    /// The whole page's, Shorts and panel together.
+    @State private var pageWidth: CGFloat = 0
     @State private var isBoosting = false
     @State private var pageID = UUID()
     /// Keyboard focus, so the keys reach this page without a click first.
@@ -66,11 +68,13 @@ struct ShortsPlayerView: View {
                     ShortsPanel(kind: panel, short: short, info: details[short.id]) { self.panel = nil }
                         .id("\(short.id) \(panel.rawValue)")
                 }
-                .frame(width: 360)
+                // Narrower on a small window, to leave the Short and its buttons their room.
+                .frame(width: min(360, max(280, pageWidth - 348)))
                 .padding([.vertical, .trailing], 12)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .animation(.snappy, value: panel)
         // Shades what passes under, so the title reads over any picture. Across the whole page:
         // on the Shorts alone it stopped in a hard edge at an open panel.

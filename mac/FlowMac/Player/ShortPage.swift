@@ -41,19 +41,28 @@ struct ShortPage: View {
     @State private var textHeight: CGFloat = 0
 
     var body: some View {
-        let height = size.height - 32
-        let width = height * 9 / 16
+        // The buttons keep their room at the right: a narrow page makes the Short smaller rather
+        // than lay them across its edge.
+        let width = max(min((size.height - 32) * 9 / 16, size.width - 96), 0)
+        let height = width * 16 / 9
         // The room on each side of the centred video, and the column of text that goes in the left
-        // one. Short of room there, the video moves right, as far as the buttons on that side allow.
+        // one. Short of room there, the video moves right, as far as the buttons on that side allow,
+        // and left of centre when the buttons need it.
         let side = (size.width - width) / 2
-        let shift = min(max(272 - side, 0), max(side - 80, 0))
+        let shift = min(max(272 - side, 0), side - 80)
         let beside = side + shift >= 200
         let column = min(side + shift - 32, 360)
         // A narrow column has no room for Subscribe beside the channel's name.
-        let stacked = beside && column < 280
+        let stacked = (beside ? column : width) < 280
         ZStack(alignment: .bottomLeading) {
             picture
             status
+            // Over the picture the words need a shade behind them to be read.
+            if !beside {
+                LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: textHeight + 48)
+                    .allowsHitTesting(false)
+            }
             VStack(alignment: .leading, spacing: 6) {
                 if !beside { metadata(titleLines: 2, stacked: false) }
                 if isActive && controller.duration > 0 {
@@ -75,8 +84,7 @@ struct ShortPage: View {
         .animation(.easeOut(duration: 0.2), value: controller.hasShownFrames)
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        // Padding on one side moves a centred view by half of it.
-        .padding(.leading, beside ? shift * 2 : 0)
+        .offset(x: beside ? shift : min(shift, 0))
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .bottomLeading) {
             if beside {
