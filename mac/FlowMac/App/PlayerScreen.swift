@@ -17,11 +17,6 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// state of the tab whose video it shows.
     static var content: ((AppState) -> AnyView)?
 
-    /// The title and channel for the toolbar, likewise.
-    static var title: ((AppState) -> AnyView)?
-
-    private static let titleItem = NSToolbarItem.Identifier("playerTitle")
-
     /// Set before `open`.
     weak var tab: AppState?
 
@@ -212,20 +207,10 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     // MARK: NSToolbarDelegate
 
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.titleItem] }
+    // Nothing in it but space: the title is drawn with the player's controls.
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.flexibleSpace] }
 
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.titleItem] }
-
-    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
-                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        guard identifier == Self.titleItem, let tab, let view = Self.title?(tab) else { return nil }
-        let item = NSToolbarItem(itemIdentifier: identifier)
-        item.view = NSHostingView(rootView: view)
-        // Beside the window buttons, and words rather than a button.
-        item.isNavigational = true
-        item.isBordered = false
-        return item
-    }
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.flexibleSpace] }
 
     // MARK: NSWindowDelegate
 

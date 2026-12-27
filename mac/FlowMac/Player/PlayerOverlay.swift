@@ -107,10 +107,6 @@ struct PlayerOverlay: View {
             showControls()
         }
         .onAppear { showControls() }
-        // The title in the full screen toolbar comes and goes with the controls.
-        .onChange(of: isVisible, initial: true) { _, shown in
-            if isPlayerScreen { appState.fullScreenControlsShown = shown }
-        }
         // "Zoom to fill screen" starts full screen zoomed; leaving it goes back to fit.
         .onChange(of: fills, initial: true) { resizeMode = fills && zoomToFill ? 2 : 0 }
         .animation(.easeInOut(duration: 0.25), value: isVisible)
@@ -162,8 +158,7 @@ struct PlayerOverlay: View {
     /// volume, transport, a few buttons and the timeline. Exit and title are at the top left.
     private func fullScreenControls(volume: Binding<Float>) -> some View {
         VStack(spacing: 0) {
-            // In a Space of its own the window's toolbar has the title, and the green button.
-            if needsExitButton { exitRow }
+            titleRow
             Spacer()
             VStack(alignment: .leading, spacing: 8) {
                 if let chapter = controller.currentChapter {
@@ -179,16 +174,22 @@ struct PlayerOverlay: View {
         .clickable()
     }
 
-    /// Over a full screen window, which has no toolbar of ours: the exit button and title, on the
-    /// line where a toolbar would have them.
-    private var exitRow: some View {
+    /// The title, on the line where a toolbar has it. Drawn with the controls rather than as a
+    /// toolbar item, which never showed it reliably. The exit button is only there over a full
+    /// screen window: in a Space of its own the green button does that, and the title leaves it room.
+    private var titleRow: some View {
         HStack(spacing: 10) {
-            circleButton("arrow.down.right.and.arrow.up.left", label: "Exit Full Screen", shortcut: "Esc", size: 40) {
-                appState.setVideoFullscreen(false)
+            if needsExitButton {
+                circleButton("arrow.down.right.and.arrow.up.left", label: "Exit Full Screen", shortcut: "Esc", size: 40) {
+                    appState.setVideoFullscreen(false)
+                }
             }
             FullScreenTitle(title: appState.videoTitle, channel: controller.info?.video.channelName ?? "")
             Spacer(minLength: 0)
         }
+        .frame(height: 40)
+        // Past the window buttons.
+        .padding(.leading, needsExitButton ? 0 : 66)
         .onHover { appState.pointerOnFullScreenTitle = $0 }
         .onDisappear { appState.pointerOnFullScreenTitle = false }
         // 6 from the top, against the 24 around the controls: a toolbar's centre line.
