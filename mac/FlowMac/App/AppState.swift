@@ -31,6 +31,8 @@ final class AppState {
     /// The full screen window covers the screen, so the page gives its picture and controls up.
     /// Set only between arriving and leaving, so neither shows an empty box.
     var videoIsInPlayerScreen = false
+    /// The full screen player's controls are up, and with them the title in its toolbar.
+    var fullScreenControlsShown = true
 
     @MainActor
     func showPlayerScreen() { playerScreen.bringForward() }

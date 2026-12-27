@@ -12,10 +12,15 @@ import os
 /// as other players do, with our animation in place of macOS's. From a window that's already full
 /// screen it lies over that window in the same Space, so macOS has no transition to draw.
 @MainActor
-final class PlayerScreen: NSObject, NSWindowDelegate {
+final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// The full screen page with the app's environment, set by the app at launch. Given the
     /// state of the tab whose video it shows.
     static var content: ((AppState) -> AnyView)?
+
+    /// The title and channel for the toolbar, likewise.
+    static var title: ((AppState) -> AnyView)?
+
+    private static let titleItem = NSToolbarItem.Identifier("playerTitle")
 
     /// Set before `open`.
     weak var tab: AppState?
@@ -133,6 +138,16 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         host.alphaValue = 0
         content.addSubview(host)
         controls = host
+        // Only now, so no bar rides along on the way in. A real toolbar of AppKit's own: with one,
+        // macOS draws its current window buttons and moves the bar down with the menu bar.
+        if ownSpace {
+            let toolbar = NSToolbar(identifier: "playerScreen")
+            toolbar.delegate = self
+            toolbar.displayMode = .iconOnly
+            toolbar.allowsUserCustomization = false
+            window.toolbarStyle = .unified
+            window.toolbar = toolbar
+        }
         Task { @MainActor in
             await Self.wait(seconds: 1) { Self.surface(under: host)?.playerLayer.isReadyForDisplay == true }
             host.alphaValue = 1
@@ -142,6 +157,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
     /// Down to the bare picture again.
     private func leave() {
         isLeaving = true
+        screenWindow?.toolbar = nil
         // The page takes its video back while this window still covers it.
         tab?.videoIsInPlayerScreen = false
         // Joined to the player afresh, as the controls' picture was the newer one.
@@ -192,6 +208,23 @@ final class PlayerScreen: NSObject, NSWindowDelegate {
         } completionHandler: {
             MainActor.assumeIsolated { then() }
         }
+    }
+
+    // MARK: NSToolbarDelegate
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.titleItem] }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.titleItem] }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
+                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        guard identifier == Self.titleItem, let tab, let view = Self.title?(tab) else { return nil }
+        let item = NSToolbarItem(itemIdentifier: identifier)
+        item.view = NSHostingView(rootView: view)
+        // Beside the window buttons, and words rather than a button.
+        item.isNavigational = true
+        item.isBordered = false
+        return item
     }
 
     // MARK: NSWindowDelegate
