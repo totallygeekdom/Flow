@@ -18,16 +18,9 @@ struct SearchView: View {
     var body: some View {
         Group {
             if search.query.isEmpty {
-                ContentUnavailableView(search.filter.type == .shorts ? "Search Shorts" : "Search YouTube",
-                                       systemImage: "magnifyingglass",
+                ContentUnavailableView("Search YouTube", systemImage: "magnifyingglass",
                                        description: Text("Type in the search field in the sidebar and press Return."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    // A search already narrowed (from Shorts) says so, and can be changed.
-                    .topBar {
-                        if search.filter.type == .shorts {
-                            SearchFilterBar(filter: search.filter) { search.apply($0, library: library) }
-                        }
-                    }
             } else {
                 SearchResultsBody(isListMode: isListMode) { submit($0) }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

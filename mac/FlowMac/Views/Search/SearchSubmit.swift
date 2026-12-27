@@ -1,14 +1,15 @@
 import FlowCore
-import Foundation
 
 extension AppState {
-    /// The search button on Shorts. Android opens search there on an empty query, for Shorts only.
+    /// What was typed into the field on Shorts: the results page, Shorts only. The sidebar's field
+    /// is left as it is. A pasted link opens as it does there.
     @MainActor
-    func searchShorts() {
-        search.begin(.shorts)
+    func searchShorts(_ text: String, library: LibraryModel) async {
+        guard case .search(let query) = await SharedEngine.submission(text) else {
+            return await submitSearch(text, library: library)
+        }
         openSearch()
-        // After the new page is up, as changing pages takes the cursor out of the field.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.focusSearch() }
+        search.submitShorts(query, library: library)
     }
 
     /// Runs typed text as a search, or opens it when it's a YouTube link. A search shows the results
