@@ -158,6 +158,9 @@ struct CaptionText: View {
 /// The captions over the video. They're laid out over the picture, not the black bars around it.
 struct CaptionLayer: View {
     let controlsVisible: Bool
+    /// Text lies over the bottom of the video, this high: captions go just above it, as on
+    /// Android's Shorts.
+    var above: CGFloat?
 
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
@@ -172,10 +175,11 @@ struct CaptionLayer: View {
                 let scale = max(1, picture.width / 850)
                 let isFullscreen = appState.isTheaterMode || isPlayerScreen
                 let padding = isFullscreen ? style.fullscreenPadding : style.bottomPadding
-                let atTop = padding == CaptionStyle.top
+                let atTop = above == nil && padding == CaptionStyle.top
                 // Above the controls while they show, and never out of the picture's top.
                 let highest = max(picture.height - style.fontSize * scale * 2.5, 0)
-                let inset = min(max(padding * scale, controlsVisible ? 90 : 0), highest)
+                let lifted = above.map { $0 - (geometry.size.height - picture.maxY) }
+                let inset = min(max(lifted ?? max(padding * scale, controlsVisible ? 90 : 0), 0), highest)
                 CaptionText(text: text, scale: scale)
                     .padding(.horizontal, 16)
                     .padding(.top, atTop ? 16 : 0)

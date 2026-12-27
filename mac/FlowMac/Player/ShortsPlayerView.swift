@@ -121,6 +121,8 @@ struct ShortsPlayerView: View {
                     .padding(.leading, 6)
             }
             .sharedBackgroundVisibility(.hidden)
+            // The system's title is what held the page's buttons at the right edge.
+            ToolbarSpacer(.flexible)
         }
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }

@@ -35,6 +35,8 @@ struct ShortPage: View {
     /// Android's "Shorts Picture-in-Picture", off by default.
     @AppStorage("shortsPipEnabled") private var shortsPip = false
     @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
+    /// The title, channel and timeline with their padding.
+    @State private var textHeight: CGFloat = 0
 
     var body: some View {
         let height = size.height - 32
@@ -56,6 +58,7 @@ struct ShortPage: View {
             .foregroundStyle(.white)
             .shadow(radius: 4)
             .padding(16)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
         }
         .animation(.easeOut(duration: 0.2), value: controller.hasShownFrames)
         .frame(width: width, height: height)
@@ -70,7 +73,8 @@ struct ShortPage: View {
                 // as on Android, instead of black bars.
                 PlayerSurface(playerController: controller, ownsPictureInPicture: shortsPip, watchesWindow: true,
                               clearBackground: ambientMode)
-                    .overlay { CaptionLayer(controlsVisible: false) }
+                    // 16 of the height is padding above the channel; Android leaves 8.
+                    .overlay { CaptionLayer(controlsVisible: false, above: textHeight - 8) }
                 // Black (the player's own background) stays over the player until frames are really
                 // playing, so there's no flash of the previous Short or of a differently framed picture.
                 if !controller.hasShownFrames { Color.black.transition(.opacity) }
