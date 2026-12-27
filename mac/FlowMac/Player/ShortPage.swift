@@ -89,7 +89,10 @@ struct ShortPage: View {
                     // 16 from the video, level with its bottom edge.
                     .padding(.leading, side + shift - column - 16)
                     .padding(.bottom, 16)
-                    .transition(.opacity)
+                    // Coming back, it waits for the page to settle: faded in at once, it rode the
+                    // closing panel's slide in from under the sidebar.
+                    .transition(.asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.2).delay(0.35)),
+                                            removal: .opacity))
             }
         }
         .animation(.easeOut(duration: 0.2), value: beside)

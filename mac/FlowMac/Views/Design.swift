@@ -245,6 +245,8 @@ private struct SymbolSwap: ViewModifier {
             .contentTransition(.symbolEffect(.replace))
             .symbolEffectsRemoved(reduceMotion)
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: symbol)
+            // The button's own move, if the same click causes one, stays with its neighbours'.
+            .geometryGroup()
     }
 
     @ViewBuilder
@@ -324,8 +326,12 @@ struct PressResponse: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(pressed && !reduceMotion ? 0.86 : 1)
-            .opacity(!isEnabled ? 0.4 : pressed ? 0.6 : 1)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.15), value: pressed)
+            // Only these two move with this animation. `.animation(value:)` would take the button's
+            // place too: a click that also moves it (Comments opening its panel) sent it there on
+            // its own, ahead of everything around it.
+            .animation(reduceMotion ? nil : .snappy(duration: 0.15)) {
+                $0.scaleEffect(pressed && !reduceMotion ? 0.86 : 1)
+                    .opacity(!isEnabled ? 0.4 : pressed ? 0.6 : 1)
+            }
     }
 }
