@@ -22,7 +22,8 @@ enum FullScreenTitleBar {
             forName: NSWindow.didUpdateNotification, object: nil, queue: .main
         ) { notification in
             MainActor.assumeIsolated {
-                guard let window = notification.object as? NSWindow,
+                // The video's own full screen keeps macOS's title bar as it is.
+                guard !PlayerScreen.hasOwnBar, let window = notification.object as? NSWindow,
                       window.className.contains("ToolbarFullScreen"),
                       let root = window.contentView?.superview ?? window.contentView else { return }
                 clear(root)

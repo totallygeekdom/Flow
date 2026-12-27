@@ -110,10 +110,6 @@ struct PlayerOverlay: View {
             showControls()
         }
         .onAppear { showControls() }
-        // The title beside the window buttons comes and goes with the controls.
-        .onChange(of: isVisible, initial: true) { _, shown in
-            if isPlayerScreen { appState.fullScreenControlsShown = shown }
-        }
         // "Zoom to fill screen" starts full screen zoomed; leaving it goes back to fit.
         .onChange(of: fills, initial: true) { resizeMode = fills && zoomToFill ? 2 : 0 }
         .animation(.easeInOut(duration: 0.25), value: isVisible)
