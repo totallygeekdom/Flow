@@ -44,7 +44,16 @@ struct ShortsPlayerView: View {
     @State private var currentID: String?
     @State private var panel: ShortsPanel.Kind?
     /// The whole page's, Shorts and panel together.
-    @State private var pageWidth: CGFloat = 0
+    @State private var pageSize = CGSize.zero
+
+    /// The panel gives up width before the Short does: the Short stays the size its height allows,
+    /// with its buttons beside it (see `ShortPage`). Down to 260, under which comments are a
+    /// narrow strip to read; only then is the Short made smaller.
+    private var panelWidth: CGFloat {
+        let short = (pageSize.height - 32) * 9 / 16
+        // 96 is the buttons' room, and 12 the panel's margin.
+        return min(360, max(260, pageSize.width - short - 96 - 12))
+    }
     @State private var isBoosting = false
     @State private var pageID = UUID()
     /// Keyboard focus, so the keys reach this page without a click first.
@@ -68,13 +77,12 @@ struct ShortsPlayerView: View {
                     ShortsPanel(kind: panel, short: short, info: details[short.id]) { self.panel = nil }
                         .id("\(short.id) \(panel.rawValue)")
                 }
-                // Narrower on a small window, to leave the Short and its buttons their room.
-                .frame(width: min(360, max(280, pageWidth - 348)))
+                .frame(width: panelWidth)
                 .padding([.vertical, .trailing], 12)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
         .animation(.snappy, value: panel)
         // Shades what passes under, so the title reads over any picture. Across the whole page:
         // on the Shorts alone it stopped in a hard edge at an open panel.
