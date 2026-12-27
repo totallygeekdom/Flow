@@ -26,3 +26,18 @@ struct PlayerScreenView: View {
         .environment(\.isPlayerScreen, true)
     }
 }
+
+/// The title and channel beside the window buttons.
+struct PlayerScreenTitle: View {
+    @Environment(AppState.self) private var appState
+    @Environment(PlayerController.self) private var controller
+
+    var body: some View {
+        FullScreenTitle(title: appState.videoTitle, channel: controller.info?.video.channelName ?? "")
+            .foregroundStyle(.white)
+            .padding(.leading, 6)
+            .onHover { appState.pointerOnFullScreenTitle = $0 }
+            .onDisappear { appState.pointerOnFullScreenTitle = false }
+            .environment(\.colorScheme, .dark)
+    }
+}

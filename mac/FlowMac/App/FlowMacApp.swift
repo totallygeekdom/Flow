@@ -58,8 +58,10 @@ struct FlowMacApp: App {
                 .themed()
                 .appLockable())
         }
-        PlayerScreen.names = { tab in
-            (tab.videoTitle, player.info?.video.channelName ?? "")
+        PlayerScreen.title = { tab in
+            AnyView(PlayerScreenTitle()
+                .environment(tab)
+                .environment(player))
         }
         // Set as early as possible, so a link that launched the app isn't lost.
         DispatchQueue.main.async { NSApp.servicesProvider = LinkOpener.shared }

@@ -17,11 +17,10 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// state of the tab whose video it shows.
     static var content: ((AppState) -> AnyView)?
 
-    /// The video's title and channel, for the window's own title.
-    static var names: ((AppState) -> (title: String, channel: String))?
+    /// The title and channel beside the window buttons, likewise.
+    static var title: ((AppState) -> AnyView)?
 
-    /// Up in a Space of its own, where its title bar is macOS's alone.
-    private(set) static var hasOwnBar = false
+    private static let titleItem = NSToolbarItem.Identifier("playerTitle")
 
     /// Set before `open`.
     weak var tab: AppState?
@@ -50,7 +49,6 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
         self.source = source
         self.onClosed = onClosed
         ownSpace = !source.styleMask.contains(.fullScreen)
-        Self.hasOwnBar = ownSpace
         isArriving = true
         isLeaving = false
         closeAsked = false
@@ -80,6 +78,16 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
         window.setFrame(start, display: true)
         screenWindow = window
         self.picture = picture
+        // Before it goes full screen, as the app's own window has its toolbar by then. One put in
+        // afterwards sat off the top of the bar macOS keeps it in, and its title was never seen.
+        if ownSpace {
+            let toolbar = NSToolbar(identifier: "playerScreen")
+            toolbar.delegate = self
+            toolbar.displayMode = .iconOnly
+            toolbar.allowsUserCustomization = false
+            window.toolbarStyle = .unified
+            window.toolbar = toolbar
+        }
 
         // Invisible until it has a frame to show, or it would flash black.
         window.alphaValue = 0
@@ -140,17 +148,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
         host.alphaValue = 0
         content.addSubview(host)
         controls = host
-        // Only now, so no bar rides along on the way in. A real toolbar of AppKit's own: with one,
-        // macOS draws its current window buttons and moves the bar down with the menu bar.
-        if ownSpace {
-            let toolbar = NSToolbar(identifier: "playerScreen")
-            toolbar.delegate = self
-            toolbar.displayMode = .iconOnly
-            toolbar.allowsUserCustomization = false
-            window.toolbarStyle = .unified
-            window.toolbar = toolbar
-            showNames(on: window)
-        }
+        if ownSpace { showTitleWithControls(on: window) }
         Task { @MainActor in
             await Self.wait(seconds: 1) { Self.surface(under: host)?.playerLayer.isReadyForDisplay == true }
             host.alphaValue = 1
@@ -207,22 +205,19 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
         controls = nil
     }
 
-    /// The window's own title, so that macOS draws it and moves it with the window buttons and
-    /// the menu bar. Follows the video as the queue moves on.
-    private func showNames(on window: NSWindow) {
-        guard screenWindow === window, !isLeaving, let tab, let names = Self.names else { return }
-        let shown = withObservationTracking { names(tab) } onChange: { [weak self] in
-            Task { @MainActor [weak self] in self?.showNames(on: window) }
+    /// As it was when the app's own window went full screen: the title is a toolbar item, there
+    /// while the player's controls are. macOS moves it over when the window buttons come in.
+    private func showTitleWithControls(on window: NSWindow) {
+        guard screenWindow === window, !isLeaving, let tab else { return }
+        let shown = withObservationTracking { tab.fullScreenControlsShown } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.showTitleWithControls(on: window) }
         }
-        window.title = shown.title
-        window.subtitle = shown.channel
-        window.titleVisibility = .visible
+        window.toolbar?.items.first { $0.itemIdentifier == Self.titleItem }?.isHidden = !shown
     }
 
     private func finish() {
         guard let window = screenWindow else { return }
         screenWindow = nil
-        Self.hasOwnBar = false
         tab?.videoIsInPlayerScreen = false
         picture?.playerLayer.player = nil
         picture = nil
@@ -263,19 +258,24 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     // MARK: NSToolbarDelegate
 
-    // Nothing in it but space: the title beside it is the window's own.
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.flexibleSpace] }
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.titleItem] }
 
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.flexibleSpace] }
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.titleItem] }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
+                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        guard identifier == Self.titleItem, let tab, let view = Self.title?(tab) else { return nil }
+        let item = NSToolbarItem(itemIdentifier: identifier)
+        item.view = NSHostingView(rootView: view)
+        // Beside the window buttons, and words rather than a button.
+        item.isNavigational = true
+        item.isBordered = false
+        // Until the controls are there.
+        item.isHidden = true
+        return item
+    }
 
     // MARK: NSWindowDelegate
-
-    /// The title bar stays away with the menu bar and comes down with it, as when "Always Show
-    /// Toolbar in Full Screen" is off.
-    func window(_ window: NSWindow, willUseFullScreenPresentationOptions
-                    proposedOptions: NSApplication.PresentationOptions = []) -> NSApplication.PresentationOptions {
-        proposedOptions.union([.fullScreen, .autoHideMenuBar, .autoHideToolbar])
-    }
 
     func customWindowsToEnterFullScreen(for window: NSWindow) -> [NSWindow]? { [window] }
 
