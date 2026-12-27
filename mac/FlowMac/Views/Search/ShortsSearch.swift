@@ -125,10 +125,10 @@ private struct ShortsSuggestions: NSViewRepresentable {
 
         private func watch() {
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
-                MainActor.assumeIsolated {
-                    guard let self else { return event }
-                    return self.handle(event)
-                }
+                // The event can't be handed across actors, so only the answer comes back.
+                nonisolated(unsafe) let seen = event
+                let kept = MainActor.assumeIsolated { self.map { $0.handle(seen) != nil } ?? true }
+                return kept ? event : nil
             }
         }
 
