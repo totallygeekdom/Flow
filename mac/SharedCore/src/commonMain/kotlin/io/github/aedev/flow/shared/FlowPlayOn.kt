@@ -246,7 +246,9 @@ class FlowPlayOn internal constructor(
     }
 
     fun pick(did: String) {
-        val device = model.devices.value.firstOrNull { it.did == did } ?: return
+        val device = model.devices.value.firstOrNull { it.did == did }
+        pressed("device " + if (device == null) "not listed" else if (device.thisDevice) "this Mac" else "other")
+        if (device == null) return
         // Pulling a song here would pause it there and play nothing, until the Mac has music.
         if (device.thisDevice && model.session.value?.now?.music == true) return
         model.playOn(device)
@@ -257,12 +259,20 @@ class FlowPlayOn internal constructor(
         cmd: String,
         volume: Int,
     ) {
-        val session = model.session.value ?: return
+        val session = model.session.value
+        pressed(cmd + if (session == null) ", nothing playing" else if (session.device.thisDevice) " here" else " there")
+        if (session == null) return
         model.control(session, cmd, vol = volume.takeIf { cmd == "volume" })
     }
 
     /** A button of the remote bar. */
-    fun controlElsewhere(cmd: String) = model.controlElsewhere(cmd)
+    fun controlElsewhere(cmd: String) {
+        pressed("$cmd on the bar")
+        model.controlElsewhere(cmd)
+    }
+
+    // A press while an earlier one is unanswered is dropped, as on Android; the log says which it was.
+    private fun pressed(what: String) = platformLog("PlayOn: pressed $what" + if (model.busy.value) " (ignored: still waiting)" else "")
 
     fun driveOffered() {
         model.playingElsewhere.value?.let(model::drive)

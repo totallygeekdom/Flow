@@ -53,8 +53,12 @@ private const val LINK = "default-link"
 
 /** "Play on" between a made-up phone and Mac over the local network, both on Android's handoff logic. */
 class FlowPlayOnTests {
-    private object NoLibrary : LibraryHost {
-        override suspend fun records(): Map<String, List<String>>? = null
+    /** A library that takes [takesMs] to read, as a real one of thousands of records does. */
+    private class NoLibrary(var takesMs: Long = 0) : LibraryHost {
+        override suspend fun records(): Map<String, List<String>>? {
+            delay(takesMs)
+            return null
+        }
 
         override suspend fun apply(merged: Map<String, List<String>>): Map<String, List<String>>? = null
     }
@@ -127,11 +131,12 @@ class FlowPlayOnTests {
         scope: TestScope,
         served: CoroutineScope,
     ) {
+        val library = NoLibrary()
         val keys = newMember()
         val db = scope.emptyDb()
         val local = heldStore(db)
         private val directory = "build/test-libraries/${Random.nextLong()}".also { File(it).mkdirs() }
-        private val run = SharedSyncRun(db, local, keys, SharedLibrarySync(directory), NoLibrary)
+        private val run = SharedSyncRun(db, local, keys, SharedLibrarySync(directory), library)
         val player = Player()
         val screen = Screen()
         private val link =
@@ -259,13 +264,14 @@ class FlowPlayOnTests {
                 try {
                     phone.player.video = "abc"
                     phone.player.playing = true
+                    mac.library.takesMs = 40_000
                     phone.start()
                     mac.start()
                     val phoneService = phone.lan.start()!!
                     val service = mac.lan.start()!!
                     phone.lan.found(service.name, "127.0.0.1", service.port, service.tag)
                     mac.playOn.sheetShown(true)
-                    withTimeout(90_000) {
+                    withTimeout(160_000) {
                         val row = mac.screen.until { state -> state.rows.any { it.name == "Phone" } }.rows.first { it.name == "Phone" }
                         // Longer than a quiet LAN session stays open.
                         delay(5_000)
@@ -282,6 +288,17 @@ class FlowPlayOnTests {
                         delay(5_000)
                         mac.playOn.control("pause", 0)
                         while (phone.player.playing) delay(100)
+                        // Taking it back while the Mac holds the same video, paused: the Mac plays it.
+                        delay(5_000)
+                        mac.player.video = "abc"
+                        mac.player.playing = false
+                        mac.playOn.playerChanged(false)
+                        delay(5_000)
+                        mac.playOn.pick(mac.screen.state.value!!.rows.first { it.name == "This Mac" }.did)
+                        while (!mac.player.playing) delay(100)
+                        mac.screen.until { it.driving == null && !it.isMoving }
+                        mac.playOn.pick(row.did)
+                        mac.screen.until { it.driving?.videoId == "abc" }
                         // The phone goes away, as with Flow closed: the Mac says so.
                         delay(5_000)
                         phone.stop()
