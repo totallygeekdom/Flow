@@ -28,6 +28,10 @@ enum PlayerNudge: Hashable {
 @Observable
 final class PlayerController {
     let player = AVPlayer()
+    /// "Play on": told of every seek, so other devices learn the new position.
+    @ObservationIgnored var onSeek: (() -> Void)?
+    /// "Play on": takes "Play next" (true) or "Add to queue" while another device is driven from here.
+    @ObservationIgnored var playElsewhere: ((Video, Bool) -> Bool)?
 
     private(set) var info: PlayerInfo?
     /// The video last asked for, which `info` only catches up with once its streams have arrived.
@@ -1277,6 +1281,7 @@ final class PlayerController {
         cancelCountdown()
         currentTime = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        onSeek?()
     }
 
     /// Settings > Player & playback > Seek Duration (Android's default: 10).

@@ -48,7 +48,7 @@ class LocalPlayback(
     }
 
     /** Lets go once another device has taken over. */
-    suspend fun release() = player.release()
+    suspend fun release() = player.letGo()
 
     /** Applies [cmd]; returns why it couldn't, or null. */
     suspend fun command(cmd: LiveMessage.Cmd): String? {

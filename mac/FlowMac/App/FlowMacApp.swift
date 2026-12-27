@@ -15,6 +15,7 @@ struct FlowMacApp: App {
     @State private var downloads: DownloadManager
     @State private var notifications: NotificationsModel
     @State private var sync: SyncModel
+    @State private var playOn: PlayOnModel
 
     init() {
         // The player tells the library what you watched, so both share one instance.
@@ -38,6 +39,9 @@ struct FlowMacApp: App {
         _playerController = State(initialValue: player)
         let appState = AppState()
         _appState = State(initialValue: appState)
+        let playOn = PlayOnModel(player: player, appState: appState)
+        _playOn = State(initialValue: playOn)
+        sync.playOn = playOn
         // Listening with the picture off, in its own panel.
         ListeningWindow.shared.content = { inTitlebar in
             let view = ListeningWindowView(inTitlebar: inTitlebar)
@@ -58,6 +62,7 @@ struct FlowMacApp: App {
                 .environment(library)
                 .environment(downloads)
                 .environment(notifications)
+                .environment(playOn)
                 .themed()
                 .appLockable())
         }
@@ -69,6 +74,7 @@ struct FlowMacApp: App {
         WindowGroup {
             ContentView()
                 .environment(appState)
+                .environment(playOn)
                 .environment(playerController)
                 .environment(library)
                 .environment(sync)

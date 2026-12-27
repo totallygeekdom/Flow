@@ -44,3 +44,8 @@ fun deviceKind(context: Context): String =
     }
 =======
 >>>>>>>
+<<<<<<< FIND
+${e.javaClass.simpleName}
+=======
+${e::class.simpleName}
+>>>>>>>

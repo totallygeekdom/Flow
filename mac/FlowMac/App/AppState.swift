@@ -366,8 +366,12 @@ final class AppState {
         searchFocusRequest += 1
     }
 
+    /// "Play on": takes a video you opened while another device is driven from here.
+    @ObservationIgnored var playElsewhere: ((Video) -> Bool)?
+
     /// Opens a video's page.
     func open(_ video: Video) {
+        if playElsewhere?(video) == true { return }
         videoKey += 1
         videoTitle = video.title
         openedVideo = video

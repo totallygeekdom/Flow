@@ -11,6 +11,7 @@ struct LibraryPrompts: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+        .modifier(PlayOnConsent(active: active))
         // The Download button's sheet, for whichever page asked.
         .sheet(item: Binding(
             get: { active ? downloads.sheetVideo.flatMap { $0.id == downloads.panelHost ? nil : $0 } : nil },

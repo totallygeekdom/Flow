@@ -41,6 +41,7 @@ struct PlayerOverlay: View {
     @State private var showsChapters = false
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
+    @Environment(PlayOnModel.self) private var playOn
     @Environment(\.isPlayerScreen) private var isPlayerScreen
     @Environment(\.needsExitButton) private var needsExitButton
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -297,6 +298,7 @@ struct PlayerOverlay: View {
                 .tooltip("Sleep Timer")
                 .popover(isPresented: settingsShown(fromMoon: true)) { settingsPopover }
             }
+            PlayOnButton()
             if airPlayButton {
                 AirPlayButton(player: controller.player, opened: {
                     if controller.player.currentItem?.asset is AVComposition {
@@ -412,6 +414,7 @@ struct PlayerOverlay: View {
                     resizeMode = (resizeMode + 1) % 3
                 }
             }
+            PlayOnButton()
             if airPlayButton {
                 AirPlayButton(player: controller.player, opened: {
                     // Most videos are picture and sound joined here, which AirPlay can't send as picture.
@@ -911,7 +914,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !pointerOnBar, !appState.pointerOnFullScreenTitle, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !menuOpen else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !pointerOnBar, !appState.pointerOnFullScreenTitle, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !menuOpen, !playOn.isPanelShown else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }

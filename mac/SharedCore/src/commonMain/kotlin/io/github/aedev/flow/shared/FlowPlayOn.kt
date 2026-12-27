@@ -103,7 +103,7 @@ interface PlayOnPlayer {
 
     /** Another device took over: closes the video. */
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun release()
+    suspend fun letGo()
 }
 
 /** A row of the sheet's device list. */
@@ -290,13 +290,13 @@ class FlowPlayOn internal constructor(
 
     /** "Play next" when [next], else "Add to queue". */
     fun queueThere(
-        id: String,
+        videoId: String,
         next: Boolean,
     ) {
         val did = link.choice.did.value ?: return
         val now = link.devices.devices.value[did]?.now ?: return
         val queue = now.queue.ifEmpty { listOfNotNull(now.video) }.toMutableList()
-        if (next) queue.add((now.index + 1).coerceIn(0, queue.size), id) else queue.add(id)
+        if (next) queue.add((now.index + 1).coerceIn(0, queue.size), videoId) else queue.add(videoId)
         val index = queue.indexOf(now.video).coerceAtLeast(0)
         val window = queueWindow(queue, index)?.first ?: return
         scope.launch { handoff.control(did, "queue", queue = window) }

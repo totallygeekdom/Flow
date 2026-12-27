@@ -103,7 +103,7 @@ class FlowPlayOnTests {
 
         override suspend fun setVolume(percent: Int) = Unit
 
-        override suspend fun release() {
+        override suspend fun letGo() {
             released = true
             video = null
             playing = false

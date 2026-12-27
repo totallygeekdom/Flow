@@ -90,6 +90,7 @@ struct ContentView: View {
                         .opacity(appState.hidesMiniPlayer ? 0 : 1)
                         .allowsHitTesting(!appState.hidesMiniPlayer)
                 }
+                .overlay { PlayOnBar() }
                 .overlay { PlayerNoticeBanner() }
         }
         .onChange(of: appState.searchFocusRequest) { sidebarVisibility = .all }
