@@ -5,7 +5,9 @@ import FlowCore
 struct LiveChatPanel: View {
     let chat: LiveChatModel
     let isReplay: Bool
-    var onClose: () -> Void
+    /// Both nil in the chat's own window, which has a title bar in place of the panel's header.
+    var onClose: (() -> Void)?
+    var onPopOut: (() -> Void)?
 
     @State private var following = true
     @State private var isHovering = false
@@ -23,8 +25,11 @@ struct LiveChatPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: isReplay ? "Chat replay" : "Live chat", onClose: onClose)
-            Divider()
+            if let onClose {
+                PanelHeader(title: isReplay ? "Chat replay" : "Live chat", accessory: popOutButton,
+                            onClose: onClose)
+                Divider()
+            }
             content
         }
         .onAppear {
@@ -37,6 +42,13 @@ struct LiveChatPanel: View {
         .onDisappear {
             if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
             scrollMonitor = nil
+        }
+    }
+
+    private var popOutButton: AnyView? {
+        onPopOut.map { action in
+            AnyView(IconButton("Pop out chat", systemImage: "macwindow.on.rectangle", action: action)
+                .buttonStyle(.borderless))
         }
     }
 

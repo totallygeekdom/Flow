@@ -56,6 +56,11 @@ final class LiveChatModel {
         self.chat = chat
     }
 
+    /// Whether this is already that video's chat, messages and all.
+    func holds(videoId: String, token: String) -> Bool {
+        chat != nil && videoId == self.videoId && token == self.token
+    }
+
     func setVisible(_ visible: Bool) {
         chat?.setPanelVisible(visible: visible)
     }

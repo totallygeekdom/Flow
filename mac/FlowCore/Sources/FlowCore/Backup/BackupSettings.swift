@@ -106,6 +106,7 @@ public enum BackupSettings {
         "lastDownloadHeight",            // device-only on Android, never in its backups
         "lastDownloadCodec",             // device-only on Android, never in its backups
         "lastDownloadAudioLabel",        // device-only on Android, never in its backups
+        "chatWindowOnTop",   // the popped-out chat window's pin; Android has no such window
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
         "listeningWindowOnTop", "listeningWindowShowsQueue", // the Mac's own floating listening window
