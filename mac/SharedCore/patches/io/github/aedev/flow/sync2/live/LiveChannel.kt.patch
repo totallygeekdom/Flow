@@ -1,0 +1,51 @@
+The Mac has no Context: it hands in the keys, and is always a "desktop" (deviceKind in the twins).
+<<<<<<< FIND
+import io.github.aedev.flow.platform.DeviceFormFactor
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.platform.DeviceFormFactorDetector
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync2.device.DeviceKeys
+=======
+import io.github.aedev.flow.sync2.crypto.MemberSecrets
+>>>>>>>
+<<<<<<< FIND
+        @ApplicationContext private val context: Context,
+
+=======
+>>>>>>>
+<<<<<<< FIND
+private val keys: DeviceKeys,
+=======
+private val keys: suspend () -> MemberSecrets,
+>>>>>>>
+<<<<<<< FIND
+keys.load()
+=======
+keys()
+>>>>>>>
+<<<<<<< FIND
+deviceKind(context)
+=======
+deviceKind()
+>>>>>>>
+<<<<<<< FIND
+/** The icon other devices show for this one: `tv`, `tablet` or `phone`. */
+fun deviceKind(context: Context): String =
+    when {
+        DeviceFormFactorDetector.detect(context) == DeviceFormFactor.TV -> "tv"
+        context.resources.configuration.smallestScreenWidthDp >= 600 -> "tablet"
+        else -> "phone"
+    }
+=======
+>>>>>>>
+<<<<<<< FIND
+${e.javaClass.simpleName}
+=======
+${e::class.simpleName}
+>>>>>>>

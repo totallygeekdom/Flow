@@ -127,6 +127,18 @@ val syncFiles = listOf(
     "io/github/aedev/flow/sync2/store/ReadBudget.kt",
     "io/github/aedev/flow/sync2/store/Store.kt",
     "io/github/aedev/flow/sync2/store/StorePaths.kt",
+    // "Play on": Android's live messages, handoff and sheet logic. Its players are twins (sync2/live).
+    "io/github/aedev/flow/sync2/live/LiveMessage.kt",
+    "io/github/aedev/flow/sync2/live/LiveEnvelopes.kt",
+    "io/github/aedev/flow/sync2/live/LiveDelivery.kt",
+    "io/github/aedev/flow/sync2/live/LiveDevices.kt",
+    "io/github/aedev/flow/sync2/live/LiveChannel.kt",
+    "io/github/aedev/flow/sync2/live/LiveConsent.kt",
+    "io/github/aedev/flow/sync2/live/RemoteChoice.kt",
+    "io/github/aedev/flow/sync2/live/Handoff.kt",
+    "io/github/aedev/flow/ui/screens/playon/PlayOnViewModel.kt",
+    "io/github/aedev/flow/ui/screens/playon/PlayOnRows.kt",
+    "io/github/aedev/flow/ui/screens/playon/PlayingElsewhere.kt",
 )
 
 /**
@@ -628,6 +640,8 @@ val portableAndroidSources by tasks.registering {
     val skip = (notYetPortable + twinned).toSet()
     val imports = compatImports
     val implicit = implicitImports
+    val macStringUsers = listOf(projectDir.resolve("src/commonMain/kotlin/io/github/aedev/flow/shared/FlowPlayOn.kt"))
+    inputs.files(macStringUsers)
     inputs.dir(sourceRoot)
     inputs.dir(patchRoot)
     inputs.file(rootDir.resolve("../../app/src/main/res/values/strings.xml"))
@@ -672,6 +686,8 @@ val portableAndroidSources by tasks.registering {
             out.resolve(path).apply { parentFile.mkdirs() }.writeText(text)
             usedStrings += Regex("""\bR\.string\.(\w+)""").findAll(text).map { it.groupValues[1] }
         }
+        // Mac files that word themselves with Android's strings.
+        macStringUsers.forEach { file -> usedStrings += Regex("""\bR\.string\.(\w+)""").findAll(file.readText()).map { it.groupValues[1] } }
         writeStringResources(out, usedStrings.sorted())
     }
 }

@@ -1,0 +1,81 @@
+Android's "Play on" logic as it is. Left out: album art (music mode) and Android's volume observer, which the Mac's player reports itself.
+<<<<<<< FIND
+import android.content.Context
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import android.database.ContentObserver
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import android.os.Handler
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import android.os.Looper
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import android.provider.Settings
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import dagger.hilt.android.qualifiers.ApplicationContext
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync2.live.TrackDetails
+
+=======
+>>>>>>>
+<<<<<<< FIND
+        @ApplicationContext private val context: Context,
+
+=======
+>>>>>>>
+<<<<<<< FIND
+        private val details: TrackDetails,
+
+=======
+>>>>>>>
+<<<<<<< FIND
+        /** A song's album art from the music service. */
+        suspend fun musicArt(video: String): String? = details.songs(listOf(video))[video]?.highResThumbnailUrl
+
+        /** A song's album art when the music service already told it. */
+        fun knownMusicArt(video: String): String? = details.knownSong(video)?.highResThumbnailUrl
+
+
+=======
+>>>>>>>
+<<<<<<< FIND
+deviceKind(context)
+=======
+deviceKind()
+>>>>>>>
+<<<<<<< FIND
+merge(nowPlaying.changes, volumeChanges(context))
+=======
+nowPlaying.changes
+>>>>>>>
+<<<<<<< FIND
+/** Each change of the media volume, which the platform saves to system settings as it moves. */
+private fun volumeChanges(context: Context): Flow<Unit> =
+    callbackFlow {
+        val observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    trySend(Unit)
+                }
+            }
+        context.contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, observer)
+        awaitClose { context.contentResolver.unregisterContentObserver(observer) }
+    }
+=======
+>>>>>>>

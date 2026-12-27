@@ -45,6 +45,7 @@ struct LibraryPrompts: ViewModifier {
 
     private func sheets(_ content: Content) -> some View {
         content
+            .modifier(PlayOnConsent(active: isFront))
             .sheet(item: downloadSheet) { video in
                 DownloadSheet(video: video)
             }

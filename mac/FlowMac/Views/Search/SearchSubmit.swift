@@ -1,5 +1,6 @@
 import Foundation
 import FlowCore
+import Foundation
 
 extension AppState {
     /// The search button on Shorts. Android opens search there on an empty query, for Shorts only.
