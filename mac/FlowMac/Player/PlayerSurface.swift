@@ -111,7 +111,14 @@ final class AirPlayOpener {
     weak var picker: AVRoutePickerView?
 
     @MainActor func open() {
-        picker?.subviews.lazy.compactMap { $0 as? NSButton }.first?.performClick(nil)
+        picker.flatMap(Self.button)?.performClick(nil)
+    }
+
+    @MainActor private static func button(in view: NSView) -> NSButton? {
+        for child in view.subviews {
+            if let found = child as? NSButton ?? button(in: child) { return found }
+        }
+        return nil
     }
 }
 
