@@ -43,10 +43,12 @@ struct ShortPage: View {
     var body: some View {
         let height = size.height - 32
         let width = height * 9 / 16
-        // The room on each side of the video, and the column of text that goes in the left one.
+        // The room on each side of the centred video, and the column of text that goes in the left
+        // one. Short of room there, the video moves right, as far as the buttons on that side allow.
         let side = (size.width - width) / 2
-        let beside = side >= 200
-        let column = min(side - 32, 360)
+        let shift = min(max(272 - side, 0), max(side - 80, 0))
+        let beside = side + shift >= 200
+        let column = min(side + shift - 32, 360)
         // A narrow column has no room for Subscribe beside the channel's name.
         let stacked = beside && column < 280
         ZStack(alignment: .bottomLeading) {
@@ -73,6 +75,8 @@ struct ShortPage: View {
         .animation(.easeOut(duration: 0.2), value: controller.hasShownFrames)
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 16))
+        // Padding on one side moves a centred view by half of it.
+        .padding(.leading, beside ? shift * 2 : 0)
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .bottomLeading) {
             if beside {
@@ -83,7 +87,7 @@ struct ShortPage: View {
                     // The page behind is dark in either theme.
                     .environment(\.colorScheme, .dark)
                     // 16 from the video, level with its bottom edge.
-                    .padding(.leading, side - column - 16)
+                    .padding(.leading, side + shift - column - 16)
                     .padding(.bottom, 16)
                     .transition(.opacity)
             }
