@@ -76,6 +76,18 @@ struct ShortsPlayerView: View {
             }
         }
         .animation(.snappy, value: panel)
+        // Shades what passes under, so the title reads over any picture. Across the whole page:
+        // on the Shorts alone it stopped in a hard edge at an open panel.
+        .overlay {
+            GeometryReader { space in
+                // Gone by where a panel starts.
+                LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: space.safeAreaInsets.top + 12)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .ignoresSafeArea(.container, edges: .top)
+            }
+            .allowsHitTesting(false)
+        }
         // One glow for the whole page, not one for each Short: up behind the title bar, and
         // behind the side panel so it shows around it.
         .background {
@@ -172,12 +184,6 @@ struct ShortsPlayerView: View {
             // comments opening), it counted a safe area twice and stopped that much low.
             let titleBar = outer.safeAreaInsets.top
             pages(titleBar: titleBar)
-                // Shades what passes under, so the title reads over any picture.
-                .overlay(alignment: .top) {
-                    LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: titleBar + 20)
-                        .allowsHitTesting(false)
-                }
                 .ignoresSafeArea(.container, edges: .top)
                 .overlay { playHereButton }
         }
