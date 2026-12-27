@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import FlowCore
 
@@ -26,21 +27,9 @@ struct SubscribeButton: View {
                 }
                 .hoverHelp(belled ? "Turn off notifications for \(channel.name)" : "Turn on notifications for \(channel.name)")
                 Divider().frame(height: 16)
-                Menu {
-                    ChannelAlertItems(channelId: channel.id)
-                    Divider()
-                    // Android's note and group entries, on every subscribe button.
-                    if personalNotes && channelNotes {
-                        Button(library.data.channelNotes[channel.id] == nil ? "Add Note" : "Edit Note") { editingNote = true }
-                    }
-                    ChannelGroupMenu(channelId: channel.id) { groupChannelId = channel.id }
-                    Divider()
-                    Button("Unsubscribe", role: .destructive) { library.toggleSubscription(channel) }
-                } label: {
+                Button(action: showMenu) {
                     Image(systemName: "chevron.down").pillLabel()
                 }
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
                 .hoverHelp("Notifications and more for \(channel.name)")
                 .accessibilityLabel("Notifications and more for \(channel.name)")
             }
@@ -62,6 +51,47 @@ struct SubscribeButton: View {
             .clickable()
             .hoverHelp("Subscribe to \(channel.name)")
         }
+    }
+
+    /// The bell, Android's note and group entries, and Unsubscribe. An AppKit menu made once, as
+    /// it's opened: a SwiftUI `Menu` is rebuilt whenever its page redraws, which drops the pointer's
+    /// highlight and the submenu being opened (Shorts redraw while they play).
+    private func showMenu() {
+        let menu = NSMenu()
+        let id = channel.id
+        let belled = notifications.belled.contains(id)
+        menu.addItem(ActionItem("Notifications", on: belled) { notifications.setBell(id, !belled) })
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "channelAutoDownloadEnabled") {
+            var channels = Set(defaults.stringArray(forKey: "autoDownloadChannels") ?? [])
+            let on = channels.contains(id)
+            menu.addItem(ActionItem("Download new uploads", on: on) {
+                if on { channels.remove(id) } else { channels.insert(id) }
+                defaults.set(channels.sorted(), forKey: "autoDownloadChannels")
+            })
+        }
+        menu.addItem(.separator())
+        if personalNotes && channelNotes {
+            menu.addItem(ActionItem(library.data.channelNotes[id] == nil ? "Add Note" : "Edit Note") { editingNote = true })
+        }
+        let groups = NSMenu()
+        for group in library.subscriptions.state.groups where !group.isUngrouped {
+            let member = group.channelIds.contains(id)
+            groups.addItem(ActionItem(group.name, on: member) {
+                let others = group.channelIds.filter { $0 != id }
+                library.subscriptions.updateGroup(group.name, name: group.name,
+                                                  channelIds: member ? others : others + [id],
+                                                  inAll: group.isInAll)
+            })
+        }
+        groups.addItem(.separator())
+        groups.addItem(ActionItem("New Group…") { groupChannelId = id })
+        let addToGroup = NSMenuItem(title: "Add to group", action: nil, keyEquivalent: "")
+        addToGroup.submenu = groups
+        menu.addItem(addToGroup)
+        menu.addItem(.separator())
+        menu.addItem(ActionItem("Unsubscribe") { library.toggleSubscription(channel) })
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 }
 
@@ -88,4 +118,20 @@ struct ChannelAlertItems: View {
             ))
         }
     }
+}
+
+/// A menu row that runs a closure.
+private final class ActionItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(_ title: String, on: Bool = false, run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+        state = on ? .on : .off
+    }
+
+    required init(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func fire() { run() }
 }
