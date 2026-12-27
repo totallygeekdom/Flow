@@ -147,6 +147,11 @@ struct ShortsPlayerView: View {
         }
         .task { readOnThroughSubscriptions() }
         .onAppear { if appState.openedVideo == nil, !isAway { takeOver() } }
+        // Back from the search field: the keys are the Short's again.
+        .onChange(of: appState.shortsKeysRequest) {
+            isFocused = false
+            Task { isFocused = true }
+        }
         // Another tab took the player: stop counting as on screen until asked back.
         .onChange(of: isAway) { _, away in
             if away {
@@ -498,9 +503,7 @@ struct ShortsFeedView: View {
         // Android pauses the video the moment you're in Shorts, while the feed is still coming.
         .onAppear { if appState.openedVideo == nil { controller.pause() } }
         .task { if first == nil { await load() } }
-        .pageToolbar {
-            ShortsSearchButton()
-        }
+        .modifier(ShortsSearch())
     }
 
     private func load() async {
