@@ -216,19 +216,55 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
         title.appearance = NSAppearance(named: .darkAqua)
         titleView = title
         Task { @MainActor in
-            // The buttons change windows after arriving, and AppKit can rebuild their bar.
+            var leading: NSLayoutConstraint?
+            // The buttons change windows after arriving, AppKit can rebuild their bar, and they
+            // come and go with the menu bar with nothing to say when.
             while self.screenWindow === window, self.titleView === title {
-                if let button = window.standardWindowButton(.zoomButton), let bar = button.superview,
-                   title.superview !== bar {
-                    title.removeFromSuperview()
-                    bar.addSubview(title)
-                    NSLayoutConstraint.activate([
-                        title.leadingAnchor.constraint(equalTo: button.trailingAnchor, constant: 18),
-                        title.centerYAnchor.constraint(equalTo: button.centerYAnchor),
-                    ])
-                    Self.log.notice("title put in \(bar.window?.className ?? "no window", privacy: .public)")
+                if let button = window.standardWindowButton(.zoomButton), let bar = button.superview {
+                    // Where the title stands: past the buttons while they show, at the edge without.
+                    let place = Self.isShowing(button) ? button.frame.maxX + 18 : 20
+                    if title.superview !== bar {
+                        title.removeFromSuperview()
+                        bar.addSubview(title)
+                        let edge = title.leadingAnchor.constraint(equalTo: bar.leadingAnchor, constant: place)
+                        NSLayoutConstraint.activate([
+                            edge, title.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+                        ])
+                        leading = edge
+                        Self.log.notice("title put in \(bar.window?.className ?? "no window", privacy: .public)")
+                    } else if let leading, leading.constant != place {
+                        NSAnimationContext.runAnimationGroup { context in
+                            context.duration = Self.motion == 0 ? 0 : 0.25
+                            leading.animator().constant = place
+                        }
+                    }
+                    if let around = bar.window, around !== window { Self.clear(around) }
                 }
-                try? await Task.sleep(for: .milliseconds(500))
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+
+    private static func isShowing(_ view: NSView) -> Bool {
+        sequence(first: view, next: \.superview).allSatisfy { !$0.isHidden && $0.alphaValue > 0.05 }
+    }
+
+    /// The window holding the buttons paints a solid strip across the video. Its own views for that
+    /// are hidden by `FullScreenTitleBar`; this takes away the window's paint and the scroll edge
+    /// shade. Neither holds the buttons or the title.
+    private static func clear(_ bar: NSWindow) {
+        if bar.isOpaque || bar.backgroundColor != .clear {
+            log.notice("title bar window was opaque \(bar.isOpaque), colour \(bar.backgroundColor.description, privacy: .public)")
+            bar.isOpaque = false
+            bar.backgroundColor = .clear
+        }
+        bar.titlebarAppearsTransparent = true
+        var views = [bar.contentView?.superview ?? bar.contentView].compactMap { $0 }
+        while let view = views.popLast() {
+            if view.className == "NSScrollPocket" {
+                view.isHidden = true
+            } else {
+                views.append(contentsOf: view.subviews)
             }
         }
     }
