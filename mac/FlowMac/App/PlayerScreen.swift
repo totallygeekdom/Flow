@@ -233,10 +233,10 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
                         leading = edge
                         Self.log.notice("title put in \(bar.window?.className ?? "no window", privacy: .public)")
                     } else if let leading, leading.constant != place {
-                        NSAnimationContext.runAnimationGroup { context in
+                        NSAnimationContext.runAnimationGroup({ context in
                             context.duration = Self.motion == 0 ? 0 : 0.25
                             leading.animator().constant = place
-                        }
+                        }, completionHandler: nil)
                     }
                     if let around = bar.window, around !== window { Self.clear(around) }
                 }
