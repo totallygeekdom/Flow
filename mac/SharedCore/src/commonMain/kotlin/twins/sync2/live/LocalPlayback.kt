@@ -42,7 +42,8 @@ class LocalPlayback(
         // The sender's queue goes around the video already playing, which goes on where it is.
         if (play.queue.size > 1) player.setQueue(play.queue.map { videoOf(it, about) }, play.index, startPlayback = false)
         player.seek(play.pos)
-        if (play.state != LiveMessage.PLAYING) player.pause()
+        // Android's player starts a video by opening it; one the Mac already holds paused has to be told.
+        if (play.state == LiveMessage.PLAYING) player.play() else player.pause()
         nameUpcoming()
         return null
     }

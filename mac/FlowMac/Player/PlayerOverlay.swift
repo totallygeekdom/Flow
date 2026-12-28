@@ -300,7 +300,7 @@ struct PlayerOverlay: View {
                 .tooltip("Sleep Timer")
                 .popover(isPresented: settingsShown(fromMoon: true)) { settingsPopover }
             }
-            PlayOnButton()
+            PlayOnButton(popup: popup)
             if castButton || airPlayButton { castToTVButton }
             IconButton("Player Settings", systemImage: "gearshape") { openSettings(.main) }
                 .popover(isPresented: settingsShown(fromMoon: false)) { settingsPopover }
@@ -408,7 +408,7 @@ struct PlayerOverlay: View {
                     resizeMode = (resizeMode + 1) % 3
                 }
             }
-            PlayOnButton()
+            PlayOnButton(popup: popup)
             if castButton || airPlayButton { castToTVButton }
             IconButton(appState.isTheaterMode ? "Exit Theater Mode" : "Theater Mode",
                        systemImage: appState.isTheaterMode ? "rectangle.inset.filled.and.person.filled" : "rectangle.inset.filled") {
@@ -975,7 +975,7 @@ extension View {
 
 /// What pops up from the player's controls: in the app's own theme, though the controls are
 /// always dark, and dark in full screen like the menus beside it.
-private struct PlayerPopup: ViewModifier {
+struct PlayerPopup: ViewModifier {
     let fullScreen: Bool
     let theme: ColorScheme
 

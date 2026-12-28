@@ -129,7 +129,7 @@ final class PlayOnModel {
     }
 
     private static func video(_ video: PlayOnVideo) -> FlowCore.Video {
-        Video(id: video.id, title: video.title, channelName: video.channel,
+        FlowCore.Video(id: video.id, title: video.title, channelName: video.channel,
               thumbnailURL: URL(string: "https://i.ytimg.com/vi/\(video.id)/hqdefault.jpg"))
     }
 

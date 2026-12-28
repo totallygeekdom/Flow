@@ -174,7 +174,7 @@ class SharedLanSync(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            println("LAN farewell failed: $e")
+                            platformLog("LAN farewell failed: $e")
                         } finally {
                             connection.close()
                         }
@@ -202,29 +202,38 @@ class SharedLanSync(
         envelope: ByteArray? = null,
     ) {
         val address = "$host:$peerPort"
-        if (!guard.withLock { open.add(address) }) return
         var link: LanLink? = null
+        var claimed = false
         try {
+            // What changed here is written first, so this meeting carries it. A live message doesn't wait
+            // for that: a real library takes long enough to merge that the message would arrive too late.
+            if (envelope == null) mergeHere()
+            claimed = guard.withLock { open.add(address) }
+            if (!claimed) return
             guard.withLock { dialed[address] = System.currentTimeMillis() }
-            mergeHere()
             val session = session() ?: return
             link = dialLink(session, port) { connect(address) }
             if (link == null) {
                 val gone = db.lan().at(host, peerPort).toSet()
                 live?.devices?.lanPeers { it - gone }
+                platformLog("LAN dial failed")
                 return
             }
+            platformLog("LAN session dialed" + if (envelope != null) " with a live message" else "")
             converse(link, session, envelope = envelope)
             db.lan().save(LanAddressRow(link.peer, host, peerPort))
             met(link.peer)
+            // Free again before the merge: a message that comes meanwhile needs its own session.
+            guard.withLock { open.remove(address) }
+            claimed = false
             afterMeeting()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            println("LAN session failed: $e")
+            platformLog("LAN session failed: $e")
         } finally {
             link?.close()
-            guard.withLock { open.remove(address) }
+            if (claimed) guard.withLock { open.remove(address) }
         }
     }
 
@@ -238,9 +247,10 @@ class SharedLanSync(
         greeter: LanGreeter,
     ) {
         try {
-            // What changed here is written first, so this meeting carries it.
-            mergeHere()
+            // Nothing is merged first: the other device gives up on a greeting that waits for it.
+            // What changed here follows from afterMeeting, as on Android.
             val (link, session) = greeter.greet(connection) ?: return
+            platformLog("LAN session accepted")
             converse(link, session)
             // A device this one removed only takes the roster that says so.
             if (link.peerRemoved) return
@@ -252,7 +262,7 @@ class SharedLanSync(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            println("LAN session failed: $e")
+            platformLog("LAN session failed: $e")
         } finally {
             connection.close()
         }
