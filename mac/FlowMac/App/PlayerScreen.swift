@@ -172,6 +172,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
                 """)
         }
         let bars = NSApp.windows.filter { $0.isVisible && $0.className.contains("ToolbarFullScreen") }
+        reportStrip(window, bars: bars)
         for shown in [window] + bars {
             guard let root = shown.contentView?.superview ?? shown.contentView else { continue }
             report(root, of: shown.className, depth: 0)
@@ -188,6 +189,54 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
         // The SwiftUI page's own insides are not the question.
         guard depth < 6, view !== controls else { return }
         for child in view.subviews { report(child, of: window, depth: depth + 1) }
+    }
+
+    /// The solid strip behind the title is drawn by nothing the views' own fills show. So: what the
+    /// window server has across the top of the screen (ours or not), how the bar's window is set,
+    /// and every wide, shallow layer up there in either window.
+    private func reportStrip(_ window: NSWindow, bars: [NSWindow]) {
+        for bar in bars {
+            Self.log.notice("""
+                strip bar \(bar.className, privacy: .public) number \(bar.windowNumber) opaque \(bar.isOpaque) \
+                colour \(bar.backgroundColor.description, privacy: .public) alpha \(bar.alphaValue) level \(bar.level.rawValue)
+                """)
+        }
+        let onScreen = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        // Front to back, stopping below our own player.
+        for info in onScreen {
+            let owner = info[kCGWindowOwnerName as String] as? String ?? "?"
+            let number = info[kCGWindowNumber as String] as? Int ?? 0
+            let level = info[kCGWindowLayer as String] as? Int ?? 0
+            let alpha = info[kCGWindowAlpha as String] as? Double ?? 0
+            let bounds = (info[kCGWindowBounds as String] as? NSDictionary)
+                .flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) } ?? .zero
+            Self.log.notice("""
+                strip on screen \(owner, privacy: .public) number \(number) level \(level) alpha \(alpha) \
+                \(NSStringFromRect(bounds), privacy: .public)
+                """)
+            if number == window.windowNumber { break }
+        }
+        for shown in [window] + bars {
+            guard let root = (shown.contentView?.superview ?? shown.contentView)?.layer else { continue }
+            report(root, in: root, top: shown === window ? root.bounds.height : nil, of: shown.className, depth: 0)
+        }
+    }
+
+    /// `top` is the player window's height, to keep to its upper edge; nil takes the whole bar.
+    private func report(_ layer: CALayer, in root: CALayer, top: CGFloat?, of window: String, depth: Int) {
+        let frame = layer.convert(layer.bounds, to: root)
+        let atTop = top.map { root.contentsAreFlipped() ? frame.minY < 56 : frame.maxY > $0 - 56 } ?? true
+        if !layer.isHidden, atTop, frame.width > 800, frame.height > 8, frame.height < 90 {
+            let owner = (layer.delegate as? NSView)?.className ?? "-"
+            Self.log.notice("""
+                strip layer \(window, privacy: .public) \(depth) \(String(describing: type(of: layer)), privacy: .public) \
+                of \(owner, privacy: .public) \(NSStringFromRect(frame), privacy: .public) opacity \(layer.opacity) \
+                fill \(layer.backgroundColor?.alpha ?? 0) contents \(layer.contents != nil) \
+                filters \(layer.filters?.count ?? 0) name \(layer.name ?? "-", privacy: .public)
+                """)
+        }
+        guard depth < 30, !layer.isHidden else { return }
+        for child in layer.sublayers ?? [] { report(child, in: root, top: top, of: window, depth: depth + 1) }
     }
 
     /// Down to the bare picture again.
