@@ -52,6 +52,13 @@ struct FlowMacApp: App {
             // The lock covers the panel; the title bar controls are only switched off.
             return inTitlebar ? AnyView(view) : AnyView(view.appLockable())
         }
+        // The chat popped out of the video page.
+        ChatWindow.shared.content = {
+            AnyView(ChatWindowView()
+                .environment(player)
+                .themed()
+                .appLockable())
+        }
         // The video's full screen window.
         PlayerScreen.content = { tab in
             AnyView(PlayerScreenView()
