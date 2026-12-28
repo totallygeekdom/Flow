@@ -209,7 +209,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
             let level = info[kCGWindowLayer as String] as? Int ?? 0
             let alpha = info[kCGWindowAlpha as String] as? Double ?? 0
             let bounds = (info[kCGWindowBounds as String] as? NSDictionary)
-                .flatMap { CGRect(dictionaryRepresentation: $0) } ?? .zero
+                .flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) } ?? .zero
             Self.log.notice("""
                 strip on screen \(owner, privacy: .public) number \(number) level \(level) alpha \(alpha) \
                 \(NSStringFromRect(bounds), privacy: .public)
