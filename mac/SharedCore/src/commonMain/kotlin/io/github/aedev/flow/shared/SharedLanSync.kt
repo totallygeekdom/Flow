@@ -155,7 +155,10 @@ class SharedLanSync(
     suspend fun syncHere(): SyncRunResult? =
         syncing.withLock {
             try {
-                sync.run().also { failure = null }
+                sync.run().also {
+                    failure = null
+                    if (it?.folder == true) lastMetMs = System.currentTimeMillis()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -2,9 +2,13 @@ import FlowCore
 import FlowShared
 import Foundation
 
-/// Kotlin's view of the keys, which FlowCore keeps in the Keychain.
+/// Kotlin's view of the keys and the WebDAV login, which FlowCore keeps in the Keychain.
 final class SyncKeychain: NSObject, SecretSlot {
-    private let store = SyncKeyStore()
+    private let store: SyncKeyStore
+
+    init(_ store: SyncKeyStore = SyncKeyStore()) {
+        self.store = store
+    }
 
     func read() async throws -> String? { try store.read() }
 

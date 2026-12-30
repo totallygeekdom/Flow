@@ -21,3 +21,17 @@ private object DarwinWithoutCookies : HttpClientEngineFactory<HttpClientEngineCo
             }
         }
 }
+
+internal actual fun folderHttpEngine(direct: Boolean): HttpClientEngineFactory<HttpClientEngineConfig> =
+    object : HttpClientEngineFactory<HttpClientEngineConfig> {
+        override fun create(block: HttpClientEngineConfig.() -> Unit): HttpClientEngine =
+            Darwin.create {
+                block()
+                configureSession {
+                    setHTTPCookieStorage(null)
+                    setHTTPShouldSetCookies(false)
+                    setURLCache(null)
+                    if (direct) setConnectionProxyDictionary(emptyMap<Any?, Any>())
+                }
+            }
+    }

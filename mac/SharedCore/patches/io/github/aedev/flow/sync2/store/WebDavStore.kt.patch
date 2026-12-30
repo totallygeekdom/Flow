@@ -1,0 +1,205 @@
+The Mac sends with ktor where Android uses OkHttp (shared/DavTransport.kt), and doesn't ask when devices were last seen.
+<<<<<<< FIND
+import android.util.Xml
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.Credentials
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.HttpUrl
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.MediaType.Companion.toMediaType
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.OkHttpClient
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.Request
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.RequestBody
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.RequestBody.Companion.toRequestBody
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import org.xmlpull.v1.XmlPullParser
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import java.io.IOException
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync.crypto.SyncCrypto
+=======
+import io.github.aedev.flow.sync.crypto.SyncCrypto
+import io.github.aedev.flow.shared.compat.StringReader
+import io.github.aedev.flow.shared.compat.XmlPullParser
+import io.github.aedev.flow.shared.compat.XmlPullParserFactory
+import io.github.aedev.flow.shared.Credentials
+import io.github.aedev.flow.shared.DavBody
+import io.github.aedev.flow.shared.DavUrl
+import io.github.aedev.flow.shared.davClient
+import io.github.aedev.flow.shared.davSend
+import io.github.aedev.flow.shared.MAX_RESPONSE
+import io.github.aedev.flow.shared.toDavUrlOrNull
+import io.github.aedev.flow.shared.toRequestBody
+import io.ktor.client.HttpClient
+>>>>>>>
+<<<<<<< FIND
+private val OCTETS = "application/octet-stream".toMediaType()
+private val XML = "application/xml; charset=utf-8".toMediaType()
+=======
+private const val OCTETS = "application/octet-stream"
+private const val XML = "application/xml; charset=utf-8"
+/** Nextcloud and ownCloud, whose folder ETags change with anything inside (WebDavTimes.kt). */
+private val PROPAGATING = setOf("http://nextcloud.org/ns", "http://owncloud.org/ns")
+>>>>>>>
+<<<<<<< FIND
+    private val base: HttpUrl,
+    private val client: OkHttpClient,
+=======
+    private val base: DavUrl,
+    private val client: HttpClient,
+>>>>>>>
+<<<<<<< FIND
+val base = url.trimEnd('/').plus('/').toHttpUrlOrNull() ?: throw StoreException.Insecure()
+=======
+val base = url.trimEnd('/').plus('/').toDavUrlOrNull() ?: throw StoreException.Insecure()
+>>>>>>>
+<<<<<<< FIND
+return WebDavStore(base, storeClient(base), Credentials.basic(user, password), conditional)
+=======
+return WebDavStore(base, davClient(base), Credentials.basic(user, password), conditional)
+>>>>>>>
+<<<<<<< FIND
+private fun url(path: String): HttpUrl =
+=======
+private fun url(path: String): DavUrl =
+>>>>>>>
+<<<<<<< FIND
+        val request =
+            Request
+                .Builder()
+                .url(url(path))
+                .method(method, body)
+                .header("Authorization", authorization)
+                .apply { headers.forEach { (name, value) -> header(name, value) } }
+                .build()
+        val (code, bytes) =
+            withContext(Dispatchers.IO) {
+                try {
+                    client.newCall(request).execute().use { it.code to it.body.bytesUpTo(limit) }
+                } catch (e: IOException) {
+                    Log.w(TAG, "$method /$path failed: ${e.javaClass.simpleName}: ${e.message}")
+                    throw StoreException.Network(e)
+                }
+            }
+=======
+        val (code, bytes) =
+            davSend(client, method, url(path), body, headers + ("Authorization" to authorization), limit) { reason ->
+                Log.w(TAG, "$method /$path failed: $reason")
+            }
+>>>>>>>
+<<<<<<< FIND
+    /** When each device last wrote here, from one `PROPFIND` of `dev/` ([deviceTimes]). */
+    suspend fun seen(): Map<String, Long> {
+        val (code, bytes) = send("PROPFIND", "dev/", propfind("getlastmodified").toRequestBody(XML), mapOf("Depth" to "1"))
+        if (code == 404) return emptyMap()
+        if (code != 207) refusal(code)
+        val times =
+            try {
+                readDavTimes(parser(bytes))
+            } catch (_: Exception) {
+                throw StoreException.Malformed()
+            }
+        return deviceTimes(times)
+    }
+
+
+=======
+>>>>>>>
+<<<<<<< FIND
+    private fun parser(bytes: ByteArray): XmlPullParser =
+        Xml.newPullParser().apply {
+            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+            setInput(bytes.inputStream(), null)
+        }
+
+    private fun multistatus(bytes: ByteArray): Multistatus {
+        val hrefs = ArrayList<String>()
+        val etags = ArrayList<String>()
+        var propagates = false
+        try {
+            val parser = parser(bytes)
+            while (parser.next() != XmlPullParser.END_DOCUMENT) {
+                if (parser.eventType != XmlPullParser.START_TAG) continue
+                for (i in parser.getNamespaceCount(parser.depth - 1) until parser.getNamespaceCount(parser.depth)) {
+                    if (parser.getNamespaceUri(i) in PROPAGATING) propagates = true
+                }
+                if (parser.namespace != "DAV:") continue
+                when (parser.name) {
+                    "href" -> hrefs += parser.nextText().trim()
+                    "getetag" -> etags += parser.nextText().trim()
+                }
+            }
+        } catch (_: Exception) {
+            throw StoreException.Malformed()
+        }
+        return Multistatus(hrefs, etags, propagates)
+    }
+}
+=======
+    private fun multistatus(bytes: ByteArray): Multistatus {
+        val hrefs = ArrayList<String>()
+        val etags = ArrayList<String>()
+        val text = bytes.decodeToString()
+        // The Mac's small parser drops namespaces, so the declarations are looked for as written.
+        val propagates = PROPAGATING.any { "\"$it\"" in text || "'$it'" in text }
+        try {
+            val parser = XmlPullParserFactory.newInstance().newPullParser()
+            parser.setInput(StringReader(text))
+            while (parser.next() != XmlPullParser.END_DOCUMENT) {
+                if (parser.eventType != XmlPullParser.START_TAG) continue
+                when (parser.name) {
+                    "href" -> hrefs += parser.nextText().trim()
+                    "getetag" -> etags += parser.nextText().trim()
+                }
+            }
+        } catch (_: Exception) {
+            throw StoreException.Malformed()
+        }
+        return Multistatus(hrefs, etags, propagates)
+    }
+}
+>>>>>>>
+<<<<<<< FIND
+        body: RequestBody? = null,
+=======
+        body: DavBody? = null,
+>>>>>>>

@@ -127,6 +127,7 @@ val syncFiles = listOf(
     "io/github/aedev/flow/sync2/store/ReadBudget.kt",
     "io/github/aedev/flow/sync2/store/Store.kt",
     "io/github/aedev/flow/sync2/store/StorePaths.kt",
+    "io/github/aedev/flow/sync2/store/WebDavStore.kt",
     // "Play on": Android's live messages, handoff and sheet logic. Its players are twins (sync2/live).
     "io/github/aedev/flow/sync2/live/LiveMessage.kt",
     "io/github/aedev/flow/sync2/live/LiveEnvelopes.kt",

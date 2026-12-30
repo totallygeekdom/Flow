@@ -11,6 +11,10 @@ import io.github.aedev.flow.sync2.engine.collectGarbage
 import io.github.aedev.flow.sync2.linking.rotateEpoch
 import io.github.aedev.flow.sync2.store.GroupStore
 import io.github.aedev.flow.sync2.store.LocalStore
+import io.github.aedev.flow.sync.crypto.SyncBytes
+import io.github.aedev.flow.sync2.data.GroupRecord
+import io.github.aedev.flow.sync2.device.SecretSlot
+import io.github.aedev.flow.sync2.store.StoreException
 import kotlin.coroutines.cancellation.CancellationException
 
 /** The app's library, as records in the form [SharedLibrarySync] takes. */
@@ -28,11 +32,13 @@ interface LibraryHost {
 data class SyncRunResult(
     val sent: Int,
     val received: Int,
+    /** Whether the group's WebDAV folder took part. */
+    val folder: Boolean = false,
 )
 
 /**
- * One sync of a LAN group on what this device holds, after a LAN session has brought the other devices' objects in.
- * It is the LAN part of Android's LinkedSync for a Mac, which has one profile and syncs four collections: what else
+ * One sync of the group: on what this device holds, after a LAN session has brought the other devices' objects in,
+ * and with the group's WebDAV folder when it has one. It is the Mac's part of Android's LinkedSync for a Mac, which has one profile and syncs four collections: what else
  * arrives is read and left alone, and no snapshot of the profile is written, since it wouldn't hold everything.
  */
 class SharedSyncRun(
@@ -41,27 +47,65 @@ class SharedSyncRun(
     private val device: MemberSecrets,
     private val library: SharedLibrarySync,
     private val host: LibraryHost,
+    /** Where a WebDAV group's login is kept; a LAN group needs none. */
+    logins: SecretSlot? = null,
 ) {
+    private val folder = logins?.let(::SharedFolder)
+
     private class LibraryUnavailable : Exception()
 
-    /** Null when there is nothing to sync: no group, no linked profile, or no library. */
+    /**
+     * Null when there is nothing to sync: no group, no linked profile, or no library. Throws
+     * [StoreException.Network] when the folder is out of reach, after merging what LAN sessions brought.
+     */
     suspend fun run(): SyncRunResult? {
-        db.groups().group() ?: return null
+        val record = db.groups().group() ?: return null
         if (host.records() == null) return null
-        val store = GroupStore(local, null)
-        var session = Session.open(db, store, device)
-        if (session.removalPending) return null
+        return try {
+            sync(record)
+        } catch (e: StoreException.LoginRefused) {
+            folder?.refused(db)
+            throw e
+        }
+    }
+
+    private suspend fun sync(record: GroupRecord): SyncRunResult? {
+        val me = SyncBytes.toHex(device.did)
+        val store = folder?.store(record, device, local) ?: GroupStore(local, null)
+        // Without the folder, what LAN peers brought is still merged; the folder's part waits for the next run.
+        val offline =
+            try {
+                db.groups().setServerCursor(store.download(me, record.serverCursor, objects = true))
+                null
+            } catch (e: StoreException.Network) {
+                e
+            }
+        val reading = if (offline == null) store else GroupStore(local, null)
+        var session = Session.open(db, reading, device)
+        if (session.removalPending) {
+            if (offline != null) throw offline
+            return null
+        }
         val link = db.profiles().links().firstOrNull() ?: return null
         // A device left: start the epoch it never receives before writing anything.
-        if (session.state.rotate && !session.state.recoveryDue) {
+        if (session.state.rotate && !session.state.recoveryDue && offline == null) {
             if (rotateEpoch(session, device)) db.snapshots().snapshotSoon()
-            session = Session.open(db, store, device)
+            store.download(me, record.serverCursor, objects = false)
+            session = Session.open(db, reading, device)
         }
-        return try {
-            exchange(session, link.link, link.caughtUp)
-        } catch (_: LibraryUnavailable) {
-            null
-        }
+        val result =
+            try {
+                exchange(session, link.link, link.caughtUp)
+            } catch (_: LibraryUnavailable) {
+                return null
+            }
+        if (offline != null) throw offline
+        if (store.server == null) return result
+        val uploaded = store.upload(me, db.groups().group()?.uploaded ?: 0)
+        db.groups().setUploaded(uploaded.cursor)
+        // Everything else is done; the user still has to hear that this Mac's changes aren't going out.
+        uploaded.refused?.let { throw it }
+        return result.copy(folder = true)
     }
 
     private suspend fun exchange(
@@ -85,6 +129,7 @@ class SharedSyncRun(
         if (!caughtUp && session.startReading(link, ::route)) db.profiles().caughtUp(link)
         val sent = session.push(wire(library.export(records())), link)
         val pulled = session.pull(setOf(link, null), ::route)
+        pulled.login?.let { folder?.savePending(it) }
         session.finish(pulled)
         session.collectGarbage(setOf(link, null))
         return SyncRunResult(sent, received)

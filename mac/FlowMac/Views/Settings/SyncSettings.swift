@@ -8,9 +8,9 @@ extension SettingsPage {
     ) { SyncSettings() }
 }
 
-/// Android's Linked devices screen, for a Mac that joins a group over the local network.
+/// Android's Linked devices screen, for a Mac that joins a group on this network or in a WebDAV folder.
 struct SyncSettings: View {
-    static let link = SettingInfo("Link your phone", "Show a code for a linked device to scan", keywords: ["sync", "pair"])
+    static let link = SettingInfo("Link your phone", "Show a code for a linked device to scan", keywords: ["sync", "pair", "webdav"])
     static let automatic = SettingInfo("Sync automatically", "On open, after changes, every hour and when your devices meet")
     static let syncNow = SettingInfo("Sync now")
     static let consent = SettingInfo("Playback from this device", "Whether a linked device may play on this Mac and control it",
@@ -20,6 +20,8 @@ struct SyncSettings: View {
     @Environment(SyncModel.self) private var sync
     @AppStorage("syncAutomatically") private var isAutomatic = true
     @State private var confirmsLeave = false
+    @State private var user = ""
+    @State private var password = ""
 
     var body: some View {
         @Bindable var sync = sync
@@ -28,8 +30,8 @@ struct SyncSettings: View {
                 linked
             } else {
                 Section("Keep your devices in sync") {
-                    Text("Watch history, playlists, likes and subscriptions stay the same on your phone and this Mac, over your Wi-Fi. End-to-end encrypted.")
-                    Text("On your phone, open Flow > Settings > Linked devices. If it isn't in a group yet, create one on this network. Then choose Add a device and scan the code shown here.")
+                    Text("Watch history, playlists, likes and subscriptions stay the same on your phone and this Mac. End-to-end encrypted.")
+                    Text("On your phone, open Flow > Settings > Linked devices. If it isn't in a group yet, create one in a WebDAV folder to sync from anywhere, or on this network to sync over your Wi-Fi only. Then choose Add a device and scan the code shown here, with both on the same Wi-Fi.")
                         .foregroundStyle(.secondary)
                     Button(Self.link.title) { Task { await sync.pair() } }
                         .buttonStyle(.glassProminent)
@@ -81,7 +83,24 @@ struct SyncSettings: View {
                     }
                 }
             }
+            if sync.needsLogin {
+                Section("The folder refused the login") {
+                    Text("Nothing is sent to the folder until you enter its user name and password again.")
+                    TextField("User name", text: $user)
+                        .textContentType(.username)
+                    SecureField("Password", text: $password)
+                    Button("Save login") {
+                        Task { await sync.updateLogin(user: user, password: password) }
+                    }
+                    .disabled(user.isEmpty || password.isEmpty)
+                }
+            }
             Section {
+                if let folder = sync.folder {
+                    LabeledContent("WebDAV folder") {
+                        Text(folder).textSelection(.enabled)
+                    }
+                }
                 SettingToggle(Self.automatic, isOn: Binding(get: { isAutomatic }, set: { sync.setAutomatic($0) }))
                 Button(sync.isSyncing ? "Syncing…" : Self.syncNow.title) { Task { await sync.syncNow() } }
                     .disabled(sync.isSyncing)
