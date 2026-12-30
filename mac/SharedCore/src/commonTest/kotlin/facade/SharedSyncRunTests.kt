@@ -48,7 +48,7 @@ private const val LINK = "default-link"
 
 /** A made-up phone and Mac paired into a LAN group as in the app, each then running the sync over what it holds. */
 class SharedSyncRunTests {
-    private class Library : LibraryHost {
+    internal class Library : LibraryHost {
         var history = emptyMap<String, CanonicalWatchHistory>()
         var loaded = true
         var saves = true
@@ -218,7 +218,7 @@ class SharedSyncRunTests {
                             this.value = value
                         }
                     }
-                val mac = SharedSync("build/test-libraries/${Random.nextLong()}", slot, macLibrary)
+                val mac = SharedSync("build/test-libraries/${Random.nextLong()}", slot, macLibrary, MemorySlot())
                 val served = CoroutineScope(SupervisorJob())
                 val phoneLan = SharedLanSync(phone.db, phone.local, phone.keys, phone.run, served)
                 try {
