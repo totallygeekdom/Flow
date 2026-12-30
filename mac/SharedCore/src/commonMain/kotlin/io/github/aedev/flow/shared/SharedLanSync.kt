@@ -26,8 +26,6 @@ import io.github.aedev.flow.sync2.live.startSessionLive
 import io.github.aedev.flow.sync2.roster.replayRoster
 import io.github.aedev.flow.sync2.store.GroupStore
 import io.github.aedev.flow.sync2.store.LocalStore
-import io.ktor.network.selector.SelectorManager
-import io.ktor.network.sockets.aSocket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -80,8 +78,7 @@ class SharedLanSync(
             WsServer("/flow-sync/2", MAX_LAN_FRAME) { connection ->
                 if (greeter.takes(connection)) scope.launch { accept(connection, greeter) }
             }
-        // A port something else took since last time: any other will do, as discovery names it.
-        port = server.start(if (isFree(lastPort)) lastPort else 0)
+        port = listen(server, lastPort)
         this.server = server
         val now = System.currentTimeMillis() / 1000
         tags = listOf(now - HOUR_S, now, now + HOUR_S).map { SyncBytes.toHex(lanTag(lanKey, it)) }.toSet()
@@ -95,12 +92,25 @@ class SharedLanSync(
         return LanService(advertised, port, SyncBytes.toHex(lanTag(lanKey, now)))
     }
 
-    /** Checked before binding: the server reports a port taken only as an uncaught error. */
-    private suspend fun isFree(port: Int): Boolean =
-        port != 0 &&
-            SelectorManager().use { selector ->
-                runCatching { aSocket(selector).tcp().bind("0.0.0.0", port).close() }.isSuccess
+    /**
+     * On [lastPort] again when it can be bound; any other will do, as discovery names it. It is simply
+     * tried: a socket bound to check first is still closing when the server binds the same port.
+     */
+    private suspend fun listen(
+        server: WsServer,
+        lastPort: Int,
+    ): Int {
+        if (lastPort != 0) {
+            try {
+                return server.start(lastPort)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                platformLog("LAN port $lastPort couldn't be used: $e")
             }
+        }
+        return server.start(0)
+    }
 
     fun stop() {
         carrying?.cancel()
