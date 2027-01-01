@@ -48,7 +48,7 @@ struct PlaybackSettings: View {
     static let relatedCollections = SettingInfo("Playlists and Shorts in Related", "Show playlists, Mixes and Shorts shelves among related videos")
     static let normalizeVolume = SettingInfo("Normalize volume", "Turn loud videos down to the same level, like youtube.com", keywords: ["loudness", "audio"])
     static let skipSilence = SettingInfo("Skip Silence", "Skip parts with no audio", keywords: ["audio"])
-    static let equalizer = SettingInfo("Equalizer", "Presets and bands", keywords: ["audio", "bass", "preamp"])
+    static let equalizer = SettingInfo("Equalizer", "Presets, bands and AutoEQ import", keywords: ["equaliser", "eq", "audio", "bass", "treble", "autoeq", "preamp", "sound", "spatial", "surround"])
     static let stableVolume = SettingInfo("Stable volume", "Even out loud and quiet parts", keywords: ["drc", "audio"])
     static let titleLines = SettingInfo("Video Title Lines", "Maximum number of lines for the title under a video")
     static let subtitleStyle = SettingInfo("Subtitle Customization", "How captions look", keywords: ["font size", "color", "captions", "bold"])
@@ -231,15 +231,7 @@ struct PlaybackSettings: View {
                 SettingLabel(Self.equalizer)
             }
             .id(Self.equalizer.title)
-            .sheet(isPresented: $editingEqualizer) {
-                VStack(alignment: .trailing) {
-                    ScrollView { EqualizerView().padding() }
-                    Button("Done") { editingEqualizer = false }
-                        .keyboardShortcut(.defaultAction)
-                        .padding([.horizontal, .bottom])
-                }
-                .frame(width: 420, height: 520)
-            }
+            .sheet(isPresented: $editingEqualizer) { EqualizerSheet(twoPane: false) }
         }
 
         Section("Language and captions") {

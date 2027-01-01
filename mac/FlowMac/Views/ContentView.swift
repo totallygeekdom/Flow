@@ -126,6 +126,9 @@ struct ContentView: View {
             DownloadSheet(video: video)
         }
         // Details, from any video's right-click menu.
+        .sheet(isPresented: Binding(get: { appState.showsEqualizer }, set: { appState.showsEqualizer = $0 })) {
+            EqualizerSheet(twoPane: true)
+        }
         .sheet(item: Binding(get: { library.detailsVideo }, set: { library.detailsVideo = $0 })) { video in
             VideoDetailsSheet(video: video)
         }

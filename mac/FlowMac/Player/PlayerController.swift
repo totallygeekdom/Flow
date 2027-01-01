@@ -139,7 +139,7 @@ final class PlayerController {
     }
 
     private func reloadSound(track: String?, name: String) async {
-        guard let info, let source = info.bestSource(maxHeight: heightCap, audioTrack: track, stableVolume: Self.stableVolume) else { return }
+        guard let info, let source = info.bestSource(maxHeight: heightCap, audioTrack: track, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else { return }
         let ticket = request
         let cap = heightCap
         do {
@@ -188,6 +188,19 @@ final class PlayerController {
     /// Takes up the "Skip silence" setting for what's playing now.
     func skipSilenceChanged() async {
         await AudioEffects.shared.apply(to: player.currentItem)
+        await takeUpSoundEffects()
+    }
+
+    @ObservationIgnored private var isSwitchingToFiles = false
+
+    /// The equalizer and "Skip silence" can't reach a stream, so when one is turned on while a
+    /// stream is playing, carry on from the same place with the picture and sound files.
+    func takeUpSoundEffects() async {
+        guard AudioEffects.shared.needsTap, !isSwitchingToFiles, let info, !info.isLive,
+              info.video.id == requestedID, let stream = info.hlsManifestURL, streamURL == stream else { return }
+        isSwitchingToFiles = true
+        defer { isSwitchingToFiles = false }
+        await reloadSound(track: audioTrackID, name: "sound effects")
     }
 
     /// Holding on the video (or a Short) speeds it up until you let go.
@@ -410,6 +423,9 @@ final class PlayerController {
     init(library: LibraryModel) {
         self.library = library
         setUpRemoteCommands()
+        AudioEffects.shared.needsTapAgain = { [weak self] in
+            Task { await self?.takeUpSoundEffects() }
+        }
         // "Skip silence" needs a finer clock than the one below.
         silenceObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main
@@ -579,7 +595,7 @@ final class PlayerController {
                 guard ticket == request else { return }
                 let language = UserDefaults.standard.string(forKey: "preferredAudioLanguage") ?? "original"
                 audioTrackID = info.preferredAudioTrack(language: language)
-                guard let best = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume) else {
+                guard let best = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else {
                     throw InnerTubeError.noPlayableStream
                 }
                 var chosen = best
@@ -599,7 +615,7 @@ final class PlayerController {
                     info = try await SharedEngine.player(videoId: video.id)
                     guard ticket == request else { return }
                     audioTrackID = info.preferredAudioTrack(language: language)
-                    guard let again = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume) else {
+                    guard let again = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else {
                         throw InnerTubeError.noPlayableStream
                     }
                     chosen = again
@@ -1000,7 +1016,7 @@ final class PlayerController {
     /// Loads the stream again for the new quality.
     private func qualityChanged() async {
         guard let info, info.video.id == requestedID,
-              let source = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume),
+              let source = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap),
               // One HLS address carries every quality, so there it's the pick that tells.
               Self.url(of: source) != streamURL || info.hlsManifestURL != nil && heightCap != streamQuality
         else { return }
@@ -1020,7 +1036,7 @@ final class PlayerController {
         SharedEngine.reportRefused(url)
         do {
             var fresh = try await SharedEngine.player(videoId: info.video.id)
-            guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume) else { return }
+            guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else { return }
             await Self.loadMaster(of: source, into: &fresh)
             guard ticket == request else { return }
             let cap = heightCap
@@ -1144,6 +1160,10 @@ final class PlayerController {
                     // Left early, or a newer video took over: nothing else is worth trying.
                     try Task.checkCancellation()
                 }
+            }
+            // Files were chosen over the stream only for the equalizer: the stream beats one low file.
+            if settle, let stream = info.hlsManifestURL {
+                return try await makeItem(for: .hls(stream), fallback: info, quality: quality)
             }
             guard settle, let muxed = info.bestMuxed else { throw failure }
             qualityLog.error("\(info.video.id, privacy: .public): playing the single \(muxed.height ?? 0)p file")
