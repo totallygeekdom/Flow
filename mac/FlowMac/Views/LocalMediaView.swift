@@ -56,12 +56,16 @@ struct LocalMediaView: View {
                 }
             } else {
                 VStack(spacing: 0) {
-                    // The folders are an inset of the videos, so that macOS's own blur behind the
-                    // title bar runs across both.
+                    // The folders lie over the videos' left side, so that macOS's own blur behind
+                    // the title bar runs across both.
                     content(state, showsFolders: !twoPane && state.listsFolders)
-                        .safeAreaInset(edge: .leading, spacing: 0) {
+                        .contentMargins(.leading, twoPane ? 320 : 0, for: .scrollContent)
+                        .overlay(alignment: .leading) {
                             if twoPane {
-                                ScrollView { folderList(state).padding() }.frame(width: 320)
+                                ScrollView { folderList(state).padding() }
+                                    .frame(width: 320)
+                                    // The videos' blur behind the title bar already covers this.
+                                    .scrollEdgeEffectHidden(true, for: .top)
                             }
                         }
                         .topBar { filterBar(state) }

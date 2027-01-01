@@ -367,6 +367,7 @@ struct NotesView: View {
                     library.restoreNotes(deleted)
                     deleted = []
                 }
+                .capsuleButton()
             }
             .padding(10)
             .glassEffect()

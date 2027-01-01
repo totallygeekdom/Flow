@@ -94,6 +94,7 @@ private struct AppLockCover: ViewModifier {
                         Text("Use Touch ID or your password to open it").foregroundStyle(.secondary)
                         Button("Unlock") { lock.unlock() }
                             .keyboardShortcut(.defaultAction)
+                            .emptyStateButton()
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color(nsColor: .windowBackgroundColor))

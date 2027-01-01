@@ -73,7 +73,7 @@ struct ChannelItemCell: View {
             }
             .buttonStyle(.plain)
         case .post(let post):
-            PostCard(post: post)
+            PostCard(post: post, compact: !asRow)
         }
     }
 }
@@ -142,7 +142,7 @@ struct ChannelHomeShelves: View {
             let limit = expanded.contains(shelf.id) ? items.count : (shelf.collapsedCount ?? items.count)
             ForEach(items.prefix(limit)) { ChannelItemCell(item: $0, asRow: true, shorts: shorts) }
             if items.count > limit {
-                Button("Show more") { expanded.insert(shelf.id) }.clickable()
+                Button("Show more") { expanded.insert(shelf.id) }.capsuleButton()
             }
         } else {
             ScrollView(.horizontal) {
