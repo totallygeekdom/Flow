@@ -1,5 +1,6 @@
 import SwiftUI
 import FlowCore
+import os
 
 /// Which Shorts to show and which one to start on.
 struct ShortsSelection: Hashable {
@@ -55,6 +56,7 @@ struct ShortsPlayerView: View {
         return min(360, max(260, pageSize.width - short - 96 - 12))
     }
     @State private var isBoosting = false
+    private static let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "shorts")
     @State private var pageID = UUID()
     /// Keyboard focus, so the keys reach this page without a click first.
     @FocusState private var isFocused: Bool
@@ -84,6 +86,7 @@ struct ShortsPlayerView: View {
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
         .animation(.snappy, value: panel)
+        .background(ClickTrace(panel: panel?.rawValue))
         // Shades what passes under, so the title reads over any picture. Across the whole page:
         // on the Shorts alone it stopped in a hard edge at an open panel.
         .overlay {
@@ -113,6 +116,9 @@ struct ShortsPlayerView: View {
         .onKeyPress(.leftArrow) { controller.skip(by: -Double(skipSeconds)); return .handled }
         .onKeyPress(.rightArrow) { controller.skip(by: Double(skipSeconds)); return .handled }
         .onKeyPress(keys: [.space, "k"], phases: .all) { press in
+            if press.phase == .down {
+                Self.log.notice("space on Shorts, panel \(panel?.rawValue ?? "none", privacy: .public)")
+            }
             switch press.phase {
             case .repeat:
                 if !isBoosting { boost(true) }
@@ -425,6 +431,56 @@ struct ShortsPlayerView: View {
         }
         shorts.removeAll { gone.contains($0.id) }
         if shorts.isEmpty { controller.stop() }
+    }
+}
+
+/// While comments are open a click on the video doesn't pause it, and the code doesn't show why.
+/// This logs which AppKit view each click lands on. To be taken out once that's known.
+private struct ClickTrace: NSViewRepresentable {
+    let panel: String?
+
+    func makeNSView(context: Context) -> Tracer { Tracer() }
+    func updateNSView(_ view: Tracer, context: Context) { view.panel = panel }
+    static func dismantleNSView(_ view: Tracer, coordinator: ()) { view.stop() }
+
+    final class Tracer: NSView {
+        var panel: String?
+        private var monitor: Any?
+        private let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "shorts")
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                // The event can't be handed across actors; it's only read here.
+                nonisolated(unsafe) let seen = event
+                MainActor.assumeIsolated { self?.note(seen) }
+                return event
+            }
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+
+        private func note(_ event: NSEvent) {
+            guard let window, event.window === window, let root = window.contentView?.superview else { return }
+            var chain: [String] = []
+            var view = root.hitTest(event.locationInWindow)
+            while let each = view, chain.count < 5 {
+                chain.append(each.className)
+                view = each.superview
+            }
+            let here = convert(event.locationInWindow, from: nil)
+            log.notice("""
+                mouse down at \(Int(here.x)),\(Int(here.y)) of \(Int(self.bounds.width))x\(Int(self.bounds.height)), \
+                panel \(self.panel ?? "none", privacy: .public): \(chain.joined(separator: " < "), privacy: .public)
+                """)
+        }
     }
 }
 
