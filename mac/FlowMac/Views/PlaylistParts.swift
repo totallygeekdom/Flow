@@ -85,18 +85,19 @@ struct PlaylistExport: Transferable {
 struct PlaylistPanes<Header: View, Rows: View>: View {
     let coverURL: URL?
     @ViewBuilder let header: Header
-    /// Given the header when it belongs at the top of the list.
-    @ViewBuilder let rows: (_ showsHeader: Bool) -> Rows
+    /// Given whether the header belongs at the top of the list, and how much of its left side the
+    /// pane covers, which the rows have to stay clear of.
+    @ViewBuilder let rows: (_ showsHeader: Bool, _ covered: CGFloat) -> Rows
 
     var body: some View {
         GeometryReader { space in
             let wide = space.size.width >= 840
             // The videos keep one place in the layout at every width. Swapping in another copy
             // of their List while the window was being resized crashed the app.
-            // The pane is an inset of the list, not a column beside it: macOS blurs behind the
-            // title bar across one scroll view's width, so the list has to be the page's width.
-            rows(!wide)
-                .safeAreaInset(edge: .leading, spacing: 0) {
+            // The pane lies over the list, not beside it or as its safe area inset: macOS blurs
+            // behind the title bar only as far as the scroll view's content reaches.
+            rows(!wide, wide ? 372 : 0)
+                .overlay(alignment: .leading) {
                     if wide {
                         ScrollView { header.padding(20) }
                             .frame(width: 360)
