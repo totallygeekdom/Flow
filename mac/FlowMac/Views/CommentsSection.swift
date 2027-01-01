@@ -456,12 +456,34 @@ struct CommentRow: View {
     @Environment(\.dismiss) private var dismiss
     @State private var showsReplies = false
     @State private var replies: [Comment] = []
+    /// Deeper replies you opened.
+    @State private var unfolded: Set<String> = []
     @State private var nextRepliesToken: String?
     @State private var repliesFailed = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            CommentAvatar(url: comment.avatarURL)
+        VStack(alignment: .leading, spacing: 0) {
+            ownComment
+                .fixedSize(horizontal: false, vertical: true)
+            if threadOpen, let token = comment.repliesToken {
+                repliesList(firstToken: token)
+                    .padding(.leading, ThreadLines.step)
+            }
+        }
+    }
+
+    private var threadOpen: Bool { (showsReplies || opensReplies) && comment.repliesToken != nil }
+
+    private var ownComment: some View {
+        HStack(alignment: .top, spacing: ThreadLines.step - ThreadLines.picture) {
+            VStack(spacing: 0) {
+                CommentAvatar(url: comment.avatarURL)
+                // The line down to the replies.
+                if threadOpen {
+                    Rectangle().fill(.separator).frame(width: 1).frame(maxHeight: .infinity)
+                }
+            }
+            .frame(width: ThreadLines.picture)
 
             VStack(alignment: .leading, spacing: 4) {
                 if let pinned = comment.pinnedText {
@@ -506,11 +528,8 @@ struct CommentRow: View {
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
-
-                if showsReplies || opensReplies, let token = comment.repliesToken {
-                    repliesList(firstToken: token)
-                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -535,24 +554,57 @@ struct CommentRow: View {
         .clickable()
     }
 
-    /// Replies sit under the comment, indented by the avatar column, and load a page at a time.
+    /// Android's threads: each reply hangs off the line from the picture it answered. YouTube
+    /// sends one flat list, so the shared engine reads who answered whom from the leading @handle.
     private func repliesList(firstToken: String) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(replies) { CommentRow(comment: $0, isShort: isShort, isPost: isPost, inPopover: inPopover, finds: finds) }
+        let byId = Dictionary(replies.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // A search shows every reply, so nothing it found is folded away.
+        let rows = SharedEngine.threadRows(replies, hasMore: nextRepliesToken != nil,
+                                           unfolded: finds.isEmpty ? unfolded : Set(replies.map(\.id)))
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(rows, id: \.key) { item in
+                switch item.kind {
+                case .reply:
+                    if let reply = byId[item.id] {
+                        CommentRow(comment: reply, isShort: isShort, isPost: isPost, inPopover: inPopover, finds: finds)
+                            .padding(.leading, CGFloat(item.lines.column - 1) * ThreadLines.step)
+                            .padding(.top, ThreadLines.spacing)
+                            .background(alignment: .topLeading) { threadLines(item.lines) }
+                    }
+                case .folded:
+                    threadLabel(item.count == 1 ? "1 reply" : "\(item.count) replies", lines: item.lines) {
+                        unfolded.insert(item.id)
+                    }
+                case .more:
+                    threadLabel("Load more replies", lines: item.lines) {
+                        if let next = nextRepliesToken { Task { await loadReplies(next) } }
+                    }
+                }
+            }
             if repliesFailed {
                 Button("Couldn't load replies. Try Again") { repliesFailed = false }
                     .buttonStyle(.link)
                     .clickable()
+                    .padding(.top, ThreadLines.spacing)
             } else if replies.isEmpty {
                 LoadMoreRow { await loadReplies(firstToken) }
-            } else if let next = nextRepliesToken {
-                Button("Show More Replies") { Task { await loadReplies(next) } }
-                    .buttonStyle(.link)
-                    .clickable()
             }
         }
-        .padding(.top, 6)
         .onAppear { if replies.isEmpty { replies = knownReplies } }
+    }
+
+    private func threadLines(_ lines: ThreadLines, atCentre: Bool = false) -> some View {
+        ThreadLineShape(lines: lines, atCentre: atCentre).stroke(.separator, lineWidth: 1)
+    }
+
+    private func threadLabel(_ title: String, lines: ThreadLines, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.link)
+            .clickable()
+            .padding(.leading, CGFloat(lines.column - 1) * ThreadLines.step)
+            .padding(.top, ThreadLines.spacing)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(alignment: .topLeading) { threadLines(lines, atCentre: true) }
     }
 
     private func loadReplies(_ token: String) async {

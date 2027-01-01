@@ -314,6 +314,21 @@ enum SharedEngine {
     }
 
     /// The words of a comment search, as Android reads them.
+    /// The rows of a reply thread, as Android lays them out.
+    static func threadRows(_ replies: [Comment], hasMore: Bool, unfolded: Set<String>) -> [ThreadRow] {
+        let shared = replies.map { SharedReply(id: $0.id, author: $0.author, text: $0.text) }
+        return FlowCommentThreads.shared.rows(replies: shared, hasMore: hasMore, unfolded: Array(unfolded)).map { row in
+            ThreadRow(kind: ThreadRow.Kind(rawValue: row.kind) ?? .reply, id: row.id, count: Int(row.count),
+                      lines: ThreadLines(column: Int(row.column), elbowFrom: Int(row.elbowFrom),
+                                         through: row.through.map(\.intValue),
+                                         ownLine: row.ownLine >= 0 ? Int(row.ownLine) : nil))
+        }
+    }
+
+    static func originalPostImage(_ url: URL) -> URL {
+        URL(string: FlowCommentThreads.shared.originalPostImage(url: url.absoluteString)) ?? url
+    }
+
     static func commentSearchTerms(_ query: String) -> [String] { FlowCommentSearch.shared.terms(query: query) }
 
     static func commentMatches(author: String, text: String, terms: [String]) -> Bool {
