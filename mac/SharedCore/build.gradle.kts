@@ -899,5 +899,5 @@ kotlin {
 }
 
 dependencies {
-    listOf("kspJvm", "kspMacosArm64", "kspMacosX64").forEach { add(it, "androidx.room:room-compiler:2.8.4") }
+    listOf("kspJvm", "kspMacosArm64").forEach { add(it, "androidx.room:room-compiler:2.8.4") }
 }
