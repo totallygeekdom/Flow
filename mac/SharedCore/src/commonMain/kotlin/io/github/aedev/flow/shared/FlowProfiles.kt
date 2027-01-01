@@ -55,6 +55,17 @@ class FlowProfiles(directory: String) {
     suspend fun add(name: String, colorKey: String, avatarKind: String, emoji: String): SharedProfile? =
         registry.add(name.trim(), colorKey, ProfileAvatar(kind = avatarKind, emoji = emoji))?.shared()
 
+    /**
+     * Adds the profiles a master backup brings that this Mac doesn't have, under their own ids. False, with nothing
+     * added, when they wouldn't all fit.
+     */
+    suspend fun addRestored(profiles: List<SharedProfile>): Boolean =
+        registry.addRestored(
+            profiles.map {
+                Profile(it.id, it.name, it.colorKey, ProfileAvatar(it.avatarKind, it.emoji, it.photoVersion))
+            },
+        )
+
     suspend fun rename(id: String, name: String): Boolean = registry.rename(id, name.trim())
 
     suspend fun setAppearance(id: String, colorKey: String, avatarKind: String, emoji: String, photoVersion: Long): Boolean =

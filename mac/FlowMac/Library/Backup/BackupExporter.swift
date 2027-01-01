@@ -28,6 +28,13 @@ enum BackupKind: String, CaseIterable {
 @MainActor
 enum BackupExporter {
     static func data(_ kind: BackupKind, library: LibraryData) async throws -> Data {
+        let running = try await profileData(kind, library: library)
+        // A master backup holds every profile.
+        return kind == .master ? try await ProfilesModel.shared.masterBackup(running: running) : running
+    }
+
+    /// The running profile's part alone.
+    static func profileData(_ kind: BackupKind, library: LibraryData) async throws -> Data {
         let brain = try await SharedRecommendations.exportBrain()
         if kind == .engine { return Data(brain.utf8) }
 
@@ -100,7 +107,10 @@ enum AutoBackup {
         guard let bookmark = UserDefaults.standard.data(forKey: "autoBackupFolder"), let folder = folder(from: bookmark) else {
             throw CocoaError(.fileNoSuchFile)
         }
-        let kind = UserDefaults.standard.string(forKey: "autoBackupType").flatMap { BackupKind(rawValue: $0) } ?? .appData
+        await ProfilesModel.shared.load()
+        // With several profiles only a master backup holds them all, as on Android.
+        let chosen = UserDefaults.standard.string(forKey: "autoBackupType").flatMap { BackupKind(rawValue: $0) } ?? .appData
+        let kind = ProfilesModel.shared.profiles.count > 1 ? .master : chosen
         let data = try await BackupExporter.data(kind, library: library)
         let allowed = folder.startAccessingSecurityScopedResource()
         defer { if allowed { folder.stopAccessingSecurityScopedResource() } }

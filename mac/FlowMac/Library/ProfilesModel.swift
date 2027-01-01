@@ -128,6 +128,100 @@ final class ProfilesModel {
         await work { await change(to: id) }
     }
 
+    /// The master backup of every profile: the running one as it is now, the others from the copy
+    /// each wrote when it was left. A profile that was never opened isn't in it.
+    func masterBackup(running: Data) async throws -> Data {
+        await load()
+        guard profiles.count > 1 else { return running }
+        var slices: [String: Data] = [:]
+        var avatars: [String: Data] = [:]
+        for profile in profiles {
+            if profile.id == runningId {
+                slices[profile.id] = running
+            } else {
+                let folder = ProfileStorage.folder(of: .init(id: profile.id, isDefault: profile.id == defaultId),
+                                                   in: ProfileStorage.base)
+                slices[profile.id] = try? Data(contentsOf: folder.appendingPathComponent(MasterBackup.sliceName))
+            }
+            if profile.avatarKind == "photo" {
+                avatars[profile.id] = try? Data(contentsOf: ProfileStorage.photo(of: profile.id))
+            }
+        }
+        let entries = profiles.map {
+            MasterBackup.Profile(id: $0.id, name: $0.name, colorKey: $0.colorKey,
+                                 avatar: .init(kind: $0.avatarKind, emoji: $0.emoji, photoVersion: $0.photoVersion))
+        }
+        return try MasterBackup.combine(slices: slices, profiles: entries, defaultId: defaultId, avatars: avatars)
+    }
+
+    /// The running profile's part of a master backup with profiles, or nil when it has none.
+    func runningSlice(of backup: Data, _ manifest: MasterBackup.Manifest) throws -> Data? {
+        let running = ProfileStorage.running
+        if running.isDefault { return try MasterBackup.slice(of: backup, profile: nil) }
+        guard running.id != manifest.defaultId else { return nil }
+        return try MasterBackup.slice(of: backup, profile: running.id)
+    }
+
+    /// As on Android: the backup's main profile lands in this Mac's main profile, every other one
+    /// under its own id. All but the running one wait until they are next opened.
+    func restoreOthers(of backup: Data, _ manifest: MasterBackup.Manifest) async {
+        await load()
+        let incoming = manifest.profiles.filter { manifest.included.contains($0.id) }
+        do {
+            let others = incoming.filter { $0.id != manifest.defaultId }.map {
+                SharedProfile(id: $0.id, name: $0.name, colorKey: $0.colorKey, avatarKind: $0.avatar.kind,
+                              emoji: $0.avatar.emoji, photoVersion: $0.avatar.photoVersion)
+            }
+            guard try await core.addRestored(profiles: others).boolValue else {
+                message = "Restoring the other profiles would go past \(maxProfiles) profiles"
+                return
+            }
+            var waiting: [String] = []
+            for profile in incoming {
+                let isDefault = profile.id == manifest.defaultId
+                let target = isDefault ? defaultId : profile.id
+                if !isDefault, let picture = MasterBackup.avatar(of: backup, profile: profile.id) {
+                    let file = ProfileStorage.photo(of: target)
+                    try FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                            withIntermediateDirectories: true)
+                    try picture.write(to: file, options: .atomic)
+                }
+                guard target != runningId,
+                      let slice = try MasterBackup.slice(of: backup, profile: isDefault ? nil : profile.id) else { continue }
+                let folder = ProfileStorage.folder(of: .init(id: target, isDefault: target == defaultId),
+                                                   in: ProfileStorage.base)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try slice.write(to: folder.appendingPathComponent(MasterBackup.pendingName), options: .atomic)
+                waiting.append(profile.name.isEmpty ? "Default" : profile.name)
+            }
+            await load()
+            if !waiting.isEmpty {
+                message = "These profiles are restored when you next open them: \(waiting.joined(separator: ", "))"
+            }
+        } catch {
+            message = "Couldn't restore the other profiles: \(error.localizedDescription)"
+        }
+    }
+
+    /// Applies a restore that waited for this profile to open.
+    func applyPending(library: LibraryModel, player: PlayerController) async {
+        let files = FileManager.default
+        let pending = ProfileStorage.directory.appendingPathComponent(MasterBackup.pendingName)
+        let applying = ProfileStorage.directory.appendingPathComponent("pending_restore.applying")
+        // One already moved aside means Flow stopped while applying it: drop it, not retry it.
+        try? files.removeItem(at: applying)
+        guard (try? files.moveItem(at: pending, to: applying)) != nil else { return }
+        defer { try? files.removeItem(at: applying) }
+        let importer = BackupImporter()
+        await importer.open(applying)
+        if var opened = importer.opened {
+            // Device settings are the Mac's as it is now, not as they were when the backup was made.
+            opened.settings = opened.settings.filter { !ProfileStorage.deviceKeys.contains($0.key) }
+            await importer.run(opened, parts: Set(BackupPart.allCases), mode: .replace, library: library, player: player)
+        }
+        if let error = importer.errorMessage { message = "Couldn't restore this profile: \(error)" }
+    }
+
     private func change(to id: String) async {
         guard id != runningId, let target = profiles.first(where: { $0.id == id }) else { return }
         if let reason = refusal() {

@@ -16,6 +16,8 @@ final class BackupImporter {
         var settings: [String: BackupSettings.Value]
         /// Whether this Mac has recap numbers of its own, which importing the backup's would replace.
         var hasRecapHere = false
+        /// The whole file, when it holds several profiles. The rest of this is the running one's part.
+        var profiles: (backup: Data, manifest: MasterBackup.Manifest)?
 
         /// How many items of `part` the backup has. Zero means it can't be chosen.
         func count(_ part: BackupPart) -> Int {
@@ -68,17 +70,28 @@ final class BackupImporter {
         defer { isWorking = false }
         report = nil
         do {
+            var profiles: (backup: Data, manifest: MasterBackup.Manifest)?
+            let allowed = url.startAccessingSecurityScopedResource()
+            defer { if allowed { url.stopAccessingSecurityScopedResource() } }
+            var data = try Data(contentsOf: url)
+            if let manifest = MasterBackup.manifest(in: data) {
+                guard let slice = try ProfilesModel.shared.runningSlice(of: data, manifest) else {
+                    errorMessage = "This backup has nothing for this profile. Import it from your main profile."
+                    return
+                }
+                profiles = (data, manifest)
+                data = slice
+            }
+            let file = data
             opened = try await Task.detached {
-                // The sandbox only lets us read files you pick, and only between these two calls.
-                let allowed = url.startAccessingSecurityScopedResource()
-                defer { if allowed { url.stopAccessingSecurityScopedResource() } }
-                let backup = try AndroidBackup(file: Data(contentsOf: url))
+                let backup = try AndroidBackup(file: file)
                 return Opened(
                     backup: backup,
                     contents: BackupLibrary(backup),
                     settings: BackupSettings.values(from: backup.appData.settings)
                 )
             }.value
+            opened?.profiles = profiles
             opened?.hasRecapHere = await !Recap.months().isEmpty
         } catch let error as DecodingError {
             print("Backup import: \(error)")
@@ -140,6 +153,9 @@ final class BackupImporter {
             }
             library.refreshSharedStats()
             report = Report(added: merged.added, replaced: replaced, skipped: skipped)
+            if let profiles = opened.profiles {
+                await ProfilesModel.shared.restoreOthers(of: profiles.backup, profiles.manifest)
+            }
         } catch {
             errorMessage = error.localizedDescription
         }

@@ -61,6 +61,11 @@ struct FlowMacApp: App {
             try? await Task.sleep(for: .milliseconds(500))
             try? await SharedRecommendations.awaitWrites()
             Recap.flush()
+            // Keeps this profile for the master backup, which reads a closed profile from it.
+            if let slice = try? await BackupExporter.profileData(.master, library: library.data) {
+                try? slice.write(to: ProfileStorage.directory.appendingPathComponent(MasterBackup.sliceName),
+                                 options: .atomic)
+            }
         }
         // Listening with the picture off, in its own panel.
         ListeningWindow.shared.content = { inTitlebar in
@@ -116,7 +121,10 @@ struct FlowMacApp: App {
                 .environment(notifications)
                 // Once per launch however many windows open; it does nothing until this Mac is linked.
                 .task { if ProfileStorage.running.isDefault { await sync.start() } }
-                .task { await ProfilesModel.shared.load() }
+                .task {
+                    await ProfilesModel.shared.load()
+                    await ProfilesModel.shared.applyPending(library: library, player: playerController)
+                }
                 .profileSettings()
         }
         .commands {
