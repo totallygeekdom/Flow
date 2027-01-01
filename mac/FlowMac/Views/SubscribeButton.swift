@@ -62,6 +62,20 @@ struct SubscribeButton: View {
         let belled = notifications.belled.contains(id)
         menu.addItem(ActionItem("Notifications", on: belled) { notifications.setBell(id, !belled) })
         let defaults = UserDefaults.standard
+        // What the bell covers beside normal uploads.
+        if belled {
+            // Nothing to choose while Shorts alerts are off everywhere.
+            if defaults.object(forKey: "notifShortsEnabled") as? Bool ?? true {
+                let muted = NotificationsModel.isMuted(id, NotificationsModel.mutedShortsKey)
+                menu.addItem(ActionItem("Shorts alerts", on: !muted) {
+                    notifications.setMuted(id, NotificationsModel.mutedShortsKey, !muted)
+                })
+            }
+            let muted = NotificationsModel.isMuted(id, NotificationsModel.mutedLiveKey)
+            menu.addItem(ActionItem("Live stream alerts", on: !muted) {
+                notifications.setMuted(id, NotificationsModel.mutedLiveKey, !muted)
+            })
+        }
         if defaults.bool(forKey: "channelAutoDownloadEnabled") {
             var channels = Set(defaults.stringArray(forKey: "autoDownloadChannels") ?? [])
             let on = channels.contains(id)
@@ -101,12 +115,24 @@ struct ChannelAlertItems: View {
     let channelId: String
     @Environment(NotificationsModel.self) private var notifications
     @AppStorage("channelAutoDownloadEnabled") private var autoDownloads = false
+    @AppStorage("notifShortsEnabled") private var shortsAlerts = true
+
+    private func coverage(_ title: String, _ key: String) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { !NotificationsModel.isMuted(channelId, key) },
+            set: { notifications.setMuted(channelId, key, !$0) }
+        ))
+    }
 
     var body: some View {
         Toggle("Notifications", isOn: Binding(
             get: { notifications.belled.contains(channelId) },
             set: { notifications.setBell(channelId, $0) }
         ))
+        if notifications.belled.contains(channelId) {
+            if shortsAlerts { coverage("Shorts alerts", NotificationsModel.mutedShortsKey) }
+            coverage("Live stream alerts", NotificationsModel.mutedLiveKey)
+        }
         if autoDownloads {
             Toggle("Download new uploads", isOn: Binding(
                 get: { (UserDefaults.standard.stringArray(forKey: "autoDownloadChannels") ?? []).contains(channelId) },

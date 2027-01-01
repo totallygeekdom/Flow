@@ -17,6 +17,7 @@ import io.github.aedev.flow.notification.SubscriptionCheckPlan
 import io.github.aedev.flow.notification.SubscriptionNotifications
 import io.github.aedev.flow.notification.SubscriptionNotifications.toInboxEntry
 import io.github.aedev.flow.notification.lookUpNewVideos
+import io.github.aedev.flow.notification.UpcomingReminder
 import io.github.aedev.flow.shared.compat.Log
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlin.coroutines.cancellation.CancellationException
@@ -33,6 +34,8 @@ private const val TAG = "SubscriptionCheck"
 internal class CheckFindings(
     val alerts: List<SubscriptionNotifications.NewVideoEntry>,
     val downloads: List<Video>,
+    /** Alerts to queue for the start of what is held back until then. */
+    val startAlerts: List<UpcomingReminder> = emptyList(),
 )
 
 /** The body of Android's SubscriptionCheckWorker.doWork, which the Mac runs while the app is open. */
@@ -104,13 +107,14 @@ internal class SubscriptionCheck(
         val entries = found.filter(plan::alert).filter { plan.covers(it, isStream = it.video.videoId in streamIds) }
         val alertIds = entries.mapTo(HashSet()) { it.video.videoId }
         inbox.removeVideos(alerts.mapTo(HashSet()) { it.videoId } - alertIds)
-        // Android also queues an alert for the start of a scheduled stream it holds back; the Mac doesn't yet.
-        val announced = classified.filter { it.videoId in alertIds && plan.announces(it.kind) }
+        val (announced, held) = classified.filter { it.videoId in alertIds }.partition { plan.announces(it.kind) }
+        val channelOf = entries.associate { it.video.videoId to it.channelId }
         if (announced.isNotEmpty()) inbox.recordNew(announced.map { it.toInboxEntry() })
 
         val kinds = classified.associate { it.videoId to it.kind }
         return CheckFindings(
             alerts = announced,
+            startAlerts = held.mapNotNull { plan.startAlert(channelOf.getValue(it.videoId), it) },
             downloads =
                 downloads.mapNotNull { entry ->
                     val row = lookedUp[entry.video.videoId]

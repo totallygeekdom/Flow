@@ -38,6 +38,17 @@ class SharedCheckResult(
     val notices: List<SharedNotice>,
     /** Finished uploads of the channels set to download on their own. */
     val downloads: List<SharedVideo>,
+    val startAlerts: List<SharedStartAlert>,
+)
+
+/** An alert to show when a premiere or scheduled stream starts, while its channel's bell stays on. */
+class SharedStartAlert(
+    val videoId: String,
+    val startMs: Long,
+    val title: String,
+    val channelId: String,
+    val channelName: String,
+    val isStream: Boolean,
 )
 
 internal fun sharedNotification(row: NotificationEntity) =
@@ -50,6 +61,10 @@ internal fun SharedNotification.row() =
 
 internal fun CheckFindings.shared(startText: (Long) -> String) =
     SharedCheckResult(
+        startAlerts =
+            startAlerts.map {
+                SharedStartAlert(it.videoId, it.releaseTimeMs, it.title, it.bellChannelId.orEmpty(), it.channelName, it.isStream)
+            },
         notices =
             alerts.map { entry ->
                 val kind: NewVideoKind = entry.kind
