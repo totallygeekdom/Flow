@@ -3,7 +3,7 @@ import FlowShared
 
 /// Explore's categories, in the Android app's order.
 enum ExploreCategory: String, CaseIterable, Identifiable {
-    case live, gaming, music, news, sports, learning, fashion
+    case live, gaming, music, news, sports, learning, fashion, podcasts, shopping, originals, courses
 
     var id: String { rawValue }
 
@@ -16,6 +16,10 @@ enum ExploreCategory: String, CaseIterable, Identifiable {
         case .sports: "Sports"
         case .learning: "Learning"
         case .fashion: "Fashion & Beauty"
+        case .podcasts: "Podcasts"
+        case .shopping: "Shopping"
+        case .originals: "Originals"
+        case .courses: "Courses"
         }
     }
 
@@ -28,6 +32,10 @@ enum ExploreCategory: String, CaseIterable, Identifiable {
         case .sports: "trophy"
         case .learning: "lightbulb"
         case .fashion: "sparkles"
+        case .podcasts: "mic"
+        case .shopping: "bag"
+        case .originals: "play.rectangle"
+        case .courses: "graduationcap"
         }
     }
 
@@ -40,8 +48,15 @@ enum ExploreCategory: String, CaseIterable, Identifiable {
         case .sports: .sports
         case .learning: .learning
         case .fashion: .fashion
+        case .podcasts: .podcasts
+        case .shopping: .shopping
+        case .originals: .originals
+        case .courses: .courses
         }
     }
+
+    /// YouTube doesn't offer this page in every country.
+    var isRegional: Bool { shared.isRegional }
 }
 
 /// One Explore page: a landing page of shelves, or a grid of videos (Gaming, Music's chart,
@@ -51,6 +66,14 @@ struct ExploreContent {
     var shelves: [ExploreShelf] = []
     var videos: [CoreVideo] = []
     var continuation: String?
+    var tabs: [ExploreTab] = []
+}
+
+/// One of a category's own tabs (News has several).
+struct ExploreTab: Hashable {
+    let title: String
+    let params: String?
+    let isSelected: Bool
 }
 
 struct ExploreShelf: Identifiable {
@@ -64,8 +87,8 @@ struct ExploreShelf: Identifiable {
 /// Android's Explore code (FlowExplore in mac/SharedCore). The Swift client has no Explore,
 /// so this always uses the shared engine, whatever the beta setting says.
 enum SharedExplore {
-    static func page(_ category: ExploreCategory) async throws -> ExploreContent {
-        content(from: try await FlowExplore.shared.page(category: category.shared))
+    static func page(_ category: ExploreCategory, params: String? = nil) async throws -> ExploreContent {
+        content(from: try await FlowExplore.shared.page(category: category.shared, params: params))
     }
 
     static func seeAll(_ category: ExploreCategory, moreParams: String) async throws -> ExploreContent {
@@ -83,7 +106,8 @@ enum SharedExplore {
                 ExploreShelf(id: index, title: shelf.title, videos: shelf.videos.map(SharedEngine.video(from:)), moreParams: shelf.moreParams)
             },
             videos: page.videos.map(SharedEngine.video(from:)),
-            continuation: page.continuation
+            continuation: page.continuation,
+            tabs: page.tabs.map { ExploreTab(title: $0.title, params: $0.params, isSelected: $0.selected) }
         )
     }
 }
