@@ -196,7 +196,7 @@ struct ChannelView: View {
                     Text(watchState == "UNWATCHED" ? "New videos show up here until you watch them."
                                                    : "Videos you finish show up here.")
                 } actions: {
-                    Button("Show all") { watchState = "ANY" }.clickable()
+                    Button("Show all") { watchState = "ANY" }.emptyStateButton()
                 }
             } else {
                 empty(tab.emptyText)
@@ -207,7 +207,7 @@ struct ChannelView: View {
         if let token = state.continuation {
             if state.nextPageFailed {
                 Button("Couldn't load more. Try Again") { Task { await model.loadMore(tab) } }
-                    .clickable()
+                    .capsuleButton()
                     .frame(maxWidth: .infinity).padding()
             } else {
                 LoadMoreRow { await model.loadMore(tab) }.id(token)

@@ -98,6 +98,14 @@ extension View {
 
 extension View {
     /// The button under an empty or failed page.
+    /// A text button on a page itself, shaped like the glass controls beside it. Sheets and
+    /// alerts keep the system's own buttons.
+    func capsuleButton() -> some View {
+        buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .clickable()
+    }
+
     func emptyStateButton() -> some View {
         buttonStyle(.glass)
             .buttonBorderShape(.capsule)

@@ -82,7 +82,7 @@ private extension ChannelHeaderView {
                 Button("Show Its Videos") {
                     library.aiList.allow(id: header.channel.id, name: header.channel.name, handle: header.handle)
                 }
-                .clickable()
+                .capsuleButton()
             }
             .padding(10)
             .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
