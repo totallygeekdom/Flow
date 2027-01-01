@@ -33,7 +33,7 @@ struct VideoLayer: View {
                     .toolbar {
                         if !appState.isLeavingVideo {
                             ToolbarItem(placement: .navigation) {
-                                IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
+                                ToolbarIconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
                                     appState.completeBack()
                                 }
                             }

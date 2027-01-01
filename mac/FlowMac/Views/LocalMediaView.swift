@@ -94,20 +94,15 @@ struct LocalMediaView: View {
     @ToolbarContentBuilder
     private func toolbar(_ state: LocalState) -> some ToolbarContent {
         ToolbarItemGroup {
-            Button { gridChoice = !asGrid } label: {
-                Image(systemName: asGrid ? "list.bullet" : "square.grid.2x2")
-            }
-            .hoverHelp(asGrid ? "Show as a list" : "Show as a grid")
-            Button {
+            ToolbarIconButton(asGrid ? "Show as a list" : "Show as a grid",
+                              systemImage: asGrid ? "list.bullet" : "square.grid.2x2") { gridChoice = !asGrid }
+            ToolbarIconButton(selecting ? "Stop selecting" : "Select",
+                              systemImage: selecting ? "checkmark.circle.fill" : "checkmark.circle") {
                 selecting.toggle()
                 selected = []
-            } label: {
-                Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
             }
-            .hoverHelp(selecting ? "Stop selecting" : "Select")
             .disabled(state.items.isEmpty)
-            Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                .hoverHelp("Rescan")
+            ToolbarIconButton("Rescan", systemImage: "arrow.clockwise") { store.refresh() }
             Menu {
                 Button("Add Folder…") { store.addFolders() }
                 if !store.folders.isEmpty {
@@ -125,7 +120,7 @@ struct LocalMediaView: View {
                     }
                 }
             } label: {
-                Image(systemName: "folder.badge.gearshape")
+                Label("Folders", systemImage: "folder.badge.gearshape")
             }
             .hoverHelp("Folders")
         }
@@ -223,7 +218,7 @@ struct LocalMediaView: View {
         .pageToolbar {
             if openFolderId != nil && !twoPane {
                 ToolbarItem(placement: .navigation) {
-                    IconButton("Back to all folders", systemImage: "chevron.left") { openFolderId = nil }
+                    ToolbarIconButton("Back to all folders", systemImage: "chevron.left") { openFolderId = nil }
                 }
             }
         }

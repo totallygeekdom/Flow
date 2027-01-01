@@ -73,7 +73,7 @@ struct SubscriptionsManageView: View {
         .pageSubtitle(filtered.count == 1 ? "1 channel" : "\(filtered.count) channels")
         .pageToolbar {
             ToolbarItem(placement: .navigation) {
-                IconButton("Back", systemImage: "chevron.left", shortcut: "Esc", action: close)
+                ToolbarIconButton("Back", systemImage: "chevron.left", shortcut: "Esc", action: close)
                     .keyboardShortcut(.cancelAction)
             }
             ToolbarItemGroup {
@@ -89,7 +89,7 @@ struct SubscriptionsManageView: View {
                     Label("Sort channels", systemImage: "arrow.up.arrow.down")
                 }
                 .hoverHelp("Sort channels")
-                IconButton("Import NewPipe Backup", systemImage: "square.and.arrow.down") { choosingFile = true }
+                ToolbarIconButton("Import NewPipe Backup", systemImage: "square.and.arrow.down") { choosingFile = true }
                     .disabled(isImporting)
             }
         }

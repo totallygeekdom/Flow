@@ -52,10 +52,10 @@ struct SubscriptionsView: View {
         .pageToolbar {
             // The channel list brings its own buttons.
             if !(isManaging && !library.data.subscriptions.isEmpty) {
-                IconButton("Toggle View Mode", systemImage: state.isGrid ? "list.bullet" : "square.grid.2x2") {
+                ToolbarIconButton("Toggle View Mode", systemImage: state.isGrid ? "list.bullet" : "square.grid.2x2") {
                     model.toggleViewMode()
                 }
-                IconButton("Refresh", systemImage: "arrow.clockwise", shortcut: "⌘R") {
+                ToolbarIconButton("Refresh", systemImage: "arrow.clockwise", shortcut: "⌘R") {
                     if showsPosts && state.showsPostsChip {
                         model.forgetCachedPosts()
                         postsReload += 1

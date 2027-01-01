@@ -36,6 +36,27 @@ struct IconButton: View {
     }
 }
 
+/// An `IconButton` for the title bar. The toolbar takes its label from here when you choose
+/// "Icon and Text" or "Text Only"; a bare picture has none, and shows nothing in Text Only.
+struct ToolbarIconButton: View {
+    let label: String
+    let systemImage: String
+    var shortcut: String?
+    let action: () -> Void
+
+    init(_ label: String, systemImage: String, shortcut: String? = nil, action: @escaping () -> Void) {
+        self.label = label
+        self.systemImage = systemImage
+        self.shortcut = shortcut
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) { Label(label, systemImage: systemImage) }
+            .tooltip(label, shortcut: shortcut)
+    }
+}
+
 private struct HoverHelp: ViewModifier {
     @Environment(\.isPageHidden) private var isPageHidden
     let text: String

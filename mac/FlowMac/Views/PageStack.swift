@@ -38,7 +38,7 @@ struct PageStack<Root: View, Page: View>: View {
         .toolbar {
             if let back, !path.isEmpty, coveringTitle == nil {
                 ToolbarItem(placement: .navigation) {
-                    IconButton("Back", systemImage: "chevron.backward", action: back)
+                    ToolbarIconButton("Back", systemImage: "chevron.backward", action: back)
                 }
             }
         }

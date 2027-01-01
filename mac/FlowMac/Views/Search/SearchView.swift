@@ -49,7 +49,8 @@ struct SearchView: View {
                     Button {
                         listChoice = !isListMode
                     } label: {
-                        Label("Layout", systemImage: isListMode ? "square.grid.2x2" : "list.bullet")
+                        Label(isListMode ? "Show as a grid" : "Show as a list",
+                              systemImage: isListMode ? "square.grid.2x2" : "list.bullet")
                     }
                     .tooltip(isListMode ? "Show as a grid" : "Show as a list")
                 }

@@ -155,11 +155,11 @@ struct DownloadsView: View {
                 Label("Sort downloads", systemImage: "arrow.up.arrow.down")
             }
             .hoverHelp("Sort downloads")
-            IconButton("Select all downloads", systemImage: "checklist") {
+            ToolbarIconButton("Select all downloads", systemImage: "checklist") {
                 selection = selection.count == shown.count ? [] : Set(shown.map(\.id))
             }
             .disabled(shown.isEmpty)
-            IconButton("Delete selected", systemImage: "trash") { delete(selection) }
+            ToolbarIconButton("Delete selected", systemImage: "trash") { delete(selection) }
                 .disabled(selection.isEmpty)
         }
         .confirmationDialog(

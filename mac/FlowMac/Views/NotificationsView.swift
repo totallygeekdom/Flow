@@ -16,18 +16,10 @@ struct NotificationsButton: View {
         Button {
             isOpen.toggle()
         } label: {
-            Image(systemName: "bell")
-                .overlay(alignment: .topTrailing) {
-                    if unread > 0 {
-                        Text(unread > 9 ? "9+" : "\(unread)")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 3)
-                            .background(.red, in: Capsule())
-                            .offset(x: 7, y: -6)
-                    }
-                }
+            Label("Notifications", systemImage: "bell")
         }
+        // The toolbar's own badge, which stays whether it shows pictures, words or both.
+        .badge(unread > 0 ? Text(unread > 9 ? "9+" : "\(unread)") : nil)
         .tooltip("Notifications")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             NotificationsPanel(close: { isOpen = false })

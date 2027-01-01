@@ -206,7 +206,7 @@ struct HistoryView: View {
                 Button("Clear All", role: .destructive) { confirmingClear = true }
                     .disabled(library.data.history.isEmpty)
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Label("More options", systemImage: "ellipsis.circle")
             }
             .tooltip("More options")
         }

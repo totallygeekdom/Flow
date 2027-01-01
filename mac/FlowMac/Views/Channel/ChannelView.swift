@@ -54,12 +54,12 @@ struct ChannelView: View {
         .pageTitle(name)
         .pageToolbar {
             if let tab = model.tab, tab.kind != "Home", tab.kind != "Posts", tab.kind != "About" {
-                IconButton(isGrid ? "List view" : "Grid view", systemImage: isGrid ? "list.bullet" : "square.grid.2x2") {
+                ToolbarIconButton(isGrid ? "List view" : "Grid view", systemImage: isGrid ? "list.bullet" : "square.grid.2x2") {
                     gridChoice = !isGrid
                 }
             }
             if let link = URL(string: "https://www.youtube.com/channel/\(model.screen?.header.channel.id ?? channel.id)") {
-                ShareLink(item: link) { Image(systemName: "square.and.arrow.up") }
+                ShareLink(item: link) { Label("Share", systemImage: "square.and.arrow.up") }
                     .tooltip("Share")
             }
         }

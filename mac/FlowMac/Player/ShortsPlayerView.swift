@@ -484,7 +484,7 @@ struct ShortsFeedView: View {
         }
         .task { if first == nil { await load() } }
         .pageToolbar {
-            IconButton("Search", systemImage: "magnifyingglass") { appState.focusSearch() }
+            ToolbarIconButton("Search", systemImage: "magnifyingglass") { appState.focusSearch() }
         }
     }
 

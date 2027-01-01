@@ -115,7 +115,7 @@ struct UserPlaylistView: View {
             .playlistSearchAndSort(query: $query, order: $order, isLocal: true)
             .pageToolbar {
                 if !playlist.videos.isEmpty {
-                    IconButton(selecting ? "Done selecting" : "Select videos",
+                    ToolbarIconButton(selecting ? "Done selecting" : "Select videos",
                                systemImage: selecting ? "checkmark.circle.fill" : "checkmark.circle") {
                         selecting.toggle()
                         selected = []

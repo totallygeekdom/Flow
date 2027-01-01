@@ -109,7 +109,7 @@ struct NotesView: View {
                     Label("Sort notes", systemImage: "arrow.up.arrow.down")
                 }
                 .hoverHelp("Sort notes")
-                IconButton("Select notes", systemImage: "checklist") { selecting = true }
+                ToolbarIconButton("Select notes", systemImage: "checklist") { selecting = true }
             }
         }
     }
@@ -308,7 +308,7 @@ struct NotesView: View {
         .pageToolbar {
             if !twoPane {
                 ToolbarItem(placement: .navigation) {
-                    IconButton("All notes", systemImage: "chevron.left") { openKey = nil }
+                    ToolbarIconButton("All notes", systemImage: "chevron.left") { openKey = nil }
                 }
             }
         }

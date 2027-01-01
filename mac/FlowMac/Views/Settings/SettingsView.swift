@@ -60,7 +60,7 @@ struct SettingsView: View {
             // toolbar button gets a short title bar, so this also keeps it one height throughout.
             .toolbar {
                 ToolbarItem(placement: .navigation) {
-                    IconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
+                    ToolbarIconButton("Back", systemImage: "chevron.backward", shortcut: "⌘[") {
                         navigation.completeBack()
                     }
                     .keyboardShortcut("[", modifiers: .command)
