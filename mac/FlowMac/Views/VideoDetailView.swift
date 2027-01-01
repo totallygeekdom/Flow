@@ -45,6 +45,7 @@ struct VideoDetailView: View {
     /// The side panel that's open, if any.
     @State private var panel: VideoPanel?
     @State private var descriptionOpen = false
+    @State private var pointerOnDescription = false
     /// The one-column page folds comments to their latest one until you open them.
     @State private var commentsOpen = false
     /// Android's fit, fill and zoom for a video that fills the window.
@@ -814,8 +815,12 @@ struct VideoDetailView: View {
     }
 
     /// Views and date, then the description, which opens where it is. Chapters sit inside it.
+    /// As on YouTube's website, a click anywhere on the closed box opens it; links and buttons in
+    /// it keep their own clicks, and only "Show less" closes it.
     private var descriptionBox: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let expandable = descriptionText != nil || hasChapters || hasTranscript
+        let opens = expandable && !descriptionOpen
+        return VStack(alignment: .leading, spacing: 8) {
             if let facts {
                 Text(facts).font(.headline)
             }
@@ -836,7 +841,7 @@ struct VideoDetailView: View {
                     .clickable()
                     .hoverHelp("Read along with the captions")
             }
-            if descriptionText != nil || hasChapters || hasTranscript {
+            if expandable {
                 Button(descriptionOpen ? "Show less" : "...more") { descriptionOpen.toggle() }
                     .buttonStyle(.plain)
                     .fontWeight(.semibold)
@@ -846,6 +851,15 @@ struct VideoDetailView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .panelSurface()
+        .overlay {
+            RoundedRectangle(cornerRadius: Design.panelRadius, style: .continuous)
+                .fill(.primary.opacity(opens && pointerOnDescription ? 0.04 : 0))
+                .allowsHitTesting(false)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if opens { descriptionOpen = true } }
+        .pointerStyle(opens ? .link : nil)
+        .onHover { pointerOnDescription = $0 }
     }
 
     /// Android's card that opens the chat, which starts closed.
