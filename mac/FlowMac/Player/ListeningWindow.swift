@@ -32,6 +32,11 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     private var isOpen = false
     /// The windows put away to make room, to be brought back.
     private var hidden: [NSWindow] = []
+    /// What to go back to on closing: the window that was full screen, and the video's own.
+    private var fullScreenWindow: NSWindow?
+    private var resumesVideoFullscreen = false
+    /// A window is on its way out of full screen. macOS ignores another request until it's out.
+    private var isLeavingFullScreen = false
     /// The video whose page was showing when the panel opened.
     private var pageVideoID: String?
     /// The animation from one size to the other, while it runs, and what steps it.
@@ -54,7 +59,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     /// False until the window has taken its first size, which shouldn't be animated.
     private var hasFitted = false
 
-    func open(player: PlayerController, appState: AppState) {
+    func open(player: PlayerController, appState: AppState, fromVideoFullscreen: Bool = false) {
         // Shorts have their own player, and there's nothing to listen to with nothing loaded.
         guard player.requestedID != nil, !player.loopsCurrentVideo else { return }
         if isOpen {
@@ -65,14 +70,18 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         guard let content else { return }
         // Full screen leaves first: this hides the app's windows, its own among them.
         if appState.isVideoFullscreen {
-            return appState.leaveFullScreen { [weak self] in self?.open(player: player, appState: appState) }
+            return appState.leaveFullScreen { [weak self] in
+                self?.open(player: player, appState: appState, fromVideoFullscreen: true)
+            }
         }
         isOpen = true
+        resumesVideoFullscreen = fromVideoFullscreen
         pageVideoID = player.isOnVideoPage ? player.requestedID : nil
         if player.pictureInPicture?.isPictureInPictureActive == true { player.togglePictureInPicture() }
         // Before hiding: Auto Picture-in-Picture leaves a sound-only video alone, as on Android.
         player.setSoundOnly(true)
         hidden = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }
+        fullScreenWindow = hidden.first { $0.styleMask.contains(.fullScreen) }
 
         let panel = window ?? makeWindow()
         window = panel
@@ -101,6 +110,12 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         let windows = hidden
         hidden = []
         windows.forEach { $0.makeKeyAndOrderFront(nil) }
+        let full = fullScreenWindow, video = resumesVideoFullscreen
+        fullScreenWindow = nil
+        resumesVideoFullscreen = false
+        if full != nil || video {
+            Task { await fillScreenAgain(full, video: video, appState: appState) }
+        }
         // The queue or autoplay may have moved on since: the video page follows.
         if let pageVideoID, let video = player.nowPlaying, video.id != pageVideoID,
            appState.openedVideo != nil {
@@ -388,6 +403,23 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         return window
     }
 
+    /// The window goes back to full screen first, as the video's full screen then lies over it.
+    private func fillScreenAgain(_ window: NSWindow?, video: Bool, appState: AppState) async {
+        if let window {
+            // Closed while the window was still leaving: wait until it's out.
+            while isLeavingFullScreen { try? await Task.sleep(for: .milliseconds(100)) }
+            // Opened again meanwhile.
+            guard !isOpen else { return }
+            if !window.styleMask.contains(.fullScreen) {
+                let entries = NotificationCenter.default.notifications(
+                    named: NSWindow.didEnterFullScreenNotification, object: window)
+                window.toggleFullScreen(nil)
+                for await _ in entries { break }
+            }
+        }
+        if video, !isOpen { appState.setVideoFullscreen(true) }
+    }
+
     /// A full screen window has to leave full screen before it can be hidden.
     private func putAway(_ window: NSWindow) {
         guard window.styleMask.contains(.fullScreen) else {
@@ -398,15 +430,20 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
             let exits = NotificationCenter.default.notifications(named: NSWindow.didExitFullScreenNotification, object: window)
             let waiting = Task {
                 for await _ in exits {
+                    isLeavingFullScreen = false
                     if isOpen { window.orderOut(nil) }
                     break
                 }
             }
             // Leaving the video's full screen may already be taking the window out of it.
             try? await Task.sleep(for: .seconds(1.5))
-            if isOpen, window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+            if isOpen, window.styleMask.contains(.fullScreen) {
+                isLeavingFullScreen = true
+                window.toggleFullScreen(nil)
+            }
             try? await Task.sleep(for: .seconds(3))
             waiting.cancel()
+            isLeavingFullScreen = false
         }
     }
 
