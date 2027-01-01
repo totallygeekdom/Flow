@@ -46,18 +46,26 @@ enum FullScreenTitleBar {
             names.append(name)
             // A bare layer rather than a view, and what still painted the strip with the views
             // below hidden.
-            for layer in view.layer?.sublayers ?? [] where layer.name == "NSOpaqueBackstop" && !layer.isHidden {
-                log.notice("hiding the opaque backstop of \(name, privacy: .public)")
+            // Emptied as well as hidden: should AppKit only unhide it, it still paints nothing.
+            for layer in view.layer?.sublayers ?? [] where layer.name == "NSOpaqueBackstop"
+                && (!layer.isHidden || layer.opacity != 0 || layer.backgroundColor != nil) {
+                log.notice("""
+                    clearing the opaque backstop of \(name, privacy: .public): hidden \(layer.isHidden) \
+                    opacity \(layer.opacity) filled \(layer.backgroundColor != nil)
+                    """)
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
                 layer.isHidden = true
+                layer.opacity = 0
+                layer.backgroundColor = nil
                 CATransaction.commit()
             }
             if backgrounds.contains(name) {
                 found = true
-                if !view.isHidden {
+                if !view.isHidden || view.alphaValue != 0 {
                     log.notice("hiding \(name, privacy: .public) behind the full screen toolbar")
                     view.isHidden = true
+                    view.alphaValue = 0
                 }
             } else {
                 views.append(contentsOf: view.subviews)
