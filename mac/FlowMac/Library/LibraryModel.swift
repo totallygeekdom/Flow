@@ -290,6 +290,27 @@ final class LibraryModel {
         save()
     }
 
+    /// Saves a comment, or forgets it when it's saved already.
+    func toggleSavedComment(_ comment: Comment, on target: SavedCommentTarget) {
+        if data.hasSavedComment(comment.id) {
+            data.removeSavedComment(comment.id)
+        } else {
+            // Android says where it went the first time.
+            if data.savedComments.isEmpty { announce("Comment saved on this Mac only") }
+            data.restoreSavedComments([.saving(comment, on: target)])
+        }
+        save()
+    }
+
+    func removeSavedComment(_ comment: SavedComment) {
+        data.removeSavedComment(comment.id)
+        save()
+        announce("Comment removed") { [weak self] in
+            self?.data.restoreSavedComments([comment])
+            self?.save()
+        }
+    }
+
     func orderNotes(_ notes: [Note]) {
         data.orderNotes(notes)
         save()

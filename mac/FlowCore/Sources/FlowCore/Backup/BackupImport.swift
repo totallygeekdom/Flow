@@ -2,7 +2,7 @@ import Foundation
 
 /// The parts of a backup you can choose to bring in.
 public enum BackupPart: String, CaseIterable, Identifiable, Hashable, Codable, Sendable {
-    case subscriptions, history, liked, watchLater, playlists, blockedChannels, notes, recommendations, recap, settings
+    case subscriptions, history, liked, watchLater, playlists, blockedChannels, notes, savedComments, recommendations, recap, settings
 
     public var id: String { rawValue }
 
@@ -15,6 +15,7 @@ public enum BackupPart: String, CaseIterable, Identifiable, Hashable, Codable, S
         case .playlists: "Playlists and Saved Shorts"
         case .blockedChannels: "Blocked channels"
         case .notes: "Notes"
+        case .savedComments: "Saved comments"
         case .recommendations: "Recommendations"
         case .recap: "Flow Recap statistics"
         case .settings: "Settings"
@@ -113,6 +114,7 @@ public struct BackupLibrary: Sendable {
         library.shortsHiddenChannels = Self.byName(Self.unique(shortsHidden.map(channel)))
 
         library.restoreNotes((app.notes ?? []).compactMap(AndroidRecords.note))
+        library.restoreSavedComments(app.savedComments ?? [])
 
         note(music, "music item", "music items")
         note(localFiles, "video file on the phone", "video files on the phone")
@@ -130,6 +132,7 @@ public struct BackupLibrary: Sendable {
         case .playlists: library.userPlaylists.count + library.savedPlaylists.count
         case .blockedChannels: library.blockedChannels.count
         case .notes: library.videoNotes.count + library.channelNotes.count
+        case .savedComments: library.savedComments.count
         case .recommendations, .recap, .settings: 0
         }
     }
@@ -187,6 +190,8 @@ public struct BackupLibrary: Sendable {
             // A note already written here stays as it is.
             let here = Set(data.notes.map(\.id))
             data.restoreNotes(library.notes.filter { !here.contains($0.id) })
+        case .savedComments:
+            data.restoreSavedComments(library.savedComments.filter { !data.hasSavedComment($0.id) })
         case .recommendations, .recap, .settings:
             break
         }
@@ -208,6 +213,7 @@ public struct BackupLibrary: Sendable {
             data.videoNotes = [:]
             data.channelNotes = [:]
             data.noteInfo = [:]
+        case .savedComments: data.savedComments = []
         case .recommendations, .recap, .settings: break
         }
     }
@@ -223,6 +229,7 @@ public struct BackupLibrary: Sendable {
             Set(data.savedPlaylists.map(\.id) + data.userPlaylists.flatMap { list in [list.id] + list.videos.map { "\(list.id)/\($0.id)" } })
         case .blockedChannels: Set(data.blockedChannels.map(\.id))
         case .notes: Set(data.notes.map(\.id))
+        case .savedComments: Set(data.savedComments.map(\.id))
         case .recommendations, .recap, .settings: []
         }
     }

@@ -36,6 +36,9 @@ final class CommentsStore {
     private(set) var cappedNote: String?
     var isTimed: Bool { sorts.count > 1 && sortIndex == sorts.count + 1 }
 
+    /// Android's Saved chip: the comments you kept here instead of YouTube's.
+    var showsSaved = false
+
     // Android's search through the comments loaded so far; YouTube has no comment search.
     var isSearchOpen = false
     var query = ""
@@ -103,6 +106,7 @@ final class CommentsStore {
     /// Loads the first page, or keeps what's here when the token hasn't changed.
     func start(_ token: String?) async {
         guard loadedToken != token || token == nil else { return }
+        let hadComments = loadedToken != nil
         comments = []
         countText = nil
         failed = false
@@ -111,6 +115,8 @@ final class CommentsStore {
         sorts = []
         sortIndex = 0
         cappedNote = nil
+        // Another video starts on its own order.
+        if hadComments { showsSaved = false }
         loadedReplies = [:]
         closeSearch()
         dropTimed()
@@ -121,6 +127,7 @@ final class CommentsStore {
 
     /// Reads the comments again in another of the section's orders.
     func choose(_ index: Int) async {
+        showsSaved = false
         guard sortTitles.indices.contains(index), index != sortIndex else { return }
         stopSearchReading()
         sortIndex = index
@@ -236,6 +243,12 @@ struct CommentsList: View {
     var canFollow = false
 
     @Environment(PlayerController.self) private var controller
+    @Environment(LibraryModel.self) private var library
+    @Environment(AppState.self) private var appState
+    @Environment(\.commentTarget) private var target
+    /// Saved comments listed since Saved was chosen: one you unsave stays until you leave, so a
+    /// mistaken click can be taken back.
+    @State private var kept: [SavedComment] = []
     /// Android's "Follow the video", on by default.
     @AppStorage("timedCommentsFollow") private var follow = true
     /// The latest comment the video has reached, or nil before the first.
@@ -257,7 +270,9 @@ struct CommentsList: View {
             if store.isSearchOpen {
                 CommentSearchField(store: store)
             }
-            if store.isSearching {
+            if store.showsSaved {
+                savedRows
+            } else if store.isSearching {
                 searchRows
             } else if store.isTimed {
                 timedRows
@@ -271,6 +286,33 @@ struct CommentsList: View {
                 }
             }
         }
+        .onChange(of: appState.savedCommentsRequest, initial: true) {
+            guard let target, appState.savedCommentsRequest == target.id else { return }
+            appState.savedCommentsRequest = nil
+            store.showsSaved = true
+        }
+        .onChange(of: store.showsSaved ? savedHere : [], initial: true) { _, saved in
+            if !store.showsSaved { kept = [] }
+            let known = Set(kept.map(\.id))
+            kept += saved.filter { !known.contains($0.id) }
+        }
+    }
+
+    private var savedHere: [SavedComment] {
+        guard let target else { return [] }
+        return library.data.savedComments.filter { $0.targetId == target.id }
+    }
+
+    /// As YouTube just sent them where they're loaded, which brings their links and replies.
+    @ViewBuilder
+    private var savedRows: some View {
+        let loaded = Dictionary((store.comments + store.loadedReplies.values.flatMap { $0 }).map { ($0.id, $0) },
+                                uniquingKeysWith: { first, _ in first })
+        let shown = store.filtered(kept.map { loaded[$0.id] ?? $0.row })
+        if shown.isEmpty {
+            Text(store.isSearching ? "No saved comments match" : "No saved comments").foregroundStyle(.secondary)
+        }
+        ForEach(shown) { row($0) }
     }
 
     private func row(_ comment: Comment) -> CommentRow {
@@ -409,6 +451,8 @@ struct CommentRow: View {
     var onReplies: ([Comment]) -> Void = { _ in }
 
     @Environment(AppState.self) private var appState
+    @Environment(LibraryModel.self) private var library
+    @Environment(\.commentTarget) private var target
     @Environment(\.dismiss) private var dismiss
     @State private var showsReplies = false
     @State private var replies: [Comment] = []
@@ -440,7 +484,9 @@ struct CommentRow: View {
                 }
 
                 HStack(spacing: 12) {
-                    if let likes = comment.likeText {
+                    if let target {
+                        saveThumb(on: target)
+                    } else if let likes = comment.likeText {
                         Label(likes, systemImage: "hand.thumbsup")
                     }
                     if comment.replyCount > 0 {
@@ -466,6 +512,27 @@ struct CommentRow: View {
                 }
             }
         }
+    }
+
+    /// The thumb keeps the comment on this Mac; YouTube is never told.
+    private func saveThumb(on target: SavedCommentTarget) -> some View {
+        let saved = library.data.hasSavedComment(comment.id)
+        let help = saved ? "Remove saved comment" : "Save comment"
+        return Button {
+            library.toggleSavedComment(comment, on: target)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: saved ? "hand.thumbsup.fill" : "hand.thumbsup")
+                    .symbolSwap(saved ? "hand.thumbsup.fill" : "hand.thumbsup")
+                if let likes = comment.likeText { Text(likes) }
+            }
+            .foregroundStyle(saved ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(help)
+        .hoverHelp(help)
+        .clickable()
     }
 
     /// Replies sit under the comment, indented by the avatar column, and load a page at a time.

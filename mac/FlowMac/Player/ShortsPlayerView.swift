@@ -146,6 +146,10 @@ struct ShortsPlayerView: View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
+        // The Saved comments page asked for this Short's.
+        .onChange(of: appState.savedCommentsRequest, initial: true) {
+            if let currentID, appState.savedCommentsRequest == currentID { panel = .comments }
+        }
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }
         // In a view of its own: reading the time here would redraw the page four times a second,

@@ -15,7 +15,7 @@ enum LibrarySection: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let content: [LibrarySection] = [.history, .playlists, .watchLater, .liked, .downloads, .savedShorts]
-    static let settingsAndData: [LibrarySection] = [.localMedia, .notes, .settings]
+    static let settingsAndData: [LibrarySection] = [.localMedia, .notes, .savedComments, .settings]
 
     var title: String {
         switch self {
@@ -27,6 +27,7 @@ enum LibrarySection: String, CaseIterable, Identifiable {
         case .savedShorts: "Saved Shorts"
         case .localMedia: "Local media"
         case .notes: "Notes"
+        case .savedComments: "Saved comments"
         case .settings: "Settings"
         }
     }
@@ -41,6 +42,7 @@ enum LibrarySection: String, CaseIterable, Identifiable {
         case .savedShorts: "play.square.stack"
         case .localMedia: "play.rectangle.on.rectangle"
         case .notes: "note.text"
+        case .savedComments: "text.bubble"
         case .settings: "gearshape"
         }
     }
@@ -142,6 +144,7 @@ struct LibraryView: View {
             case .savedShorts: NavigationLink(value: SavedShortsPage(), label: label)
             case .localMedia: NavigationLink(value: LocalMediaPage(), label: label)
             case .notes: NavigationLink(value: NotesPage(), label: label)
+            case .savedComments: NavigationLink(value: SavedCommentsPage(), label: label)
             case .settings: SettingsButton(label: label)
             }
         }
@@ -161,6 +164,8 @@ struct LibraryView: View {
         case .localMedia: "Play videos on this Mac"
         case .notes: library.data.notes.isEmpty ? "Your notes on channels and videos"
             : count(library.data.notes.count, "note")
+        case .savedComments: library.data.savedComments.isEmpty ? "Comments you kept with the thumb"
+            : count(library.data.savedComments.count, "saved comment")
         case .settings: "Playback, downloads, appearance and data"
         }
     }
@@ -221,7 +226,7 @@ struct LibraryView: View {
                     }
                 }
             }
-        case .localMedia, .notes, .settings:
+        case .localMedia, .notes, .savedComments, .settings:
             EmptyView()
         }
     }

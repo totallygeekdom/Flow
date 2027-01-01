@@ -209,6 +209,9 @@ private struct MainDestinations: ViewModifier {
         .navigationDestination(for: RecapPage.self) { _ in
             RecapView().modifier(SwipeBackPage())
         }
+        .navigationDestination(for: SavedCommentsPage.self) { _ in
+            SavedCommentsView().modifier(SwipeBackPage())
+        }
         .navigationDestination(for: NotesPage.self) { _ in
             NotesView().modifier(SwipeBackPage())
         }

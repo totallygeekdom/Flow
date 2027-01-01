@@ -242,6 +242,10 @@ struct VideoDetailView: View {
             descriptionOpen = false
             commentsOpen = false
         }
+        // The Saved comments page asked for this video's.
+        .onChange(of: appState.savedCommentsRequest, initial: true) {
+            if appState.savedCommentsRequest == video.id { commentsOpen = true }
+        }
         .task(id: commentsEnabled ? commentsToken : nil) {
             await comments.start(commentsEnabled ? commentsToken : nil)
         }
@@ -968,13 +972,17 @@ struct VideoDetailView: View {
     private var commentsHeader: some View {
         HStack(spacing: 20) {
             Text(comments.title).font(.title3.bold())
-            if comments.sorts.count > 1 {
+            let hasSaved = comments.showsSaved || library.data.savedComments.contains { $0.targetId == video.id }
+            if comments.sorts.count > 1 || hasSaved {
                 Menu {
                     ForEach(Array(comments.sortTitles.enumerated()), id: \.offset) { index, title in
                         Toggle(title, isOn: Binding(
-                            get: { comments.sortIndex == index },
+                            get: { !comments.showsSaved && comments.sortIndex == index },
                             set: { _ in Task { await comments.choose(index) } }
                         ))
+                    }
+                    if hasSaved {
+                        Toggle("Saved", isOn: Binding(get: { comments.showsSaved }, set: { comments.showsSaved = $0 }))
                     }
                 } label: {
                     Label("Sort by", systemImage: "line.3.horizontal.decrease")
@@ -1004,6 +1012,7 @@ struct VideoDetailView: View {
         VStack(alignment: .leading, spacing: 14) {
             if header { commentsHeader }
             CommentsList(store: comments, canFollow: true)
+                .environment(\.commentTarget, SavedCommentTarget(video, isShort: false))
         }
         // Android dots the seek bar with the comments while Timed is the chosen order.
         .onChange(of: comments.isTimed ? comments.comments.compactMap(\.timedSeconds) : [], initial: true) { _, marks in

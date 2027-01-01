@@ -572,6 +572,11 @@ private struct PostComments: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(comments) { CommentRow(comment: $0, isShort: false, isPost: true, inPopover: inPopover) }
+                .environment(\.commentTarget, SavedCommentTarget(
+                    id: post.id, kind: .post,
+                    // A post has no title, so its first line stands in for one.
+                    title: String((post.text.split(whereSeparator: \.isNewline).first ?? "").prefix(120)),
+                    channelName: post.authorName, channelId: post.authorChannelId, thumbnailURL: post.avatarURL))
             if isLoading || isLoadingMore {
                 ProgressView().frame(maxWidth: .infinity).padding(8)
             } else if failed {

@@ -15,6 +15,7 @@ struct ShortsPanel: View {
 
     @Environment(PlayerController.self) private var controller
     @State private var store = CommentsStore()
+    @Environment(LibraryModel.self) private var library
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Design.panelRadius, style: .continuous)
@@ -50,7 +51,8 @@ struct ShortsPanel: View {
                 Text(count).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
-            if kind == .comments, store.sorts.count > 1 {
+            if kind == .comments, store.sorts.count > 1
+                || store.showsSaved || library.data.savedComments.contains(where: { $0.targetId == short.id }) {
                 sortMenu
             }
             if kind == .comments, !store.comments.isEmpty {
@@ -74,13 +76,21 @@ struct ShortsPanel: View {
 
     private var sortMenu: some View {
         Menu {
+            // One past the orders is Saved.
             Picker("Sort comments", selection: Binding(
-                get: { store.sortIndex },
-                set: { index in Task { await store.choose(index) } }
+                get: { store.showsSaved ? store.sortTitles.count : store.sortIndex },
+                set: { index in
+                    if index == store.sortTitles.count {
+                        store.showsSaved = true
+                    } else {
+                        Task { await store.choose(index) }
+                    }
+                }
             )) {
                 ForEach(Array(store.sortTitles.enumerated()), id: \.offset) { index, title in
                     Text(title).tag(index)
                 }
+                Text("Saved").tag(store.sortTitles.count)
             }
             .pickerStyle(.inline)
         } label: {
@@ -111,6 +121,7 @@ struct ShortsPanel: View {
             ProgressView().frame(maxWidth: .infinity)
         } else {
             CommentsList(store: store)
+                .environment(\.commentTarget, SavedCommentTarget(short, isShort: true))
             if store.hasLoaded, store.comments.isEmpty, store.nextToken == nil, !store.failed {
                 Text("No comments yet.").foregroundStyle(.secondary)
             }
