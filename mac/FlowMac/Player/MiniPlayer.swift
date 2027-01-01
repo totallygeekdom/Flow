@@ -58,7 +58,7 @@ struct MiniPlayer: View {
     private var height: CGFloat { width * 9 / 16 }
 
     var body: some View {
-        if controller.showsMiniPlayer, let video = controller.info?.video {
+        if controller.showsMiniPlayer(in: appState), let video = controller.info?.video {
             GeometryReader { container in
                 let base = center(of: corner, in: container.size)
                 let x = tucked.map {

@@ -10,7 +10,8 @@ struct FirstRunSetup: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .task { showing = await Self.isNeeded(library.data) }
+            // One window asks, however many are opened.
+            .task { if AppTabs.shared.takeFirstRun() { showing = await Self.isNeeded(library.data) } }
             .sheet(isPresented: $showing) {
                 OnboardingView { showing = false }
                     .environment(library)
