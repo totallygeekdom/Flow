@@ -1,0 +1,18 @@
+The Mac hands in where the chat starts, read from the watch response it already has.
+
+<<<<<<< FIND
+class LiveChatRepository
+    @Inject
+    constructor(
+        private val youTubeRepository: YouTubeRepository,
+    ) {
+=======
+class LiveChatRepository(
+        private val seedOf: (videoId: String) -> String?,
+    ) {
+>>>>>>>
+<<<<<<< FIND
+                    ChatReplaySeed.liveToken(youTubeRepository.watchNextResponse(videoId))
+=======
+                    seedOf(videoId)
+>>>>>>>

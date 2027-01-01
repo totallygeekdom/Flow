@@ -1,0 +1,6 @@
+<<<<<<< FIND
+@Entity(tableName = "subscription_groups")
+=======
+@kotlinx.serialization.Serializable
+@Entity(tableName = "subscription_groups")
+>>>>>>>

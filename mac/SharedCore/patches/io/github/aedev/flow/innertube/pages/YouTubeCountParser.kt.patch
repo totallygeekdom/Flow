@@ -1,0 +1,48 @@
+# Exact decimals and script checks in plain Kotlin instead of BigDecimal and Character.UnicodeScript.
+
+<<<<<<< FIND
+import java.math.BigDecimal
+import java.util.Locale
+
+=======
+import io.github.aedev.flow.shared.Decimal
+import io.github.aedev.flow.shared.isHanOrHangul
+
+>>>>>>>
+
+<<<<<<< FIND
+.lowercase(Locale.ROOT)
+=======
+.lowercase()
+>>>>>>>
+
+<<<<<<< FIND
+return runCatching { value.multiply(BigDecimal.valueOf(multiplier)).toLong() }.getOrNull()
+=======
+return value.times(multiplier)
+>>>>>>>
+
+<<<<<<< FIND
+private fun readNumber(token: String): BigDecimal? {
+=======
+private fun readNumber(token: String): Decimal? {
+>>>>>>>
+
+<<<<<<< FIND
+return plain.toBigDecimalOrNull()
+=======
+return Decimal.parse(plain)
+>>>>>>>
+
+<<<<<<< FIND
+Character.UnicodeScript.of(last.code) in UNSPACED_SCRIPTS ||
+=======
+last.isHanOrHangul() ||
+>>>>>>>
+
+<<<<<<< FIND
+    private val UNSPACED_SCRIPTS = setOf(Character.UnicodeScript.HAN, Character.UnicodeScript.HANGUL)
+
+=======
+
+>>>>>>>

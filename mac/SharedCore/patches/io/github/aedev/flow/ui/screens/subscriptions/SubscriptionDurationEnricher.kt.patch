@@ -1,0 +1,10 @@
+<<<<<<< FIND
+withContext(Dispatchers.Main.immediate) {
+=======
+withContext(io.github.aedev.flow.shared.compat.ViewModelDispatcher) {
+>>>>>>>
+<<<<<<< FIND
+withContext(NonCancellable + Dispatchers.Main.immediate) {
+=======
+withContext(NonCancellable + io.github.aedev.flow.shared.compat.ViewModelDispatcher) {
+>>>>>>>

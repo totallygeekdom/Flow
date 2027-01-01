@@ -1,0 +1,18 @@
+Music comes later, so a file never becomes a music track here.
+<<<<<<< FIND
+import io.github.aedev.flow.data.music.model.MusicTrack
+=======
+>>>>>>>
+<<<<<<< FIND
+/** The file as the music player's track; a song without artist tags is credited to its folder. */
+fun LocalMediaItem.toMusicTrack(): MusicTrack =
+    MusicTrack(
+        videoId = mediaId,
+        title = title,
+        artist = artist.ifBlank { folderName },
+        thumbnailUrl = artworkUri.orEmpty(),
+        duration = (durationMs / MILLIS_PER_SECOND).toInt(),
+        album = album,
+    )
+=======
+>>>>>>>

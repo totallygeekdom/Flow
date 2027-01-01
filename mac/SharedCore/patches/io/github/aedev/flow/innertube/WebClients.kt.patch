@@ -1,0 +1,5 @@
+<<<<<<< FIND
+    private val background: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+=======
+    private val background: CoroutineScope = io.github.aedev.flow.shared.engineScope("WebClients", Dispatchers.IO),
+>>>>>>>

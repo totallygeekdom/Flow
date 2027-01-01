@@ -1,0 +1,19 @@
+# The Compose labels stay behind (FlowHome words the reasons for the Mac); the rest is plain data.
+<<<<<<< FIND
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import io.github.aedev.flow.R
+=======
+
+>>>>>>>
+<<<<<<< CUT FROM
+@Composable
+internal fun HomeCardOrigin.label(): String =
+======= UP TO
+internal fun explanationLines(
+>>>>>>>
+<<<<<<< FIND
+putIfAbsent(it.id, query)
+=======
+getOrPut(it.id) { query }
+>>>>>>>

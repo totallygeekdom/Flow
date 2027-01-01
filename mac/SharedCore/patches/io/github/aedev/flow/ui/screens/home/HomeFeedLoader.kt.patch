@@ -1,0 +1,6 @@
+# Pass the exception on, so the Mac's log says where a failed load broke.
+<<<<<<< FIND
+Log.w(HOME_LOG_TAG, "Home feed load failed: ${e::class.simpleName}: ${e.message}")
+=======
+Log.w(HOME_LOG_TAG, "Home feed load failed: ${e::class.simpleName}: ${e.message}", e)
+>>>>>>>

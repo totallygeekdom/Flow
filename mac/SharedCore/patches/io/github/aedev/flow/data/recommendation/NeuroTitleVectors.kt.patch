@@ -1,0 +1,6 @@
+Kotlin has no String(IntArray, offset, count) outside the JVM.
+<<<<<<< FIND
+model.rows[String(points, start, end - start)]
+=======
+model.rows[io.github.aedev.flow.shared.compat.codePointString(points, start, end - start)]
+>>>>>>>

@@ -1,0 +1,23 @@
+The Mac builds the frame URL with ktor instead of OkHttp.
+
+<<<<<<< FIND
+import okhttp3.HttpUrl.Companion.toHttpUrl
+=======
+import io.ktor.http.URLBuilder
+>>>>>>>
+
+<<<<<<< FIND
+        THUMBNAIL_URL
+            .toHttpUrl()
+            .newBuilder()
+            .addQueryParameter("videoID", videoId)
+            .addQueryParameter("time", timeSeconds.toString())
+            .build()
+            .toString()
+=======
+        URLBuilder(THUMBNAIL_URL)
+            .apply {
+                parameters.append("videoID", videoId)
+                parameters.append("time", timeSeconds.toString())
+            }.buildString()
+>>>>>>>

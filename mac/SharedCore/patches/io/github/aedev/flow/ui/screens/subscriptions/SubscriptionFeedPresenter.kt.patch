@@ -1,0 +1,36 @@
+<<<<<<< FIND
+    @Synchronized
+    fun show(
+        videos: List<Video>,
+        holdNew: Boolean = false,
+    ) {
+=======
+    fun show(
+        videos: List<Video>,
+        holdNew: Boolean = false,
+    ): Unit = synchronized(this) {
+>>>>>>>
+<<<<<<< FIND
+    @Synchronized
+    fun showHeld(): Boolean {
+        val videos = held ?: return false
+        held = null
+        latestFeedVideos = videos
+        requests.trySend(Unit)
+        return true
+    }
+=======
+    fun showHeld(): Boolean = synchronized(this) {
+        val videos = held ?: return false
+        held = null
+        latestFeedVideos = videos
+        requests.trySend(Unit)
+        true
+    }
+>>>>>>>
+<<<<<<< FIND
+    @Synchronized
+    fun applyLookups(enrichedById: Map<String, Video>) {
+=======
+    fun applyLookups(enrichedById: Map<String, Video>): Unit = synchronized(this) {
+>>>>>>>
