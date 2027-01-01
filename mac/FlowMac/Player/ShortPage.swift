@@ -147,6 +147,7 @@ struct ShortPage: View {
                 Image(systemName: "exclamationmark.triangle").font(.system(size: 32))
                 Text(message).multilineTextAlignment(.center)
                 Button("Try Again") { Task { await controller.play(video) } }
+                    .emptyStateButton()
             }
             .foregroundStyle(.white)
             .padding(24)

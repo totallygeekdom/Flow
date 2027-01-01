@@ -21,14 +21,14 @@ final class PlayOnModel {
     @ObservationIgnored private var core: FlowPlayOn?
     @ObservationIgnored private var stopWatchingVolume: (() -> Void)?
     @ObservationIgnored private let player: PlayerController
-    @ObservationIgnored private let appState: AppState
+    /// The tab that has the player, or the front one: each window and tab has its own pages.
+    private var appState: AppState? { AppTabs.shared.playbackTab ?? AppTabs.shared.front }
 
-    init(player: PlayerController, appState: AppState) {
+    init(player: PlayerController) {
         self.player = player
-        self.appState = appState
         player.onSeek = { [weak self] in self?.core?.playerChanged(seeked: true) }
         player.playElsewhere = { [weak self] video, next in self?.queueThere(video, next: next) ?? false }
-        appState.playElsewhere = { [weak self] video in self?.playThere(video) ?? false }
+        AppState.playElsewhere = { [weak self] video in self?.playThere(video) ?? false }
     }
 
     func attach(to sync: SharedSync) async {
@@ -139,7 +139,7 @@ final class PlayOnModel {
             try? await Task.sleep(for: .milliseconds(250))
         }
         let video = Self.video(asked)
-        appState.open(video)
+        appState?.open(video)
         // With no window showing, no page starts it.
         try? await Task.sleep(for: .milliseconds(500))
         if player.requestedID != video.id { Task { await player.play(video) } }
@@ -152,7 +152,7 @@ final class PlayOnModel {
 
     func setQueue(_ videos: [PlayOnVideo], index: Int, startPlayback: Bool) {
         let start = player.queue.set(videos.map(Self.video), startIndex: index, title: nil, shuffle: false)
-        if startPlayback, let start { appState.open(start) }
+        if startPlayback, let start { appState?.open(start) }
     }
 
     func unnamedUpcoming() -> [String] {
@@ -175,7 +175,7 @@ final class PlayOnModel {
 
     /// Another device took over: the video closes, so the bar for that device takes its place.
     func letGo() {
-        appState.closeVideoPage()
+        appState?.closeVideoPage()
         player.stop()
     }
 }

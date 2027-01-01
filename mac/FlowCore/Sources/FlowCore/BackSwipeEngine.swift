@@ -55,6 +55,29 @@ public final class BackSwipeEngine {
 
     public init() {}
 
+    /// Something took the gesture away mid-swipe (a menu, a sheet, another app), so its end may
+    /// never be reported. The page goes back where it was, and the rest of the gesture is left alone.
+    public func interrupt(_ reason: String) {
+        guard mode == .swiping else { return }
+        mode = .ignored
+        swallowMomentum = false
+        log("interrupted: \(reason) (offset \(Int(offset)))")
+        cancel()
+    }
+
+    /// No scroll events for a long while in mid-swipe. The page goes back, but the fingers may
+    /// only be resting, so moving them again starts the swipe over.
+    public func stall() {
+        guard mode == .swiping else { return }
+        mode = .undecided
+        horizontal = 0
+        vertical = 0
+        offset = 0
+        recentDx = []
+        log("stalled: no events")
+        cancel()
+    }
+
     /// Returns true when the event was used and must not reach the page.
     /// `startsOverSidewaysScroller` says whether the pointer, when the gesture began, was over
     /// a row that scrolls sideways and isn't at its start.
@@ -71,6 +94,8 @@ public final class BackSwipeEngine {
         }
 
         if sample.phase.contains(.mayBegin) || sample.phase.contains(.began) {
+            // The last swipe was never ended.
+            interrupt("a new gesture")
             horizontal = 0
             vertical = 0
             offset = 0

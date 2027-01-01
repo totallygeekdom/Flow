@@ -1,9 +1,11 @@
 import AVFoundation
+import FlowShared
 import MediaToolbox
 import Observation
 
 /// The equalizer and "Skip silence", run on the sound as it plays through an audio tap.
-/// Live streams (HLS) carry no track to tap, so neither reaches them.
+/// A stream (HLS) carries no track to tap, so the player loads the picture and sound files
+/// instead while either is wanted. Live videos only come as streams, so neither reaches them.
 @Observable
 @MainActor
 final class AudioEffects {
@@ -15,6 +17,15 @@ final class AudioEffects {
     private(set) var equalizer: EqualizerSnapshot
     @ObservationIgnored private var tap: AudioTapContext?
     @ObservationIgnored private weak var item: AVPlayerItem?
+    /// Heard but not kept: a point being dragged, or the compare button held down.
+    @ObservationIgnored private var previewed: String?
+    /// Called when a change means what's playing now needs a tap that it may not be able to take.
+    @ObservationIgnored var needsTapAgain: (() -> Void)?
+
+    private var heard: String { previewed ?? equalizer.json }
+
+    /// Whether anything has to work on the sound.
+    var needsTap: Bool { Self.skipsSilence || CoreEqualizer.changesSound(equalizer.json) }
 
     private init() {
         equalizer = CoreEqualizer.state(UserDefaults.standard.string(forKey: Self.equalizerKey) ?? "")
@@ -25,31 +36,46 @@ final class AudioEffects {
 
     /// Makes one change to the equalizer, keeps it and lets you hear it.
     func change(_ edit: (String) -> EqualizerSnapshot) {
+        let before = needsTap
+        previewed = nil
         equalizer = edit(equalizer.json)
         UserDefaults.standard.set(equalizer.json, forKey: Self.equalizerKey)
+        if !before && needsTap { needsTapAgain?() }
+        Task { await apply(to: item) }
+    }
+
+    /// Lets you hear `json` without keeping it; nil goes back to your own.
+    func preview(_ json: String?) {
+        guard json != previewed else { return }
+        previewed = json
         Task { await apply(to: item) }
     }
 
     /// Takes up what a backup import or another window wrote.
     func reload() {
+        let before = needsTap
         equalizer = CoreEqualizer.state(UserDefaults.standard.string(forKey: Self.equalizerKey) ?? "")
+        if !before && needsTap {
+            needsTapAgain?()
+            Task { await apply(to: item) }
+        }
     }
 
     /// Puts the tap on `item` when something wants it, and takes it off when nothing does.
     func apply(to item: AVPlayerItem?) async {
         guard let item else { return }
         self.item = item
-        let json = equalizer.json
-        let wanted = Self.skipsSilence || !CoreEqualizer.filters(json, sampleRate: 44_100).isEmpty
         if let tap, tap.item === item {
-            tap.update(json: json)
+            tap.update(json: heard)
             return
         }
-        guard wanted, let track = try? await item.asset.loadTracks(withMediaType: .audio).first else { return }
-        let context = AudioTapContext(item: item, json: json)
+        guard needsTap || previewed != nil, let track = try? await item.asset.loadTracks(withMediaType: .audio).first else { return }
+        let context = AudioTapContext(item: item, json: heard)
         guard let mix = context.mix(for: track) else { return }
         item.audioMix = mix
         tap = context
+        // It may have changed while the track was loading.
+        context.update(json: heard)
     }
 
     /// Whether the sound at `seconds` of the current video is a silent stretch.
@@ -67,11 +93,15 @@ private final class AudioTapContext: @unchecked Sendable {
     private var json: String
     private var sampleRate = 0
     private var filters: [Double] = []
+    private var spatialLevel = 0
     private var silences: [(start: Double, end: Double)] = []
 
     // Only the audio thread touches these.
     private var history: [Double] = []
     private var isFloat = false
+    private var spatial: SharedSpatial?
+    /// Stays on once spatial sound has been heard, so turning it off glides.
+    private var usedSpatial = false
 
     /// Android's player calls sound below 1024 of 32767 silence.
     private static let silenceLevel: Float = 1024.0 / 32767.0
@@ -84,16 +114,21 @@ private final class AudioTapContext: @unchecked Sendable {
     func update(json: String) {
         let rate = lock.withLock { self.json = json; return sampleRate }
         guard rate > 0 else { return }
-        let design = CoreEqualizer.filters(json, sampleRate: rate)
-        lock.withLock { filters = design }
+        design(json, rate)
     }
 
     func prepare(_ format: AudioStreamBasicDescription) {
         isFloat = format.mFormatFlags & kAudioFormatFlagIsFloat != 0 && format.mBitsPerChannel == 32
         let rate = Int(format.mSampleRate)
         let json = lock.withLock { sampleRate = rate; return self.json }
+        spatial = format.mChannelsPerFrame == 2 && rate > 0 ? SharedSpatial(sampleRate: Int32(rate)) : nil
+        design(json, rate)
+    }
+
+    private func design(_ json: String, _ rate: Int) {
         let design = CoreEqualizer.filters(json, sampleRate: rate)
-        lock.withLock { filters = design }
+        let level = CoreEqualizer.spatialLevel(json)
+        lock.withLock { filters = design; spatialLevel = level }
     }
 
     func isSilent(at seconds: Double) -> Bool {
@@ -115,9 +150,11 @@ private final class AudioTapContext: @unchecked Sendable {
         let start = range.start.seconds, end = range.end.seconds
         if peak < Self.silenceLevel, start.isFinite, end.isFinite { noteSilence(start, end) }
 
-        let design = lock.withLock { filters }
-        guard !design.isEmpty else { return }
-        let sections = (design.count - 1) / 5
+        let (design, level) = lock.withLock { (filters, spatialLevel) }
+        if level > 0 { usedSpatial = true }
+        guard !design.isEmpty || usedSpatial else { return }
+        let gain = design.first ?? 1
+        let sections = design.isEmpty ? 0 : (design.count - 1) / 5
         let channels = buffers.reduce(0) { $0 + Int($1.mNumberChannels) }
         let needed = sections * channels * 4
         if history.count != needed { history = Array(repeating: 0, count: needed) }
@@ -140,11 +177,35 @@ private final class AudioTapContext: @unchecked Sendable {
                         history[h + 2] = y
                         x = y
                     }
-                    data[frame * stride + offset] = Float(Self.softClip(x * design[0]))
+                    data[frame * stride + offset] = Float(x * gain)
                 }
                 channel += 1
             }
         }
+
+        // Android's order: filters, preamp, spatial sound, then the knee.
+        if usedSpatial { widen(buffers, frames: frames, level: level) }
+
+        for buffer in buffers {
+            guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+            for i in 0..<frames * Int(buffer.mNumberChannels) { data[i] = Float(Self.softClip(Double(data[i]))) }
+        }
+    }
+
+    /// Hands the two channels to Android's spatial stage, whether they're interleaved or apart.
+    private func widen(_ buffers: UnsafeMutableAudioBufferListPointer, frames: Int, level: Int) {
+        guard let spatial, let first = buffers.first?.mData?.assumingMemoryBound(to: Float.self) else { return }
+        let left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>
+        let stride: Int
+        if buffers.count == 1, buffers[0].mNumberChannels == 2 {
+            (left, right, stride) = (first, first + 1, 2)
+        } else if buffers.count == 2, let second = buffers[1].mData?.assumingMemoryBound(to: Float.self) {
+            (left, right, stride) = (first, second, 1)
+        } else {
+            return
+        }
+        spatial.process(wanted: Int32(level), left: Int64(Int(bitPattern: left)), right: Int64(Int(bitPattern: right)),
+                        stride: Int32(stride), frames: Int32(frames))
     }
 
     /// Android's soft knee: bends towards full scale instead of clipping.

@@ -18,6 +18,8 @@ struct BackGesture: ViewModifier {
     /// Plain reference storage: changing it on every scroll event must not redraw the app.
     private final class Box {
         var monitor: Any?
+        var observers: [NSObjectProtocol] = []
+        var watchdog: DispatchWorkItem?
         weak var window: NSWindow?
         let engine = BackSwipeEngine()
     }
@@ -48,14 +50,46 @@ struct BackGesture: ViewModifier {
         engine.log = { line in Self.logger.notice("\(line, privacy: .public)") }
         Self.logger.notice("back gesture installed")
 
-        box.monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .otherMouseUp, .swipe]) { event in
+        box.monitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.scrollWheel, .otherMouseUp, .swipe, .leftMouseDown, .rightMouseDown]
+        ) { event in
             handle(event) ? nil : event
+        }
+        // A menu runs its own event loop, and another app or window takes the events with it:
+        // either way the swipe's end never gets here. Mission Control and the rest that none of
+        // these catch are left to the watchdog.
+        let interruptions: [(Notification.Name, String)] = [
+            (NSMenu.didBeginTrackingNotification, "a menu"),
+            (NSWindow.didResignKeyNotification, "another window"),
+            (NSWindow.willBeginSheetNotification, "a sheet"),
+            (NSApplication.didResignActiveNotification, "another app"),
+        ]
+        box.observers = interruptions.map { name, reason in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak box] note in
+                // Only this window's sheets and focus.
+                if let window = note.object as? NSWindow, window !== box?.window { return }
+                engine.interrupt(reason)
+            }
         }
     }
 
     private func remove() {
         if let monitor = box.monitor { NSEvent.removeMonitor(monitor) }
         box.monitor = nil
+        box.observers.forEach { NotificationCenter.default.removeObserver($0) }
+        box.observers = []
+        box.watchdog?.cancel()
+    }
+
+    /// In case the scroll events just stop. Long, as fingers resting mid-swipe send none either.
+    private func watch() {
+        box.watchdog?.cancel()
+        box.watchdog = nil
+        guard box.engine.mode == .swiping else { return }
+        let engine = box.engine
+        let work = DispatchWorkItem { engine.stall() }
+        box.watchdog = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
     }
 
     /// Returns true when the event was used (it's then not passed on to the page).
@@ -68,6 +102,10 @@ struct BackGesture: ViewModifier {
             return false
         }
         switch event.type {
+        case .leftMouseDown, .rightMouseDown:
+            // The click goes on to what's under it.
+            box.engine.interrupt("a click")
+            return false
         case .otherMouseUp where event.buttonNumber == 3:
             // Button 4 on most mice ("back"); AppKit counts from 0.
             return back(event)
@@ -75,7 +113,7 @@ struct BackGesture: ViewModifier {
             // Three-finger "swipe between pages", if the user set that.
             return back(event)
         case .scrollWheel:
-            guard !appState.isPointerOnMiniPlayer else { return false }
+            guard appState.miniPlayerTakesScroll?(event) != true else { return false }
             // With natural scrolling the delta follows the fingers; otherwise it's flipped.
             let dx = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
             let sample = ScrollSample(
@@ -85,7 +123,9 @@ struct BackGesture: ViewModifier {
                 dy: Double(event.scrollingDeltaY),
                 isPrecise: event.hasPreciseScrollingDeltas
             )
-            return box.engine.process(sample, startsOverSidewaysScroller: Self.isOverSidewaysScrollView(event))
+            let used = box.engine.process(sample, startsOverSidewaysScroller: Self.isOverSidewaysScrollView(event))
+            watch()
+            return used
         default:
             return false
         }

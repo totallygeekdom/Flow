@@ -399,6 +399,8 @@ struct CommentRow: View {
     let isShort: Bool
     /// A community post's comments have replies of their own kind.
     var isPost = false
+    /// A pop-up has nowhere to push a page: it closes first.
+    var inPopover = false
     var finds: [String] = []
     /// A search found one of the replies, so they show.
     var opensReplies = false
@@ -415,13 +417,7 @@ struct CommentRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            AsyncImage(url: comment.avatarURL) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                Circle().fill(.quaternary)
-            }
-            .frame(width: 32, height: 32)
-            .clipShape(Circle())
+            CommentAvatar(url: comment.avatarURL)
 
             VStack(alignment: .leading, spacing: 4) {
                 if let pinned = comment.pinnedText {
@@ -437,7 +433,7 @@ struct CommentRow: View {
                 }
                 .font(.subheadline)
 
-                TranslatableText(text: comment.text, onlyIfForeign: true, finds: finds)
+                TranslatableText(text: comment.text, emojis: comment.emojis, onlyIfForeign: true, finds: finds)
 
                 if let image = comment.imageURL, comment.imageWidth > 0, comment.imageHeight > 0 {
                     CommentImageView(url: image, ratio: Double(comment.imageWidth) / Double(comment.imageHeight))
@@ -475,7 +471,7 @@ struct CommentRow: View {
     /// Replies sit under the comment, indented by the avatar column, and load a page at a time.
     private func repliesList(firstToken: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(replies) { CommentRow(comment: $0, isShort: isShort, isPost: isPost, finds: finds) }
+            ForEach(replies) { CommentRow(comment: $0, isShort: isShort, isPost: isPost, inPopover: inPopover, finds: finds) }
             if repliesFailed {
                 Button("Couldn't load replies. Try Again") { repliesFailed = false }
                     .buttonStyle(.link)
@@ -516,8 +512,7 @@ struct CommentRow: View {
         let name = Text(comment.author).fontWeight(.semibold)
         if let channelId = comment.authorChannelId {
             let channel = Channel(id: channelId, name: comment.author.hasPrefix("@") ? String(comment.author.dropFirst()) : comment.author)
-            if isPost {
-                // Post comments are in a sheet, which has nowhere to push a page: close it first.
+            if inPopover {
                 Button {
                     dismiss()
                     appState.path.append(channel)

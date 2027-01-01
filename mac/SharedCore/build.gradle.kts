@@ -128,6 +128,8 @@ val syncFiles = listOf(
     "io/github/aedev/flow/sync2/store/Store.kt",
     "io/github/aedev/flow/sync2/store/StorePaths.kt",
     "io/github/aedev/flow/sync2/store/WebDavStore.kt",
+    "io/github/aedev/flow/sync2/store/ServerStore.kt",
+    "io/github/aedev/flow/sync2/linking/JoinRequests.kt",
     // "Play on": Android's live messages, handoff and sheet logic. Its players are twins (sync2/live).
     "io/github/aedev/flow/sync2/live/LiveMessage.kt",
     "io/github/aedev/flow/sync2/live/LiveEnvelopes.kt",
@@ -180,6 +182,12 @@ val subscriptionFiles = listOf(
     "io/github/aedev/flow/player/quality/LiveQualitySelection.kt",
 )
 
+/** Imports from other apps: Android's Google Takeout readers. FlowImport is the Swift-facing facade. */
+val importFiles = listOf(
+    "YouTubeTakeoutCsvReader", "YouTubeTakeoutCsvParser", "YouTubeTakeoutHtmlReader", "YouTubeTakeoutActivityParser",
+    "TakeoutPlaylistKind",
+).map { "io/github/aedev/flow/data/local/$it.kt" }
+
 /** The video queue: what plays next and what the queue panel shows. SharedQueue is its Swift-facing facade. */
 val queueFiles = listOf(
     "io/github/aedev/flow/player/PlaybackQueueController.kt",
@@ -215,6 +223,8 @@ val downloadFiles = listOf(
     "io/github/aedev/flow/data/audio/eq/EqFilterMath.kt",
     "io/github/aedev/flow/data/audio/eq/BuiltInEqPresets.kt",
     "io/github/aedev/flow/data/audio/eq/EqStateOps.kt",
+    "io/github/aedev/flow/data/audio/eq/AutoEqFormat.kt",
+    "io/github/aedev/flow/player/audio/eq/SpatialStage.kt",
     "io/github/aedev/flow/player/stream/VideoCodecUtils.kt",
     "io/github/aedev/flow/ui/components/shared/DownloadSheetChoices.kt",
 )
@@ -335,6 +345,18 @@ val shortsFeedFiles =
         "data/model/ShortVideo.kt",
     ).map { "io/github/aedev/flow/$it" }
 
+// Casting: what a DLNA renderer is told and which of this device's addresses it gets.
+// The network code around it is in twins/player/dlna; FlowCast is the facade.
+val castFiles =
+    listOf(
+        "player/dlna/DlnaDevice.kt",
+        "player/dlna/CastXml.kt",
+        "player/dlna/CastNetwork.kt",
+        "player/dlna/CastPlaylists.kt",
+        "player/dlna/CastStreamVariant.kt",
+        // utils/LanAddress.kt comes whole with sync (syncFiles), over compat/Addresses.
+    ).map { "io/github/aedev/flow/$it" }
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     // Split out of files above in Android 3.1.0.
@@ -428,7 +450,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/settings/taste/TasteTopics.kt",
     "io/github/aedev/flow/ui/screens/settings/taste/EngineDetails.kt",
     "io/github/aedev/flow/innertube/models/YouTubeContentLanguages.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + captionFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + captionFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + castFiles + subscriptionFiles + importFiles
 
 
 /**
@@ -474,6 +496,10 @@ val compatImports = mapOf(
     "java.io.InterruptedIOException" to "io.github.aedev.flow.shared.compat.InterruptedIOException",
     "java.net.SocketTimeoutException" to "io.github.aedev.flow.shared.compat.SocketTimeoutException",
     "java.net.UnknownHostException" to "io.github.aedev.flow.shared.compat.UnknownHostException",
+    "java.net.InetAddress" to "io.github.aedev.flow.shared.compat.InetAddress",
+    "java.net.NetworkInterface" to "io.github.aedev.flow.shared.compat.NetworkInterface",
+    "java.net.Inet4Address" to "io.github.aedev.flow.shared.compat.Inet4Address",
+    "java.net.Inet6Address" to "io.github.aedev.flow.shared.compat.Inet6Address",
     "java.util.concurrent.ConcurrentHashMap" to "io.github.aedev.flow.shared.compat.ConcurrentHashMap",
     "java.util.concurrent.ConcurrentLinkedQueue" to "io.github.aedev.flow.shared.compat.ConcurrentLinkedQueue",
     "java.util.concurrent.atomic.AtomicInteger" to "io.github.aedev.flow.shared.compat.AtomicInteger",
@@ -711,6 +737,8 @@ val sharedTests = listOf(
     "sync2/LanPairingTest.kt",
     "sync2/LanLinkTest.kt",
     "sync2/PairingTest.kt",
+    "sync2/ServerStoreTest.kt",
+    "sync2/StandInServer.kt",
     "sync2/PairingFuzzTest.kt",
     "sync2/HeldStoreTest.kt",
     "sync2/LanGroupTest.kt",

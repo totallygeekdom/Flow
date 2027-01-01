@@ -5,6 +5,7 @@ import io.github.aedev.flow.sync.qr.LocalNetworkAddress
 import io.github.aedev.flow.sync2.store.StoreException
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareRequest
 import io.ktor.client.request.setBody
@@ -20,7 +21,7 @@ import kotlinx.io.readByteArray
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
-// What Android's WebDavStore takes from OkHttp, on ktor.
+// What Android's WebDavStore and ServerStore take from OkHttp, on ktor.
 
 /** The most a response other than an object may hold, as in Android's Transport.kt (spec/store.md, Untrusted input). */
 internal const val MAX_RESPONSE = 16L * 1024 * 1024
@@ -49,22 +50,30 @@ internal object Credentials {
 
 /** An absolute http or https address. */
 internal class DavUrl private constructor(
-    private val origin: String,
+    val origin: String,
     val host: String,
     val isHttps: Boolean,
     val encodedPath: String,
+    private val query: String = "",
 ) {
     val pathSegments: List<String> get() = encodedPath.removePrefix("/").split('/').map { it.decodeURLPart() }
 
     /** [reference] as a link on this page: a whole address, a path from the root or one from this folder. */
-    fun resolve(reference: String): DavUrl? =
+    fun resolve(reference: String): DavUrl? {
+        val query = reference.substringAfter('?', "")
+        val path = reference.substringBefore('?')
+        val found = resolvePath(path) ?: return null
+        return if (query.isEmpty()) found else DavUrl(found.origin, found.host, found.isHttps, found.encodedPath, "?$query")
+    }
+
+    private fun resolvePath(reference: String): DavUrl? =
         when {
             "://" in reference -> reference.toDavUrlOrNull()
             reference.startsWith("/") -> (origin + reference).toDavUrlOrNull()
             else -> (origin + encodedPath.substringBeforeLast('/') + "/" + reference).toDavUrlOrNull()
         }
 
-    override fun toString() = origin + encodedPath
+    override fun toString() = origin + encodedPath + query
 
     companion object {
         fun parse(text: String): DavUrl? {
@@ -99,10 +108,11 @@ internal fun String.toDavUrlOrNull(): DavUrl? = DavUrl.parse(trim())
  * The client for a folder at [base] (spec/store.md, Transport security): HTTPS anywhere, plain HTTP only to a
  * private address, and redirects refused. Android also allows HTTP to a `.local` name; the Mac doesn't.
  */
-internal fun davClient(base: DavUrl): HttpClient {
+internal fun storeClient(base: DavUrl): HttpClient {
     if (!base.isHttps && !LocalNetworkAddress.isLocal(base.host)) throw StoreException.Insecure()
     return HttpClient(folderHttpEngine(direct = !base.isHttps)) {
         followRedirects = false
+        install(WebSockets)
         expectSuccess = false
         install(HttpTimeout) {
             connectTimeoutMillis = 10_000

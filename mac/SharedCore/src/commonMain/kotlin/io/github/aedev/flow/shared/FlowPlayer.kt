@@ -260,7 +260,11 @@ internal fun sharedPlayer(
             (usual + stable).mapNotNull { format -> sharedStream(format, gain(format)) },
         loudnessGainDb = LoudnessGain.gainDb(audioConfig, null)?.toDouble() ?: 0.0,
         storyboardSpec = response.storyboards?.playerStoryboardSpecRenderer?.spec,
-    ).apply { captionRenderer = captions }
+    ).apply {
+        captionRenderer = captions
+        // Casting needs every copy of the sound: the usual pick is often Opus, which TVs can't play.
+        allAudio = adaptive.filter { it.isAudio }.mapNotNull { sharedStream(it, gain(it)) }
+    }
 }
 
 // A format without a plain url needs signature decoding, which VISIONOS answers never do.
@@ -282,6 +286,10 @@ private fun sharedStream(format: PlayerResponse.StreamingData.Format, gainDb: Do
         loudnessGainDb = gainDb,
         sampleRate = format.audioSampleRate ?: 0,
         contentLength = format.contentLength ?: 0,
+        initStart = format.initRange?.start?.toLongOrNull() ?: -1,
+        initEnd = format.initRange?.end?.toLongOrNull() ?: -1,
+        indexStart = format.indexRange?.start?.toLongOrNull() ?: -1,
+        indexEnd = format.indexRange?.end?.toLongOrNull() ?: -1,
     )
 }
 
@@ -310,6 +318,8 @@ class SharedPlayer(
     val loudnessGainDb: Double = 0.0,
 ) {
     internal var captionRenderer: PlayerResponse.Captions.PlayerCaptionsTracklistRenderer? = null
+
+    internal var allAudio: List<SharedStream> = emptyList()
 
     /** Which clients were asked before the one that answered, and why each wouldn't do; for the log. */
     var passedOver: String = ""
@@ -342,4 +352,9 @@ class SharedStream(
     /** 0 when YouTube didn't say. */
     val sampleRate: Int = 0,
     val contentLength: Long = 0,
+    /** Byte ranges of the file's init segment and segment index, -1 when YouTube didn't say. */
+    val initStart: Long = -1,
+    val initEnd: Long = -1,
+    val indexStart: Long = -1,
+    val indexEnd: Long = -1,
 )

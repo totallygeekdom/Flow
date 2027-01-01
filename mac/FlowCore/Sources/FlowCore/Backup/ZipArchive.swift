@@ -41,8 +41,10 @@ public struct ZipArchive: Sendable {
     public var names: [String] { Array(entries.keys) }
 
     public init(data: Data) throws {
+        // Indexed from zero, and never copied: a Google Takeout zip can be gigabytes.
+        let data = data.startIndex == 0 ? data : Data(data)
         self.data = data
-        let bytes = [UInt8](data)
+        let bytes = data
         guard let end = Self.findEndRecord(bytes) else { throw ZipError.notAZip }
         let count = Int(Self.u16(bytes, end + 10))
         let directoryOffset = Int(Self.u32(bytes, end + 16))
@@ -75,7 +77,7 @@ public struct ZipArchive: Sendable {
     public func data(for name: String) throws -> Data? {
         guard let entry = entries[name] else { return nil }
         guard entry.uncompressedSize <= Self.maxFileSize else { throw ZipError.tooLarge(name) }
-        let bytes = [UInt8](data)
+        let bytes = data
         let header = entry.localHeaderOffset
         guard header >= 0, header + 30 <= bytes.count, Self.u32(bytes, header) == 0x0403_4b50 else {
             throw ZipError.corrupt(name)
@@ -109,7 +111,7 @@ public struct ZipArchive: Sendable {
     }
 
     /// Looks backwards for the "end of central directory" marker (it can be followed by a comment).
-    private static func findEndRecord(_ bytes: [UInt8]) -> Int? {
+    private static func findEndRecord(_ bytes: Data) -> Int? {
         guard bytes.count >= 22 else { return nil }
         var index = bytes.count - 22
         let lowest = max(0, bytes.count - 22 - 0xFFFF)
@@ -120,12 +122,12 @@ public struct ZipArchive: Sendable {
         return nil
     }
 
-    private static func u16(_ bytes: [UInt8], _ at: Int) -> UInt16 {
+    private static func u16(_ bytes: Data, _ at: Int) -> UInt16 {
         guard at >= 0, at + 2 <= bytes.count else { return 0 }
         return UInt16(bytes[at]) | (UInt16(bytes[at + 1]) << 8)
     }
 
-    private static func u32(_ bytes: [UInt8], _ at: Int) -> UInt32 {
+    private static func u32(_ bytes: Data, _ at: Int) -> UInt32 {
         guard at >= 0, at + 4 <= bytes.count else { return 0 }
         let low = UInt32(u16(bytes, at))
         let high = UInt32(u16(bytes, at + 2))

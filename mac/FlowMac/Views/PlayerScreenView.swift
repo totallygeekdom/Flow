@@ -22,7 +22,7 @@ struct PlayerScreenView: View {
         }
         .ignoresSafeArea()
         .overlay(alignment: .bottom) { ActionToastView() }
-        .modifier(LibraryPrompts(active: true))
+        .modifier(LibraryPrompts(tab: appState, active: true))
         .environment(\.isPlayerScreen, true)
     }
 }

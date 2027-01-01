@@ -1,3 +1,4 @@
+import FlowCore
 import NaturalLanguage
 import SwiftUI
 import Translation
@@ -6,6 +7,8 @@ import Translation
 /// translation popover when no server is set.
 struct TranslatableText: View {
     let text: String
+    /// Custom emoji in `text`; a translation has none.
+    var emojis: [CommentEmoji] = []
     /// Android shows Translate on a comment only when it's in another language.
     var onlyIfForeign = false
     var finds: [String] = []
@@ -17,7 +20,7 @@ struct TranslatableText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            LinkedText(text: translated ?? text, finds: finds)
+            LinkedText(text: translated ?? text, emojis: translated == nil ? emojis : [], finds: finds)
                 .fixedSize(horizontal: false, vertical: true)
             if offersTranslate {
                 if Translator.usesServer {

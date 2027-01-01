@@ -70,6 +70,7 @@ struct SearchResultsBody: View {
     private var footer: some View {
         if model.nextPageFailed {
             Button("Couldn't load more. Try Again") { Task { await model.loadMore() } }
+                .capsuleButton()
                 .frame(maxWidth: .infinity)
                 .clickable()
         } else if let token = model.continuation {
@@ -195,7 +196,9 @@ private struct SearchChannelCard: View {
                 }
                 .buttonStyle(.plain)
                 SubscribeButton(channel: result.channel)
-                NavigationLink("Go to channel", value: result.channel).clickable()
+                NavigationLink(value: result.channel) { Text("Go to channel").pillLabel() }
+                    .glassPill()
+                    .clickable()
             }
             if !result.latest.isEmpty {
                 if let title = result.latestTitle {
@@ -302,7 +305,7 @@ private struct SearchStripView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 10) {
                 ForEach(strip.posts) { post in
-                    PostCard(post: post).frame(width: 340)
+                    PostCard(post: post, compact: true).frame(width: 340)
                 }
             }
         }

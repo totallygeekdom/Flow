@@ -56,6 +56,10 @@ struct ShortsPlayerView: View {
     }
     @State private var isBoosting = false
     @State private var pageID = UUID()
+    /// Set once this page has had the player.
+    @State private var hasClaimed = false
+    /// Another tab has taken the player since.
+    private var isAway: Bool { hasClaimed && controller.pageOwner != appState.tabID }
     /// Keyboard focus, so the keys reach this page without a click first.
     @FocusState private var isFocused: Bool
     @Environment(\.coveringTitle) private var covering
@@ -149,16 +153,24 @@ struct ShortsPlayerView: View {
         .background(DwellWatch(currentID: currentID))
         .task(id: "\(currentID ?? "") \(mode) \(autoScrollSeconds)") { await advanceOnTimer() }
         .onChange(of: controller.shortLoopCount) {
-            if mode == ShortsPlaybackMode.autoNext.rawValue, panel == nil, !controller.isPictureInPictureActive {
+            if !isAway, mode == ShortsPlaybackMode.autoNext.rawValue, panel == nil, !controller.isPictureInPictureActive {
                 move(by: 1)
             }
         }
         .task { readOnThroughSubscriptions() }
-        .onAppear { if appState.openedVideo == nil { takeOver() } }
+        .onAppear { if appState.openedVideo == nil, !isAway { takeOver() } }
         // Back from the search field: the keys are the Short's again.
         .onChange(of: appState.shortsKeysRequest) {
             isFocused = false
             Task { isFocused = true }
+        }
+        // Another tab took the player: stop counting as on screen until asked back.
+        .onChange(of: isAway) { _, away in
+            if away {
+                isFocused = false
+                isBoosting = false
+                controller.setPage(pageID, visible: false)
+            }
         }
         // A video opened from here lies over the Shorts, which stay in place underneath.
         .onChange(of: appState.openedVideo != nil) { _, covered in
@@ -172,7 +184,12 @@ struct ShortsPlayerView: View {
         .onDisappear {
             handOver()
             // Shorts don't continue in the mini player. Another page may already be playing something else.
-            if let id = controller.requestedID, shorts.contains(where: { $0.id == id }) { controller.leaveShorts() }
+            if controller.pageOwner == appState.tabID, let id = controller.requestedID,
+               shorts.contains(where: { $0.id == id }) {
+                controller.leaveShorts()
+            }
+            // Back on this page later, it takes the player again.
+            hasClaimed = false
         }
     }
 
@@ -185,6 +202,20 @@ struct ShortsPlayerView: View {
             let titleBar = outer.safeAreaInsets.top
             pages(titleBar: titleBar)
                 .ignoresSafeArea(.container, edges: .top)
+                .overlay { playHereButton }
+        }
+    }
+
+    @ViewBuilder
+    private var playHereButton: some View {
+        if isAway {
+            Button("Play Here", systemImage: "play.fill") {
+                takeOver()
+                Task { await playCurrent() }
+            }
+            .buttonStyle(.glassProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.extraLarge)
         }
     }
 
@@ -198,7 +229,7 @@ struct ShortsPlayerView: View {
                             ShortPage(
                                 video: video(for: short),
                                 info: details[short.id],
-                                isActive: short.id == currentID,
+                                isActive: short.id == currentID && !isAway,
                                 isBoosting: isBoosting,
                                 size: size,
                                 like: { likeOnly(video(for: short)) },
@@ -278,6 +309,8 @@ struct ShortsPlayerView: View {
     private func playCurrent() async {
         guard let id = currentID, let index = shorts.firstIndex(where: { $0.id == id }) else { return }
         let short = shorts[index]
+        // Scrolled, or asked to play, in a tab that had lost the player.
+        if isAway { takeOver() }
         isBoosting = false
         // This one and the next, so the next one's title is there when it arrives.
         for each in [short, shorts[safe: index + 1]].compactMap({ $0 }) where details[each.id] == nil {
@@ -355,6 +388,8 @@ struct ShortsPlayerView: View {
 
     /// The Shorts are what's on screen: the keys and the player are theirs.
     private func takeOver() {
+        controller.claim(for: appState.tabID)
+        hasClaimed = true
         // The media keys and headphones move between Shorts here.
         controller.stepShort = { move(by: $0) }
         isFocused = true
@@ -364,10 +399,12 @@ struct ShortsPlayerView: View {
 
     private func handOver() {
         isFocused = false
+        controller.setPage(pageID, visible: false)
+        // Another tab's Shorts keep theirs.
+        guard controller.pageOwner == appState.tabID else { return }
         controller.setSpeedBoost(false)
         controller.loopsCurrentVideo = false
         controller.stepShort = nil
-        controller.setPage(pageID, visible: false)
     }
 
     private func move(by offset: Int) {
@@ -383,8 +420,8 @@ struct ShortsPlayerView: View {
         var played = 0.0
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(250))
-            if controller.isPlaying { played += 0.25 }
-            if played >= Double(autoScrollSeconds), panel == nil, !controller.isPictureInPictureActive, !Task.isCancelled {
+            if controller.isPlaying, !isAway { played += 0.25 }
+            if played >= Double(autoScrollSeconds), !isAway, panel == nil, !controller.isPictureInPictureActive, !Task.isCancelled {
                 move(by: 1)
                 return
             }
@@ -473,6 +510,7 @@ struct ShortsFeedView: View {
                     Text(errorMessage)
                 } actions: {
                     Button("Try Again") { Task { await load() } }
+                        .emptyStateButton()
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)

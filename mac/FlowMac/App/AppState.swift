@@ -3,12 +3,14 @@ import SwiftUI
 import FlowCore
 import os
 
-/// State shared across the whole app.
+/// Where one window or tab is in the app: its section, pages, back history and search.
 ///
 /// `@Observable` (macOS 14+) makes SwiftUI redraw any view that reads a
 /// property here whenever that property changes. No manual notifications.
 @Observable
 final class AppState {
+    /// Tells tabs apart, for which of them has the player.
+    let tabID = UUID()
     var selectedSection: SidebarItem? = SidebarItem.start(
         preferred: UserDefaults.standard.integer(forKey: "sidebarDefaultTab"),
         visible: SidebarItem.visible(in: .standard))
@@ -21,6 +23,8 @@ final class AppState {
     var sharedLink: Video?
     /// Counts clicks on Home while already on its first page, so Home can scroll up or refresh.
     var homeReselects = 0
+    /// The full equalizer, opened from the player's settings.
+    var showsEqualizer = false
     let search = SearchModel()
     /// The pages pushed on top of the current section (videos, channels).
     var path = NavigationPath()
@@ -51,7 +55,7 @@ final class AppState {
     @ObservationIgnored var pointerOnFullScreenTitle = false
     /// Whether the full screen player's controls are up, for the title beside the window buttons.
     var fullScreenControlsShown = true
-    /// The window the video page is in: a pop-up or the listening window may have the keyboard.
+    /// This tab's window: a pop-up or the listening window may have the keyboard.
     @ObservationIgnored weak var videoWindow: NSWindow?
 
     /// Every way in and out of the video's full screen comes through here.
@@ -85,7 +89,26 @@ final class AppState {
         }
     }
 
-    var canGoBack: Bool { openedVideo != nil || !path.isEmpty }
+    var canGoBack: Bool { openedVideo != nil || innerPageOnTop != nil || !path.isEmpty }
+
+    /// A view shown in place of part of a page, with its own Back button: your channel list, an
+    /// open note. It isn't on `path`, so it says so here (`backWithin`) to be swiped away too.
+    struct InnerPage {
+        let id: UUID
+        /// How many pages were pushed when it appeared; it's only on top while that holds.
+        let depth: Int
+        let close: () -> Void
+    }
+    private(set) var innerPage: InnerPage?
+    private var innerPageOnTop: InnerPage? { innerPage.flatMap { $0.depth == path.count ? $0 : nil } }
+
+    func showInnerPage(_ id: UUID, close: @escaping () -> Void) {
+        innerPage = InnerPage(id: id, depth: path.count, close: close)
+    }
+
+    func hideInnerPage(_ id: UUID) {
+        if innerPage?.id == id { innerPage = nil }
+    }
 
     /// The video whose page is up, laid over the navigation stack (`VideoLayer`).
     private(set) var openedVideo: Video?
@@ -131,8 +154,9 @@ final class AppState {
     private(set) var isExpanding = false
     /// Whether the mini player is at its wide size (double-click).
     var isMiniPlayerWide = false
-    /// A two-finger swipe there moves the mini player, not the page.
-    @ObservationIgnored var isPointerOnMiniPlayer = false
+    /// Set by the mini player while it shows: true for a scroll gesture that is the player's,
+    /// to move it, and so not the page's.
+    @ObservationIgnored var miniPlayerTakesScroll: ((NSEvent) -> Bool)?
     /// Where the video is now, if this page's video can move; pass true to ask without logging.
     /// Set by `CollapseAnchor`.
     @ObservationIgnored var videoToCollapse: ((Bool) -> CGRect?)?
@@ -373,11 +397,12 @@ final class AppState {
     }
 
     /// "Play on": takes a video you opened while another device is driven from here.
-    @ObservationIgnored var playElsewhere: ((Video) -> Bool)?
+    /// Shared by every tab: Play on sends a video to the linked device, whichever tab asked.
+    static var playElsewhere: ((Video) -> Bool)?
 
     /// Opens a video's page.
     func open(_ video: Video) {
-        if playElsewhere?(video) == true { return }
+        if Self.playElsewhere?(video) == true { return }
         videoKey += 1
         videoTitle = video.title
         openedVideo = video
@@ -417,6 +442,9 @@ final class AppState {
             isTheaterMode = false
         } else if openedVideo != nil {
             openedVideo = nil
+        } else if let inner = innerPageOnTop {
+            innerPage = nil
+            inner.close()
         } else if !path.isEmpty {
             path.removeLast()
         }

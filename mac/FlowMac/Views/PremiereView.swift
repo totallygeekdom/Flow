@@ -24,6 +24,7 @@ struct PremiereView: View {
                         Text("Starts in \(Text(start, style: .timer))").font(.title.monospacedDigit().bold())
                     } else {
                         Button("Play", systemImage: "play.fill", action: started)
+                            .emptyStateButton()
                     }
                 }
                 Text(start.formatted(date: .complete, time: .shortened)).foregroundStyle(.secondary)

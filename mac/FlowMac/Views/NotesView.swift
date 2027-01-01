@@ -71,6 +71,7 @@ struct NotesView: View {
                         .accessibilityHidden(!listShows)
                     if let open {
                         detail(open)
+                            .backWithin(active: !twoPane, close: { openKey = nil }) { list(shown, open: nil) }
                     } else if twoPane {
                         ContentUnavailableView("Pick a note to read it here", systemImage: "note.text")
                     }
@@ -366,6 +367,7 @@ struct NotesView: View {
                     library.restoreNotes(deleted)
                     deleted = []
                 }
+                .capsuleButton()
             }
             .padding(10)
             .glassEffect()

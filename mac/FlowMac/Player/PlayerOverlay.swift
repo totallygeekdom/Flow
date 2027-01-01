@@ -14,7 +14,8 @@ struct PlayerOverlay: View {
     @AppStorage("overlaySponsorBlockEnabled") private var sponsorBlockButton = true
     @AppStorage("sbSkipButtonStyle") private var skipButtonStyle = "FULL"
     @AppStorage("speedSliderEnabled") private var speedSlider = false
-    @AppStorage("overlayCastEnabled") private var airPlayButton = true
+    @AppStorage("overlayCastEnabled") private var castButton = true
+    @AppStorage("airPlayButtonEnabled") private var airPlayButton = true
     @AppStorage("overlayCcEnabled") private var captionsButton = false
     @AppStorage("overlayPipEnabled") private var pipButton = false
     @AppStorage("appPalette") private var palette = "SYSTEM"
@@ -39,6 +40,7 @@ struct PlayerOverlay: View {
     @State private var showsSubmit = false
     @State private var showsQueue = false
     @State private var showsChapters = false
+    @State private var showsCast = false
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     @Environment(PlayOnModel.self) private var playOn
@@ -301,15 +303,7 @@ struct PlayerOverlay: View {
                 .popover(isPresented: settingsShown(fromMoon: true)) { settingsPopover }
             }
             PlayOnButton(popup: popup)
-            if airPlayButton {
-                AirPlayButton(player: controller.player, opened: {
-                    if controller.player.currentItem?.asset is AVComposition {
-                        controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
-                    }
-                }, dark: isPlayerScreen)
-                .frame(width: 32, height: 32)
-                .tooltip("AirPlay (sound only for most videos)")
-            }
+            if castButton || airPlayButton { castToTVButton }
             IconButton("Player Settings", systemImage: "gearshape") { openSettings(.main) }
                 .popover(isPresented: settingsShown(fromMoon: false)) { settingsPopover }
             fullScreenMoreMenu
@@ -417,16 +411,7 @@ struct PlayerOverlay: View {
                 }
             }
             PlayOnButton(popup: popup)
-            if airPlayButton {
-                AirPlayButton(player: controller.player, opened: {
-                    // Most videos are picture and sound joined here, which AirPlay can't send as picture.
-                    if controller.player.currentItem?.asset is AVComposition {
-                        controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
-                    }
-                }, dark: isPlayerScreen)
-                .frame(width: 32, height: 32)
-                .tooltip("AirPlay (sound only for most videos)")
-            }
+            if castButton || airPlayButton { castToTVButton }
             IconButton(appState.isTheaterMode ? "Exit Theater Mode" : "Theater Mode",
                        systemImage: appState.isTheaterMode ? "rectangle.inset.filled.and.person.filled" : "rectangle.inset.filled") {
                 appState.isTheaterMode.toggle()
@@ -710,12 +695,26 @@ struct PlayerOverlay: View {
         showsSettings = true
     }
 
+    /// One button for AirPlay and Android's Cast, filled while a video plays on a TV.
+    private var castToTVButton: some View {
+        Button { showsCast = true } label: {
+            Image(systemName: CastModel.shared.isCasting ? "tv.badge.wifi.fill"
+                  : castButton ? "tv.badge.wifi" : "airplayvideo")
+        }
+        .tooltip(!castButton ? "AirPlay" : airPlayButton ? "AirPlay and Cast to TV" : "Cast to TV")
+        // A TV already playing keeps its Stop Casting, whatever the setting says now.
+        .popover(isPresented: $showsCast) {
+            CastPanel(showsTVs: castButton || CastModel.shared.isCasting) { showsCast = false }.modifier(popup)
+        }
+    }
+
     private var popup: PlayerPopup {
         PlayerPopup(fullScreen: isPlayerScreen, theme: appTheme)
     }
 
     private var settingsPopover: some View {
-        PlayerSettingsPanel(page: settingsPage, root: settingsRoot, open: { settingsPage = $0 })
+        PlayerSettingsPanel(page: settingsPage, root: settingsRoot, open: { settingsPage = $0 },
+                            close: { showsSettings = false })
             .frame(width: 320)
             .modifier(popup)
     }
@@ -868,7 +867,8 @@ struct PlayerOverlay: View {
                 }
             }
             // Pointing at the bar shows what's there without going to it.
-            .modifier(ScrubHover(duration: controller.duration, dragging: isScrubbing) { time, fraction in
+            .modifier(ScrubHover(duration: controller.duration, dragging: isScrubbing,
+                                 headroom: Self.graphRoom) { time, fraction in
                 scrubPreview(at: time, fraction: fraction)
             } hovering: { over in
                 pointerOnBar = over
@@ -916,7 +916,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !pointerOnBar, !appState.pointerOnFullScreenTitle, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !menuOpen, !playOn.isPanelShown else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !pointerOnBar, !appState.pointerOnFullScreenTitle, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !showsCast, !menuOpen, !playOn.isPanelShown else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }
@@ -1069,10 +1069,16 @@ private struct SeekRowSurface: ViewModifier {
 private struct ScrubHover<Preview: View>: ViewModifier {
     let duration: Double
     let dragging: Bool
+    /// How much further up still counts as on the bar, once it does.
+    let headroom: CGFloat
     @ViewBuilder let preview: (_ time: Double, _ fraction: Double) -> Preview
     let hovering: (Bool) -> Void
     @State private var fraction: Double?
     @State private var width: CGFloat = 0
+
+    /// The slider takes clicks this far above and below the height it lays out at.
+    private static var slack: CGFloat { 7 }
+    private var reach: CGFloat { Self.slack + (fraction == nil ? 0 : headroom) }
 
     func body(content: Content) -> some View {
         content
@@ -1087,6 +1093,12 @@ private struct ScrubHover<Preview: View>: ViewModifier {
             .overlay(alignment: .top) {
                 if let fraction, !dragging, duration > 0 { preview(duration * fraction, fraction) }
             }
+            // Pointing at the bar makes it grow, which can carry the track a little away from
+            // a still pointer. So the room that counts grows upwards once you're on it, or the
+            // bar would lose the pointer, shrink, find it again, and so on.
+            .padding(.top, reach)
+            .padding(.bottom, Self.slack)
+            .contentShape(Rectangle())
             .onContinuousHover { phase in
                 switch phase {
                 case .active(let point):
@@ -1097,6 +1109,8 @@ private struct ScrubHover<Preview: View>: ViewModifier {
                     hovering(false)
                 }
             }
+            .padding(.top, -reach)
+            .padding(.bottom, -Self.slack)
             // Gone with the controls while the pointer was on it, as for a live stream taking over.
             .onDisappear {
                 if fraction != nil { hovering(false) }

@@ -14,7 +14,7 @@ extension SettingsPage {
             PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
             PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.commentGifs, PlaybackSettings.commentGifsWifiOnly, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.normalizeVolume, PlaybackSettings.stableVolume, PlaybackSettings.skipSilence, PlaybackSettings.equalizer, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.disableShortsPlayer, PlaybackSettings.shortsSuggestion, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
             PlaybackSettings.shortsPictureInPicture,
-            PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.airPlayButton,
+            PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.castButton, PlaybackSettings.airPlayButton,
             PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
             PlaybackSettings.sleepTimerButton, PlaybackSettings.speedIndicator,
             PlaybackSettings.commentsButton, PlaybackSettings.sponsorBlockButton,
@@ -48,7 +48,7 @@ struct PlaybackSettings: View {
     static let relatedCollections = SettingInfo("Playlists and Shorts in Related", "Show playlists, Mixes and Shorts shelves among related videos")
     static let normalizeVolume = SettingInfo("Normalize volume", "Turn loud videos down to the same level, like youtube.com", keywords: ["loudness", "audio"])
     static let skipSilence = SettingInfo("Skip Silence", "Skip parts with no audio", keywords: ["audio"])
-    static let equalizer = SettingInfo("Equalizer", "Presets and bands", keywords: ["audio", "bass", "preamp"])
+    static let equalizer = SettingInfo("Equalizer", "Presets, bands and AutoEQ import", keywords: ["equaliser", "eq", "audio", "bass", "treble", "autoeq", "preamp", "sound", "spatial", "surround"])
     static let stableVolume = SettingInfo("Stable volume", "Even out loud and quiet parts", keywords: ["drc", "audio"])
     static let titleLines = SettingInfo("Video Title Lines", "Maximum number of lines for the title under a video")
     static let subtitleStyle = SettingInfo("Subtitle Customization", "How captions look", keywords: ["font size", "color", "captions", "bold"])
@@ -70,7 +70,8 @@ struct PlaybackSettings: View {
                                             "Keep playing recommended Shorts when a queue ends")
     static let shortsInterval = SettingInfo("Next Short after", keywords: ["shorts", "auto scroll"])
     static let shortsSpeed = SettingInfo("Shorts speed")
-    static let airPlayButton = SettingInfo("AirPlay Button", "Show the AirPlay button on the video player. It sends only the sound of most videos.", keywords: ["cast"])
+    static let castButton = SettingInfo("Cast Button", "Show cast button on the video player overlay. It shares one button with AirPlay.", keywords: ["tv", "dlna"])
+    static let airPlayButton = SettingInfo("AirPlay Button", "Show AirPlay in the video player's cast menu. It sends only the sound of most videos.", keywords: ["cast"])
     static let captionsButton = SettingInfo("Closed Captions Button", "Show CC button on the video player overlay")
     static let pipButton = SettingInfo("Picture-in-Picture Button", "Show PiP button on the video player overlay")
     static let autoplayButton = SettingInfo("Autoplay Toggle", "Show autoplay toggle on the video player overlay")
@@ -111,7 +112,8 @@ struct PlaybackSettings: View {
     @AppStorage("shortsQueueContinuesIntoFeed") private var shortsContinue = true
     @AppStorage("shortsBackgroundPlay") private var shortsBackgroundPlay = false
     @AppStorage("shortsPipEnabled") private var shortsPip = false
-    @AppStorage("overlayCastEnabled") private var airPlayButton = true
+    @AppStorage("overlayCastEnabled") private var castButton = true
+    @AppStorage("airPlayButtonEnabled") private var airPlayButton = true
     @AppStorage("overlayCcEnabled") private var captionsButton = false
     @AppStorage("overlayPipEnabled") private var pipButton = false
     @AppStorage("preferredAudioLanguage") private var preferredAudioLanguage = "original"
@@ -238,15 +240,7 @@ struct PlaybackSettings: View {
                 SettingLabel(Self.equalizer)
             }
             .id(Self.equalizer.title)
-            .sheet(isPresented: $editingEqualizer) {
-                VStack(alignment: .trailing) {
-                    ScrollView { EqualizerView().padding() }
-                    Button("Done") { editingEqualizer = false }
-                        .keyboardShortcut(.defaultAction)
-                        .padding([.horizontal, .bottom])
-                }
-                .frame(width: 420, height: 520)
-            }
+            .sheet(isPresented: $editingEqualizer) { EqualizerSheet(twoPane: false) }
         }
 
         Section("Language and captions") {
@@ -328,6 +322,7 @@ struct PlaybackSettings: View {
 
     private var buttonsSection: some View {
         Section("Player buttons") {
+            SettingToggle(Self.castButton, isOn: $castButton)
             SettingToggle(Self.airPlayButton, isOn: $airPlayButton)
             SettingToggle(Self.captionsButton, isOn: $captionsButton)
             SettingToggle(Self.pipButton, isOn: $pipButton)

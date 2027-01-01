@@ -60,6 +60,8 @@ final class HomePreviewModel {
         let setting = UserDefaults.standard.string(forKey: "feedAutoplay") ?? "OFF"
         if setting == "OFF" || (setting == "WIFI_ONLY" && isExpensiveNetwork) { return false }
         if NSWorkspace.shared.isVoiceOverEnabled { return false }
+        // Android plays no previews while a video is on a TV.
+        if CastModel.shared.isCasting { return false }
         if ProcessInfo.processInfo.isLowPowerModeEnabled { return false }
         let heat = ProcessInfo.processInfo.thermalState
         return heat != .serious && heat != .critical

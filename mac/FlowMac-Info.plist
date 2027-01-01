@@ -52,13 +52,13 @@
 			</array>
 		</dict>
 	</array>
-	<!-- Sync with your phone on the same Wi-Fi (Settings > Linked devices). -->
+	<!-- Sync with your phone on the same Wi-Fi (Settings > Linked devices), and Cast to TV. -->
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_flow._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Flow finds your linked devices on this network to sync with them.</string>
+	<string>Flow finds your linked devices on this network to sync with them, and looks for TVs to send the video you cast.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

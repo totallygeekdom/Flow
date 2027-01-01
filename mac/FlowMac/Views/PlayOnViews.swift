@@ -214,6 +214,7 @@ private struct NowCard: View {
 struct PlayOnBar: View {
     @Environment(PlayOnModel.self) private var playOn
     @Environment(PlayerController.self) private var controller
+    @Environment(AppState.self) private var appState
     @State private var showsPanel = false
 
     var body: some View {
@@ -228,7 +229,7 @@ struct PlayOnBar: View {
                     IconButton("Next", systemImage: "forward.end.fill") { playOn.controlElsewhere("next") }
                 } action: { showsPanel = true }
                     .popover(isPresented: $showsPanel) { PlayOnPanel() }
-            } else if let offered = playOn.state?.offered, !controller.showsMiniPlayer {
+            } else if let offered = playOn.state?.offered, !controller.showsMiniPlayer(in: appState) {
                 bar(offered) {
                     if !offered.music {
                         Button("Play here") { playOn.playOfferedHere() }

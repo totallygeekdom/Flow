@@ -5,6 +5,8 @@ import FlowCore
 /// Android: a web address opens in your browser, and "1:23" jumps the playing video to 1:23.
 struct LinkedText: View {
     let text: String
+    /// Custom emoji that stand in for parts of `text`.
+    var emojis: [CommentEmoji] = []
     /// The words of a comment search, marked where they are found.
     var finds: [String] = []
 
@@ -24,8 +26,10 @@ struct LinkedText: View {
     }
 
     var body: some View {
-        Text(marked)
+        Self.text(marked, of: text, emojis: emojis)
             .selectableText()
+            .onAppear { Self.load(emojis) }
+            .onChange(of: emojis) { Self.load(emojis) }
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == Self.seekScheme, let seconds = Double(url.host() ?? "") else { return .systemAction }
                 controller.seek(to: seconds)
@@ -34,6 +38,30 @@ struct LinkedText: View {
     }
 
     static let seekScheme = "flow-seek"
+    private static let emojiHeight: CGFloat = 18
+
+    static func load(_ emojis: [CommentEmoji]) {
+        InlineImages.shared.load(emojis.map(\.url), height: emojiHeight)
+    }
+
+    /// `linked`, which is `text` with its links, with each emoji's code replaced by its picture.
+    /// YouTube counts the positions in UTF-16.
+    static func text(_ linked: AttributedString, of text: String, emojis: [CommentEmoji]) -> Text {
+        guard !emojis.isEmpty else { return Text(linked) }
+        var result = Text(verbatim: "")
+        var done = linked.startIndex
+        for emoji in emojis.sorted(by: { $0.start < $1.start }) {
+            guard emoji.start >= 0, emoji.length > 0, emoji.start + emoji.length <= text.utf16.count else { continue }
+            let from = String.Index(utf16Offset: emoji.start, in: text)
+            let to = String.Index(utf16Offset: emoji.start + emoji.length, in: text)
+            guard let lower = AttributedString.Index(from, within: linked),
+                  let upper = AttributedString.Index(to, within: linked), lower >= done else { continue }
+            result = result + Text(AttributedString(linked[done..<lower]))
+                + InlineImages.shared.text(emoji.url, height: emojiHeight, fallback: String(text[from..<to]))
+            done = upper
+        }
+        return result + Text(AttributedString(linked[done...]))
+    }
 
     private final class Linked {
         let value: AttributedString

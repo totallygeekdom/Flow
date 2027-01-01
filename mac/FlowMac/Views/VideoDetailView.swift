@@ -71,6 +71,10 @@ struct VideoDetailView: View {
     @State private var lastSize = SizeBox()
     @State private var comments = CommentsStore()
     @State private var pageID = UUID()
+    /// The video this page has taken the player for.
+    @State private var claimed: String?
+    /// Another tab has taken the player since, so this page waits to be asked.
+    private var isAway: Bool { claimed == video.id && playerController.pageOwner != appState.tabID }
     /// Up next loads with the video, so it only shows once this page's video is playing.
     private var related: [Video] {
         showRelated && playerController.info?.video.id == video.id ? library.visible(playerController.related) : []
@@ -90,10 +94,49 @@ struct VideoDetailView: View {
     // In two parts: in one chain the compiler gave up on its type.
     var body: some View {
         if isPlayerScreen {
-            screenBody
+            followingChatWindow(screenBody)
         } else {
-            suggestingShorts(mainBody)
+            followingChatWindow(suggestingShorts(mainBody))
         }
+    }
+
+    /// While the chat is in its own window there's no panel for it here, and no second connection.
+    private func followingChatWindow(_ content: some View) -> some View {
+        content
+            // Every way of asking for the panel brings the window forward instead.
+            .onChange(of: panel) { _, wanted in
+                guard wanted == .liveChat else {
+                    if wanted != nil { ChatWindow.shared.forgetPanel(tab: appState) }
+                    return
+                }
+                guard ChatWindow.shared.isOpen else { return }
+                ChatWindow.shared.bringForward()
+                panel = nil
+            }
+            .onChange(of: ChatWindow.shared.isOpen) { _, open in
+                if open {
+                    if panel == .liveChat { panel = nil }
+                } else if isPlayerScreen == appState.videoIsInPlayerScreen, let chatSource,
+                          let returned = ChatWindow.shared.reclaim(videoId: video.id, token: chatSource.token) {
+                    // The window's messages come back with it.
+                    chat.stop()
+                    chat = returned
+                }
+                startChat()
+                // Back where it was popped out from, if that page is still as it was.
+                if !open, isPlayerScreen == appState.videoIsInPlayerScreen, chatSource != nil, panel == nil,
+                   ChatWindow.shared.takePanel(tab: appState, videoId: video.id) {
+                    panel = .liveChat
+                }
+            }
+    }
+
+    /// Hands this page's chat, with what it has so far, to a window of its own.
+    private func popOutChat() {
+        ChatWindow.shared.open(taking: chat)
+        ChatWindow.shared.restorePanelLater(tab: appState, videoId: video.id)
+        chat = LiveChatModel()
+        panel = nil
     }
 
     /// What the full screen window needs of the page. Playing, downloads and what follows the
@@ -195,6 +238,7 @@ struct VideoDetailView: View {
             if downloads.sheetVideo?.id == old { downloads.sheetVideo = nil }
             hostDownloads()
             panel = nil
+            ChatWindow.shared.forgetPanel(tab: appState)
             descriptionOpen = false
             commentsOpen = false
         }
@@ -203,10 +247,19 @@ struct VideoDetailView: View {
         }
         // "Open videos in fullscreen".
         .onChange(of: playerController.fullscreenRequests, initial: false) {
-            appState.setVideoFullscreen(true)
+            if !isAway { appState.setVideoFullscreen(true) }
         }
         .task(id: video.id) {
-            await playerController.play(video)
+            // Once for each video: coming back to the tab mustn't take the player back.
+            guard claimed != video.id else { return }
+            await playHere()
+        }
+        .onChange(of: isAway) { _, away in
+            playerController.setPage(pageID, visible: !away)
+            if away {
+                appState.setVideoFullscreen(false)
+                appState.isTheaterMode = false
+            }
         }
         .task(id: "\(video.id)\(showVoteCounts)") {
             votes = nil
@@ -223,12 +276,12 @@ struct VideoDetailView: View {
         .onAppear {
             // Again after coming back from another page, which stopped it.
             startChat()
-            playerController.setPage(pageID, visible: true)
-            playerController.openVideoPage = { [weak appState] in appState?.open($0) }
+            playerController.setPage(pageID, visible: !isAway)
             hostDownloads()
         }
         .onDisappear {
             chat.stop()
+            ChatWindow.shared.forgetPanel(tab: appState)
             appState.setVideoFullscreen(false)
             appState.isTheaterMode = false
             leaveDownloads()
@@ -256,6 +309,32 @@ struct VideoDetailView: View {
             } message: {
                 Text("This video is less than 2 minutes long. Would you like to switch to a specialized player?")
             }
+    }
+
+    /// Takes the player for this page and plays its video.
+    private func playHere() async {
+        claimed = video.id
+        playerController.claim(for: appState.tabID)
+        playerController.setPage(pageID, visible: true)
+        await playerController.play(video)
+    }
+
+    /// The video's picture, while another tab has the player.
+    private var awayPlayer: some View {
+        ZStack {
+            Color.black
+            AsyncImage(url: video.thumbnailURL) { image in
+                image.resizable().aspectRatio(contentMode: .fit)
+            } placeholder: {
+                Color.black
+            }
+            .opacity(0.5)
+            Button("Play Here", systemImage: "play.fill") { Task { await playHere() } }
+                .buttonStyle(.glassProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.extraLarge)
+        }
+        .clipped()
     }
 
     /// Takes the download choices for this video while there's a column to put them in. A
@@ -289,14 +368,13 @@ struct VideoDetailView: View {
 
     /// Where this video's chat starts: the live chat of a stream, or the replay of a finished one.
     private var chatSource: (token: String, isReplay: Bool)? {
-        guard liveChatEnabled, let info = playerController.info, info.video.id == video.id,
-              let token = info.isLive ? playerController.liveChatToken : playerController.chatReplayToken
+        guard liveChatEnabled, let source = playerController.chatSource, source.videoId == video.id
         else { return nil }
-        return (token, !info.isLive)
+        return (source.token, source.isReplay)
     }
 
     private func startChat() {
-        guard let chatSource else { return chat.stop() }
+        guard let chatSource, !ChatWindow.shared.isOpen else { return chat.stop() }
         chat.start(videoId: video.id, token: chatSource.token, isReplay: chatSource.isReplay,
                    visible: openedPanel == .liveChat)
         chat.report(isPlaying: playerController.isPlaying, position: playerController.currentTime)
@@ -410,6 +488,7 @@ struct VideoDetailView: View {
     private func watchPlayer(proxy: ScrollViewProxy, side: Bool, theater: Bool) -> some View {
         let open: (VideoPanel) -> Void = { wanted in
             if wanted == .queue {
+                ChatWindow.shared.forgetPanel(tab: appState)
                 panel = nil
                 queueOpen = true
             } else {
@@ -444,8 +523,18 @@ struct VideoDetailView: View {
         .clickable()
     }
 
+    @ViewBuilder
     private func player(openPanel: ((VideoPanel) -> Void)?, openComments: (() -> Void)?,
                         glowBehind: Bool = false) -> some View {
+        if isAway {
+            awayPlayer
+        } else {
+            livePlayer(openPanel: openPanel, openComments: openComments, glowBehind: glowBehind)
+        }
+    }
+
+    private func livePlayer(openPanel: ((VideoPanel) -> Void)?, openComments: (() -> Void)?,
+                            glowBehind: Bool) -> some View {
         // The video is in the full screen window: it isn't drawn twice.
         let away = appState.videoIsInPlayerScreen && !isPlayerScreen
         return ZStack {
@@ -649,7 +738,9 @@ struct VideoDetailView: View {
         case .queue, .comments, .description: EmptyView()
         case .chapters: ChaptersPanel { panel = nil }
         case .transcript: TranscriptPanel(video: shown) { panel = nil }
-        case .liveChat: LiveChatPanel(chat: chat, isReplay: chatSource?.isReplay == true) { panel = nil }
+        case .liveChat:
+            LiveChatPanel(chat: chat, isReplay: chatSource?.isReplay == true,
+                          onClose: { panel = nil }, onPopOut: popOutChat)
         case .collaborators:
             VStack(spacing: 0) {
                 PanelHeader(title: "Collaborators") { panel = nil }
@@ -789,11 +880,13 @@ struct VideoDetailView: View {
 
     /// Android's card that opens the chat, which starts closed.
     private func chatCard(isReplay: Bool) -> some View {
-        Button { panel = .liveChat } label: {
+        let away = ChatWindow.shared.isOpen
+        let name = isReplay ? "Chat replay" : "Live chat"
+        return Button { panel = .liveChat } label: {
             HStack(spacing: 10) {
                 if !isReplay { Circle().fill(.red).frame(width: 8, height: 8) }
                 Image(systemName: "bubble.left.and.bubble.right")
-                Text(isReplay ? "Chat replay" : "Live chat").font(.headline)
+                Text(away ? "\(name) is in its own window" : name).font(.headline)
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(.secondary)
             }
@@ -803,7 +896,7 @@ struct VideoDetailView: View {
         }
         .buttonStyle(.plain)
         .clickable()
-        .hoverHelp(isReplay ? "Show the chat replay" : "Show the live chat")
+        .hoverHelp(away ? "Bring the chat window forward" : isReplay ? "Show the chat replay" : "Show the live chat")
     }
 
     private var chapterStrip: some View {
@@ -854,7 +947,11 @@ struct VideoDetailView: View {
                     Image(systemName: "chevron.down")
                 }
                 if let latest = comments.comments.first {
-                    Text("\(latest.author): \(latest.text)").lineLimit(2).multilineTextAlignment(.leading)
+                    (Text(verbatim: "\(latest.author): ")
+                        + LinkedText.text(AttributedString(latest.text), of: latest.text, emojis: latest.emojis))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .onAppear { LinkedText.load(latest.emojis) }
                 }
             }
             .padding(12)
@@ -1084,6 +1181,7 @@ struct VideoDetailView: View {
                 if playerController.relatedLoadFailed {
                     Button("Couldn't load more. Try Again") { Task { await playerController.loadMoreRelated() } }
                         .frame(maxWidth: .infinity)
+                        .capsuleButton()
                 } else if let token = playerController.relatedContinuation {
                     // Lazy, so the next page is only asked for once the end scrolls into view.
                     LazyVStack {
@@ -1166,7 +1264,7 @@ private struct AfterSlide<Content: View>: View {
 }
 
 /// Tells the live chat the time, in whole seconds as on Android.
-private struct ChatClock: View {
+struct ChatClock: View {
     let chat: LiveChatModel
     @Environment(PlayerController.self) private var controller
 

@@ -1,0 +1,33 @@
+<<<<<<< FIND
+import kotlinx.serialization.json.DecodeSequenceMode
+
+=======
+
+>>>>>>>
+<<<<<<< FIND
+import kotlinx.serialization.json.decodeToSequence
+
+=======
+import kotlinx.serialization.builtins.ListSerializer
+
+>>>>>>>
+<<<<<<< FIND
+        .decodeToSequence(input, MyActivityRecord.serializer(), DecodeSequenceMode.ARRAY_WRAPPED)
+=======
+        .decodeFromString(ListSerializer(MyActivityRecord.serializer()), input.text.trimStart('\uFEFF'))
+>>>>>>>
+<<<<<<< FIND
+import java.time.Instant
+=======
+import kotlin.time.Instant
+>>>>>>>
+<<<<<<< FIND
+Instant.parse(it).toEpochMilli()
+=======
+Instant.parse(it).toEpochMilliseconds()
+>>>>>>>
+<<<<<<< FIND
+URI(url?.trim())
+=======
+URI(url!!.trim())
+>>>>>>>

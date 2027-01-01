@@ -1,0 +1,43 @@
+Media3's segment index reader is replaced by CastSidx (twins/player/dlna). The compat format takes no Locale.
+<<<<<<< FIND
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.dash.DashUtil
+import androidx.media3.exoplayer.dash.manifest.BaseUrl
+import androidx.media3.exoplayer.dash.manifest.RangedUri
+import androidx.media3.exoplayer.dash.manifest.Representation
+import androidx.media3.exoplayer.dash.manifest.SegmentBase
+import androidx.media3.extractor.ChunkIndex
+import okhttp3.OkHttpClient
+
+=======
+
+>>>>>>>
+<<<<<<< CUT FROM
+    /**
+     * Builds an fMP4 HLS media playlist
+======= UP TO
+    /**
+     * Builds the HLS master playlist
+>>>>>>>
+<<<<<<< FIND
+    /** fMP4 HLS media playlist: the init segment at [init], then one byte-range segment per [index] entry. */
+    @OptIn(UnstableApi::class)
+
+=======
+    /** fMP4 HLS media playlist: the init segment at [init], then one byte-range segment per [index] entry. */
+
+>>>>>>>
+<<<<<<< FIND
+"%.3f".format(Locale.ROOT, durations[i])
+=======
+"%.3f".format(durations[i])
+>>>>>>>
+<<<<<<< FIND
+import java.util.Locale
+=======
+
+>>>>>>>
