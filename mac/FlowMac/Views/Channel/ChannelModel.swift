@@ -26,7 +26,6 @@ final class ChannelModel {
     var selectedTab = 0
     private(set) var tabs: [String: TabState] = [:]
 
-    var searchActive = false
     var searchQuery = ""
     private(set) var searchVideos: [Video] = []
     private(set) var searchPlaylists: [Playlist] = []
@@ -159,13 +158,6 @@ final class ChannelModel {
             await start(tab, params: state.params, sortToken: state.sortToken, selected: state.selected,
                         watchState: watchState, watched: watched)
         }
-    }
-
-    func closeSearch() {
-        searchActive = false
-        searchQuery = ""
-        searchVideos = []
-        searchPlaylists = []
     }
 
     /// Call from a task keyed on the query, which cancels the one before it.

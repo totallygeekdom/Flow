@@ -6,11 +6,14 @@ extension View {
     /// window would collect one from every page that's alive, and it can't be taken back without
     /// rebuilding the page. Setting `isFocused` puts the keyboard in the field (⌘F).
     func pageSearch(text: Binding<String>, prompt: String, isFocused: Binding<Bool> = .constant(false),
-                    onSubmit: @escaping () -> Void = {}) -> some View {
+                    shows: Bool = true, onSubmit: @escaping () -> Void = {}) -> some View {
         pageToolbar {
-            ToolbarItem(placement: .primaryAction) {
-                PageSearchField(text: text, prompt: prompt, isFocused: isFocused, onSubmit: onSubmit)
-                    .frame(width: 220)
+            if shows {
+                ToolbarItem(placement: .primaryAction) {
+                    PageSearchField(text: text, prompt: prompt, isFocused: isFocused, onSubmit: onSubmit)
+                        // Narrower in a small window, but still a field.
+                        .frame(minWidth: 140, idealWidth: 220, maxWidth: 220)
+                }
             }
         }
     }

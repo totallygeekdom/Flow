@@ -8,6 +8,7 @@ struct ChannelView: View {
 
     @Environment(LibraryModel.self) private var library
     @State private var model = ChannelModel()
+    @State private var isSearchFocused = false
     /// Android's channel settings, with its defaults. Unset, the layout follows Home's.
     @AppStorage("channelWatchFilter") private var watchState = "ANY"
     @AppStorage("channelIsGridView") private var gridChoice: Bool?
@@ -62,6 +63,16 @@ struct ChannelView: View {
                     .tooltip("Share")
             }
         }
+        .pageSearch(text: $model.searchQuery, prompt: "Search in channel", isFocused: $isSearchFocused,
+                    shows: canSearch)
+        // ⌘F goes to the field.
+        .background {
+            if canSearch {
+                Button("Find") { isSearchFocused = true }
+                    .keyboardShortcut("f", modifiers: .command)
+                    .hidden()
+            }
+        }
         .task { await model.load(channel.id) }
         // Clears the channel's new-upload mark in Subscriptions.
         .task { library.subscriptions.channelOpened(channel.id) }
@@ -74,6 +85,12 @@ struct ChannelView: View {
         .onChange(of: watchState) {
             Task { await model.watchStateChanged(watchState, watched: watchedIds) }
         }
+    }
+
+    /// Android's rule: a tab with a row of sort or watched chips can be searched, except Shorts.
+    private var canSearch: Bool {
+        guard let tab = model.tab, tab.kind != "About", tab.kind != "Shorts" else { return false }
+        return !model.state(of: tab).filters.isEmpty || tab.hasWatchFilter
     }
 
     private func tabBar(_ screen: ChannelScreenInfo) -> some View {
@@ -97,8 +114,6 @@ struct ChannelView: View {
                         filters: state.filters,
                         selected: state.selected,
                         watchState: tab.hasWatchFilter ? watchState : nil,
-                        showsSearch: tab.kind != "Shorts",
-                        model: model,
                         onFilter: { group, option in
                             Task {
                                 await model.select(tab, group: group, option: option,
@@ -139,7 +154,7 @@ struct ChannelView: View {
     }
 
     private var isSearching: Bool {
-        model.searchActive && !model.searchQuery.trimmingCharacters(in: .whitespaces).isEmpty
+        !model.searchQuery.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     @ViewBuilder
@@ -174,7 +189,7 @@ struct ChannelView: View {
         }
         // The Playlists tab searches what it has loaded.
         let query = model.searchQuery.trimmingCharacters(in: .whitespaces)
-        if tab.kind == "Playlists" && model.searchActive && !query.isEmpty {
+        if tab.kind == "Playlists" && !query.isEmpty {
             items = items.filter { item in
                 if case .playlist(let playlist) = item { playlist.title.localizedCaseInsensitiveContains(query) } else { false }
             }
@@ -186,7 +201,7 @@ struct ChannelView: View {
     private func tabItems(_ tab: ChannelPageTab, state: ChannelModel.TabState) -> some View {
         let items = visibleItems(tab, state: state)
         if items.isEmpty && state.continuation == nil {
-            if tab.kind == "Playlists" && model.searchActive && !model.searchQuery.isEmpty {
+            if tab.kind == "Playlists" && !model.searchQuery.isEmpty {
                 empty("No results found for \"\(model.searchQuery)\"")
             } else if tab.hasWatchFilter && watchState != "ANY" {
                 ContentUnavailableView {
