@@ -152,7 +152,7 @@ struct WatchActionRow<LikeDislike: View>: View {
         case .copyLink:
             Button("Copy Link") { copy(link()) }
         case .background:
-            Button("Play in Background", action: playInBackground)
+            Button("Play in Background", systemImage: "headphones", action: playInBackground)
         case .copyAtTime:
             Button("Copy Link at Current Time") { copy(link(at: currentSecond ?? 0)) }
         case .note:
@@ -190,8 +190,8 @@ struct WatchActionRow<LikeDislike: View>: View {
         case .note:
             noteButton
         case .background:
-            Button(action: playInBackground) { label("Background", "headphones") }
-                .hoverHelp("Keep listening in the mini player, without the picture")
+            Button(action: playInBackground) { label("Play in Background", "headphones") }
+                .hoverHelp("Play in Background")
         case .reportAI:
             Button { library.aiReportVideo = video } label: { label("Report AI", "flag") }
                 .hoverHelp("Report this channel to AiSList")

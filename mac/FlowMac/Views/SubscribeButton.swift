@@ -60,7 +60,6 @@ struct SubscribeButton: View {
             .buttonBorderShape(.capsule)
             .controlSize(.large)
             .clickable()
-            .tint(.red)
             .hoverHelp("Subscribe to \(channel.name)")
         }
     }

@@ -106,6 +106,8 @@ public enum BackupSettings {
         "lastDownloadHeight",            // device-only on Android, never in its backups
         "lastDownloadCodec",             // device-only on Android, never in its backups
         "lastDownloadAudioLabel",        // device-only on Android, never in its backups
+        "syncAutomatically", // Android keeps its auto-sync switch per device, out of backups
+        "syncLastPort", "syncMustLeave", // this Mac's own sync state
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
         "listeningWindowOnTop", "listeningWindowShowsQueue", // the Mac's own floating listening window
@@ -195,6 +197,8 @@ public enum BackupSettings {
         .toggle("shortsQueueContinuesIntoFeed", "shorts_queue_continue_into_feed"),
         .toggle("shortsBackgroundPlay", "shorts_background_play"),
         .toggle("shortsPipEnabled", "shorts_pip_enabled"),
+        .toggle("disableShortsPlayer", "disable_shorts_player"),
+        .toggle("shortsPlayerPrompt", "show_shorts_player_prompt"),
         .toggle("hideWatchedSuggestions", "hide_watched_suggestions"),
         .choice("shortsPlaybackMode", "shorts_playback_mode", ["loop", "auto_next", "auto_interval"]),
         Rule(mac: "shortsAutoScrollSeconds", read: { settings in
@@ -260,6 +264,8 @@ public enum BackupSettings {
         .toggle("hashtagsAboveTitle", "video_hashtags_above_title"),
         .toggle("showRelatedCollections", "show_related_collections"),
         .toggle("commentGifsEnabled", "comment_gifs_enabled"),
+        .toggle("commentGifsWifiOnly", "comment_gifs_wifi_only"),
+        .toggle("timedCommentsFollow", "timed_comments_follow"),
         .toggle("fullscreenZoomToFill", "fullscreen_zoom_to_fill"),
         .choice("portraitIdleProgressBar", "portrait_idle_progress_bar", ["ON_VIDEO", "BELOW_VIDEO", "OFF"]),
         .toggle("overlayAutoplayEnabled", "overlay_autoplay_enabled"),

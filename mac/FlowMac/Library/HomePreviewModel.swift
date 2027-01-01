@@ -55,6 +55,8 @@ final class HomePreviewModel {
 
     /// Android's gate, with the Mac's version of each condition.
     private var mayPlay: Bool {
+        // As on Android, nothing previews while another device is driven from here.
+        if PlayOnModel.isDrivingElsewhere { return false }
         let setting = UserDefaults.standard.string(forKey: "feedAutoplay") ?? "OFF"
         if setting == "OFF" || (setting == "WIFI_ONLY" && isExpensiveNetwork) { return false }
         if NSWorkspace.shared.isVoiceOverEnabled { return false }

@@ -155,7 +155,7 @@ struct SearchResultsBody: View {
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 180), spacing: 14, alignment: .top)],
                          spacing: 18) {
             ForEach(Array(shorts.enumerated()), id: \.element.id) { index, short in
-                NavigationLink(value: ShortsSelection(shorts: shorts, index: index)) {
+                ShortsLink(ShortsSelection(shorts: shorts, index: index)) {
                     ShortCard(video: short)
                 }
                 .buttonStyle(.plain)
@@ -272,7 +272,7 @@ private struct SearchStripView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 14) {
                 ForEach(Array(strip.videos.enumerated()), id: \.element.id) { index, short in
-                    NavigationLink(value: ShortsSelection(shorts: strip.videos, index: index)) {
+                    ShortsLink(ShortsSelection(shorts: strip.videos, index: index)) {
                         ShortCard(video: short)
                     }
                     .buttonStyle(.plain)

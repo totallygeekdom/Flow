@@ -2,7 +2,8 @@ import SwiftUI
 import FlowCore
 
 /// One Short: the video (or its thumbnail until it's the active one) in a 9:16 frame, with the
-/// channel, title and sound over the bottom and the seek bar under them.
+/// seek bar over the bottom. The channel, title and sound stand to the left of the video, as on
+/// YouTube's website; a page too narrow for that has them over the video, as Android does.
 ///
 /// Click plays and pauses, double click likes, and holding plays at 2x.
 struct ShortPage: View {
@@ -34,21 +35,30 @@ struct ShortPage: View {
 
     /// Android's "Shorts Picture-in-Picture", off by default.
     @AppStorage("shortsPipEnabled") private var shortsPip = false
+    @AppStorage("appPalette") private var palette = "SYSTEM"
     @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
+    /// The title, channel and timeline with their padding.
+    @State private var textHeight: CGFloat = 0
 
     var body: some View {
         let height = size.height - 32
         let width = height * 9 / 16
+        // The room on each side of the video, and the column of text that goes in the left one.
+        let side = (size.width - width) / 2
+        let beside = side >= 272
+        let column = min(side - 32, 360)
         ZStack(alignment: .bottomLeading) {
             picture
             status
             VStack(alignment: .leading, spacing: 6) {
-                metadata
+                if !beside { metadata(titleLines: 2) }
                 if isActive && controller.duration > 0 {
                     SlimSlider(
                         label: "Position",
                         value: Binding(get: { controller.currentTime }, set: { controller.seek(to: $0) }),
-                        range: 0...controller.duration
+                        range: 0...controller.duration,
+                        // Android's seek bar is the theme's colour.
+                        activeColor: ThemePalette.tint(for: palette) ?? .accentColor
                     )
                     .frame(height: 16)
                 }
@@ -56,11 +66,27 @@ struct ShortPage: View {
             .foregroundStyle(.white)
             .shadow(radius: 4)
             .padding(16)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
         }
         .animation(.easeOut(duration: 0.2), value: controller.hasShownFrames)
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 16))
         .frame(width: size.width, height: size.height)
+        .overlay(alignment: .bottomLeading) {
+            if beside {
+                VStack(alignment: .leading, spacing: 6) { metadata(titleLines: 6) }
+                    .foregroundStyle(.white)
+                    .shadow(radius: 4)
+                    .frame(width: column, alignment: .leading)
+                    // The page behind is dark in either theme.
+                    .environment(\.colorScheme, .dark)
+                    // 16 from the video, level with its bottom edge.
+                    .padding(.leading, side - column - 16)
+                    .padding(.bottom, 16)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: beside)
     }
 
     private var picture: some View {
@@ -70,7 +96,8 @@ struct ShortPage: View {
                 // as on Android, instead of black bars.
                 PlayerSurface(playerController: controller, ownsPictureInPicture: shortsPip, watchesWindow: true,
                               clearBackground: ambientMode)
-                    .overlay { CaptionLayer(controlsVisible: false) }
+                    // 16 of the height is padding above the channel; Android leaves 8.
+                    .overlay { CaptionLayer(controlsVisible: false, above: textHeight - 8) }
                 // Black (the player's own background) stays over the player until frames are really
                 // playing, so there's no flash of the previous Short or of a differently framed picture.
                 if !controller.hasShownFrames { Color.black.transition(.opacity) }
@@ -125,7 +152,7 @@ struct ShortPage: View {
     }
 
     @ViewBuilder
-    private var metadata: some View {
+    private func metadata(titleLines: Int) -> some View {
         if !video.channelName.isEmpty {
             HStack(spacing: 8) {
                 VideoChannelAvatar(video: video, size: 28)
@@ -145,7 +172,8 @@ struct ShortPage: View {
         }
         if !video.title.isEmpty {
             Button(action: showDescription) {
-                Text(video.title).font(.callout).lineLimit(2).multilineTextAlignment(.leading)
+                Text(video.title).font(.callout).lineLimit(titleLines).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .buttonStyle(.plain)
             .clickable()

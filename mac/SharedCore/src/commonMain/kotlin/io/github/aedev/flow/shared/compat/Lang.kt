@@ -10,6 +10,10 @@ object System {
     fun currentTimeMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
     fun nanoTime(): Long = start.elapsedNow().inWholeNanoseconds
+
+    fun arraycopy(from: ByteArray, fromIndex: Int, to: ByteArray, toIndex: Int, length: Int) {
+        from.copyInto(to, toIndex, fromIndex, fromIndex + length)
+    }
 }
 
 class Charset internal constructor(private val charsetName: String) {
@@ -66,6 +70,14 @@ open class InterruptedIOException(message: String? = null) : IOException(message
 class SocketTimeoutException(message: String? = null) : InterruptedIOException(message)
 
 class UnknownHostException(message: String? = null) : IOException(message)
+
+class ConnectException(message: String? = null) : IOException(message)
+
+class NoRouteToHostException(message: String? = null) : IOException(message)
+
+class ProtocolException(message: String? = null) : IOException(message)
+
+class SSLException(message: String? = null) : IOException(message)
 
 /** Compose stability annotations; they mean nothing outside Compose. */
 annotation class Immutable

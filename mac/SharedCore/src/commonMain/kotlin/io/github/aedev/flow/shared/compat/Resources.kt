@@ -18,6 +18,9 @@ class InputStream internal constructor(private val bytes: ByteArray) : AutoClose
 
     fun readBytes(): ByteArray = bytes
 
+    /** What `URL.readText()` does for a resource. */
+    fun readText(): String = text
+
     override fun close() = Unit
 }
 
@@ -35,25 +38,56 @@ fun InputStream.bufferedReader(charset: Charset = Charsets.UTF_8): BufferedReade
 /** A file from app/src/main/resources by relative path, or null when there's none. */
 internal expect fun platformResourceBytes(path: String): ByteArray?
 
-/** `java.nio.ByteBuffer`, for reading little-endian floats out of a resource. */
-class ByteBuffer private constructor(private val bytes: ByteArray) {
+/** `java.nio.ByteBuffer` over a byte array: numbers in and out, big-endian unless told otherwise. */
+class ByteBuffer private constructor(private val bytes: ByteArray, private var position: Int, private val limit: Int) {
     private var littleEndian = false
 
     fun order(order: ByteOrder): ByteBuffer = apply { littleEndian = order == ByteOrder.LITTLE_ENDIAN }
 
-    fun getInt(index: Int): Int {
-        var value = 0
-        for (i in 0 until 4) {
-            val b = bytes[index + if (littleEndian) 3 - i else i].toInt() and 0xFF
-            value = (value shl 8) or b
+    private fun read(index: Int, size: Int): Long {
+        if (index < 0 || index + size > limit) throw IndexOutOfBoundsException("$size bytes at $index of $limit")
+        var value = 0L
+        for (i in 0 until size) {
+            value = (value shl 8) or (bytes[index + if (littleEndian) size - 1 - i else i].toLong() and 0xff)
         }
         return value
     }
 
+    private fun write(value: Long, size: Int): ByteBuffer {
+        if (position + size > limit) throw IndexOutOfBoundsException("$size bytes at $position of $limit")
+        for (i in 0 until size) {
+            bytes[position + if (littleEndian) i else size - 1 - i] = (value ushr (8 * i)).toByte()
+        }
+        position += size
+        return this
+    }
+
+    fun getInt(index: Int): Int = read(index, 4).toInt()
+
+    fun getLong(index: Int): Long = read(index, 8)
+
     fun getFloat(index: Int): Float = Float.fromBits(getInt(index))
 
+    /** The next int, moving past it; Java's `getInt()`. */
+    val int: Int get() = read(position, 4).toInt().also { position += 4 }
+
+    val long: Long get() = read(position, 8).also { position += 8 }
+
+    fun putInt(value: Int): ByteBuffer = write(value.toLong(), 4)
+
+    fun putLong(value: Long): ByteBuffer = write(value, 8)
+
+    fun array(): ByteArray = bytes
+
     companion object {
-        fun wrap(bytes: ByteArray): ByteBuffer = ByteBuffer(bytes)
+        fun wrap(bytes: ByteArray): ByteBuffer = ByteBuffer(bytes, 0, bytes.size)
+
+        fun wrap(bytes: ByteArray, offset: Int, length: Int): ByteBuffer {
+            if (offset < 0 || length < 0 || offset + length > bytes.size) throw IndexOutOfBoundsException()
+            return ByteBuffer(bytes, offset, offset + length)
+        }
+
+        fun allocate(size: Int): ByteBuffer = ByteBuffer(ByteArray(size), 0, size)
     }
 }
 

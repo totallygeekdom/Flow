@@ -1,0 +1,47 @@
+Android's handoff, telling the Mac's pop-up when a command or a queue got no yes, and logging what was answered.
+<<<<<<< FIND
+import kotlinx.coroutines.CompletableDeferred
+
+=======
+import io.github.aedev.flow.shared.platformLog
+import kotlinx.coroutines.CompletableDeferred
+
+>>>>>>>
+<<<<<<< FIND
+        /** Devices whose `play` or `cmd` this device just applied, so it can say who drives it. */
+=======
+        private val missed = MutableSharedFlow<Pair<String, String?>>(extraBufferCapacity = 4)
+
+        /** A device that didn't do what was asked, with its reason; null when it never answered. */
+        val refused: SharedFlow<Pair<String, String?>> = missed.asSharedFlow()
+
+        private suspend fun asked(
+            to: String,
+            what: String,
+            message: LiveMessage,
+        ): Boolean {
+            platformLog("PlayOn: sending $what")
+            val result = request(message)
+            platformLog("PlayOn: $what " + if (result == null) "got no answer" else "answered ok=${result.ok} ${result.reason.orEmpty()}")
+            if (result?.ok != true) missed.emit(to to result?.reason)
+            return result?.ok == true
+        }
+
+        /** Devices whose `play` or `cmd` this device just applied, so it can say who drives it. */
+>>>>>>>
+<<<<<<< FIND
+): Boolean = request(LiveMessage.Cmd(to, cmd, pos, vol, queue))?.ok == true
+=======
+): Boolean = asked(to, cmd, LiveMessage.Cmd(to, cmd, pos, vol, queue))
+>>>>>>>
+<<<<<<< FIND
+            return request(play)?.ok == true
+        }
+
+        private suspend fun request
+=======
+            return asked(to, "play", play)
+        }
+
+        private suspend fun request
+>>>>>>>

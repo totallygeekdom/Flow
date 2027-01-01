@@ -14,6 +14,11 @@ struct DownloadedCopy {
     var subtitle: URL?
 }
 
+/// A player action its button's symbol answers to.
+enum PlayerNudge: Hashable {
+    case back, forward, stepBack, stepForward, previous, next
+}
+
 /// Owns the one `AVPlayer` the app uses and everything about what's playing.
 ///
 /// `@MainActor` means all of this runs on the main thread, which SwiftUI and
@@ -23,6 +28,10 @@ struct DownloadedCopy {
 @Observable
 final class PlayerController {
     let player = AVPlayer()
+    /// "Play on": told of every seek, so other devices learn the new position.
+    @ObservationIgnored var onSeek: (() -> Void)?
+    /// "Play on": takes "Play next" (true) or "Add to queue" while another device is driven from here.
+    @ObservationIgnored var playElsewhere: ((Video, Bool) -> Bool)?
 
     private(set) var info: PlayerInfo?
     /// The video last asked for, which `info` only catches up with once its streams have arrived.
@@ -228,6 +237,8 @@ final class PlayerController {
     /// Subtitles: the tracks on offer, the one showing (nil = off), and its lines.
     private(set) var captionTracks: [CaptionTrack] = []
     private(set) var selectedCaption: CaptionTrack?
+    /// Counts of the actions whose button symbols move (`symbolSwap`).
+    var nudges: [PlayerNudge: Int] = [:]
     private var captionCues: [CaptionCue] = []
     /// The lines to show right now, if subtitles are on.
     var currentCaption: String? { selectedCaption == nil ? nil : CaptionParser.text(in: captionCues, at: currentTime) }
@@ -274,7 +285,13 @@ final class PlayerController {
     var autoplayRequest: Video?
 
     /// What plays next (see `PlayerController+Queue`).
-    let queue = PlaybackQueue()
+    private(set) var queue = PlaybackQueue()
+    /// The video that was up when Shorts took the player, with its queue and place. Android
+    /// pauses it and hides its mini player while you're in Shorts, and it's there afterwards.
+    @ObservationIgnored private var setAside: (video: Video, queue: PlaybackQueue, seconds: Double)?
+    @ObservationIgnored private var holdsShort = false
+    /// A video coming back after Shorts, which loads paused.
+    @ObservationIgnored private var loadsPaused: String?
     /// The video that was last asked for, loaded or not, until playback is closed.
     @ObservationIgnored private(set) var nowPlaying: Video?
     /// Set by the queue and autoplay, so loading that video doesn't count as leaving the queue.
@@ -494,7 +511,41 @@ final class PlayerController {
     // MARK: Loading
 
     /// Fetches stream URLs for `video` and starts playing it.
-    func play(_ video: Video) async {
+    func play(_ video: Video) async { await play(video, isShort: false) }
+
+    /// A Short, played by its own player: whatever video was up waits for you to leave.
+    func playShort(_ video: Video) async { await play(video, isShort: true) }
+
+    /// Stops the Short and brings back what Shorts took over from, paused where it was.
+    func leaveShorts() {
+        let waiting = setAside
+        stop()
+        guard let waiting else { return }
+        queue = waiting.queue
+        advancingTo = waiting.video.id
+        loadsPaused = waiting.video.id
+        if waiting.seconds > 0 { startAt = (waiting.video.id, waiting.seconds) }
+        Task { await play(waiting.video) }
+    }
+
+    private func play(_ video: Video, isShort: Bool) async {
+        if isShort {
+            if !holdsShort, let current = nowPlaying, current.id != video.id {
+                let loaded = info?.video.id == current.id
+                let asked = startAt?.videoId == current.id ? startAt?.seconds : nil
+                // A live stream comes back at its newest part.
+                let seconds = loaded && info?.isLive != true ? currentTime : asked ?? 0
+                setAside = (current, queue, seconds)
+                queue = PlaybackQueue()
+            }
+            holdsShort = true
+        } else if video.id != nowPlaying?.id {
+            // Some other video takes over for good.
+            holdsShort = false
+            setAside = nil
+        }
+        let startsPaused = loadsPaused == video.id
+        loadsPaused = nil
         let advancing = advancingTo
         advancingTo = nil
         if info?.video.id == video.id, player.currentItem != nil {
@@ -662,7 +713,7 @@ final class PlayerController {
             }
             if !loopsCurrentVideo { applyStartSpeed(channelId: info.video.channelId) }
             pausedAt = nil
-            if !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
+            if !startsPaused, !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
             updateNowPlayingInfo()
             if copy != nil { Task { await self.fillDetails(for: info.video.id) } }
             if !isLocal {
@@ -866,6 +917,9 @@ final class PlayerController {
         queue.clear()
         queue.clearHistory()
         nowPlaying = nil
+        setAside = nil
+        holdsShort = false
+        loadsPaused = nil
         finishCurrentVideo()
         currentTime = 0
         duration = 0
@@ -1227,6 +1281,7 @@ final class PlayerController {
         cancelCountdown()
         currentTime = seconds
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        onSeek?()
     }
 
     /// Settings > Player & playback > Seek Duration (Android's default: 10).
@@ -1235,13 +1290,20 @@ final class PlayerController {
         return stored > 0 ? stored : 10
     }
 
-    func skipForward() { skip(by: Double(Self.skipSeconds)) }
-    func skipBack() { skip(by: -Double(Self.skipSeconds)) }
+    func skipForward() {
+        nudges[.forward, default: 0] += 1
+        skip(by: Double(Self.skipSeconds))
+    }
+    func skipBack() {
+        nudges[.back, default: 0] += 1
+        skip(by: -Double(Self.skipSeconds))
+    }
 
     /// Moves a paused video by one frame, for the frame-step buttons.
     /// Android seeks exactly to one frame away. (`AVPlayerItem.step` does nothing on streams.)
     func stepFrame(forward: Bool) {
         guard canStepFrames else { return }
+        nudges[forward ? .stepForward : .stepBack, default: 0] += 1
         // Clicks that arrive before the last seek lands carry on from where it was heading.
         let position = stepGoal ?? player.currentTime().seconds
         guard position.isFinite,

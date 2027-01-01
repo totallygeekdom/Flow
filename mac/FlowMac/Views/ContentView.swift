@@ -11,7 +11,6 @@ struct ContentView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
     @Environment(NotificationsModel.self) private var notifications
-    @State private var playlistName = ""
     /// The detail column's size, for what floats over it.
     @State private var detailSize = CGSize.zero
     /// Settings > Appearance > Notifications button (Android's default: on).
@@ -24,11 +23,10 @@ struct ContentView: View {
 
         NavigationSplitView(columnVisibility: Binding(
             // Theater mode hides the sidebar on top of whatever you chose; leaving it restores your choice.
-            get: { appState.isTheaterMode || appState.isVideoFullscreen ? .detailOnly : sidebarVisibility },
+            get: { appState.isTheaterMode ? .detailOnly : sidebarVisibility },
             set: { newValue in
-                if appState.isTheaterMode || appState.isVideoFullscreen {
+                if appState.isTheaterMode {
                     if newValue != .detailOnly {
-                        appState.setVideoFullscreen(false)
                         appState.isTheaterMode = false
                         sidebarVisibility = newValue
                     }
@@ -92,6 +90,7 @@ struct ContentView: View {
                         .opacity(appState.hidesMiniPlayer ? 0 : 1)
                         .allowsHitTesting(!appState.hidesMiniPlayer)
                 }
+                .overlay { PlayOnBar() }
                 .overlay { PlayerNoticeBanner() }
         }
         .onChange(of: appState.searchFocusRequest) { sidebarVisibility = .all }
@@ -118,60 +117,11 @@ struct ContentView: View {
         }
         .onChange(of: library.data.watchLater) { _, videos in downloads.playlistChanged(id: "Watch Later", videos: videos) }
         .onChange(of: library.data.liked) { _, videos in downloads.playlistChanged(id: "Liked Videos", videos: videos) }
-        // The Download button's sheet, for whichever page asked.
-        .sheet(item: Binding(
-            get: { downloads.sheetVideo.flatMap { $0.id == downloads.panelHost ? nil : $0 } },
-            set: { downloads.sheetVideo = $0 }
-        )) { video in
-            DownloadSheet(video: video)
-        }
-        // Details, from any video's right-click menu.
-        .sheet(item: Binding(get: { library.detailsVideo }, set: { library.detailsVideo = $0 })) { video in
-            VideoDetailsSheet(video: video)
-        }
-        .sheet(item: Binding(get: { library.collaboratorRequest }, set: { library.collaboratorRequest = $0 })) { request in
-            CollaboratorSheet(request: request)
-        }
-        .sheet(item: Binding(get: { library.aiReportVideo }, set: { library.aiReportVideo = $0 })) { video in
-            AiReportSheet(video: video)
-        }
-        .sheet(item: Binding(get: { library.noteChannel }, set: { library.noteChannel = $0 })) { channel in
-            ChannelNoteSheet(channel: channel)
-        }
-        .newGroupPrompt(for: Binding(get: { library.newGroupChannel }, set: { library.newGroupChannel = $0 }),
-                        model: library.subscriptions)
+        // The full screen window presents them while it's up, or they'd open behind it.
+        .modifier(LibraryPrompts(active: !appState.isVideoFullscreen))
         .overlay(alignment: .bottom) { ActionToastView() }
-        // Asks for a playlist's name when something sets `library.nameRequest`.
-        .alert(
-            library.nameRequest?.renaming == nil ? "New Playlist" : "Rename Playlist",
-            isPresented: Binding(get: { library.nameRequest != nil }, set: { if !$0 { library.nameRequest = nil } })
-        ) {
-            TextField("Name", text: $playlistName)
-            Button("Save") {
-                let name = playlistName.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !name.isEmpty, let request = library.nameRequest {
-                    if let playlist = request.renaming {
-                        library.renamePlaylist(playlist.id, to: name)
-                    } else {
-                        let id = library.createPlaylist(named: name, adding: request.adding)
-                        if !request.addingAll.isEmpty { library.addToPlaylist(request.addingAll, to: id) }
-                    }
-                }
-                library.nameRequest = nil
-            }
-            Button("Cancel", role: .cancel) { library.nameRequest = nil }
-        }
-        .onChange(of: library.nameRequest?.id) {
-            playlistName = library.nameRequest?.renaming?.name ?? ""
-        }
-        // Full screen is dark even in a light app, menus and pop-ups included. It has to be asked
-        // of SwiftUI: an appearance set on the window directly is put back within a frame or two.
-        .preferredColorScheme(appState.isVideoFullscreen ? .dark : nil)
         // Two-finger swipe right and the mouse back button go back a page.
         .backGesture(appState)
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in
-            appState.windowLeftFullscreen()
-        }
     }
 
     /// The chosen section's first page.
