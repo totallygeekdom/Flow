@@ -20,11 +20,10 @@ extension PlayerController {
 /// It's an AppKit panel, not a SwiftUI scene, because only that can be told to float over a full
 /// screen video.
 @MainActor @Observable
-final class ChatWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
+final class ChatWindow: NSObject, NSWindowDelegate {
     static let shared = ChatWindow()
     static let onTopKey = "chatWindowOnTop"
     private static let frameName = "liveChatWindow"
-    private static let pinItem = NSToolbarItem.Identifier("chatPin")
 
     private(set) var isOpen = false
     private(set) var chat = LiveChatModel()
@@ -97,7 +96,6 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// On top, it floats over other windows and follows onto every desktop and full screen
     /// video. Otherwise it's an ordinary window that comes to where you are when asked for.
     func setOnTop(_ onTop: Bool) {
-        showPin(onTop)
         window?.level = onTop ? .floating : .normal
         window?.collectionBehavior = onTop ? [.canJoinAllSpaces, .fullScreenAuxiliary]
             : [.moveToActiveSpace, .fullScreenAuxiliary]
@@ -105,73 +103,31 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     private func makeWindow() -> NSPanel {
         // Non-activating, so a click on it over another app's full screen doesn't move you away.
-        // The content runs under the title bar, which blurs it as macOS does.
+        // No toolbar: that keeps the title bar short.
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 360, height: 560),
-                            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView,
-                                        .nonactivatingPanel],
+                            styleMask: [.titled, .closable, .miniaturizable, .resizable, .nonactivatingPanel],
                             backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
         // A panel would otherwise vanish when you click another app.
         panel.hidesOnDeactivate = false
         panel.tabbingMode = .disallowed
         panel.title = "Live chat"
-        panel.titlebarSeparatorStyle = .none
         panel.contentMinSize = NSSize(width: 260, height: 320)
         panel.delegate = self
 
-        // A toolbar, so the title bar gets macOS's own blur.
-        let toolbar = NSToolbar(identifier: "liveChat")
-        toolbar.delegate = self
-        toolbar.displayMode = .iconOnly
-        toolbar.allowsUserCustomization = false
-        panel.toolbarStyle = .unifiedCompact
-        panel.toolbar = toolbar
+        let pin = NSTitlebarAccessoryViewController()
+        pin.layoutAttribute = .trailing
+        let button = NSHostingView(rootView: ChatPinButton())
+        button.sizingOptions = []
+        button.frame = NSRect(x: 0, y: 0, width: 36, height: 28)
+        pin.view = button
+        panel.addTitlebarAccessoryViewController(pin)
 
         if !panel.setFrameUsingName(Self.frameName) { panel.center() }
         panel.setFrameAutosaveName(Self.frameName)
         window = panel
         setOnTop(UserDefaults.standard.bool(forKey: Self.onTopKey))
         return panel
-    }
-
-    // MARK: The pin, off until you turn it on, and remembered
-
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, Self.pinItem]
-    }
-
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, Self.pinItem]
-    }
-
-    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
-                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        guard identifier == Self.pinItem else { return nil }
-        let item = NSToolbarItem(itemIdentifier: identifier)
-        // A plain icon in the title bar, without the glass a bordered item gets.
-        item.isBordered = false
-        item.target = self
-        item.action = #selector(togglePin)
-        show(UserDefaults.standard.bool(forKey: Self.onTopKey), on: item)
-        return item
-    }
-
-    @objc private func togglePin() {
-        let onTop = !UserDefaults.standard.bool(forKey: Self.onTopKey)
-        UserDefaults.standard.set(onTop, forKey: Self.onTopKey)
-        setOnTop(onTop)
-    }
-
-    private func showPin(_ onTop: Bool) {
-        guard let item = window?.toolbar?.items.first(where: { $0.itemIdentifier == Self.pinItem }) else { return }
-        show(onTop, on: item)
-    }
-
-    private func show(_ onTop: Bool, on item: NSToolbarItem) {
-        let label = onTop ? "Stop keeping on top" : "Keep on top of other windows"
-        item.image = NSImage(systemSymbolName: onTop ? "pin.fill" : "pin", accessibilityDescription: label)
-        item.label = label
-        item.toolTip = label
     }
 
     // MARK: NSWindowDelegate
@@ -237,5 +193,24 @@ struct ChatWindowView: View {
     private func name() {
         ChatWindow.shared.setTitle(controller.chatSource?.isReplay == true ? "Chat replay" : "Live chat",
                                    subtitle: controller.info?.video.title ?? "")
+    }
+}
+
+/// The pin in the chat window's title bar: off until you turn it on, and remembered. Outlined when
+/// off and filled when on.
+private struct ChatPinButton: View {
+    @AppStorage(ChatWindow.onTopKey) private var onTop = false
+
+    var body: some View {
+        Button { onTop.toggle() } label: {
+            // The size of the window buttons beside it, in a roomier area to click.
+            Image(systemName: onTop ? "pin.fill" : "pin")
+                .font(.system(size: 12))
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .tooltip(onTop ? "Stop keeping on top" : "Keep on top of other windows")
+        .onChange(of: onTop) { ChatWindow.shared.setOnTop(onTop) }
     }
 }
