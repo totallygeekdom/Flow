@@ -67,6 +67,9 @@ struct LocalMediaView: View {
                         .topBar { filterBar(state) }
                     if selecting { selectionBar(state) }
                 }
+                .backWithin(active: openFolderId != nil && !twoPane, close: { openFolderId = nil }) {
+                    ScrollView { folderList(state).padding() }
+                }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }

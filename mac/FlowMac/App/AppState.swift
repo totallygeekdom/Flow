@@ -116,7 +116,26 @@ final class AppState {
         isVideoFullscreen = false
     }
 
-    var canGoBack: Bool { openedVideo != nil || !path.isEmpty }
+    var canGoBack: Bool { openedVideo != nil || innerPageOnTop != nil || !path.isEmpty }
+
+    /// A view shown in place of part of a page, with its own Back button: your channel list, an
+    /// open note. It isn't on `path`, so it says so here (`backWithin`) to be swiped away too.
+    struct InnerPage {
+        let id: UUID
+        /// How many pages were pushed when it appeared; it's only on top while that holds.
+        let depth: Int
+        let close: () -> Void
+    }
+    private(set) var innerPage: InnerPage?
+    private var innerPageOnTop: InnerPage? { innerPage.flatMap { $0.depth == path.count ? $0 : nil } }
+
+    func showInnerPage(_ id: UUID, close: @escaping () -> Void) {
+        innerPage = InnerPage(id: id, depth: path.count, close: close)
+    }
+
+    func hideInnerPage(_ id: UUID) {
+        if innerPage?.id == id { innerPage = nil }
+    }
 
     /// The video whose page is up, laid over the navigation stack (`VideoLayer`).
     private(set) var openedVideo: Video?
@@ -437,6 +456,9 @@ final class AppState {
             isTheaterMode = false
         } else if openedVideo != nil {
             openedVideo = nil
+        } else if let inner = innerPageOnTop {
+            innerPage = nil
+            inner.close()
         } else if !path.isEmpty {
             path.removeLast()
         }

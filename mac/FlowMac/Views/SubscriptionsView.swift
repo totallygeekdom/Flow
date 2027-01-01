@@ -36,11 +36,8 @@ struct SubscriptionsView: View {
                     description: Text("Subscribe to channels to see their latest videos here")
                 )
             } else if isManaging {
-                SubscriptionsManageView(query: $query) {
-                    query = ""
-                    isSearching = false
-                    isManaging = false
-                }
+                SubscriptionsManageView(query: $query, close: closeManaging)
+                    .backWithin(close: closeManaging) { feed }
             } else if showsPosts && state.showsPostsChip {
                 SubscriptionPostsView(scope: state.postsScope, reload: postsReload) { header }
             } else {
@@ -101,6 +98,12 @@ struct SubscriptionsView: View {
         }
         .onChange(of: downloads.items.map(\.id), initial: true) { _, ids in model.setDownloaded(ids) }
         .onDisappear { model.screenHidden() }
+    }
+
+    private func closeManaging() {
+        query = ""
+        isSearching = false
+        isManaging = false
     }
 
     private var feed: some View {
