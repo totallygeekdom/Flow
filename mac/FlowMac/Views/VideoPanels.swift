@@ -19,7 +19,7 @@ enum VideoPanel: Equatable {
 }
 
 enum PlayerSettingsPage: Equatable {
-    case main, quality, speed, captions, audio, equalizer, sleepTimer, note
+    case main, quality, speed, captions, audio, equalizer, sleepTimer, cast, note
     /// The groups behind the short first page, as YouTube keeps its own menu short.
     case playback, sound, display
 
@@ -103,6 +103,7 @@ struct PlayerSettingsPanel: View {
     /// Where the pop-up started: the gear's first page, or the page a player button opened.
     var root = PlayerSettingsPage.main
     var open: (PlayerSettingsPage) -> Void
+    var close: () -> Void = {}
     @Environment(PlayerController.self) private var controller
     @AppStorage("speedSliderEnabled") private var speedSlider = false
     @AppStorage("videoVolumeNormalization") private var normalizeVolume = true
@@ -149,6 +150,7 @@ struct PlayerSettingsPanel: View {
         case .audio: "Audio Track"
         case .equalizer: "Equalizer"
         case .sleepTimer: "Sleep Timer"
+        case .cast: CastModel.shared.isCasting ? "Casting" : "Cast to Device"
         case .note: "Note"
         case .playback: "Playback"
         case .sound: "Audio"
@@ -203,6 +205,8 @@ struct PlayerSettingsPanel: View {
             soundRows
         case .display:
             displayRows
+        case .cast:
+            CastPanel(inSidePanel: true, onClose: close)
         case .sleepTimer:
             SleepTimerPanel(inSidePanel: true)
         case .note:
@@ -233,6 +237,7 @@ struct PlayerSettingsPanel: View {
                 open(.captions)
             }
         }
+        PanelRow(title: "Cast to TV", opensPage: true) { open(.cast) }
         PanelRow(title: "Sleep Timer", opensPage: true) { open(.sleepTimer) }
         Divider().padding(.vertical, 4)
         PanelRow(title: "Playback", opensPage: true) { open(.playback) }

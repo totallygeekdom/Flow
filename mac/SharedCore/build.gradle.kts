@@ -243,6 +243,18 @@ val shortsFeedFiles =
         "data/model/ShortVideo.kt",
     ).map { "io/github/aedev/flow/$it" }
 
+// Casting: what a DLNA renderer is told and which of this device's addresses it gets.
+// The network code around it is in twins/player/dlna; FlowCast is the facade.
+val castFiles =
+    listOf(
+        "player/dlna/DlnaDevice.kt",
+        "player/dlna/CastXml.kt",
+        "player/dlna/CastNetwork.kt",
+        "player/dlna/CastPlaylists.kt",
+        "player/dlna/CastStreamVariant.kt",
+        "utils/LanAddress.kt",
+    ).map { "io/github/aedev/flow/$it" }
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -321,7 +333,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/settings/taste/TasteTopics.kt",
     "io/github/aedev/flow/ui/screens/settings/taste/EngineDetails.kt",
     "io/github/aedev/flow/innertube/models/YouTubeContentLanguages.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + captionFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + subscriptionFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + captionFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + castFiles + subscriptionFiles
 
 
 /**
@@ -365,6 +377,10 @@ val compatImports = mapOf(
     "java.io.InterruptedIOException" to "io.github.aedev.flow.shared.compat.InterruptedIOException",
     "java.net.SocketTimeoutException" to "io.github.aedev.flow.shared.compat.SocketTimeoutException",
     "java.net.UnknownHostException" to "io.github.aedev.flow.shared.compat.UnknownHostException",
+    "java.net.InetAddress" to "io.github.aedev.flow.shared.compat.InetAddress",
+    "java.net.NetworkInterface" to "io.github.aedev.flow.shared.compat.NetworkInterface",
+    "java.net.Inet4Address" to "io.github.aedev.flow.shared.compat.Inet4Address",
+    "java.net.Inet6Address" to "io.github.aedev.flow.shared.compat.Inet6Address",
     "java.util.concurrent.ConcurrentHashMap" to "io.github.aedev.flow.shared.compat.ConcurrentHashMap",
     "java.util.concurrent.ConcurrentLinkedQueue" to "io.github.aedev.flow.shared.compat.ConcurrentLinkedQueue",
     "java.util.concurrent.atomic.AtomicInteger" to "io.github.aedev.flow.shared.compat.AtomicInteger",
@@ -647,6 +663,8 @@ kotlin {
                 implementation("io.ktor:ktor-client-content-negotiation:3.5.2")
                 implementation("io.ktor:ktor-serialization-kotlinx-json:3.5.2")
                 implementation("io.ktor:ktor-client-encoding:3.5.2")
+                // The server a TV fetches a cast from (twins/player/dlna/CastProxy).
+                implementation("io.ktor:ktor-network:3.5.2")
             }
         }
         commonTest.dependencies {

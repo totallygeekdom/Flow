@@ -1,0 +1,29 @@
+The Mac lists its interfaces its own way (localIpv4Addresses, per platform).
+<<<<<<< FIND
+import java.net.Inet4Address
+import java.net.NetworkInterface
+
+=======
+
+>>>>>>>
+<<<<<<< FIND
+    /** Every IPv4 address on this device's interfaces, with its prefix length. */
+    fun localAddresses(): List<LocalIpv4> {
+        val interfaces = runCatching { NetworkInterface.getNetworkInterfaces()?.toList() }.getOrNull().orEmpty()
+        return interfaces.flatMap { nif ->
+            val up = runCatching { nif.isUp }.getOrDefault(false)
+            val loopback = runCatching { nif.isLoopback }.getOrDefault(true)
+            val multicast = runCatching { nif.supportsMulticast() }.getOrDefault(false)
+            nif.interfaceAddresses.mapNotNull { address ->
+                val ip = (address.address as? Inet4Address)?.hostAddress ?: return@mapNotNull null
+                LocalIpv4(nif.name, ip, address.networkPrefixLength.toInt(), up, loopback, multicast)
+            }
+        }
+    }
+
+
+=======
+    fun localAddresses(): List<LocalIpv4> = io.github.aedev.flow.shared.localIpv4Addresses()
+
+
+>>>>>>>

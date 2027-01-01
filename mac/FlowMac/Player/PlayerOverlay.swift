@@ -14,7 +14,8 @@ struct PlayerOverlay: View {
     @AppStorage("overlaySponsorBlockEnabled") private var sponsorBlockButton = true
     @AppStorage("sbSkipButtonStyle") private var skipButtonStyle = "FULL"
     @AppStorage("speedSliderEnabled") private var speedSlider = false
-    @AppStorage("overlayCastEnabled") private var airPlayButton = true
+    @AppStorage("overlayCastEnabled") private var castButton = true
+    @AppStorage("airPlayButtonEnabled") private var airPlayButton = true
     @AppStorage("overlayCcEnabled") private var captionsButton = false
     @AppStorage("overlayPipEnabled") private var pipButton = false
     @AppStorage("overlayAutoplayEnabled") private var autoplayButton = false
@@ -36,6 +37,7 @@ struct PlayerOverlay: View {
     @State private var showsSubmit = false
     @State private var showsQueue = false
     @State private var showsChapters = false
+    @State private var showsCast = false
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     /// Where the window's buttons are while they show over the full screen video.
@@ -289,15 +291,7 @@ struct PlayerOverlay: View {
                 .tooltip("Sleep Timer")
                 .popover(isPresented: settingsShown(fromMoon: true)) { settingsPopover }
             }
-            if airPlayButton {
-                AirPlayButton(player: controller.player, opened: {
-                    if controller.player.currentItem?.asset is AVComposition {
-                        controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
-                    }
-                }, dark: appState.isVideoFullscreen)
-                .frame(width: 18, height: 18)
-                .tooltip("AirPlay (sound only for most videos)")
-            }
+            if castButton || airPlayButton { castToTVButton }
             IconButton("Player Settings", systemImage: "gearshape") { openSettings(.main) }
                 .popover(isPresented: settingsShown(fromMoon: false)) { settingsPopover }
             fullScreenMoreMenu
@@ -399,16 +393,7 @@ struct PlayerOverlay: View {
                     resizeMode = (resizeMode + 1) % 3
                 }
             }
-            if airPlayButton {
-                AirPlayButton(player: controller.player, opened: {
-                    // Most videos are picture and sound joined here, which AirPlay can't send as picture.
-                    if controller.player.currentItem?.asset is AVComposition {
-                        controller.announce("AirPlay sends only this video's sound. For the picture, use Screen Mirroring.")
-                    }
-                }, dark: appState.isVideoFullscreen)
-                .frame(width: 18, height: 18)
-                .tooltip("AirPlay (sound only for most videos)")
-            }
+            if castButton || airPlayButton { castToTVButton }
             IconButton(appState.isTheaterMode ? "Exit Theater Mode" : "Theater Mode",
                        systemImage: appState.isTheaterMode ? "rectangle.inset.filled.and.person.filled" : "rectangle.inset.filled") {
                 appState.isTheaterMode.toggle()
@@ -689,12 +674,26 @@ struct PlayerOverlay: View {
         showsSettings = true
     }
 
+    /// One button for AirPlay and Android's Cast, filled while a video plays on a TV.
+    private var castToTVButton: some View {
+        Button { showsCast = true } label: {
+            Image(systemName: CastModel.shared.isCasting ? "tv.badge.wifi.fill"
+                  : castButton ? "tv.badge.wifi" : "airplayvideo")
+        }
+        .tooltip(!castButton ? "AirPlay" : airPlayButton ? "AirPlay and Cast to TV" : "Cast to TV")
+        // A TV already playing keeps its Stop Casting, whatever the setting says now.
+        .popover(isPresented: $showsCast) {
+            CastPanel(showsTVs: castButton || CastModel.shared.isCasting) { showsCast = false }.modifier(popup)
+        }
+    }
+
     private var popup: PlayerPopup {
         PlayerPopup(fullScreen: appState.isVideoFullscreen, theme: appTheme)
     }
 
     private var settingsPopover: some View {
-        PlayerSettingsPanel(page: settingsPage, root: settingsRoot, open: { settingsPage = $0 })
+        PlayerSettingsPanel(page: settingsPage, root: settingsRoot, open: { settingsPage = $0 },
+                            close: { showsSettings = false })
             .frame(width: 320)
             .modifier(popup)
     }
@@ -889,7 +888,7 @@ struct PlayerOverlay: View {
         hideTask?.cancel()
         hideTask = Task {
             try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !pointerOnBar, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !menuOpen else { return }
+            guard !Task.isCancelled, controller.isPlaying, !isScrubbing, !pointerOnBar, !showsQueue, !showsChapters, !showsSubmit, !showsSettings, !showsCast, !menuOpen else { return }
             isVisible = false
             NSCursor.setHiddenUntilMouseMoves(true)
         }
