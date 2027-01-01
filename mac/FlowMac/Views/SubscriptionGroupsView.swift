@@ -180,9 +180,14 @@ struct ChannelGroupMenu: View {
     /// Menus can't show a text field, so the page asks for the new group's name.
     let newGroup: () -> Void
 
+    @AppStorage("subsGroupsEnabled") private var groupsEnabled = true
     @Environment(LibraryModel.self) private var library
 
     var body: some View {
+        if groupsEnabled { menu }
+    }
+
+    private var menu: some View {
         Menu("Add to group") {
             ForEach(library.subscriptions.state.groups.filter { !$0.isUngrouped }) { group in
                 Toggle(group.name, isOn: Binding(
@@ -237,10 +242,11 @@ struct ChannelGroupBadge: View {
     let channelId: String
 
     @AppStorage("showChannelGroupBadges") private var isShown = false
+    @AppStorage("subsGroupsEnabled") private var groupsEnabled = true
     @Environment(LibraryModel.self) private var library
 
     var body: some View {
-        if isShown, let group = library.subscriptions.state.groups.first(where: { !$0.isUngrouped && $0.channelIds.contains(channelId) }) {
+        if isShown, groupsEnabled, let group = library.subscriptions.state.groups.first(where: { !$0.isUngrouped && $0.channelIds.contains(channelId) }) {
             Text(group.name)
                 .font(.system(size: 9, weight: .medium))
                 .fixedSize()

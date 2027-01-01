@@ -88,7 +88,7 @@ struct SubscribeButton: View {
         groups.addItem(ActionItem("New Group…") { groupChannelId = id })
         let addToGroup = NSMenuItem(title: "Add to group", action: nil, keyEquivalent: "")
         addToGroup.submenu = groups
-        menu.addItem(addToGroup)
+        if UserDefaults.standard.object(forKey: "subsGroupsEnabled") as? Bool ?? true { menu.addItem(addToGroup) }
         menu.addItem(.separator())
         menu.addItem(ActionItem("Unsubscribe") { library.toggleSubscription(channel) })
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)

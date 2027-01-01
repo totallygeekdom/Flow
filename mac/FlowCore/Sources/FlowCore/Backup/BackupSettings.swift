@@ -408,6 +408,7 @@ public enum BackupSettings {
         .toggle("subsCollaborations", "subscription_collaborations_enabled"),
         .toggle("subsPostsChip", "subs_posts_chip"),
         .toggle("subsAllChip", "subs_all_chip"),
+        .toggle("subsGroupsEnabled", "subs_groups_enabled"),
         .toggle("subsUngrouped", "subs_ungrouped_enabled"),
         .toggle("showChannelGroupBadges", "show_channel_group_badges"),
         .toggle("subsRefreshWhenOpened", "subs_refresh_when_opened"),
