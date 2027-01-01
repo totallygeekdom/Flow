@@ -156,6 +156,7 @@ public enum BackupSettings {
         .toggle("miniPlayerShowSkipControls", "mini_player_show_skip_controls"),
         .toggle("loopVideos", "video_loop_enabled"),
         .toggle("frameStepButtons", "frame_step_buttons_enabled"),
+        .toggle("paidPromotionLabel", "paid_promotion_label"),
         .toggle("queueAutoplayEnabled", "queue_autoplay_enabled"),
         .toggle("overlayNextPrevEnabled", "overlay_next_prev_enabled"),
         .toggle("videoCardActionsEnabled", "video_card_actions_enabled"),
