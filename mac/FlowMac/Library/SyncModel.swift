@@ -4,7 +4,7 @@ import Foundation
 import Observation
 
 /// Sync with your other devices (Android's "Linked devices"): pairing, and the local-network link.
-/// The protocol, encryption and merging are Android's own code in mac/SharedCore.
+/// The protocol, encryption, merging, and the Flow server and WebDAV clients are Android's own code in mac/SharedCore.
 @MainActor
 @Observable
 final class SyncModel {
@@ -28,6 +28,8 @@ final class SyncModel {
     private(set) var isRemoved = false
     /// The group's WebDAV folder, or nil for a group that syncs over this network only.
     private(set) var folder: String?
+    /// The group's Flow sync server, or nil.
+    private(set) var server: String?
     /// The folder refused the login, so nothing is sent to it until it is entered again.
     private(set) var needsLogin = false
     private(set) var isSyncing = false
@@ -114,6 +116,7 @@ final class SyncModel {
             isRemoved = status.problem == "removed"
             needsLogin = status.problem == "login"
             folder = status.folder
+            server = status.server
             if let problem = status.problem, !isRemoved, !needsLogin { message = problem }
             var answers: [String: String] = [:]
             for device in devices { answers[device.id] = try await core.consent(did: device.id) }
@@ -289,6 +292,7 @@ final class SyncModel {
             isRemoved = false
             needsLogin = false
             folder = nil
+            server = nil
             message = told ? nil : "Your other devices couldn't be told. Remove this Mac under Linked devices on one of them."
         } catch {
             message = error.localizedDescription

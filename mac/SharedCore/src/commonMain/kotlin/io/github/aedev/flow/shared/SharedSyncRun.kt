@@ -32,13 +32,13 @@ interface LibraryHost {
 data class SyncRunResult(
     val sent: Int,
     val received: Int,
-    /** Whether the group's WebDAV folder took part. */
-    val folder: Boolean = false,
+    /** Whether the group's Flow server or WebDAV folder took part. */
+    val remote: Boolean = false,
 )
 
 /**
  * One sync of the group: on what this device holds, after a LAN session has brought the other devices' objects in,
- * and with the group's WebDAV folder when it has one. It is the Mac's part of Android's LinkedSync for a Mac, which has one profile and syncs four collections: what else
+ * and with the group's Flow server or WebDAV folder when it has one. It is the Mac's part of Android's LinkedSync for a Mac, which has one profile and syncs four collections: what else
  * arrives is read and left alone, and no snapshot of the profile is written, since it wouldn't hold everything.
  */
 class SharedSyncRun(
@@ -71,8 +71,8 @@ class SharedSyncRun(
 
     private suspend fun sync(record: GroupRecord): SyncRunResult? {
         val me = SyncBytes.toHex(device.did)
-        val store = folder?.store(record, device, local) ?: GroupStore(local, null)
-        // Without the folder, what LAN peers brought is still merged; the folder's part waits for the next run.
+        val store = groupStore(record, device, local, folder)
+        // Without the store, what LAN peers brought is still merged; the store's part waits for the next run.
         val offline =
             try {
                 db.groups().setServerCursor(store.download(me, record.serverCursor, objects = true))
@@ -105,7 +105,7 @@ class SharedSyncRun(
         db.groups().setUploaded(uploaded.cursor)
         // Everything else is done; the user still has to hear that this Mac's changes aren't going out.
         uploaded.refused?.let { throw it }
-        return result.copy(folder = true)
+        return result.copy(remote = true)
     }
 
     private suspend fun exchange(

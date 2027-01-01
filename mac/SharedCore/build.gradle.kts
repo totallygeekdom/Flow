@@ -128,6 +128,8 @@ val syncFiles = listOf(
     "io/github/aedev/flow/sync2/store/Store.kt",
     "io/github/aedev/flow/sync2/store/StorePaths.kt",
     "io/github/aedev/flow/sync2/store/WebDavStore.kt",
+    "io/github/aedev/flow/sync2/store/ServerStore.kt",
+    "io/github/aedev/flow/sync2/linking/JoinRequests.kt",
     // "Play on": Android's live messages, handoff and sheet logic. Its players are twins (sync2/live).
     "io/github/aedev/flow/sync2/live/LiveMessage.kt",
     "io/github/aedev/flow/sync2/live/LiveEnvelopes.kt",
@@ -693,6 +695,8 @@ val sharedTests = listOf(
     "sync2/LanPairingTest.kt",
     "sync2/LanLinkTest.kt",
     "sync2/PairingTest.kt",
+    "sync2/ServerStoreTest.kt",
+    "sync2/StandInServer.kt",
     "sync2/PairingFuzzTest.kt",
     "sync2/HeldStoreTest.kt",
     "sync2/LanGroupTest.kt",

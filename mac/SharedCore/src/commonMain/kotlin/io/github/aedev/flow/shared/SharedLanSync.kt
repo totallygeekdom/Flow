@@ -147,7 +147,7 @@ class SharedLanSync(
             try {
                 sync.run().also {
                     failure = null
-                    if (it?.folder == true) lastMetMs = System.currentTimeMillis()
+                    if (it?.remote == true) lastMetMs = System.currentTimeMillis()
                 }
             } catch (e: CancellationException) {
                 throw e

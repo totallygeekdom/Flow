@@ -64,7 +64,7 @@ import io.github.aedev.flow.shared.compat.XmlPullParserFactory
 import io.github.aedev.flow.shared.Credentials
 import io.github.aedev.flow.shared.DavBody
 import io.github.aedev.flow.shared.DavUrl
-import io.github.aedev.flow.shared.davClient
+import io.github.aedev.flow.shared.storeClient
 import io.github.aedev.flow.shared.davSend
 import io.github.aedev.flow.shared.MAX_RESPONSE
 import io.github.aedev.flow.shared.toDavUrlOrNull
@@ -91,11 +91,6 @@ private val PROPAGATING = setOf("http://nextcloud.org/ns", "http://owncloud.org/
 val base = url.trimEnd('/').plus('/').toHttpUrlOrNull() ?: throw StoreException.Insecure()
 =======
 val base = url.trimEnd('/').plus('/').toDavUrlOrNull() ?: throw StoreException.Insecure()
->>>>>>>
-<<<<<<< FIND
-return WebDavStore(base, storeClient(base), Credentials.basic(user, password), conditional)
-=======
-return WebDavStore(base, davClient(base), Credentials.basic(user, password), conditional)
 >>>>>>>
 <<<<<<< FIND
 private fun url(path: String): HttpUrl =
