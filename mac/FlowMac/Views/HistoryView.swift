@@ -277,7 +277,7 @@ struct HistoryView: View {
                     library.restoreHistory(entry)
                     removed = nil
                 }
-                .clickable()
+                .capsuleButton()
             }
             .padding(10)
             .glassEffect()

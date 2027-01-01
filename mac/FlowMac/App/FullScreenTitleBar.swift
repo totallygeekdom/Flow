@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import os
 
 /// Lets the page's blur reach the top of the screen. In full screen macOS moves the toolbar into a
@@ -50,6 +51,20 @@ enum FullScreenTitleBar {
         if !found, !hasReportedMiss {
             hasReportedMiss = true
             log.notice("no title bar background among \(names.joined(separator: " "), privacy: .public)")
+        }
+    }
+}
+
+/// Turns off the line AppKit draws under the title bar, which showed between a page's title and
+/// the chips or tabs pinned below it. The window's setting overrides the split view columns' own.
+struct NoTitleBarSeparator: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { SeparatorView() }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class SeparatorView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.titlebarSeparatorStyle = .none
         }
     }
 }

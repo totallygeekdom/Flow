@@ -13,6 +13,7 @@ struct SubscriptionPostsView<Header: View>: View {
     @State private var failed = false
     /// What `posts` were loaded for, so coming back to the page keeps them.
     @State private var loaded: String?
+    @State private var isWide = false
 
     private var key: String { "\(reload) \(scope?.joined(separator: ",") ?? "all")" }
 
@@ -20,11 +21,9 @@ struct SubscriptionPostsView<Header: View>: View {
         ScrollView {
             LazyVStack(spacing: 16) {
                 header
-                ForEach(posts) { post in
-                    PostCard(post: post, opensAuthor: true)
-                        .frame(maxWidth: 760)
-                        .padding(.horizontal)
-                }
+                PostColumns(posts: posts, isWide: isWide, opensAuthor: true)
+                    .frame(maxWidth: isWide ? 1280 : 760)
+                    .padding(.horizontal)
                 if failed {
                     VStack(spacing: 8) {
                         Text("Couldn't load community posts").foregroundStyle(.secondary)
@@ -40,6 +39,7 @@ struct SubscriptionPostsView<Header: View>: View {
                 }
             }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 940 } action: { isWide = $0 }
         .onChange(of: key, initial: true) { _, key in
             guard loaded != key else { return }
             loaded = key

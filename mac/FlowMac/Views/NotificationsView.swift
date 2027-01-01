@@ -94,6 +94,7 @@ private struct NotificationsPanel: View {
                     Text("You're all caught up! New updates from your subscriptions will appear here.")
                 } actions: {
                     settingsLink { Text("Notification settings") }
+                        .emptyStateButton()
                 }
                 .frame(maxHeight: .infinity)
             } else {
@@ -196,6 +197,7 @@ private struct NotificationsPanel: View {
                         notifications.restore(removed)
                         removed = []
                     }
+                    .capsuleButton()
                 }
             }
             .padding(.horizontal, 16)

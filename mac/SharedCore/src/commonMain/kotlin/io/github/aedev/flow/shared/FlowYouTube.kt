@@ -544,7 +544,10 @@ class SharedVideoPage(
 
 class SharedPostPage(val posts: List<SharedPost>, val continuation: String?)
 
-/** A community post. [imageUrls] are its pictures; [video] is the video it shares, if any. */
+/**
+ * A community post. [imageUrls] are its pictures as the feed crops them and [wholeImageUrls] the same
+ * uncropped; [video] or [playlist] is what it shares, if anything.
+ */
 class SharedPost(
     val id: String,
     val authorName: String,
@@ -553,13 +556,21 @@ class SharedPost(
     val text: String,
     val imageUrls: List<String>,
     val video: SharedVideo?,
-    val pollChoices: List<String>,
+    val wholeImageUrls: List<String>,
+    val playlist: SharedPostPlaylist?,
+    val pollChoices: List<SharedPollChoice>,
+    val pollTotalText: String,
     val likeCountText: String,
     val commentCountText: String,
     val publishedTimeText: String,
     /** What [FlowYouTube.postComments] needs besides the id. */
     val commentsParams: String,
 )
+
+/** One choice of a post's poll. [voteRatio] is from 0 to 1, or -1 when YouTube didn't say. */
+class SharedPollChoice(val text: String, val imageUrl: String, val votesText: String, val voteRatio: Double)
+
+class SharedPostPlaylist(val id: String, val title: String, val thumbnailUrl: String, val videoCount: Int)
 
 internal fun sharedPost(post: CommunityPost): SharedPost {
     val attachment = post.attachment
@@ -571,7 +582,23 @@ internal fun sharedPost(post: CommunityPost): SharedPost {
         text = post.text,
         imageUrls = (attachment as? PostAttachment.Images)?.urls.orEmpty(),
         video = (attachment as? PostAttachment.SharedVideo)?.video?.let(::sharedVideo),
-        pollChoices = (attachment as? PostAttachment.Poll)?.choices?.map { it.text }.orEmpty(),
+        wholeImageUrls =
+            (attachment as? PostAttachment.Images)?.urls.orEmpty()
+                .map { ThumbnailUrlResolver.resolveCommunityPostImage(it, uncropped = true) },
+        playlist =
+            (attachment as? PostAttachment.SharedPlaylist)?.playlist?.let {
+                SharedPostPlaylist(it.id, it.name, it.thumbnailUrl, it.videoCount)
+            },
+        pollChoices =
+            (attachment as? PostAttachment.Poll)?.choices?.map {
+                SharedPollChoice(
+                    text = it.text,
+                    imageUrl = it.imageUrl.orEmpty(),
+                    votesText = it.voteCountText.orEmpty(),
+                    voteRatio = it.voteRatio?.toDouble() ?: -1.0,
+                )
+            }.orEmpty(),
+        pollTotalText = (attachment as? PostAttachment.Poll)?.totalVotesText.orEmpty(),
         likeCountText = post.likeCountText,
         commentCountText = post.commentCountText,
         publishedTimeText = post.publishedTimeText,
