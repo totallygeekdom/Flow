@@ -1,5 +1,6 @@
 import SwiftUI
 import FlowCore
+import os
 
 /// One Short: the video (or its thumbnail until it's the active one) in a 9:16 frame, with the
 /// seek bar over the bottom. The channel, title and sound stand to the left of the video, as on
@@ -37,6 +38,9 @@ struct ShortPage: View {
     @AppStorage("shortsPipEnabled") private var shortsPip = false
     @AppStorage("appPalette") private var palette = "SYSTEM"
     @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
+    /// Android's "Shorts player UI".
+    @AppStorage("shortsPlayerUiMode") private var playerUI = "DEFAULT"
+    private static let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "shorts")
     /// The title, channel and timeline with their padding.
     @State private var textHeight: CGFloat = 0
 
@@ -64,7 +68,7 @@ struct ShortPage: View {
                     .allowsHitTesting(false)
             }
             VStack(alignment: .leading, spacing: 6) {
-                if !beside { metadata(titleLines: 2, stacked: false) }
+                if !beside { metadata(titleLines: 2, stacked: false, overPicture: true) }
                 if isActive && controller.duration > 0 {
                     SlimSlider(
                         label: "Position",
@@ -91,7 +95,9 @@ struct ShortPage: View {
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .bottomLeading) {
             if beside {
-                VStack(alignment: .leading, spacing: 6) { metadata(titleLines: 6, stacked: stacked) }
+                VStack(alignment: .leading, spacing: 6) {
+                    metadata(titleLines: 6, stacked: stacked, overPicture: false)
+                }
                     .foregroundStyle(.white)
                     .shadow(radius: 4)
                     .frame(width: column, alignment: .leading)
@@ -172,7 +178,9 @@ struct ShortPage: View {
     }
 
     @ViewBuilder
-    private func metadata(titleLines: Int, stacked: Bool) -> some View {
+    private func metadata(titleLines: Int, stacked: Bool, overPicture: Bool) -> some View {
+        // Over the picture Android's smaller controls leave the channel's name its room.
+        let form: SubscribeButton.Form = !overPicture ? .full : playerUI == "SIMPLE" ? .square : .bell
         if !video.channelName.isEmpty {
             HStack(spacing: 8) {
                 VideoChannelAvatar(video: video, size: 28)
@@ -182,14 +190,14 @@ struct ShortPage: View {
                     }
                     .buttonStyle(.plain)
                     .clickable()
-                    if !stacked { subscribe(channelId) }
+                    if !stacked { subscribe(channelId, form: form) }
                 } else {
                     Text(video.channelName).font(.headline)
                 }
             }
         }
         if stacked, let channelId = video.channelId, !video.channelName.isEmpty {
-            subscribe(channelId)
+            subscribe(channelId, form: form)
         }
         if !video.title.isEmpty {
             Button(action: showDescription) {
@@ -219,8 +227,9 @@ struct ShortPage: View {
         }
     }
 
-    private func subscribe(_ channelId: String) -> some View {
-        SubscribeButton(channel: Channel(id: channelId, name: video.channelName, thumbnailURL: video.channelThumbnailURL))
+    private func subscribe(_ channelId: String, form: SubscribeButton.Form) -> some View {
+        SubscribeButton(channel: Channel(id: channelId, name: video.channelName, thumbnailURL: video.channelThumbnailURL),
+                        form: form, tint: ThemePalette.tint(for: palette) ?? .accentColor)
             .controlSize(.small)
     }
 
@@ -233,6 +242,14 @@ struct ShortPage: View {
     }
 
     private func click() {
+        // To find why a click doesn't pause with comments open: whether it arrives, and what follows.
+        Self.log.notice("""
+            click on a Short: active \(isActive), playing \(controller.isPlaying), width \(size.width)
+            """)
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            Self.log.notice("after the click: playing \(controller.isPlaying)")
+        }
         guard isActive, Date.now.timeIntervalSince(boostEnded) > 0.3 else { return }
         flash = controller.isPlaying ? "pause.fill" : "play.fill"
         controller.togglePlayPause()

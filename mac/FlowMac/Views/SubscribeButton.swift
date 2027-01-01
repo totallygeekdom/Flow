@@ -5,7 +5,14 @@ import FlowCore
 /// Subscribe, or once subscribed Android's bell button: click it to turn the channel's
 /// notifications on or off, or open its menu.
 struct SubscribeButton: View {
+    /// Android's shapes: the usual one; without the word "Subscribed", for little room; and the
+    /// square of its Simple Shorts player, a plus or a tick.
+    enum Form { case full, bell, square }
+
     let channel: Channel
+    var form = Form.full
+    /// The square's fill before subscribing.
+    var tint = Color.accentColor
     @Environment(LibraryModel.self) private var library
     @Environment(NotificationsModel.self) private var notifications
     @AppStorage("notesEnabled") private var personalNotes = true
@@ -14,17 +21,24 @@ struct SubscribeButton: View {
     @State private var groupChannelId: String?
 
     var body: some View {
-        if library.isSubscribed(channel.id) {
+        if form == .square {
+            square
+        } else if library.isSubscribed(channel.id) {
             let belled = notifications.belled.contains(channel.id)
             // One capsule: the bell, then the menu. (A menu with a main action came out flat grey.)
             HStack(spacing: 0) {
                 Button {
                     notifications.setBell(channel.id, !belled)
                 } label: {
-                    Label("Subscribed", systemImage: belled ? "bell.badge.fill" : "bell.slash")
-                        .labelStyle(.titleAndIcon)
-                        .pillLabel()
+                    if form == .bell {
+                        Image(systemName: belled ? "bell.badge.fill" : "bell.slash").pillLabel()
+                    } else {
+                        Label("Subscribed", systemImage: belled ? "bell.badge.fill" : "bell.slash")
+                            .labelStyle(.titleAndIcon)
+                            .pillLabel()
+                    }
                 }
+                .accessibilityLabel("Notifications")
                 .hoverHelp(belled ? "Turn off notifications for \(channel.name)" : "Turn on notifications for \(channel.name)")
                 Divider().frame(height: 16)
                 Button(action: showMenu) {
@@ -50,6 +64,32 @@ struct SubscribeButton: View {
             .controlSize(.large)
             .clickable()
             .hoverHelp("Subscribe to \(channel.name)")
+        }
+    }
+
+    /// A click subscribes or unsubscribes at once and says which, as on Android. Android has no
+    /// bell here; a right click has it.
+    private var square: some View {
+        let subscribed = library.isSubscribed(channel.id)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return Button {
+            library.toggleSubscription(channel)
+            library.announce(subscribed ? "Unsubscribed from \(channel.name)" : "Subscribed to \(channel.name)")
+        } label: {
+            Image(systemName: subscribed ? "checkmark" : "plus")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(subscribed ? Color.clear : tint, in: shape)
+                .overlay { if subscribed { shape.strokeBorder(.white, lineWidth: 1) } }
+                .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .clickable()
+        .hoverHelp(subscribed ? "Unsubscribe from \(channel.name)" : "Subscribe to \(channel.name)")
+        .accessibilityLabel(subscribed ? "Unsubscribe" : "Subscribe")
+        .contextMenu {
+            if subscribed { ChannelAlertItems(channelId: channel.id) }
         }
     }
 
