@@ -61,9 +61,10 @@ struct VideoDetailView: View {
     /// While the window's edge is dragged, the description, comments and Up next change width
     /// only in steps, as laying their text out at every width can't keep up.
     @State private var resizing = false
-    /// One column or two, kept as it was for the length of a drag: swapping them mid-drag
-    /// destroys the queue's List during a live resize, which crashes AppKit.
-    @State private var heldWide: Bool?
+    /// Whether a second column fits, as last decided (see `fitsBeside`).
+    @State private var roomBeside: Bool?
+    /// The window's edge is being dragged.
+    @State private var dragging = false
     /// For comparing only (`videoPageResize` = "hold"): the whole page's size, kept for a drag.
     @State private var heldSize: CGSize?
     /// Ends the stepping once a slide that isn't a drag (the sidebar) has settled.
@@ -140,8 +141,10 @@ struct VideoDetailView: View {
             // The sidebar sliding changes the width at every frame, as a drag does, and the same
             // text can't be laid out at each of them.
             .onChange(of: geometry.size.width) { stepWhileSliding() }
-            .onChange(of: heldWide ?? (geometry.size.width >= 840), initial: true) { _, room in
-                hasRoomBeside = room
+            // The columns change over during a drag too, as soon as they stop or start fitting.
+            .onChange(of: fitsBeside((heldSize ?? geometry.size).width), initial: true) { _, fits in
+                roomBeside = fits
+                hasRoomBeside = fits
                 hostDownloads()
             }
         }
@@ -149,8 +152,8 @@ struct VideoDetailView: View {
         // can be "live" (everything follows) or "hold" (nothing does), to compare.
         .background(LiveResize { dragging in
             let mode = UserDefaults.standard.string(forKey: "videoPageResize")
+            self.dragging = dragging
             resizing = dragging && mode != "live" && mode != "hold"
-            heldWide = dragging ? lastSize.value.width >= 840 : nil
             heldSize = dragging && mode == "hold" ? lastSize.value : nil
         })
         // Download, from this page's buttons, opens beside the video. Opening another panel or
@@ -167,6 +170,8 @@ struct VideoDetailView: View {
                downloads.sheetVideo?.id == video.id {
                 downloads.sheetVideo = nil
             }
+            // Kept on the page through a narrow window only while it was open.
+            if old == .download, new != .download, !hasRoomBeside { hostDownloads() }
         }
         // A video that wouldn't play may only be waiting to start.
         .task(id: "\(video.id) \(playerController.errorMessage ?? "")") {
@@ -193,8 +198,8 @@ struct VideoDetailView: View {
         .background(ChatClock(chat: chat))
         .onChange(of: video.id) { old, _ in
             if downloads.sheetVideo?.id == old { downloads.sheetVideo = nil }
-            hostDownloads()
             panel = nil
+            hostDownloads()
             descriptionOpen = false
             commentsOpen = false
         }
@@ -258,15 +263,14 @@ struct VideoDetailView: View {
             }
     }
 
-    /// Takes the download choices for this video while there's a column to put them in. A
-    /// window made narrow gets the sheet back.
+    /// Takes the download choices for this video while there's a column to put them in. Choices
+    /// already open stay on the page when the window narrows, rather than turn into a sheet.
     private func hostDownloads() {
         if hasRoomBeside {
             downloads.panelHost = video.id
             if downloads.sheetVideo?.id == video.id { panel = .download }
-        } else if downloads.panelHost == video.id {
+        } else if downloads.panelHost == video.id, panel != .download {
             downloads.panelHost = nil
-            if panel == .download { panel = nil }
         }
     }
 
@@ -308,7 +312,7 @@ struct VideoDetailView: View {
 
     /// One scrolling page, as on the website.
     private func page(size: CGSize, titleBar: CGFloat) -> some View {
-        let wide = heldWide ?? (size.width >= 840)
+        let wide = roomBeside ?? fitsBeside(size.width)
         let theater = appState.isTheaterMode
         let opened = openedPanel
         let hasSide = wide && (showRelated || playerController.queue.isVisible || opened != nil)
@@ -325,24 +329,13 @@ struct VideoDetailView: View {
                     if theater {
                         watchPlayer(proxy: proxy, side: wide, theater: true).frame(height: height)
                     }
-                    HStack(alignment: .top, spacing: 20) {
-                        mainColumn(proxy: proxy, wide: wide, width: size.width, mainWidth: mainWidth,
-                                   playerHeight: theater ? nil : height)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if hasSide {
+                    columns(proxy: proxy, wide: wide, hasSide: hasSide, width: size.width,
+                            sideWidth: sideWidth, mainWidth: mainWidth, playerHeight: theater ? nil : height,
                             // As on the website, the queue and panels reach a little below the video,
                             // about to the foot of the title; never past the bottom of the window.
-                            let beside = theater ? min(mainWidth * 9 / 16, size.height - 150)
-                                : min(mainWidth * 9 / 16 + 27, size.height - 40)
-                            let panelHeight = max(beside, 400)
-                            VStack(spacing: 12) {
-                                sideContent(asGrid: false, panelHeight: panelHeight, listWidth: stepped(sideWidth))
-                            }
-                                .frame(width: sideWidth)
-                                .id("panel")
-                        }
-                    }
-                    .padding(20)
+                            panelHeight: max(theater ? min(mainWidth * 9 / 16, size.height - 150)
+                                : min(mainWidth * 9 / 16 + 27, size.height - 40), 400))
+                        .padding(20)
                 }
                 // Held, it keeps its width whatever the window does, clipped or with room spare.
                 .frame(width: heldSize?.width)
@@ -362,48 +355,74 @@ struct VideoDetailView: View {
         .modifier(SeeThroughTitleBar())
     }
 
-    /// Under (or, outside theater mode, including) the player. [playerHeight] is nil in theater
-    /// mode, where the player is above both columns.
-    private func mainColumn(proxy: ScrollViewProxy, wide: Bool, width: CGFloat, mainWidth: CGFloat,
-                            playerHeight: CGFloat?) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let playerHeight {
-                watchPlayer(proxy: proxy, side: wide, theater: false)
-                    .frame(height: playerHeight)
-                    .thumbnailShape()
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { glow.player = $0 }
-            }
-            if playerController.requestedID == video.id, !playerController.isLoading,
-               premiere == nil, let message = playerController.errorMessage {
-                PlayerErrorPanel(videoId: video.id, title: message)
-            }
-            titleAndActions(width: mainWidth, openCollaborators: wide ? { panel = .collaborators } : nil)
-            descriptionBox
-                .frame(width: stepped(mainWidth))
-            if let chatSource, openedPanel != .liveChat {
-                chatCard(isReplay: chatSource.isReplay)
-            }
-            if !wide {
-                sideContent(asGrid: width >= 600, panelHeight: nil, listWidth: stepped(mainWidth))
-            }
-            if showsComments {
-                Group {
-                    if !wide, commentsPreview, !commentsOpen {
-                        commentsTeaser
-                    } else {
-                        commentsSection()
-                    }
+    /// A second column needs this much: 840 to stay, a little more to come back, so that it
+    /// can't flicker with the window's edge held on the line. At 840 the video is 460 wide.
+    private func fitsBeside(_ width: CGFloat) -> Bool {
+        width >= (roomBeside == true ? 840 : 880)
+    }
+
+    /// Everything under (or, outside theater mode, including) the player, in one column or two.
+    /// One set of views for both, only placed differently, so that going from one to the other
+    /// keeps chat's messages and place, a download's choices, and the queue's list (taking a
+    /// list down during a live resize crashes AppKit). [playerHeight] is nil in theater mode,
+    /// where the player is above both columns.
+    private func columns(proxy: ScrollViewProxy, wide: Bool, hasSide: Bool, width: CGFloat,
+                         sideWidth: CGFloat, mainWidth: CGFloat, playerHeight: CGFloat?,
+                         panelHeight: CGFloat) -> some View {
+        let opened = openedPanel
+        let column = wide ? mainWidth : width - 40
+        return WatchColumns(wide: wide, sideWidth: hasSide ? sideWidth : nil, panelFirst: opened != nil) {
+            VStack(alignment: .leading, spacing: 12) {
+                if let playerHeight {
+                    watchPlayer(proxy: proxy, side: wide, theater: false)
+                        .frame(height: playerHeight)
+                        .thumbnailShape()
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { glow.player = $0 }
                 }
-                .frame(width: stepped(mainWidth), alignment: .leading)
-                .id("comments")
-            } else if commentsEnabled, playerController.info?.video.id == video.id,
-                      playerController.commentsTurnedOff {
-                Label("Comments are turned off", systemImage: "bubble.left.and.exclamationmark.bubble.right")
-                    .foregroundStyle(.secondary)
+                if playerController.requestedID == video.id, !playerController.isLoading,
+                   premiere == nil, let message = playerController.errorMessage {
+                    PlayerErrorPanel(videoId: video.id, title: message)
+                }
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                titleAndActions(width: column, openCollaborators: wide ? { panel = .collaborators } : nil)
+                descriptionBox
+                    .frame(width: stepped(column))
+                if let chatSource, opened != .liveChat {
+                    chatCard(isReplay: chatSource.isReplay)
+                }
+            }
+            panelBox(height: wide ? panelHeight : nil)
+                .id("panel")
+            VStack(spacing: 0) {
+                if !wide || hasSide {
+                    upNext(asGrid: !wide && width >= 600)
+                        .frame(width: stepped(wide ? sideWidth : column))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                if showsComments {
+                    Group {
+                        if !wide, commentsPreview, !commentsOpen {
+                            commentsTeaser
+                        } else {
+                            commentsSection()
+                        }
+                    }
+                    .frame(width: stepped(column), alignment: .leading)
+                    .id("comments")
+                } else if commentsEnabled, playerController.info?.video.id == video.id,
+                          playerController.commentsTurnedOff {
+                    Label("Comments are turned off", systemImage: "bubble.left.and.exclamationmark.bubble.right")
+                        .foregroundStyle(.secondary)
+                }
             }
         }
-        // In one column the panel is in here, and the comments below it move with it.
-        .animation(wide ? nil : panelMotion(open: openedPanel != nil), value: openedPanel)
+        // The change of columns glides, also with the window's edge still held.
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: wide)
+        // What a panel pushes aside (in one column, or a side column it brings with it) moves too.
+        .animation(panelMotion(open: opened != nil), value: opened)
     }
 
     /// [side] is whether there's a column for panels; without one the player opens popovers.
@@ -595,32 +614,28 @@ struct VideoDetailView: View {
         reduceMotion ? nil : .spring(response: open ? 0.32 : 0.22, dampingFraction: 1)
     }
 
-    /// The open panel, or the queue when none is, with related videos below. In one column
-    /// ([panelHeight] nil) the queue stays where it is.
-    @ViewBuilder
-    private func sideContent(asGrid: Bool, panelHeight: CGFloat?, listWidth: CGFloat?) -> some View {
+    /// The open panel, or the queue when none is. In one column ([height] nil) the queue stays
+    /// above the panel.
+    private func panelBox(height: CGFloat?) -> some View {
         let opened = openedPanel
+        let covered = opened != nil && height != nil
         // Beside the video the panel takes the queue's place, so the two are laid over each
-        // other; in one column they follow each other. One layout, so the queue's list stays.
-        let layout = panelHeight == nil ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(ZStackLayout(alignment: .top))
-        VStack(spacing: 0) {
-            layout {
-                if opened == nil || panelHeight == nil {
-                    QueueColumn(height: panelHeight ?? 400)
-                }
-                if let opened {
-                    AfterSlide { panelView(opened) }
-                        .frame(height: panelHeight ?? 440)
-                        .background(Self.panelScrim)
-                        .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
-                        .glassEffect(.regular, in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                }
+        // other; in one column they follow each other.
+        let layout = height == nil ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(ZStackLayout(alignment: .top))
+        return layout {
+            // Only hidden under a panel, never taken down: the change of columns can come mid-drag.
+            QueueColumn(height: height ?? 400)
+                .opacity(covered ? 0 : 1)
+                .allowsHitTesting(!covered)
+                .accessibilityHidden(covered)
+            if let opened {
+                AfterSlide { panelView(opened) }
+                    .frame(height: height ?? 440)
+                    .background(Self.panelScrim)
+                    .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
+                    .glassEffect(.regular, in: .rect(cornerRadius: Design.panelRadius, style: .continuous))
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
             }
-            .padding(.bottom, opened != nil || playerController.queue.isVisible ? 12 : 0)
-            upNext(asGrid: asGrid)
-                .frame(width: listWidth)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
         // The box comes in and what's below moves down, in the full screen panel's motion.
         .animation(panelMotion(open: opened != nil), value: opened)
@@ -629,12 +644,12 @@ struct VideoDetailView: View {
     /// The widest step that fits, during a resize; nil, so the column's own width, otherwise.
     private func stepWhileSliding() {
         // A drag of the window's edge has its own start and end (`LiveResize`).
-        guard heldWide == nil else { return }
+        guard !dragging else { return }
         resizing = true
         settling?.cancel()
         settling = Task {
             try? await Task.sleep(for: .milliseconds(250))
-            guard !Task.isCancelled, heldWide == nil else { return }
+            guard !Task.isCancelled, !dragging else { return }
             resizing = false
         }
     }
@@ -1080,6 +1095,54 @@ struct VideoDetailView: View {
                 }
             }
         }
+    }
+}
+
+/// The video page's five parts (player, title and description, queue or panel, Up next,
+/// comments) in one column or two. Each is one view, empty or not, and stays that view.
+private struct WatchColumns: Layout {
+    var wide: Bool
+    /// Nil with nothing to put beside the video.
+    var sideWidth: CGFloat?
+    /// In one column, an open panel goes right under the player, as on Android and YouTube.
+    var panelFirst: Bool
+
+    private static let spacing: CGFloat = 12
+    private static let gutter: CGFloat = 20
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        return CGSize(width: width, height: arrange(in: CGRect(x: 0, y: 0, width: width, height: 0),
+                                                    subviews: subviews, place: false))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        _ = arrange(in: bounds, subviews: subviews, place: true)
+    }
+
+    /// The height the parts take, putting them there if asked.
+    private func arrange(in bounds: CGRect, subviews: Subviews, place: Bool) -> CGFloat {
+        guard subviews.count == 5 else { return 0 }
+        func stack(_ parts: [Int], x: CGFloat, width: CGFloat) -> CGFloat {
+            var height: CGFloat = 0
+            for index in parts {
+                let proposal = ProposedViewSize(width: width, height: nil)
+                let size = subviews[index].sizeThatFits(proposal)
+                let gap = size.height > 0 && height > 0 ? Self.spacing : 0
+                if place {
+                    subviews[index].place(at: CGPoint(x: x, y: bounds.minY + height + gap), proposal: proposal)
+                }
+                height += gap + size.height
+            }
+            return height
+        }
+        if wide {
+            let main = bounds.width - (sideWidth.map { $0 + Self.gutter } ?? 0)
+            let side = sideWidth ?? 0
+            return max(stack([0, 1, 4], x: bounds.minX, width: main),
+                       stack([2, 3], x: bounds.maxX - side, width: side))
+        }
+        return stack(panelFirst ? [0, 2, 1, 3, 4] : [0, 1, 2, 3, 4], x: bounds.minX, width: bounds.width)
     }
 }
 
