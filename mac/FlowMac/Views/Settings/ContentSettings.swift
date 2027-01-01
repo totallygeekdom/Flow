@@ -157,6 +157,10 @@ struct ContentSettings: View {
                 SettingToggle(Self.removeWatched, isOn: $removeWatched)
                 SettingToggle(Self.hideWatchedSuggestions, isOn: $hideWatchedSuggestions)
                 SettingPicker(Self.watchedThreshold, selection: $threshold) {
+                    Text("70% played").tag("PERCENT_70")
+                    Text("75% played").tag("PERCENT_75")
+                    Text("80% played").tag("PERCENT_80")
+                    Text("85% played").tag("PERCENT_85")
                     Text("90% played").tag("PERCENT_90")
                     Text("95% played").tag("PERCENT_95")
                     Text("99% played").tag("PERCENT_99")

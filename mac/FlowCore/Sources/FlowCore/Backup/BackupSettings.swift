@@ -194,7 +194,8 @@ public enum BackupSettings {
         .toggle("homeChipsEnabled", "home_chips_enabled"),
         .toggle("homeNewVideosButtonEnabled", "home_new_videos_button_enabled"),
         .toggle("continueWatchingEnabled", "continue_watching_enabled"),
-        .choice("watchedThreshold", "watched_threshold", ["PERCENT_90", "PERCENT_95", "PERCENT_99", "ALMOST_FINISHED"]),
+        .choice("watchedThreshold", "watched_threshold", ["PERCENT_70", "PERCENT_75", "PERCENT_80", "PERCENT_85", "PERCENT_90", "PERCENT_95",
+                                                 "PERCENT_99", "ALMOST_FINISHED"]),
         // Android once had one "hide watched" switch, and still falls back to it.
         Rule(mac: "hideWatchedVideosFromHome", read: { settings in
             (settings.booleans?["hide_watched_home_feed"] ?? settings.booleans?["hide_watched_videos"]).map(Value.bool)

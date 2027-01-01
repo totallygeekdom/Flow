@@ -170,8 +170,8 @@ private struct MainDestinations: ViewModifier {
         .navigationDestination(for: UserPlaylist.self) { playlist in
             UserPlaylistView(list: .playlist(playlist.id)).modifier(SwipeBackPage())
         }
-        .navigationDestination(for: HistoryPage.self) { _ in
-            HistoryView().modifier(SwipeBackPage())
+        .navigationDestination(for: HistoryPage.self) { page in
+            HistoryView(unfinished: page.unfinished).modifier(SwipeBackPage())
         }
         .navigationDestination(for: LocalMediaPage.self) { _ in
             LocalMediaView().modifier(SwipeBackPage())

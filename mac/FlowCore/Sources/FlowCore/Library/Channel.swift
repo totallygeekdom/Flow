@@ -341,7 +341,7 @@ public struct LibraryData: Codable, Sendable, Equatable {
         isInWatchLater(videoId) || userPlaylists.contains { $0.contains(videoId) }
     }
 
-    /// Android's default "watched" rule: at least 90% and within the last minute.
+    /// Watched by Android's "Mark as watched when" rule.
     public func isWatched(_ videoId: String) -> Bool {
         guard let entry = history.first(where: { $0.id == videoId }) else { return false }
         return WatchRules.isWatched(fraction: entry.progress, duration: entry.video.duration)

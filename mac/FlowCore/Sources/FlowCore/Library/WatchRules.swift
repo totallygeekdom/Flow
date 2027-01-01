@@ -32,12 +32,45 @@ public enum WatchRules {
         return nil
     }
 
-    /// Android's default "Mark as watched when": almost finished, meaning at least 90% and no
-    /// more than a minute left.
-    public static func isWatched(fraction: Double, duration: Double?) -> Bool {
-        guard fraction >= 0.9 else { return false }
-        guard let duration, duration > 0 else { return true }
+    /// Android's "Mark as watched when" choices (`WatchedThreshold.kt`). The default is almost
+    /// finished: at least 90% and no more than a minute left.
+    public enum Threshold: String, CaseIterable, Sendable {
+        case percent70 = "PERCENT_70", percent75 = "PERCENT_75", percent80 = "PERCENT_80", percent85 = "PERCENT_85"
+        case percent90 = "PERCENT_90", percent95 = "PERCENT_95", percent99 = "PERCENT_99"
+        case almostFinished = "ALMOST_FINISHED"
+
+        var minFraction: Double {
+            switch self {
+            case .percent70: 0.70
+            case .percent75: 0.75
+            case .percent80: 0.80
+            case .percent85: 0.85
+            case .percent90, .almostFinished: 0.90
+            case .percent95: 0.95
+            case .percent99: 0.99
+            }
+        }
+
+        /// The viewer's choice.
+        public static var current: Threshold {
+            UserDefaults.standard.string(forKey: "watchedThreshold").flatMap(Threshold.init) ?? .almostFinished
+        }
+    }
+
+    public static func isWatched(fraction: Double, duration: Double?, threshold: Threshold = .current) -> Bool {
+        guard fraction >= threshold.minFraction else { return false }
+        guard threshold == .almostFinished, let duration, duration > 0 else { return true }
         return (1 - fraction) * duration <= 60
+    }
+
+    /// Whether Continue watching and History's Unfinished chip list a video
+    /// (`ContinueWatchingRule.isListed`). With `hideWatched` it is finished at the viewer's
+    /// threshold, without it past 90%.
+    public static func isUnfinished(fraction: Double, duration: Double?, hideWatched: Bool,
+                                    threshold: Threshold = .current) -> Bool {
+        guard let duration, duration > 0, fraction * 100 >= 3 else { return false }
+        return hideWatched ? !isWatched(fraction: fraction, duration: duration, threshold: threshold)
+                           : fraction * 100 <= 90
     }
 
     /// `PlaybackResumePolicy.kt`: resume anything past half a second that isn't at its end.

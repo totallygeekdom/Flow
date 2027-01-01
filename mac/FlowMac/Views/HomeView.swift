@@ -453,7 +453,12 @@ private struct ContinueWatchingRow: View {
     var body: some View {
         let entries = ids.compactMap { id in library.data.history.first { $0.id == id } }
         VStack(alignment: .leading, spacing: 10) {
-            RowHeading(title: "Continue Watching", systemImage: "play.circle.fill", section: .library)
+            NavigationLink(value: HistoryPage(unfinished: true)) {
+                ShelfHeading { Label("Continue Watching", systemImage: "play.circle.fill").font(.title3.weight(.semibold)) }
+            }
+            .buttonStyle(.plain)
+            .clickable()
+            .tooltip("Show all")
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(entries) { entry in
