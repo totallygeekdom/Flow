@@ -13,11 +13,6 @@ struct ChannelView: View {
     @AppStorage("channelIsGridView") private var gridChoice: Bool?
     @AppStorage("homeViewMode") private var homeViewMode = "GRID"
     @AppStorage("shortsContentEnabled") private var shortsEnabled = true
-    /// How tall the banner and details are, and whether they've scrolled away above the tabs.
-    @State private var headerHeight: CGFloat = 0
-    @State private var isPinned = false
-    /// How far the title bar reaches down, in a window or in full screen.
-    @State private var titleBarHeight: CGFloat = 0
 
     private var isGrid: Bool { gridChoice ?? (homeViewMode != "LIST") }
 
@@ -37,17 +32,10 @@ struct ChannelView: View {
     var body: some View {
         ScrollView {
             if let screen = model.screen {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ChannelHeaderView(header: screen.header)
-                        ChannelNoteCard(channel: screen.header.channel)
-                    }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
-                    Section {
-                        content(screen)
-                    } header: {
-                        tabBar(screen)
-                    }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ChannelHeaderView(header: screen.header)
+                    ChannelNoteCard(channel: screen.header.channel)
+                    content(screen)
                 }
             } else if let message = model.errorMessage {
                 LoadFailed(title: "Couldn't Load Channel", message: message) {
@@ -57,16 +45,10 @@ struct ChannelView: View {
                 ProgressView().padding(40).frame(maxWidth: .infinity)
             }
         }
-        .onScrollGeometryChange(for: Bool.self) { [headerHeight] geometry in
-            headerHeight > 0 && geometry.contentOffset.y + geometry.contentInsets.top >= headerHeight - 0.5
-        } action: { _, pinned in
-            isPinned = pinned
-        }
-        // Once the tabs stick, their own blur covers the title bar too, so the system's steps aside.
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .scrollEdgeEffectHidden(isPinned, for: .top)
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { _, height in
-            titleBarHeight = height
+        // The tabs sit with the title bar, so that macOS draws one blur behind both. Stuck there
+        // only once the banner had scrolled away, they needed a second blur of their own.
+        .topBar {
+            if let screen = model.screen { tabBar(screen) }
         }
         .pageTitle(name)
         .pageToolbar {
@@ -130,15 +112,6 @@ struct ChannelView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        // Only needed once the tabs stick to the top with videos passing under them. Drawn all
-        // the time, it showed as a band in a different shade across the page.
-        .background {
-            if isPinned {
-                TopBlur()
-                    .padding(.top, -titleBarHeight)
-                    .padding(.bottom, -TopBlur.fade)
-            }
-        }
     }
 
     @ViewBuilder
