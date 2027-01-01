@@ -119,7 +119,7 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
         panel.contentMinSize = NSSize(width: 260, height: 320)
         panel.delegate = self
 
-        // A toolbar, so the title bar and the pin get macOS's own glass.
+        // A toolbar, so the title bar gets macOS's own blur.
         let toolbar = NSToolbar(identifier: "liveChat")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
@@ -148,7 +148,8 @@ final class ChatWindow: NSObject, NSWindowDelegate, NSToolbarDelegate {
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         guard identifier == Self.pinItem else { return nil }
         let item = NSToolbarItem(itemIdentifier: identifier)
-        item.isBordered = true
+        // A plain icon in the title bar, without the glass a bordered item gets.
+        item.isBordered = false
         item.target = self
         item.action = #selector(togglePin)
         show(UserDefaults.standard.bool(forKey: Self.onTopKey), on: item)
