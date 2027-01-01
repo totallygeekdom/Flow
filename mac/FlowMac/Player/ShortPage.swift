@@ -41,17 +41,30 @@ struct ShortPage: View {
     @State private var textHeight: CGFloat = 0
 
     var body: some View {
-        let height = size.height - 32
-        let width = height * 9 / 16
-        // The room on each side of the video, and the column of text that goes in the left one.
+        // The buttons keep their room at the right: a narrow page makes the Short smaller rather
+        // than lay them across its edge.
+        let width = max(min((size.height - 32) * 9 / 16, size.width - 96), 0)
+        let height = width * 16 / 9
+        // The room on each side of the centred video, and the column of text that goes in the left
+        // one. Short of room there, the video moves right, as far as the buttons on that side allow,
+        // and left of centre when the buttons need it.
         let side = (size.width - width) / 2
-        let beside = side >= 272
-        let column = min(side - 32, 360)
+        let shift = min(max(272 - side, 0), side - 80)
+        let beside = side + shift >= 200
+        let column = min(side + shift - 32, 360)
+        // A narrow column has no room for Subscribe beside the channel's name.
+        let stacked = (beside ? column : width) < 280
         ZStack(alignment: .bottomLeading) {
             picture
             status
+            // Over the picture the words need a shade behind them to be read.
+            if !beside {
+                LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: textHeight + 48)
+                    .allowsHitTesting(false)
+            }
             VStack(alignment: .leading, spacing: 6) {
-                if !beside { metadata(titleLines: 2) }
+                if !beside { metadata(titleLines: 2, stacked: false) }
                 if isActive && controller.duration > 0 {
                     SlimSlider(
                         label: "Position",
@@ -70,20 +83,27 @@ struct ShortPage: View {
         }
         .animation(.easeOut(duration: 0.2), value: controller.hasShownFrames)
         .frame(width: width, height: height)
+        // Text that comes to lie over the video as it narrows starts in its place on it, instead of
+        // sliding in from beside it, cut off at the edge.
+        .geometryGroup()
         .clipShape(RoundedRectangle(cornerRadius: 16))
+        .offset(x: beside ? shift : min(shift, 0))
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .bottomLeading) {
             if beside {
-                VStack(alignment: .leading, spacing: 6) { metadata(titleLines: 6) }
+                VStack(alignment: .leading, spacing: 6) { metadata(titleLines: 6, stacked: stacked) }
                     .foregroundStyle(.white)
                     .shadow(radius: 4)
                     .frame(width: column, alignment: .leading)
                     // The page behind is dark in either theme.
                     .environment(\.colorScheme, .dark)
                     // 16 from the video, level with its bottom edge.
-                    .padding(.leading, side - column - 16)
+                    .padding(.leading, side + shift - column - 16)
                     .padding(.bottom, 16)
-                    .transition(.opacity)
+                    // Coming back, it waits for the page to settle: faded in at once, it rode the
+                    // closing panel's slide in from under the sidebar.
+                    .transition(.asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.2).delay(0.35)),
+                                            removal: .opacity))
             }
         }
         .animation(.easeOut(duration: 0.2), value: beside)
@@ -98,9 +118,9 @@ struct ShortPage: View {
                               clearBackground: ambientMode)
                     // 16 of the height is padding above the channel; Android leaves 8.
                     .overlay { CaptionLayer(controlsVisible: false, above: textHeight - 8) }
-                // Black (the player's own background) stays over the player until frames are really
-                // playing, so there's no flash of the previous Short or of a differently framed picture.
-                if !controller.hasShownFrames { Color.black.transition(.opacity) }
+                // Android's poster stays over the player until frames are really playing, so there's
+                // no flash of the previous Short or of a differently framed picture.
+                if !controller.hasShownFrames { poster.transition(.opacity) }
             } else {
                 poster
             }
@@ -152,7 +172,7 @@ struct ShortPage: View {
     }
 
     @ViewBuilder
-    private func metadata(titleLines: Int) -> some View {
+    private func metadata(titleLines: Int, stacked: Bool) -> some View {
         if !video.channelName.isEmpty {
             HStack(spacing: 8) {
                 VideoChannelAvatar(video: video, size: 28)
@@ -162,13 +182,14 @@ struct ShortPage: View {
                     }
                     .buttonStyle(.plain)
                     .clickable()
-                    SubscribeButton(channel: Channel(id: channelId, name: video.channelName,
-                                                     thumbnailURL: video.channelThumbnailURL))
-                        .controlSize(.small)
+                    if !stacked { subscribe(channelId) }
                 } else {
                     Text(video.channelName).font(.headline)
                 }
             }
+        }
+        if stacked, let channelId = video.channelId, !video.channelName.isEmpty {
+            subscribe(channelId)
         }
         if !video.title.isEmpty {
             Button(action: showDescription) {
@@ -196,6 +217,11 @@ struct ShortPage: View {
         if let sound = info?.sound, !sound.isEmpty {
             SwiftUI.Label(sound, systemImage: "music.note").font(.caption).lineLimit(1)
         }
+    }
+
+    private func subscribe(_ channelId: String) -> some View {
+        SubscribeButton(channel: Channel(id: channelId, name: video.channelName, thumbnailURL: video.channelThumbnailURL))
+            .controlSize(.small)
     }
 
     /// "1.2M views · 3 days ago"

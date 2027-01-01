@@ -45,6 +45,7 @@ struct VideoDetailView: View {
     /// The side panel that's open, if any.
     @State private var panel: VideoPanel?
     @State private var descriptionOpen = false
+    @State private var pointerOnDescription = false
     /// The one-column page folds comments to their latest one until you open them.
     @State private var commentsOpen = false
     /// Android's fit, fill and zoom for a video that fills the window.
@@ -65,6 +66,8 @@ struct VideoDetailView: View {
     @State private var heldWide: Bool?
     /// For comparing only (`videoPageResize` = "hold"): the whole page's size, kept for a drag.
     @State private var heldSize: CGSize?
+    /// Ends the stepping once a slide that isn't a drag (the sidebar) has settled.
+    @State private var settling: Task<Void, Never>?
     @State private var lastSize = SizeBox()
     @State private var comments = CommentsStore()
     @State private var pageID = UUID()
@@ -134,6 +137,9 @@ struct VideoDetailView: View {
         GeometryReader { geometry in
             let _ = lastSize.value = geometry.size
             page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
+            // The sidebar sliding changes the width at every frame, as a drag does, and the same
+            // text can't be laid out at each of them.
+            .onChange(of: geometry.size.width) { stepWhileSliding() }
             .onChange(of: heldWide ?? (geometry.size.width >= 840), initial: true) { _, room in
                 hasRoomBeside = room
                 hostDownloads()
@@ -308,8 +314,10 @@ struct VideoDetailView: View {
         let hasSide = wide && (showRelated || playerController.queue.isVisible || opened != nil)
         let sideWidth = min(max(size.width * 0.3, 320), 420)
         let mainWidth = size.width - 40 - (hasSide ? sideWidth + 20 : 0)
-        // The player fills its column, but leaves the title in view.
-        let height = max(min((theater ? size.width : mainWidth) * 9 / 16, size.height - (theater ? 110 : 150)), 180)
+        // The player is the full width of its column, as Android's is: a short window scrolls to the
+        // title rather than put black bars beside the video. Theater mode, which Android doesn't
+        // have, stays within the window.
+        let height = max(theater ? min(size.width * 9 / 16, size.height - 110) : mainWidth * 9 / 16, 180)
 
         return ScrollViewReader { proxy in
             ScrollView {
@@ -322,8 +330,11 @@ struct VideoDetailView: View {
                                    playerHeight: theater ? nil : height)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if hasSide {
-                            // As on the website, the queue and panels are about as tall as the video.
-                            let panelHeight = max(min(mainWidth * 9 / 16, size.height - 150), 400)
+                            // As on the website, the queue and panels reach a little below the video,
+                            // about to the foot of the title; never past the bottom of the window.
+                            let beside = theater ? min(mainWidth * 9 / 16, size.height - 150)
+                                : min(mainWidth * 9 / 16 + 27, size.height - 40)
+                            let panelHeight = max(beside, 400)
                             VStack(spacing: 12) {
                                 sideContent(asGrid: false, panelHeight: panelHeight, listWidth: stepped(sideWidth))
                             }
@@ -616,6 +627,18 @@ struct VideoDetailView: View {
     }
 
     /// The widest step that fits, during a resize; nil, so the column's own width, otherwise.
+    private func stepWhileSliding() {
+        // A drag of the window's edge has its own start and end (`LiveResize`).
+        guard heldWide == nil else { return }
+        resizing = true
+        settling?.cancel()
+        settling = Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, heldWide == nil else { return }
+            resizing = false
+        }
+    }
+
     private func stepped(_ width: CGFloat) -> CGFloat? {
         resizing ? (width / 40).rounded(.down) * 40 : nil
     }
@@ -717,8 +740,12 @@ struct VideoDetailView: View {
     }
 
     /// Views and date, then the description, which opens where it is. Chapters sit inside it.
+    /// As on YouTube's website, a click anywhere on the closed box opens it; links and buttons in
+    /// it keep their own clicks, and only "Show less" closes it.
     private var descriptionBox: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let expandable = descriptionText != nil || hasChapters || hasTranscript
+        let opens = expandable && !descriptionOpen
+        return VStack(alignment: .leading, spacing: 8) {
             if let facts {
                 Text(facts).font(.headline)
             }
@@ -739,7 +766,7 @@ struct VideoDetailView: View {
                     .clickable()
                     .hoverHelp("Read along with the captions")
             }
-            if descriptionText != nil || hasChapters || hasTranscript {
+            if expandable {
                 Button(descriptionOpen ? "Show less" : "...more") { descriptionOpen.toggle() }
                     .buttonStyle(.plain)
                     .fontWeight(.semibold)
@@ -749,6 +776,15 @@ struct VideoDetailView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .panelSurface()
+        .overlay {
+            RoundedRectangle(cornerRadius: Design.panelRadius, style: .continuous)
+                .fill(.primary.opacity(opens && pointerOnDescription ? 0.04 : 0))
+                .allowsHitTesting(false)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if opens { descriptionOpen = true } }
+        .pointerStyle(opens ? .link : nil)
+        .onHover { pointerOnDescription = $0 }
     }
 
     /// Android's card that opens the chat, which starts closed.

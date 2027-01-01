@@ -123,7 +123,26 @@ struct SearchFieldCover: NSViewRepresentable {
             }
         }
 
+        /// One compact width for every page's field, focused or not, about what Apple's own apps
+        /// use. Left alone it takes what room there is and changes as you click into it.
+        private static let fieldWidth: CGFloat = 200
+        private static let widthName = "flow.searchFieldWidth"
+
+        private func holdWidth(of item: NSSearchToolbarItem) {
+            if item.preferredWidthForSearchField != Self.fieldWidth {
+                item.preferredWidthForSearchField = Self.fieldWidth
+            }
+            let field = item.searchField
+            guard !field.constraints.contains(where: { $0.identifier == Self.widthName }) else { return }
+            let width = field.widthAnchor.constraint(equalToConstant: Self.fieldWidth)
+            width.identifier = Self.widthName
+            // Short of required, so a narrow window can still fold the field into its button.
+            width.priority = NSLayoutConstraint.Priority(999)
+            width.isActive = true
+        }
+
         private func apply() {
+            for case let item as NSSearchToolbarItem in window?.toolbar?.items ?? [] { holdWidth(of: item) }
             guard covered else {
                 watches = []
                 putAway.forEach { $0.isHidden = false }

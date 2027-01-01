@@ -43,6 +43,17 @@ struct ShortsPlayerView: View {
     @State private var details: [String: ShortInfo] = [:]
     @State private var currentID: String?
     @State private var panel: ShortsPanel.Kind?
+    /// The whole page's, Shorts and panel together.
+    @State private var pageSize = CGSize.zero
+
+    /// The panel gives up width before the Short does: the Short stays the size its height allows,
+    /// with its buttons beside it (see `ShortPage`). Down to 260, under which comments are a
+    /// narrow strip to read; only then is the Short made smaller.
+    private var panelWidth: CGFloat {
+        let short = (pageSize.height - 32) * 9 / 16
+        // 96 is the buttons' room, and 12 the panel's margin.
+        return min(360, max(260, pageSize.width - short - 96 - 12))
+    }
     @State private var isBoosting = false
     @State private var pageID = UUID()
     /// Keyboard focus, so the keys reach this page without a click first.
@@ -66,12 +77,25 @@ struct ShortsPlayerView: View {
                     ShortsPanel(kind: panel, short: short, info: details[short.id]) { self.panel = nil }
                         .id("\(short.id) \(panel.rawValue)")
                 }
-                .frame(width: 360)
+                .frame(width: panelWidth)
                 .padding([.vertical, .trailing], 12)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
         .animation(.snappy, value: panel)
+        // Shades what passes under, so the title reads over any picture. Across the whole page:
+        // on the Shorts alone it stopped in a hard edge at an open panel.
+        .overlay {
+            GeometryReader { space in
+                // Gone by where a panel starts.
+                LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: space.safeAreaInsets.top + 12)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .ignoresSafeArea(.container, edges: .top)
+            }
+            .allowsHitTesting(false)
+        }
         // One glow for the whole page, not one for each Short: up behind the title bar, and
         // behind the side panel so it shows around it.
         .background {
@@ -131,6 +155,11 @@ struct ShortsPlayerView: View {
         }
         .task { readOnThroughSubscriptions() }
         .onAppear { if appState.openedVideo == nil { takeOver() } }
+        // Back from the search field: the keys are the Short's again.
+        .onChange(of: appState.shortsKeysRequest) {
+            isFocused = false
+            Task { isFocused = true }
+        }
         // A video opened from here lies over the Shorts, which stay in place underneath.
         .onChange(of: appState.openedVideo != nil) { _, covered in
             if covered {
@@ -155,12 +184,6 @@ struct ShortsPlayerView: View {
             // comments opening), it counted a safe area twice and stopped that much low.
             let titleBar = outer.safeAreaInsets.top
             pages(titleBar: titleBar)
-                // Shades what passes under, so the title reads over any picture.
-                .overlay(alignment: .top) {
-                    LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: titleBar + 20)
-                        .allowsHitTesting(false)
-                }
                 .ignoresSafeArea(.container, edges: .top)
         }
     }
@@ -222,6 +245,9 @@ struct ShortsPlayerView: View {
             ShortsRailButton("Next Short", systemImage: "chevron.down", shortcut: "↓") { move(by: 1) }
         }
         .padding(.trailing, 20)
+        // One unit as the panel moves it: a button redrawn by the click that opens the panel
+        // otherwise took its new place at once, ahead of the column it's in.
+        .geometryGroup()
     }
 
     /// The fullest copy of a Short so far: the feed gives only its id and picture.
@@ -455,9 +481,7 @@ struct ShortsFeedView: View {
         // Android pauses the video the moment you're in Shorts, while the feed is still coming.
         .onAppear { if appState.openedVideo == nil { controller.pause() } }
         .task { if first == nil { await load() } }
-        .pageToolbar {
-            IconButton("Search Shorts", systemImage: "magnifyingglass") { appState.searchShorts() }
-        }
+        .modifier(ShortsSearch())
     }
 
     private func load() async {

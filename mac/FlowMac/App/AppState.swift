@@ -44,7 +44,11 @@ final class AppState {
         setVideoFullscreen(false)
     }
     /// The pointer is on the full screen exit button or title, which keeps them up.
+    /// Goes up when the Shorts page should take the keyboard back.
+    var shortsKeysRequest = 0
     @ObservationIgnored var pointerOnFullScreenTitle = false
+    /// Whether the full screen player's controls are up, for the title beside the window buttons.
+    var fullScreenControlsShown = true
     /// The window the video page is in: a pop-up or the listening window may have the keyboard.
     @ObservationIgnored weak var videoWindow: NSWindow?
 

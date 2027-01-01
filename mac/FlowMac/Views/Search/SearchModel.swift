@@ -26,30 +26,25 @@ final class SearchModel {
     /// Counts searches, so an older one that answers late can't replace newer results.
     @ObservationIgnored private var number = 0
 
+    /// The search came from the field on Shorts, so its filter isn't carried into the sidebar's.
+    @ObservationIgnored private(set) var isFromShorts = false
+
+    func submitShorts(_ text: String, filter: QueryFilter?, library: LibraryModel) {
+        var shorts = QueryFilter()
+        shorts.type = .shorts
+        submit(text, filter: filter ?? shorts, library: library)
+        isFromShorts = true
+    }
+
     /// A search you asked for: kept in history with its filters.
     func submit(_ text: String, filter: QueryFilter? = nil, library: LibraryModel) {
         query = text
+        if filter != nil { isFromShorts = false }
         self.filter = filter ?? self.filter
         exactQuery = false
         remember()
         library.didSearch(text)
         start(library)
-    }
-
-    /// An empty search of one type, waiting to be typed. What's typed next keeps the filter.
-    func begin(_ type: QueryType) {
-        number += 1
-        session = nil
-        query = ""
-        filter = QueryFilter()
-        filter.type = type
-        items = []
-        correction = nil
-        musicFallback = false
-        continuation = nil
-        errorMessage = nil
-        nextPageFailed = false
-        isLoading = false
     }
 
     func apply(_ new: QueryFilter, library: LibraryModel) {

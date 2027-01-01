@@ -7,6 +7,8 @@ import FlowCore
 
 /// Why the picture is the quality it is, for reading in Console after the fact.
 private let qualityLog = Logger(subsystem: "io.github.aedev.flow.mac", category: "quality")
+/// How long a video takes to show its first picture, and where the time goes.
+private let startLog = Logger(subsystem: "io.github.aedev.flow.mac", category: "start")
 
 /// The files of a downloaded video.
 struct DownloadedCopy {
@@ -239,6 +241,8 @@ final class PlayerController {
     private(set) var selectedCaption: CaptionTrack?
     /// Counts of the actions whose button symbols move (`symbolSwap`).
     var nudges: [PlayerNudge: Int] = [:]
+    /// When Previous or Next was last used, for a button that appears just afterwards.
+    @ObservationIgnored var nudgedAt: [PlayerNudge: Date] = [:]
     private var captionCues: [CaptionCue] = []
     /// The lines to show right now, if subtitles are on.
     var currentCaption: String? { selectedCaption == nil ? nil : CaptionParser.text(in: captionCues, at: currentTime) }
@@ -264,8 +268,16 @@ final class PlayerController {
     var isSponsorBlockOffForVideo = false
     /// The seek bar is being dragged, so nothing is skipped until it's let go.
     var isScrubbing = false {
-        didSet { if oldValue, !isScrubbing { seek(to: currentTime) } }
+        didSet {
+            if isScrubbing, !oldValue { scrubTarget = nil }
+            // Where the bar was put, not `currentTime`, which the player may have moved since.
+            if oldValue, !isScrubbing, let scrubTarget { seek(to: scrubTarget) }
+        }
     }
+    @ObservationIgnored private var scrubTarget: Double?
+    /// A seek hasn't landed, so the player still says where it was.
+    @ObservationIgnored private var isSeeking = false
+    @ObservationIgnored private var latestSeek = 0
     /// The video's chapters, in order.
     private(set) var chapters: [Chapter] = []
     var currentChapter: Chapter? { Chapter.current(in: chapters, at: currentTime) }
@@ -439,13 +451,20 @@ final class PlayerController {
         ) { [weak self] time in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.currentTime = time.seconds.isFinite ? time.seconds : 0
-                self.furthestTime = max(self.furthestTime, self.currentTime)
+                // Letting go of the seek bar must not find the old time written back over it.
+                let isSettled = !self.isScrubbing && !self.isSeeking
+                if isSettled {
+                    self.currentTime = time.seconds.isFinite ? time.seconds : 0
+                    self.furthestTime = max(self.furthestTime, self.currentTime)
+                }
                 // A new item (the queue moving on) arrives with its picture on.
                 if self.isSoundOnly { self.applyPicture() }
-                if !self.isScrubbing { self.sponsorBlockTick() }
+                if isSettled { self.sponsorBlockTick() }
                 self.reportToRecap()
-                if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 { self.hasShownFrames = true }
+                if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 {
+                    self.hasShownFrames = true
+                    self.logStart("first picture")
+                }
                 // Only on a change: every write redraws whatever reads it.
                 if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite,
                    itemDuration != self.duration {
@@ -604,6 +623,7 @@ final class PlayerController {
         captionCues = []
         isLoading = true
         clearError()
+        startAsked = (.now, isShort, prepared[video.id] != nil)
         hasShownFrames = false
         hasEnded = false
         player.pause()
@@ -628,6 +648,7 @@ final class PlayerController {
                     ? LocalMediaStore.shared.playerInfo(for: video)
                     : playerInfo(for: video.id)
                 guard ticket == request else { return }
+                logStart("streams known")
                 let language = UserDefaults.standard.string(forKey: "preferredAudioLanguage") ?? "original"
                 audioTrackID = info.preferredAudioTrack(language: language)
                 guard let best = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume) else {
@@ -639,6 +660,7 @@ final class PlayerController {
                 streamQuality = heightCap
                 do {
                     (item, chosen) = try await Self.makeItem(for: chosen, fallback: info, quality: heightCap, settle: false)
+                    logStart("item made")
                 } catch {
                     // Picture and sound didn't join. Ask YouTube once more before settling for
                     // the single low-quality file.
@@ -714,6 +736,8 @@ final class PlayerController {
             if !loopsCurrentVideo { applyStartSpeed(channelId: info.video.channelId) }
             pausedAt = nil
             if !startsPaused, !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
+            logWaiting(ticket)
+            if loopsCurrentVideo { startShortEarly(ticket) }
             updateNowPlayingInfo()
             if copy != nil { Task { await self.fillDetails(for: info.video.id) } }
             if !isLocal {
@@ -969,6 +993,81 @@ final class PlayerController {
         // Not you opening it: don't go fullscreen or hold it paused again.
         advancingTo = video.id
         await play(video)
+    }
+
+    /// When the video being started was asked for, and whether its streams were asked for ahead.
+    @ObservationIgnored private var startAsked: (at: ContinuousClock.Instant, isShort: Bool, ahead: Bool)?
+
+    private func logStart(_ step: String) {
+        guard let asked = startAsked else { return }
+        let waited = ContinuousClock.now - asked.at
+        startLog.notice("""
+            \(asked.isShort ? "Short" : "video", privacy: .public), asked ahead \(asked.ahead): \
+            \(step, privacy: .public) after \(waited.formatted(.units(allowed: [.milliseconds])), privacy: .public)
+            """)
+    }
+
+    /// Some Shorts sit black until paused and played again: what the player says it's waiting for,
+    /// each second that no picture has come.
+    private func logWaiting(_ ticket: Int) {
+        Task {
+            for second in 1...20 {
+                try? await Task.sleep(for: .seconds(1))
+                guard ticket == request, !hasShownFrames, let item = player.currentItem else { return }
+                let loaded = item.loadedTimeRanges.first?.timeRangeValue.duration.seconds ?? 0
+                startLog.notice("""
+                    no picture after \(second) s: rate \(self.player.rate), control \(self.player.timeControlStatus.rawValue), \
+                    waiting \(self.player.reasonForWaitingToPlay?.rawValue ?? "no", privacy: .public), \
+                    item \(item.status.rawValue), likely \(item.isPlaybackLikelyToKeepUp), full \(item.isPlaybackBufferFull), \
+                    loaded \(loaded) s, error \(item.error?.localizedDescription ?? "none", privacy: .public)
+                    """)
+                if second == 2 { logStream(item, ticket) }
+            }
+        }
+    }
+
+    /// Android starts a Short once a quarter of a second of it has arrived
+    /// (`SHORTS_BUFFER_FOR_PLAYBACK_MS`). AVPlayer would rather wait until it's sure of not
+    /// stalling, which by the Mac's log went on with seconds of the Short already there. It still
+    /// waits as usual if playback does catch up with the download.
+    private func startShortEarly(_ ticket: Int) {
+        Task {
+            for _ in 0..<200 {
+                guard ticket == request, !hasShownFrames, loopsCurrentVideo else { return }
+                if player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+                   let item = player.currentItem, item.status == .readyToPlay,
+                   let loaded = item.loadedTimeRanges.first?.timeRangeValue, loaded.duration.seconds >= 0.25 {
+                    logStart("started early")
+                    return player.playImmediately(atRate: playRate)
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    /// An item that stays at "unknown" with nothing loaded says nothing itself. This says what
+    /// kind it is, and whether YouTube's server answers for its address just then.
+    private func logStream(_ item: AVPlayerItem, _ ticket: Int) {
+        let url = streamURL
+        let kind = item.asset is AVComposition ? "picture and sound joined" : (item.asset as? AVURLAsset)?.url.scheme ?? "other"
+        let last = item.errorLog()?.events.last
+        startLog.notice("""
+            stuck item: \(kind, privacy: .public), tracks \(item.tracks.count), player \(self.player.status.rawValue), \
+            current \(self.player.currentItem === item), \
+            last logged error \(last?.errorStatusCode ?? 0) \(last?.errorComment ?? "none", privacy: .public)
+            """)
+        guard ticket == request, let url, url.scheme == "https", let userAgent = info?.userAgent else { return }
+        Task {
+            var probe = URLRequest(url: url, timeoutInterval: 10)
+            probe.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            probe.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+            let asked = ContinuousClock.now
+            let answer = try? await URLSession.shared.data(for: probe)
+            let waited = (ContinuousClock.now - asked).formatted(.units(allowed: [.milliseconds]))
+            startLog.notice("""
+                stuck item's server answered \((answer?.1 as? HTTPURLResponse)?.statusCode ?? 0) after \(waited, privacy: .public)
+                """)
+        }
     }
 
     /// Stream addresses asked for ahead of time, for the Shorts next in line.
@@ -1246,6 +1345,7 @@ final class PlayerController {
     func togglePlayPause() {
         // `info` is nil while the next video loads, when the player still holds the last one.
         guard info != nil, player.currentItem != nil else { return }
+        if !hasShownFrames { logStart(player.rate == 0 ? "played by hand" : "paused by hand") }
         if hasEnded { seek(to: 0) }
         if player.rate == 0 { player.rate = playRate } else { player.pause() }
     }
@@ -1270,6 +1370,7 @@ final class PlayerController {
     }
 
     func seek(to seconds: Double) {
+        if isScrubbing { scrubTarget = seconds }
         jump(to: isScrubbing ? seconds : sponsorBlockTarget(for: seconds))
     }
 
@@ -1280,7 +1381,16 @@ final class PlayerController {
         pausedAt = nil
         cancelCountdown()
         currentTime = seconds
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        latestSeek += 1
+        let seek = latestSeek
+        isSeeking = true
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
+                    toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            // A seek that a newer one cut short finishes too, and leaves the newer one's flag alone.
+            Task { @MainActor [weak self] in
+                if self?.latestSeek == seek { self?.isSeeking = false }
+            }
+        }
         onSeek?()
     }
 

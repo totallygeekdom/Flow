@@ -73,6 +73,8 @@ struct SidebarSearchField: View {
             changed: { appState.searchText = $0 },
             submit: { text, filter in
                 appState.searchText = text
+                // General search here, whatever was last searched from Shorts.
+                let filter = filter ?? (appState.search.isFromShorts ? QueryFilter() : nil)
                 Task { await appState.submitSearch(text, filter: filter, library: library) }
             },
             // Later, as the cursor can leave in the middle of a view update.
@@ -342,12 +344,7 @@ private struct NativeSearchField: NSViewRepresentable {
 
         private func confirmClear() {
             leave()
-            let alert = NSAlert()
-            alert.messageText = "Clear Search History?"
-            alert.informativeText = "Permanently delete all search history."
-            alert.addButton(withTitle: "Clear").hasDestructiveAction = true
-            alert.addButton(withTitle: "Cancel")
-            if alert.runModal() == .alertFirstButtonReturn { suggester.clearHistory() }
+            suggester.confirmClear()
         }
 
         func controlTextDidChange(_ notification: Notification) {

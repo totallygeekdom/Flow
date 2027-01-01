@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import FlowCore
 
@@ -76,6 +77,16 @@ final class SearchSuggester {
         Recap.searchHistoryCleared()
         selected = nil
         reload()
+    }
+
+    /// Asks first, then clears the history.
+    func confirmClear() {
+        let alert = NSAlert()
+        alert.messageText = "Clear Search History?"
+        alert.informativeText = "Permanently delete all search history."
+        alert.addButton(withTitle: "Clear").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { clearHistory() }
     }
 
     private func reload() {

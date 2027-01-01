@@ -17,6 +17,11 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// state of the tab whose video it shows.
     static var content: ((AppState) -> AnyView)?
 
+    /// The title and channel beside the window buttons, likewise.
+    static var title: ((AppState) -> AnyView)?
+
+    private static let titleItem = NSToolbarItem.Identifier("playerTitle")
+
     /// Set before `open`.
     weak var tab: AppState?
 
@@ -73,6 +78,16 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
         window.setFrame(start, display: true)
         screenWindow = window
         self.picture = picture
+        // Before it goes full screen, as the app's own window has its toolbar by then. One put in
+        // afterwards sat off the top of the bar macOS keeps it in, and its title was never seen.
+        if ownSpace {
+            let toolbar = NSToolbar(identifier: "playerScreen")
+            toolbar.delegate = self
+            toolbar.displayMode = .iconOnly
+            toolbar.allowsUserCustomization = false
+            window.toolbarStyle = .unified
+            window.toolbar = toolbar
+        }
 
         // Invisible until it has a frame to show, or it would flash black.
         window.alphaValue = 0
@@ -133,20 +148,95 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
         host.alphaValue = 0
         content.addSubview(host)
         controls = host
-        // Only now, so no bar rides along on the way in. A real toolbar of AppKit's own: with one,
-        // macOS draws its current window buttons and moves the bar down with the menu bar.
-        if ownSpace {
-            let toolbar = NSToolbar(identifier: "playerScreen")
-            toolbar.delegate = self
-            toolbar.displayMode = .iconOnly
-            toolbar.allowsUserCustomization = false
-            window.toolbarStyle = .unified
-            window.toolbar = toolbar
-        }
+        if ownSpace { showTitleWithControls(on: window) }
         Task { @MainActor in
             await Self.wait(seconds: 1) { Self.surface(under: host)?.playerLayer.isReadyForDisplay == true }
             host.alphaValue = 1
+            // Twice, as the toolbar's window can come and go after arriving.
+            for seconds in [1.0, 4.0] {
+                try? await Task.sleep(for: .seconds(seconds))
+                guard self.screenWindow === window else { return }
+                report(window)
+            }
         }
+    }
+
+    /// The full screen title has gone missing three times with nothing to say why: what is on the
+    /// screen, and over what. To be taken out once that's known.
+    private func report(_ window: NSWindow) {
+        for (order, other) in NSApp.orderedWindows.enumerated() where other.isVisible {
+            Self.log.notice("""
+                window \(order) \(other.className, privacy: .public) \(NSStringFromRect(other.frame), privacy: .public) \
+                level \(other.level.rawValue) alpha \(other.alphaValue) opaque \(other.isOpaque) \
+                active space \(other.isOnActiveSpace) player \(other === window)
+                """)
+        }
+        let bars = NSApp.windows.filter { $0.isVisible && $0.className.contains("ToolbarFullScreen") }
+        reportStrip(window, bars: bars)
+        for shown in [window] + bars {
+            guard let root = shown.contentView?.superview ?? shown.contentView else { continue }
+            report(root, of: shown.className, depth: 0)
+        }
+    }
+
+    private func report(_ view: NSView, of window: String, depth: Int) {
+        let fill = view.layer?.backgroundColor?.alpha ?? 0
+        Self.log.notice("""
+            view in \(window, privacy: .public) \(depth) \(view.className, privacy: .public) \
+            \(NSStringFromRect(view.convert(view.bounds, to: nil)), privacy: .public) \
+            hidden \(view.isHidden) alpha \(view.alphaValue) fill \(fill)
+            """)
+        // The SwiftUI page's own insides are not the question.
+        guard depth < 6, view !== controls else { return }
+        for child in view.subviews { report(child, of: window, depth: depth + 1) }
+    }
+
+    /// The solid strip behind the title is drawn by nothing the views' own fills show. So: what the
+    /// window server has across the top of the screen (ours or not), how the bar's window is set,
+    /// and every wide, shallow layer up there in either window.
+    private func reportStrip(_ window: NSWindow, bars: [NSWindow]) {
+        for bar in bars {
+            Self.log.notice("""
+                strip bar \(bar.className, privacy: .public) number \(bar.windowNumber) opaque \(bar.isOpaque) \
+                colour \(bar.backgroundColor.description, privacy: .public) alpha \(bar.alphaValue) level \(bar.level.rawValue)
+                """)
+        }
+        let onScreen = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        // Front to back, stopping below our own player.
+        for info in onScreen {
+            let owner = info[kCGWindowOwnerName as String] as? String ?? "?"
+            let number = info[kCGWindowNumber as String] as? Int ?? 0
+            let level = info[kCGWindowLayer as String] as? Int ?? 0
+            let alpha = info[kCGWindowAlpha as String] as? Double ?? 0
+            let bounds = (info[kCGWindowBounds as String] as? NSDictionary)
+                .flatMap { CGRect(dictionaryRepresentation: $0 as CFDictionary) } ?? .zero
+            Self.log.notice("""
+                strip on screen \(owner, privacy: .public) number \(number) level \(level) alpha \(alpha) \
+                \(NSStringFromRect(bounds), privacy: .public)
+                """)
+            if number == window.windowNumber { break }
+        }
+        for shown in [window] + bars {
+            guard let root = (shown.contentView?.superview ?? shown.contentView)?.layer else { continue }
+            report(root, in: root, top: shown === window ? root.bounds.height : nil, of: shown.className, depth: 0)
+        }
+    }
+
+    /// `top` is the player window's height, to keep to its upper edge; nil takes the whole bar.
+    private func report(_ layer: CALayer, in root: CALayer, top: CGFloat?, of window: String, depth: Int) {
+        let frame = layer.convert(layer.bounds, to: root)
+        let atTop = top.map { root.contentsAreFlipped() ? frame.minY < 56 : frame.maxY > $0 - 56 } ?? true
+        if !layer.isHidden, atTop, frame.width > 800, frame.height > 8, frame.height < 90 {
+            let owner = (layer.delegate as? NSView)?.className ?? "-"
+            Self.log.notice("""
+                strip layer \(window, privacy: .public) \(depth) \(String(describing: type(of: layer)), privacy: .public) \
+                of \(owner, privacy: .public) \(NSStringFromRect(frame), privacy: .public) opacity \(layer.opacity) \
+                fill \(layer.backgroundColor?.alpha ?? 0, privacy: .public) contents \(layer.contents != nil) \
+                filters \(layer.filters?.count ?? 0) name \(layer.name ?? "-", privacy: .public)
+                """)
+        }
+        guard depth < 30, !layer.isHidden else { return }
+        for child in layer.sublayers ?? [] { report(child, in: root, top: top, of: window, depth: depth + 1) }
     }
 
     /// Down to the bare picture again.
@@ -162,6 +252,16 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
         }
         controls?.removeFromSuperview()
         controls = nil
+    }
+
+    /// As it was when the app's own window went full screen: the title is a toolbar item, there
+    /// while the player's controls are. macOS moves it over when the window buttons come in.
+    private func showTitleWithControls(on window: NSWindow) {
+        guard screenWindow === window, !isLeaving, let tab else { return }
+        let shown = withObservationTracking { tab.fullScreenControlsShown } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.showTitleWithControls(on: window) }
+        }
+        window.toolbar?.items.first { $0.itemIdentifier == Self.titleItem }?.isHidden = !shown
     }
 
     private func finish() {
@@ -207,10 +307,22 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
 
     // MARK: NSToolbarDelegate
 
-    // Nothing in it but space: the title is drawn with the player's controls.
-    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.flexibleSpace] }
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.titleItem] }
 
-    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [.flexibleSpace] }
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { [Self.titleItem] }
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
+                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        guard identifier == Self.titleItem, let tab, let view = Self.title?(tab) else { return nil }
+        let item = NSToolbarItem(itemIdentifier: identifier)
+        item.view = NSHostingView(rootView: view)
+        // Beside the window buttons, and words rather than a button.
+        item.isNavigational = true
+        item.isBordered = false
+        // Until the controls are there.
+        item.isHidden = true
+        return item
+    }
 
     // MARK: NSWindowDelegate
 

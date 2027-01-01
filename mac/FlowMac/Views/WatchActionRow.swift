@@ -280,7 +280,8 @@ struct WatchActionRow<LikeDislike: View>: View {
             rows.append(.init(title: "Copy Link at \(time)", symbol: "timer") { copy(timed) })
         }
         let library = library
-        sharePicker.show(link: link(), rows: rows) { library.announceLinkCopied() }
+        let text = URL(string: link()).map { VideoShare.text(for: video, link: $0) } ?? link()
+        sharePicker.show(text: text, rows: rows) { library.announceLinkCopied() }
     }
 
     private var shareButton: some View {
