@@ -863,7 +863,8 @@ struct PlayerOverlay: View {
                 }
             }
             // Pointing at the bar shows what's there without going to it.
-            .modifier(ScrubHover(duration: controller.duration, dragging: isScrubbing) { time, fraction in
+            .modifier(ScrubHover(duration: controller.duration, dragging: isScrubbing,
+                                 headroom: Self.graphRoom) { time, fraction in
                 scrubPreview(at: time, fraction: fraction)
             } hovering: { over in
                 pointerOnBar = over
@@ -1064,10 +1065,16 @@ private struct SeekRowSurface: ViewModifier {
 private struct ScrubHover<Preview: View>: ViewModifier {
     let duration: Double
     let dragging: Bool
+    /// How much further up still counts as on the bar, once it does.
+    let headroom: CGFloat
     @ViewBuilder let preview: (_ time: Double, _ fraction: Double) -> Preview
     let hovering: (Bool) -> Void
     @State private var fraction: Double?
     @State private var width: CGFloat = 0
+
+    /// The slider takes clicks this far above and below the height it lays out at.
+    private static var slack: CGFloat { 7 }
+    private var reach: CGFloat { Self.slack + (fraction == nil ? 0 : headroom) }
 
     func body(content: Content) -> some View {
         content
@@ -1082,6 +1089,12 @@ private struct ScrubHover<Preview: View>: ViewModifier {
             .overlay(alignment: .top) {
                 if let fraction, !dragging, duration > 0 { preview(duration * fraction, fraction) }
             }
+            // Pointing at the bar makes it grow, which can carry the track a little away from
+            // a still pointer. So the room that counts grows upwards once you're on it, or the
+            // bar would lose the pointer, shrink, find it again, and so on.
+            .padding(.top, reach)
+            .padding(.bottom, Self.slack)
+            .contentShape(Rectangle())
             .onContinuousHover { phase in
                 switch phase {
                 case .active(let point):
@@ -1092,6 +1105,8 @@ private struct ScrubHover<Preview: View>: ViewModifier {
                     hovering(false)
                 }
             }
+            .padding(.top, -reach)
+            .padding(.bottom, -Self.slack)
             // Gone with the controls while the pointer was on it, as for a live stream taking over.
             .onDisappear {
                 if fraction != nil { hovering(false) }
