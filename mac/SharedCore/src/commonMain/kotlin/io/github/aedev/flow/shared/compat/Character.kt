@@ -6,6 +6,8 @@ package io.github.aedev.flow.shared.compat
  * Supplementary code points (emoji, rare CJK) fall back to block ranges.
  */
 object Character {
+    fun isSurrogate(char: Char): Boolean = char in '\uD800'..'\uDFFF'
+
     const val UNASSIGNED: Byte = 0
     const val UPPERCASE_LETTER: Byte = 1
     const val LOWERCASE_LETTER: Byte = 2

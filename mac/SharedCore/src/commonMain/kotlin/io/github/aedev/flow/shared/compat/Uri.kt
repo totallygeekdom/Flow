@@ -6,6 +6,7 @@ class URI(text: String) {
     val rawAuthority: String?
     val host: String?
     val port: Int
+    val userInfo: String?
     val rawPath: String?
     val rawQuery: String?
     val rawFragment: String?
@@ -16,6 +17,7 @@ class URI(text: String) {
         scheme = match.groups[2]?.value
         rawAuthority = match.groups[4]?.value
         val hostPort = rawAuthority?.substringAfterLast('@')
+        userInfo = rawAuthority?.takeIf { '@' in it }?.substringBeforeLast('@')
         host = hostPort?.let { if (it.startsWith("[")) it.substringBefore(']') + "]" else it.substringBefore(':') }?.ifEmpty { null }
         port = hostPort?.takeIf { !it.startsWith("[") && ':' in it }?.substringAfter(':')?.toIntOrNull() ?: -1
         rawPath = match.groups[5]?.value

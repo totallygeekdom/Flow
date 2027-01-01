@@ -220,6 +220,26 @@ final class SubscriptionsModel {
         return channels.map { CoreChannel(id: $0.id, name: $0.name, thumbnailURL: URL(string: $0.thumbnailUrl)) }
     }
 
+    // MARK: Backups
+
+    /// Android's NewPipe export of your subscriptions, and how many channels NewPipe can't open.
+    static func newPipeExport(_ channels: [CoreChannel]) -> (json: String, skipped: Int) {
+        let info = Bundle.main.infoDictionary
+        let export = FlowSubscriptions.shared.exportNewPipe(
+            channels: channels.map {
+                SharedSubscription(id: $0.id, name: $0.name, thumbnailUrl: $0.thumbnailURL?.absoluteString ?? "")
+            },
+            appVersion: info?["CFBundleShortVersionString"] as? String ?? "1.0",
+            appVersionInt: Int32(info?["CFBundleVersion"] as? String ?? "") ?? 1)
+        return (export.json, Int(export.skipped))
+    }
+
+    static func groupsJSON() async throws -> String { try await FlowSubscriptions.shared.groupsJson() }
+
+    static func restoreGroups(_ json: String, replace: Bool) async throws {
+        try await FlowSubscriptions.shared.restoreGroups(json: json, replace: replace)
+    }
+
     // MARK: Groups
 
     func createGroup(_ name: String, channelIds: [String], inAll: Bool) {

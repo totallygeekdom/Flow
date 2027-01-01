@@ -33,6 +33,14 @@ enum Recap {
     /// Saves before the app quits.
     static func flush() { shared.flush() }
 
+    /// A master backup's recap file, or nil while there is nothing to save.
+    static func backupJSON() async throws -> String? { try await shared.backupJson() }
+
+    /// Replaces the recap's numbers with a backup's. False if they couldn't be read.
+    static func restoreBackup(_ json: String) async throws -> Bool { try await shared.restoreBackup(json: json).boolValue }
+
+    static func clearBackup() async throws { try await shared.clearBackup() }
+
     static func action(_ name: String) { shared.action(action: name) }
     static func actionUndone(_ name: String) { shared.actionUndone(action: name) }
 
