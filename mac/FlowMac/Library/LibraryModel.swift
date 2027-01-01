@@ -365,6 +365,28 @@ final class LibraryModel {
         save()
     }
 
+    /// Puts `videos` in a new playlist; with `deletingOriginals`, the playlists they came from go,
+    /// and Undo brings those back.
+    func mergePlaylists(_ sources: Set<String>, videos: [Video], named name: String, deletingOriginals: Bool) {
+        let id = data.createPlaylist(named: name)
+        data.addToPlaylist(videos, id: id)
+        let owned = deletingOriginals ? data.userPlaylists.filter { sources.contains($0.id) } : []
+        let saved = deletingOriginals ? data.savedPlaylists.filter { sources.contains($0.id) } : []
+        if deletingOriginals {
+            data.userPlaylists.removeAll { sources.contains($0.id) }
+            data.savedPlaylists.removeAll { sources.contains($0.id) }
+        }
+        save()
+        let added = "Added \(videos.count) video\(videos.count == 1 ? "" : "s") to “\(name)”"
+        guard !owned.isEmpty || !saved.isEmpty else { return announce(added) }
+        announce(added + " and deleted the originals") { [weak self] in
+            guard let self else { return }
+            data.userPlaylists += owned.filter { gone in !data.userPlaylists.contains { $0.id == gone.id } }
+            data.savedPlaylists += saved.filter { !data.isSaved($0.id) }
+            save()
+        }
+    }
+
     func removeFromPlaylist(_ videoIds: Set<String>, from id: String) {
         data.removeFromPlaylist(videoIds, id: id)
         save()

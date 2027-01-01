@@ -325,6 +325,7 @@ struct PlaylistsView: View {
     @Environment(PlayerController.self) private var playerController
     @State private var ownership = Ownership.all
     @State private var deleting: UserPlaylist?
+    @State private var merging = false
 
     var body: some View {
         @Bindable var library = library
@@ -411,9 +412,13 @@ struct PlaylistsView: View {
                 library.announce("Exported \(count) playlist\(count == 1 ? "" : "s")")
             }
             IconButton("New playlist", systemImage: "plus") { library.nameRequest = PlaylistNameRequest() }
+            IconButton("Merge playlists", systemImage: "arrow.triangle.merge") { merging = true }
+                .disabled(library.data.userPlaylists.filter { $0.name != LibraryData.savedShortsName }.count
+                    + library.data.savedPlaylists.count < 2)
             IconButton(compact ? "Show as grid" : "Show as list",
                        systemImage: compact ? "square.grid.2x2" : "list.bullet") { compact.toggle() }
         }
+        .sheet(isPresented: $merging) { MergePlaylistsSheet() }
         .confirmationDialog("Delete \"\(deleting?.name ?? "")\"?",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             presenting: deleting) { playlist in
