@@ -629,12 +629,11 @@ fun writeStringResources(out: File, names: List<String>) {
 kotlin {
     jvm()
     val xcf = XCFramework("FlowShared")
-    listOf(macosArm64(), macosX64()).forEach { target ->
-        target.binaries.framework {
-            baseName = "FlowShared"
-            isStatic = true
-            xcf.add(this)
-        }
+    // Apple silicon only: there is no Intel build of the Mac app.
+    macosArm64().binaries.framework {
+        baseName = "FlowShared"
+        isStatic = true
+        xcf.add(this)
     }
 
     sourceSets {
