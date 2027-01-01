@@ -79,11 +79,14 @@ enum Wellbeing {
 
 extension View {
     /// Starts the daily limit's count and shows Time's up over this window when it runs out.
-    func wellbeing(_ player: PlayerController) -> some View { modifier(WellbeingFollower(player: player)) }
+    func wellbeing(_ player: PlayerController, tab: AppState) -> some View {
+        modifier(WellbeingFollower(player: player, tab: tab))
+    }
 }
 
 private struct WellbeingFollower: ViewModifier {
     let player: PlayerController
+    let tab: AppState
     @Bindable private var limit = DailyLimitGuard.shared
 
     func body(content: Content) -> some View {
@@ -92,7 +95,11 @@ private struct WellbeingFollower: ViewModifier {
                 Wellbeing.scheduleBedtime()
                 limit.start(player)
             }
-            .sheet(isPresented: $limit.showsTimesUp) { TimesUpView() }
+            // In the front window only, not once in each.
+            .sheet(isPresented: Binding(
+                get: { limit.showsTimesUp && AppTabs.shared.front === tab },
+                set: { limit.showsTimesUp = $0 }
+            )) { TimesUpView() }
     }
 }
 

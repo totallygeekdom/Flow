@@ -100,7 +100,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         windows.forEach { $0.makeKeyAndOrderFront(nil) }
         // The queue or autoplay may have moved on since: the video page follows.
         if let pageVideoID, let video = player.nowPlaying, video.id != pageVideoID,
-           appState.openedVideo != nil {
+           appState.openedVideo != nil, player.pageOwner == appState.tabID {
             appState.replaceOpenedVideo(video)
         }
         window?.orderOut(nil)

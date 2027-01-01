@@ -19,6 +19,7 @@ struct HomeView: View {
     @State private var showsRefreshFailed = false
     @State private var network = OnlineMonitor()
     @State private var preview = HomePreviewModel()
+    @State private var pageID = UUID()
     /// Where the cards are, and which have been on screen. Neither is observed, so that
     /// scrolling doesn't redraw Home.
     @State private var cardFrames = CardFrames()
@@ -76,12 +77,13 @@ struct HomeView: View {
             .disabled(!feedEnabled || (onAll ? state.isLoading || state.isRefreshing : state.isRefreshingChip))
         }
         .onAppear {
+            home.pageShown(pageID)
             guard feedEnabled else { return }
             library.showHome()
         }
         .onDisappear {
             preview.release()
-            home.hide()
+            home.pageGone(pageID)
         }
         .onChange(of: library.subscriptionFeed) { library.updateHome() }
         .onChange(of: [subscriptionsOnHome, shortsShelf, hideWatched, continueWatching, hideWatchedShorts, chipsEnabled]) {

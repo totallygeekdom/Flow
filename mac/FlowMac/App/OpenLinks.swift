@@ -10,13 +10,15 @@ import FlowCore
 final class LinkOpener: NSObject {
     static let shared = LinkOpener()
 
-    private var appState: AppState?
+    /// The front tab, once a window is up.
+    private var appState: AppState? { attached ? AppTabs.shared.front : nil }
+    private var attached = false
     private var player: PlayerController?
     /// A link that arrived before the window was up.
     private var waiting: String?
 
-    func attach(_ state: AppState, player: PlayerController) {
-        appState = state
+    func attach(player: PlayerController) {
+        attached = true
         self.player = player
         if let text = waiting {
             waiting = nil
@@ -70,10 +72,7 @@ final class LinkOpener: NSObject {
 
     /// Flow Recap, asked for from the Settings window, opened in the main window.
     func openRecap() {
-        let settings = NSApp.keyWindow
-        guard let appState,
-              let window = NSApp.windows.first(where: { $0 !== settings && $0.isVisible && $0.canBecomeMain })
-        else {
+        guard let appState, let window = appState.videoWindow, window.isVisible || window.isMiniaturized else {
             NSSound.beep()
             return
         }
@@ -101,7 +100,7 @@ struct OpenedFromOutside: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .task { LinkOpener.shared.attach(appState, player: player) }
+            .task { LinkOpener.shared.attach(player: player) }
             .dropDestination(for: URL.self) { urls, _ in
                 guard let url = urls.first(where: { !$0.isFileURL }) else { return false }
                 LinkOpener.shared.open(url.absoluteString)

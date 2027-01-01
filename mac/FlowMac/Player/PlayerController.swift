@@ -275,6 +275,19 @@ final class PlayerController {
 
     /// What plays next (see `PlayerController+Queue`).
     let queue = PlaybackQueue()
+    /// The tab whose video or Shorts page has the player (`AppState.tabID`); nil once playback is
+    /// closed. A page in any other tab leaves the player alone until asked.
+    private(set) var pageOwner: UUID?
+
+    /// A page in `tab` is about to play.
+    func claim(for tab: UUID) {
+        guard pageOwner != tab else { return }
+        // Another tab's Shorts no longer loop or take the media keys.
+        loopsCurrentVideo = false
+        stepShort = nil
+        pageOwner = tab
+    }
+
     /// The video that was last asked for, loaded or not, until playback is closed.
     @ObservationIgnored private(set) var nowPlaying: Video?
     /// Set by the queue and autoplay, so loading that video doesn't count as leaving the queue.
@@ -823,14 +836,18 @@ final class PlayerController {
         if isSoundOnly { item.preferredPeakBitRate = 200_000 } else { item.preferredPeakBitRate = 0 }
     }
 
-    var showsMiniPlayer: Bool {
-        info != nil && !isOnVideoPage && pictureInPicture?.isPictureInPictureActive != true
+    /// Every tab without a video page of its own shows the mini player, including while the page
+    /// is up in another tab. Shorts don't continue in it.
+    func showsMiniPlayer(in tab: AppState) -> Bool {
+        info != nil && !loopsCurrentVideo && tab.openedVideo == nil
+            && pictureInPicture?.isPictureInPictureActive != true
     }
 
     /// Ends playback entirely (the mini player's close button).
     func stop() {
         isSoundOnly = false
         pausedByLeaving = false
+        pageOwner = nil
         request += 1
         requestedID = nil
         isLoading = false
