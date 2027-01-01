@@ -3,19 +3,19 @@ package io.github.aedev.flow.ui.components.library
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.ui.components.shared.FlowConnectedToggleGroup
 import io.github.aedev.flow.ui.components.shared.FlowSearchField
 import io.github.aedev.flow.ui.components.shared.FlowToggleOption
-import io.github.aedev.flow.ui.components.shared.MediaKind
 import io.github.aedev.flow.ui.utils.LocalWindowSizeClass
 import io.github.aedev.flow.ui.utils.isMediumWidth
 
@@ -26,21 +26,22 @@ private val KindSwitchWidth = 320.dp
 internal fun libraryHeaderIsOneRow(): Boolean = LocalWindowSizeClass.current.isMediumWidth
 
 /**
- * Search and the Videos/Music switch at the top of Downloads and Local media. A phone stacks them;
+ * Search and the switch between [options] at the top of Downloads and Local media. A phone stacks them;
  * from medium width up they share one row with [trailing] at its end, on the same edges as the list.
  */
 @Composable
-internal fun LibraryKindHeader(
+internal fun <T> LibraryKindHeader(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String,
-    selectedKind: MediaKind,
-    onKindSelected: (MediaKind) -> Unit,
+    options: List<FlowToggleOption<T>>,
+    selected: T,
+    onSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
+    showKinds: Boolean = true,
 ) {
     val focusManager = LocalFocusManager.current
-    val options = MediaKind.entries.map { FlowToggleOption(it, stringResource(it.labelRes), it.icon) }
     val search: @Composable (Modifier) -> Unit = { fieldModifier ->
         FlowSearchField(
             query = query,
@@ -59,13 +60,17 @@ internal fun LibraryKindHeader(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             search(Modifier.weight(1f))
-            FlowConnectedToggleGroup(options, selectedKind, onKindSelected, Modifier.width(KindSwitchWidth))
+            if (showKinds) FlowConnectedToggleGroup(options, selected, onSelected, Modifier.width(KindSwitchWidth))
             trailing?.invoke()
         }
     } else {
         Column(modifier) {
             search(Modifier.padding(horizontal = 16.dp).fillMaxWidth())
-            FlowConnectedToggleGroup(options, selectedKind, onKindSelected, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            if (showKinds) {
+                FlowConnectedToggleGroup(options, selected, onSelected, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            } else {
+                Spacer(Modifier.height(8.dp))
+            }
         }
     }
 }

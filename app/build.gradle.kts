@@ -60,8 +60,8 @@ android {
         applicationId = "io.github.aedev.flow"
         minSdk = 26
         targetSdk = 36
-        versionCode = 20
-        versionName = "3.0.5"
+        versionCode = 21
+        versionName = "3.1.0"
 
         buildConfigField("int", "NIGHTLY_RUN", "0")
         buildConfigField("String", "APP_LANGUAGE_TAGS", "\"${(listOf("en") + translatedLocaleTags()).joinToString(",")}\"")
@@ -102,11 +102,21 @@ android {
             dimension = "version"
             isDefault = true
             buildConfigField("Boolean", "UPDATER_ENABLED", "true")
+            buildConfigField("String", "UPDATE_APK_PREFIX", "\"flow\"")
             buildConfigField("String", "DISCORD_APPLICATION_ID", "\"1526515771021328514\"")
         }
         create("foss") {
             dimension = "version"
             buildConfigField("Boolean", "UPDATER_ENABLED", "false")
+            buildConfigField("String", "UPDATE_APK_PREFIX", "\"flow-foss\"")
+        }
+        // Signed-in YouTube. Installs beside github and foss, and is the only flavor that links the auth modules.
+        create("auth") {
+            dimension = "version"
+            applicationIdSuffix = ".auth"
+            buildConfigField("Boolean", "UPDATER_ENABLED", "true")
+            buildConfigField("String", "UPDATE_APK_PREFIX", "\"flow-auth\"")
+            buildConfigField("String", "DISCORD_APPLICATION_ID", "\"1526515771021328514\"")
         }
     }
 
@@ -198,6 +208,12 @@ android {
 
     sourceSets {
         getByName("androidTest").assets.directories.add("$projectDir/schemas")
+        // auth ships github's updater and Discord as they are, rather than a copy of them. Its manifest repeats
+        // github's entries for them; AuthManifestTest keeps the two in step.
+        getByName("auth") {
+            kotlin.directories.add("$projectDir/src/github/java")
+        }
+        getByName("testAuth").kotlin.directories.add("$projectDir/src/testGithub/java")
     }
 
     compileOptions {
@@ -254,6 +270,9 @@ tasks.withType<Test>().configureEach {
         },
     )
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+    // MockK keeps every mock and the arguments it recorded until the process ends, so hundreds of test
+    // classes outgrow Gradle's default of 512 MB.
+    maxHeapSize = "1g"
     // `-Dflow.fuzz.cases=N` and `-Dflow.fuzz.seed=S` reach the property tests.
     for (name in listOf("flow.fuzz.cases", "flow.fuzz.seed")) providers.systemProperty(name).orNull?.let { systemProperty(name, it) }
     // A failure's cause, e.g. what an earlier test leaked into runTest, otherwise only reaches the HTML report.
@@ -354,6 +373,8 @@ dependencies {
     implementation(libs.coil.gif)
     implementation(libs.coil.network.okhttp)
     implementation("androidx.palette:palette-ktx:1.0.0")
+
+    "authImplementation"(project(":auth:android"))
 
     // --- Dependency Injection ---
     implementation(libs.hilt.android)

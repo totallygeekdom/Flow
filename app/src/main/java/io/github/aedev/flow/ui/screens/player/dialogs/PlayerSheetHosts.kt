@@ -25,6 +25,7 @@ import io.github.aedev.flow.data.model.Comment
 import io.github.aedev.flow.data.model.LiveChatMessage
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.model.toVideo
+import io.github.aedev.flow.data.video.savableQueue
 import io.github.aedev.flow.innertube.models.response.VideoChapter
 import io.github.aedev.flow.player.EnhancedPlayerManager
 import io.github.aedev.flow.player.RepeatMode
@@ -37,6 +38,7 @@ import io.github.aedev.flow.ui.components.shared.FlowSheetHeader
 import io.github.aedev.flow.ui.components.shared.MediaDownloadPrompt
 import io.github.aedev.flow.ui.components.shared.MediaSheetSlot
 import io.github.aedev.flow.ui.components.shared.MediaSleepTimerSheet
+import io.github.aedev.flow.ui.components.shared.SaveVideosSheet
 import io.github.aedev.flow.ui.components.shared.commentTimestampToMs
 import io.github.aedev.flow.ui.components.shared.defaultSheetExpandedHeight
 import io.github.aedev.flow.ui.components.shared.oldestCommentsNote
@@ -46,6 +48,7 @@ import io.github.aedev.flow.ui.components.shared.rememberDateDisplaySettings
 import io.github.aedev.flow.ui.components.videoplayer.sheet.FlowChaptersBottomSheet
 import io.github.aedev.flow.ui.components.videoplayer.sheet.FlowPlaylistQueueBottomSheet
 import io.github.aedev.flow.ui.components.videoplayer.sheet.FlowTranscriptBottomSheet
+import io.github.aedev.flow.ui.components.videoplayer.sheet.LiveChatComposer
 import io.github.aedev.flow.ui.components.videoplayer.sheet.LiveChatList
 import io.github.aedev.flow.ui.components.videoplayer.sheet.PlayerCommentsPanel
 import io.github.aedev.flow.ui.components.videoplayer.sheet.PlayerPanelHeaderPadding
@@ -56,6 +59,7 @@ import io.github.aedev.flow.ui.screens.player.state.PlayerScreenState
 import io.github.aedev.flow.ui.screens.player.state.TranscriptTrackChoice
 import io.github.aedev.flow.ui.screens.player.state.VideoPlayerPreferencesState
 import io.github.aedev.flow.ui.screens.player.state.VideoPlayerUiState
+import io.github.aedev.flow.ui.screens.player.state.rememberPlayerCommentSaves
 import io.github.aedev.flow.ui.screens.player.state.rememberPlayerCommentsTimedFollow
 import io.github.aedev.flow.ui.screens.player.state.selectCommentSort
 import io.github.aedev.flow.ui.screens.player.state.transcriptTrackUrl
@@ -106,6 +110,7 @@ internal fun PlayerQueueSheetHost(
     onDismiss: () -> Unit,
     collapsedHeight: Dp = 0.dp,
     onSheetProgressChange: (Float) -> Unit = {},
+    overPage: Boolean = false,
 ) {
     val manager = EnhancedPlayerManager.getInstance()
     val queueVideos by manager.queueVideos.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -113,6 +118,8 @@ internal fun PlayerQueueSheetHost(
     val playerState by manager.playerState.collectAsStateWithLifecycle()
     val quickActions = sharedQuickActionsViewModel()
     val removedFromQueue = stringResource(R.string.removed_from_queue)
+    val savable = remember(queueVideos) { savableQueue(queueVideos) }
+    var saving by remember { mutableStateOf<List<Video>?>(null) }
 
     FlowPlaylistQueueBottomSheet(
         queueVideos = queueVideos,
@@ -133,12 +140,22 @@ internal fun PlayerQueueSheetHost(
         },
         onMoveVideoAtIndex = manager::moveVideoAtIndex,
         onDismiss = onDismiss,
+        onSaveQueue = { saving = savable }.takeIf { savable.isNotEmpty() },
         expandedHeight = expandedHeight,
         collapsedHeight = collapsedHeight,
         enableVerticalDismiss = !asSidePanel,
+        overPage = overPage,
         onSheetProgressChange = onSheetProgressChange,
         modifier = if (asSidePanel) Modifier.fillMaxSize() else Modifier,
     )
+
+    saving?.let { videos ->
+        SaveVideosSheet(
+            videos = videos,
+            onDismiss = { saving = null },
+            suggestedName = playerState.queueTitle.orEmpty(),
+        )
+    }
 }
 
 @Composable
@@ -171,6 +188,7 @@ internal fun PlayerDescriptionSheetHost(
         descriptionPage = descriptionPage,
         tags = (listOfNotNull(video.category) + video.tags).distinct(),
         showLikes = uiState.ratingsAllowed || video.likeCount > 0L,
+        isLive = uiState.isLive,
         chapterCount = uiState.chapters.size,
         onChaptersClick = onChaptersClick,
         onTranscriptClick = onTranscriptClick?.takeIf { hasTranscriptTrack },
@@ -304,18 +322,19 @@ internal fun PlayerSleepTimerSheetHost(
 
 @Composable
 internal fun PlayerCommentsPanelHost(
-    videoId: String,
+    video: Video,
     screenState: PlayerScreenState,
     viewModel: VideoPlayerViewModel,
     commentsUiState: PlayerCommentsUiState,
-    artworkUrl: String?,
     onNavigateToChannel: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     canFollowVideo: Boolean = true,
+    canSaveComments: Boolean = true,
 ) {
+    val saves = if (canSaveComments) rememberPlayerCommentSaves(video, viewModel) else null
     PlayerCommentsPanel(
-        comments = commentsUiState.visibleComments(screenState),
+        comments = commentsUiState.visibleComments(screenState, saves),
         isLoading = commentsUiState.isLoading,
         isLoadingMore = commentsUiState.isLoadingMore,
         hasMore = commentsUiState.hasMore,
@@ -323,11 +342,11 @@ internal fun PlayerCommentsPanelHost(
         sortOptions = commentsUiState.sortOptions,
         sortNote = oldestCommentsNote(screenState.commentSortFilter, commentsUiState.oldestCapped, commentsUiState.comments.size),
         totalText = commentsUiState.totalText,
-        artworkUrl = artworkUrl,
+        artworkUrl = video.thumbnailUrl,
         showTimed = true,
         timedFollow = if (canFollowVideo) rememberPlayerCommentsTimedFollow(viewModel, screenState) else null,
         onFilterChanged = { filter ->
-            commentsUiState.selectCommentSort(filter, videoId, screenState, viewModel)
+            commentsUiState.selectCommentSort(filter, video.id, screenState, viewModel)
         },
         onSeekMs = { EnhancedPlayerManager.getInstance().seekTo(it, exact = true) },
         onLoadReplies = { viewModel.loadCommentReplies(it) },
@@ -336,12 +355,13 @@ internal fun PlayerCommentsPanelHost(
             onClose()
             onNavigateToChannel(authorChannelRef)
         },
-        onLoadMore = { viewModel.loadMoreComments(videoId) },
+        onLoadMore = { viewModel.loadMoreComments(video.id) },
         onClose = onClose,
         modifier = modifier,
         listState = screenState.commentsListState,
         threadState = screenState.commentThreads,
         isDisabled = commentsUiState.isDisabled,
+        saves = saves,
     )
 }
 
@@ -352,6 +372,7 @@ internal fun PlayerLiveChatColumn(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     isReplay: Boolean = false,
+    videoId: String? = null,
 ) {
     Column(modifier.fillMaxHeight()) {
         FlowSheetHeader(
@@ -366,5 +387,6 @@ internal fun PlayerLiveChatColumn(
             isLoading = isLoading,
             modifier = Modifier.fillMaxWidth().weight(1f),
         )
+        LiveChatComposer(videoId, isReplay)
     }
 }

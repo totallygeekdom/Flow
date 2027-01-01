@@ -22,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +38,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.local.CommentProfileTap
 import io.github.aedev.flow.data.model.Comment
+import io.github.aedev.flow.ui.components.shared.savedcomments.CommentSaves
 
 @Composable
 fun FlowCommentItem(
@@ -56,17 +57,14 @@ fun FlowCommentItem(
     onUnfold: (String) -> Unit,
     onAvatarClick: (String) -> Unit = {},
     tint: MediaArtworkTint? = null,
+    saves: CommentSaves? = null,
+    profileTap: CommentProfileTap = CommentProfileTap.TAP,
 ) {
     var isOverflowing by remember { mutableStateOf(false) }
-    var isLoadingReplies by remember { mutableStateOf(false) }
     var commentTextLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     var showFullSizeImage by remember { mutableStateOf(false) }
 
     val uriHandler = LocalUriHandler.current
-
-    LaunchedEffect(comment.replies) {
-        isLoadingReplies = false
-    }
 
     val accent = tint?.accent ?: MaterialTheme.colorScheme.primary
     val chipColor = tint?.container ?: MaterialTheme.colorScheme.surfaceContainerHighest
@@ -78,6 +76,15 @@ fun FlowCommentItem(
             onChannel = onAuthorClick,
         )
     val commentText = translation.shown(rememberCommentText(comment, linkActions, accent))
+    val searchTerms = LocalCommentSearchTerms.current
+    val shownText =
+        commentText.annotated.withFinds(
+            terms = searchTerms,
+            background = MaterialTheme.colorScheme.primaryContainer,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    // A find past the fold would be hidden, so a comment with one is shown whole.
+    val showsWhole = isExpanded || shownText !== commentText.annotated
     val expand by rememberUpdatedState(onExpand)
 
     if (showFullSizeImage) {
@@ -140,6 +147,7 @@ fun FlowCommentItem(
                 CommentAuthorRow(
                     comment = comment,
                     onAuthorClick = onAuthorClick,
+                    profileTap = profileTap,
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -147,13 +155,13 @@ fun FlowCommentItem(
                 Box(modifier = Modifier.animateContentSize()) {
                     SelectionContainer {
                         BasicText(
-                            text = commentText.annotated,
+                            text = shownText,
                             inlineContent = commentText.inlineContent,
                             style =
                                 MaterialTheme.typography.bodyMedium.copy(
                                     color = MaterialTheme.colorScheme.onSurface,
                                 ),
-                            maxLines = if (isExpanded) Int.MAX_VALUE else 4,
+                            maxLines = if (showsWhole) Int.MAX_VALUE else 4,
                             overflow = TextOverflow.Ellipsis,
                             onTextLayout = { result ->
                                 commentTextLayoutResult = result
@@ -168,7 +176,7 @@ fun FlowCommentItem(
                                     ).then(
                                         // Links are child nodes and consume their own taps, so this
                                         // only sees a tap on plain text.
-                                        if (isExpanded) {
+                                        if (showsWhole) {
                                             Modifier
                                         } else {
                                             Modifier.pointerInput(Unit) {
@@ -180,7 +188,7 @@ fun FlowCommentItem(
                     }
                 }
 
-                if (isOverflowing && !isExpanded) {
+                if (isOverflowing && !showsWhole) {
                     Text(
                         text = stringResource(R.string.read_more),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -197,24 +205,22 @@ fun FlowCommentItem(
 
                 comment.image?.let { FlowCommentImage(image = it, modifier = Modifier.padding(top = 8.dp)) }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(if (saves == null) 8.dp else 2.dp))
 
-                CommentEngagementRow(comment = comment)
+                CommentEngagementRow(comment = comment, saves = saves)
 
                 // YouTube's Timed list gives no way to load a comment's replies, so nothing to open.
                 if (comment.replyCount > 0 && (comment.continuationToken != null || comment.replies.isNotEmpty())) {
                     RepliesToggle(
                         replyCount = comment.replyCount,
-                        expanded = isRepliesVisible,
-                        loading = isLoadingReplies,
+                        expanded = threadOpen || (isRepliesVisible && comment.isLoadingReplies),
+                        loading = comment.isLoadingReplies,
                         creatorAvatar = comment.creatorReplyThumbnail,
                         creatorName = comment.creatorReplyName,
                         onClick = {
-                            if (!isRepliesVisible && comment.replies.isEmpty()) {
-                                isLoadingReplies = true
-                                onLoadReplies(comment)
-                            }
-                            onToggleReplies()
+                            val needsReplies = comment.replies.isEmpty()
+                            if (needsReplies) onLoadReplies(comment)
+                            if (!needsReplies || !isRepliesVisible) onToggleReplies()
                         },
                     )
                 }
@@ -234,18 +240,17 @@ fun FlowCommentItem(
             ReplyThread(
                 replies = comment.replies,
                 hasMore = comment.continuationToken != null,
-                loadingMore = isLoadingReplies,
+                loadingMore = comment.isLoadingReplies,
                 isUnfolded = isUnfolded,
                 onUnfold = onUnfold,
                 creatorAvatar = creatorAvatar,
                 tint = tint,
+                saves = saves,
+                profileTap = profileTap,
                 onSeekMs = onSeekMs,
                 onAuthorClick = onAuthorClick,
                 onAvatarClick = onAvatarClick,
-                onLoadMore = {
-                    isLoadingReplies = true
-                    onLoadMoreReplies(comment)
-                },
+                onLoadMore = { onLoadMoreReplies(comment) },
             )
         }
     }

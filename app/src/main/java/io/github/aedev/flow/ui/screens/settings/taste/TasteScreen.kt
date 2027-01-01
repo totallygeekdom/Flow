@@ -1,7 +1,6 @@
 package io.github.aedev.flow.ui.screens.settings.taste
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +29,7 @@ import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
 import io.github.aedev.flow.ui.components.shared.deepFlowStatus
 import io.github.aedev.flow.ui.utils.rememberDocumentPickerAvailable
+import io.github.aedev.flow.ui.utils.rememberPickerLauncher
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -48,6 +48,7 @@ internal fun TasteScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val deepFlow by viewModel.deepFlow.collectAsStateWithLifecycle()
+    val narrow by viewModel.narrowTaste.collectAsStateWithLifecycle()
     val operation by viewModel.operation.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -77,13 +78,13 @@ internal fun TasteScreen(
 
     val start: (Uri?, (Uri) -> Boolean) -> Unit = { uri, action -> if (uri != null && !action(uri)) notice = busy }
     val exportVideo =
-        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(JSON)) { uri -> start(uri, viewModel::exportVideoProfile) }
+        rememberPickerLauncher(ActivityResultContracts.CreateDocument(JSON)) { uri -> start(uri, viewModel::exportVideoProfile) }
     val exportMusic =
-        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(JSON)) { uri -> start(uri, viewModel::exportMusicProfile) }
+        rememberPickerLauncher(ActivityResultContracts.CreateDocument(JSON)) { uri -> start(uri, viewModel::exportMusicProfile) }
     val importVideo =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> start(uri, viewModel::importVideoProfile) }
+        rememberPickerLauncher(ActivityResultContracts.OpenDocument()) { uri -> start(uri, viewModel::importVideoProfile) }
     val importMusic =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> start(uri, viewModel::importMusicProfile) }
+        rememberPickerLauncher(ActivityResultContracts.OpenDocument()) { uri -> start(uri, viewModel::importMusicProfile) }
     val hiddenLabel = hiddenCountLabel(state.hidden.count)
     val noQueriesLabel = stringResource(R.string.diagnostics_engine_queries_none)
     val startersLabel =
@@ -103,6 +104,9 @@ internal fun TasteScreen(
                 onBlockChannel = viewModel::blockChannel,
                 onForgetChannel = viewModel::forgetChannel,
                 onClearChannelMemory = viewModel::clearChannelMemory,
+                onNarrowTaste = viewModel::setNarrowTaste,
+                onOpenInterests = { onNavigate(SettingsTarget(SettingsDestination.INTERESTS)) },
+                onOpenGroup = { id -> onNavigate(SettingsTarget(SettingsDestination.INTERESTS, tab = InterestGroupRef.encode(id))) },
                 onOpenHidden = { onNavigate(SettingsTarget(SettingsDestination.HIDDEN_CONTENT)) },
                 onOpenFavouriteArtists = { onNavigate(SettingsTarget(SettingsDestination.FAVOURITE_ARTISTS)) },
                 onOpenDiscoverChannels = { onNavigate(SettingsTarget(SettingsDestination.DISCOVER_CHANNELS)) },
@@ -126,7 +130,7 @@ internal fun TasteScreen(
             item("taste.loading") { FlowLoadingIndicator(Modifier.fillMaxWidth().height(LoadingHeight)) }
         } else {
             pausedStatus?.let { learningPaused(pausedLabel, it) }
-            tasteContent(state, hiddenLabel, noQueriesLabel, startersLabel, actions)
+            tasteContent(state, hiddenLabel, noQueriesLabel, startersLabel, narrow, actions)
         }
     }
 

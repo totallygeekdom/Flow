@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.account.AccountActions
 import io.github.aedev.flow.data.comments.CommentsPager
 import io.github.aedev.flow.data.comments.VideoCommentsSource
 import io.github.aedev.flow.data.engagement.FeedInvalidationBus
@@ -15,7 +16,7 @@ import io.github.aedev.flow.data.engagement.VideoEngagementUseCase
 import io.github.aedev.flow.data.engagement.VideoFeedbackUseCase
 import io.github.aedev.flow.data.feed.FeedPrefetchQueue
 import io.github.aedev.flow.data.local.PlayerPreferences
-import io.github.aedev.flow.data.local.PlaylistRepository
+import io.github.aedev.flow.data.local.SavedShorts
 import io.github.aedev.flow.data.model.Comment
 import io.github.aedev.flow.data.model.ShortVideo
 import io.github.aedev.flow.data.model.toVideo
@@ -30,6 +31,9 @@ import io.github.aedev.flow.data.shorts.ShortsFeedRepository
 import io.github.aedev.flow.data.shorts.ShortsMetadataRepository
 import io.github.aedev.flow.data.shorts.ShortsStreamResolver
 import io.github.aedev.flow.data.shorts.ShortsWatchHistory
+import io.github.aedev.flow.data.shorts.log.ShortsReelEvent
+import io.github.aedev.flow.data.shorts.log.ShortsReelLog
+import io.github.aedev.flow.data.shorts.log.ShortsReelView
 import io.github.aedev.flow.data.shorts.queue.ShortsQueueChange
 import io.github.aedev.flow.data.shorts.queue.ShortsQueueController
 import io.github.aedev.flow.data.shorts.queue.ShortsQueueLoaderFactory
@@ -52,6 +56,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.Optional
 import javax.inject.Inject
 
 @HiltViewModel
@@ -64,12 +69,14 @@ class ShortsViewModel
         private val streams: ShortsStreamResolver,
         private val metadata: ShortsMetadataRepository,
         private val engagement: VideoEngagementUseCase,
-        private val playlistRepository: PlaylistRepository,
+        savedShorts: SavedShorts,
         private val watchHistory: ShortsWatchHistory,
         private val queueFactory: ShortsQueueLoaderFactory,
         private val playerPreferences: PlayerPreferences,
         private val videoStats: VideoStatsRecorder,
         private val feedback: VideoFeedbackUseCase,
+        private val reelLog: ShortsReelLog,
+        accountActions: Optional<AccountActions> = Optional.empty(),
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(ShortsUiState())
         val uiState: StateFlow<ShortsUiState> = _uiState.asStateFlow()
@@ -113,9 +120,9 @@ class ShortsViewModel
                 publishQueue = ::publishQueue,
             )
 
-        private val watchSignals = ShortsWatchSignals(viewModelScope, watchHistory, videoStats)
+        private val watchSignals = ShortsWatchSignals(viewModelScope, watchHistory, videoStats, accountActions.orElse(null))
 
-        private val engagementState = ShortsEngagementState(viewModelScope, engagement, playlistRepository)
+        private val engagementState = ShortsEngagementState(viewModelScope, engagement, savedShorts, reelLog::acted)
 
         private val _restoredPage = MutableSharedFlow<Int>(extraBufferCapacity = 1)
 
@@ -286,6 +293,8 @@ class ShortsViewModel
             return resolved
         }
 
+        fun isReelRefused(videoId: String): Boolean = streams.isRefused(videoId)
+
         suspend fun availableQualities(videoId: String): List<ShortVideoQuality> = streams.availableQualities(videoId)
 
         suspend fun availableAudioTracks(videoId: String): List<ShortAudioTrack> = streams.availableAudioTracks(videoId)
@@ -335,6 +344,15 @@ class ShortsViewModel
             durationMs: Long,
         ) = watchSignals.recordWatched(short, positionMs, durationMs)
 
+        internal fun onReelLeft(
+            short: ShortVideo,
+            view: ShortsReelView,
+        ) {
+            reelLog.viewed(short, view)
+            val refused = feed.noteLeft(short.id, view.skipped)
+            if (refused.isNotEmpty() && queue?.dropAhead(refused) == ShortsQueueChange.ListOnly) publishQueue()
+        }
+
         fun loadComments(videoId: String) = comments.load(videoId)
 
         fun selectCommentSort(
@@ -354,13 +372,19 @@ class ShortsViewModel
 
         fun loadMoreComments(videoId: String) = comments.loadMore(videoId)
 
-        fun loadCommentReplies(comment: Comment) {
-            val currentShort = _uiState.value.shorts.getOrNull(_uiState.value.currentIndex) ?: return
-            comments.loadReplies(currentShort.id, comment)
-        }
+        fun loadCommentReplies(
+            videoId: String,
+            comment: Comment,
+        ) = comments.loadReplies(videoId, comment)
+
+        fun loadMoreCommentReplies(
+            videoId: String,
+            comment: Comment,
+        ) = comments.loadMoreReplies(videoId, comment)
 
         /** Opens a related chain from [short] and interleaves its first page right after the current reel. */
         fun wantMoreLikeThis(short: ShortVideo) {
+            reelLog.acted(short, ShortsReelEvent.WANT_MORE)
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                 try {
                     FlowNeuroEngine.onVideoInteraction(short.toVideo(), InteractionType.LIKED)
@@ -386,6 +410,7 @@ class ShortsViewModel
 
         /** "Don't show this channel": the same permanent block the Home feed's sheet applies. */
         fun blockChannel(short: ShortVideo) {
+            reelLog.acted(short, ShortsReelEvent.CHANNEL_BLOCKED)
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                 try {
                     val index = queue?.items?.value?.indexOfFirst { it.id == short.id } ?: -1
@@ -432,6 +457,7 @@ class ShortsViewModel
         }
 
         fun notInterested(short: ShortVideo) {
+            reelLog.acted(short, ShortsReelEvent.NOT_INTERESTED)
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                 try {
                     val index = queue?.items?.value?.indexOfFirst { it.id == short.id } ?: -1

@@ -39,10 +39,12 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.shorts.queue.ShortsQueueSource
 import io.github.aedev.flow.ui.TabScrollEventBus
 import io.github.aedev.flow.ui.components.FeedGridLayout
+import io.github.aedev.flow.ui.components.layout.navigation.LocalMediaNavigator
 import io.github.aedev.flow.ui.components.shared.BackOnlineEffect
 import io.github.aedev.flow.ui.components.shared.FeedGridSkeleton
 import io.github.aedev.flow.ui.components.shared.FlowNewItemsButton
 import io.github.aedev.flow.ui.components.shared.LocalNetworkOnline
+import io.github.aedev.flow.ui.components.shared.MediaPostCommentsSheet
 import io.github.aedev.flow.ui.screens.home.chips.HomeChipContent
 import io.github.aedev.flow.ui.screens.home.chips.HomeChipsState
 import kotlinx.coroutines.delay
@@ -169,6 +171,7 @@ internal fun HomeFeedBody(
     isListView: Boolean,
     homeFeedEnabled: Boolean,
     onVideoClick: (Video) -> Unit,
+    onContinueWatchingClick: (Video) -> Unit,
     onPlayMix: (videos: List<Video>, title: String) -> Unit,
     onShortClick: (ShortsQueueSource) -> Unit,
     onNavigateToHistory: () -> Unit,
@@ -182,6 +185,7 @@ internal fun HomeFeedBody(
     val belowHeader = Modifier.padding(top = topPadding)
     val statusBars = WindowInsets.statusBars
     val scope = rememberCoroutineScope()
+    val navigator = LocalMediaNavigator.current
     val newVideosButtonEnabled by viewModel.newVideosButtonEnabled.collectAsStateWithLifecycle()
     val online by LocalNetworkOnline.current
     when {
@@ -212,12 +216,11 @@ internal fun HomeFeedBody(
             )
         }
 
-        // Offline, every source comes back empty and the feed settles with no error at all, which
-        // left a blank page; no connection and nothing to show is the error.
+        // Offline there is nothing to load at all, so the missing connection is the error to name.
         uiState.videos.isEmpty() && (uiState.error != null || !online) -> {
             BackOnlineEffect { viewModel.retry() }
             HomeErrorState(
-                error = uiState.error ?: stringResource(R.string.error_no_internet),
+                error = uiState.error.takeIf { online } ?: stringResource(R.string.error_no_internet),
                 onRetry = { viewModel.retry() },
                 onDownloadClick = onVideoClick,
                 onOpenDownloads = onOpenDownloads,
@@ -246,7 +249,7 @@ internal fun HomeFeedBody(
                     gridState = gridStates.feed,
                     onVideoClick = onVideoClick,
                     onEnrichChannelMetadata = null,
-                    onContinueWatchingClick = { entry -> onVideoClick(entry.toResumeVideo()) },
+                    onContinueWatchingClick = { entry -> onContinueWatchingClick(entry.toResumeVideo()) },
                     onContinueWatchingRemove = viewModel::removeContinueWatchingEntry,
                     onShortClick = { shelf, tapped ->
                         onShortClick(viewModel.shortsShelfSource(shelf, tapped))
@@ -260,6 +263,11 @@ internal fun HomeFeedBody(
                     footerMinVideos = 0,
                     showShorts = showShorts,
                     topPadding = topPadding,
+                    onPostComments = viewModel.postComments::open,
+                )
+                MediaPostCommentsSheet(
+                    loader = viewModel.postComments,
+                    onAuthorClick = { channelId -> navigator.openChannel(channelId) },
                 )
                 FlowNewItemsButton(
                     visible = uiState.pendingFeed != null && newVideosButtonEnabled,

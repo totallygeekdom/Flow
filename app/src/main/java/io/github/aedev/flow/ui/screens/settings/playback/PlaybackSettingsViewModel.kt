@@ -4,22 +4,30 @@ import android.content.Context
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.local.AudioBarTap
+import io.github.aedev.flow.data.local.CommentProfileTap
+import io.github.aedev.flow.data.local.ControlsShowDelay
 import io.github.aedev.flow.data.local.CrossfadeCurve
 import io.github.aedev.flow.data.local.DEFAULT_BACKGROUND_PLAY_ENABLED
 import io.github.aedev.flow.data.local.DEFAULT_CROSSFADE_MS
 import io.github.aedev.flow.data.local.DEFAULT_KEEP_PLAYING_AFTER_SWIPE
+import io.github.aedev.flow.data.local.DEFAULT_MUSIC_LOUDNESS_NORMALIZATION
 import io.github.aedev.flow.data.local.DEFAULT_PAUSE_FADE_MS
 import io.github.aedev.flow.data.local.DEFAULT_SEEK_CROSSFADE_MS
 import io.github.aedev.flow.data.local.DEFAULT_SPEED_SWIPE_STEP
 import io.github.aedev.flow.data.local.DEFAULT_VIDEO_STABLE_VOLUME
 import io.github.aedev.flow.data.local.DEFAULT_VIDEO_VOLUME_NORMALIZATION
 import io.github.aedev.flow.data.local.DoubleTapSeekZone
+import io.github.aedev.flow.data.local.NotificationButtonPair
+import io.github.aedev.flow.data.local.PinchZoomMode
 import io.github.aedev.flow.data.local.PlayerOverlayPreferences
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.PlayerRelatedCardStyle
+import io.github.aedev.flow.data.local.PlayerSheetSpeed
+import io.github.aedev.flow.data.local.SeekBarDrag
 import io.github.aedev.flow.data.local.SeekIndicatorStyle
 import io.github.aedev.flow.data.local.SpeedSwipeSide
 import io.github.aedev.flow.data.lyrics.LyricsProviderOrder
+import io.github.aedev.flow.player.musicvideo.MusicVideoQuality
 import io.github.aedev.flow.player.stream.CaptionTrackResolver
 import io.github.aedev.flow.service.HeadphoneResume
 import io.github.aedev.flow.ui.components.videoplayer.info.WatchAction
@@ -85,8 +93,9 @@ class PlaybackSettingsViewModel
         val speedSwipeSide = preferences.speedSwipeSide.asState(SpeedSwipeSide.OFF)
         val speedSwipeStep = preferences.speedSwipeStep.asState(DEFAULT_SPEED_SWIPE_STEP)
         val twoFingerSpeedSwipe = preferences.twoFingerSpeedSwipe.asState(false)
+        val pinchZoomMode = preferences.pinchZoomMode.asState(PinchZoomMode.ZOOM_IN_OUT)
         val holdSpeedSlide = preferences.holdSpeedSlide.asState(true)
-        val waitForDoubleTap = preferences.waitForDoubleTap.asState(true)
+        val controlsShowDelay = preferences.controlsShowDelay.asState(ControlsShowDelay.DOUBLE_TAP)
         val seekGesture = preferences.seekSwipeGesturesEnabled.asState(true)
         val moreVideosGesture = preferences.moreVideosSwipeEnabled.asState(true)
         val chapterSkipGesture = preferences.chapterSkipGestureEnabled.asState(true)
@@ -98,16 +107,24 @@ class PlaybackSettingsViewModel
         val pipButton = preferences.overlayPipEnabled.asState(overlay.pipEnabled)
         val autoplayButton = preferences.overlayAutoplayEnabled.asState(overlay.autoplayEnabled)
         val sleepTimerButton = preferences.overlaySleepTimerEnabled.asState(overlay.sleepTimerEnabled)
+        val saveFrameButton = preferences.overlaySaveFrameEnabled.asState(overlay.saveFrameEnabled)
         val lockButton = preferences.overlayLockModeEnabled.asState(false)
         val speedIndicator = preferences.overlaySpeedIndicatorEnabled.asState(overlay.speedIndicatorEnabled)
         val commentsButton = preferences.overlayCommentsEnabled.asState(overlay.commentsEnabled)
+        val fullscreenActionRow = preferences.overlayFullscreenActionsEnabled.asState(overlay.fullscreenActionsEnabled)
         val sponsorBlockButton = preferences.overlaySponsorBlockEnabled.asState(overlay.sponsorBlockEnabled)
         val nextPrevButtons = preferences.overlayNextPrevEnabled.asState(overlay.nextPrevButtonsEnabled)
+        val notificationSeekButtons = preferences.notificationSeekButtons.asState(false)
+        val videoNotificationButtons = preferences.videoNotificationButtons.asState(NotificationButtonPair.videoDefault())
+        val musicNotificationButtons = preferences.musicNotificationButtons.asState(NotificationButtonPair.musicDefault())
 
         val autoPip = preferences.autoPipEnabled.asState(true)
+        val pipSeekButtons = preferences.pipSeekButtons.asState(false)
         val continueWatchingMiniPlayer = preferences.miniPlayerContinueWatchingEnabled.asState(true)
         val minimizeToAudioBar = preferences.minimizeToAudioBar.asState(false)
         val audioBarTap = preferences.audioBarTap.asState(AudioBarTap.SOUND_ONLY_PLAYER)
+        val sheetSpeed = preferences.playerSheetSpeed.asState(PlayerSheetSpeed.STANDARD)
+        val seekBarDrag = preferences.seekBarDrag.asState(SeekBarDrag.FROM_PLAYHEAD)
         val restoreMusicMiniPlayer = preferences.showRestoredMusicMiniPlayer.asState(true)
         val openMusicPlayerOnPlay = preferences.openMusicPlayerOnPlay.asState(false)
 
@@ -135,7 +152,9 @@ class PlaybackSettingsViewModel
             }.asState(WatchActionOrder.DEFAULT.map { WatchActionState(it, true) })
         val comments = preferences.commentsEnabled.asState(true)
         val liveChat = preferences.liveChatEnabled.asState(true)
+        val liveChatInBackground = preferences.liveChatInBackground.asState(false)
         val commentsPreview = preferences.commentsPreviewEnabled.asState(true)
+        val commentProfileTap = preferences.commentProfileTap.asState(CommentProfileTap.TAP)
         val commentGifs = preferences.commentGifsEnabled.asState(true)
         val commentGifsWifiOnly = preferences.commentGifsWifiOnly.asState(false)
 
@@ -151,8 +170,9 @@ class PlaybackSettingsViewModel
         val endlessRadio = preferences.musicEndlessRadioEnabled.asState(true)
         val similarMix = preferences.musicRadioSimilarMix.asState(true)
         val musicVideoSwitch = preferences.musicVideoSwitch.asState(false)
+        val musicVideoQuality = preferences.musicVideoQuality.asState(MusicVideoQuality.AUTO)
         val pauseMusicWhenMuted = preferences.pauseMusicWhenMuted.asState(false)
-        val musicNormalizeVolume = preferences.musicLoudnessNormalizationEnabled.asState(true)
+        val musicNormalizeVolume = preferences.musicLoudnessNormalizationEnabled.asState(DEFAULT_MUSIC_LOUDNESS_NORMALIZATION)
         val pauseVideoWhenMuted = preferences.pauseVideoWhenMuted.asState(false)
         val resumeRewindSeconds = preferences.resumeRewindSeconds.asState(0)
         val resumeRewindMinPauseSeconds = preferences.resumeRewindMinPauseSeconds.asState(DEFAULT_RESUME_REWIND_MIN_PAUSE)
@@ -219,7 +239,7 @@ class PlaybackSettingsViewModel
         fun setKeepPlayingAfterSwipe(value: Boolean) = write { preferences.setKeepPlayingAfterSwipe(value) }
 
         fun setResumeFromHeadphones(value: Boolean) {
-            if (!value) HeadphoneResume.set(context, allowed = false)
+            if (!value) HeadphoneResume.block(context)
             write { preferences.setResumeFromHeadphones(value) }
         }
 
@@ -275,9 +295,11 @@ class PlaybackSettingsViewModel
 
         fun setTwoFingerSpeedSwipe(enabled: Boolean) = write { preferences.setTwoFingerSpeedSwipe(enabled) }
 
+        fun setPinchZoomMode(mode: PinchZoomMode) = write { preferences.setPinchZoomMode(mode) }
+
         fun setHoldSpeedSlide(enabled: Boolean) = write { preferences.setHoldSpeedSlide(enabled) }
 
-        fun setWaitForDoubleTap(enabled: Boolean) = write { preferences.setWaitForDoubleTap(enabled) }
+        fun setControlsShowDelay(delay: ControlsShowDelay) = write { preferences.setControlsShowDelay(delay) }
 
         fun setBrightnessGesture(value: Boolean) = write { preferences.setBrightnessSwipeGesturesEnabled(value) }
 
@@ -311,23 +333,39 @@ class PlaybackSettingsViewModel
 
         fun setSleepTimerButton(value: Boolean) = write { preferences.setOverlaySleepTimerEnabled(value) }
 
+        fun setSaveFrameButton(value: Boolean) = write { preferences.setOverlaySaveFrameEnabled(value) }
+
         fun setLockButton(value: Boolean) = write { preferences.setOverlayLockModeEnabled(value) }
 
         fun setSpeedIndicator(value: Boolean) = write { preferences.setOverlaySpeedIndicatorEnabled(value) }
 
         fun setCommentsButton(value: Boolean) = write { preferences.setOverlayCommentsEnabled(value) }
 
+        fun setFullscreenActionRow(value: Boolean) = write { preferences.setOverlayFullscreenActionsEnabled(value) }
+
         fun setSponsorBlockButton(value: Boolean) = write { preferences.setOverlaySponsorBlockEnabled(value) }
 
         fun setNextPrevButtons(value: Boolean) = write { preferences.setOverlayNextPrevEnabled(value) }
 
+        fun setNotificationSeekButtons(value: Boolean) = write { preferences.setNotificationSeekButtons(value) }
+
+        fun setVideoNotificationButtons(value: NotificationButtonPair) = write { preferences.setVideoNotificationButtons(value) }
+
+        fun setMusicNotificationButtons(value: NotificationButtonPair) = write { preferences.setMusicNotificationButtons(value) }
+
         fun setAutoPip(value: Boolean) = write { preferences.setAutoPipEnabled(value) }
+
+        fun setPipSeekButtons(value: Boolean) = write { preferences.setPipSeekButtons(value) }
 
         fun setContinueWatchingMiniPlayer(value: Boolean) = write { preferences.setMiniPlayerContinueWatchingEnabled(value) }
 
         fun setMinimizeToAudioBar(value: Boolean) = write { preferences.setMinimizeToAudioBar(value) }
 
         fun setAudioBarTap(tap: AudioBarTap) = write { preferences.setAudioBarTap(tap) }
+
+        fun setSheetSpeed(speed: PlayerSheetSpeed) = write { preferences.setPlayerSheetSpeed(speed) }
+
+        fun setSeekBarDrag(drag: SeekBarDrag) = write { preferences.setSeekBarDrag(drag) }
 
         fun setRestoreMusicMiniPlayer(value: Boolean) = write { preferences.setShowRestoredMusicMiniPlayer(value) }
 
@@ -353,7 +391,11 @@ class PlaybackSettingsViewModel
 
         fun setLiveChat(value: Boolean) = write { preferences.setLiveChatEnabled(value) }
 
+        fun setLiveChatInBackground(value: Boolean) = write { preferences.setLiveChatInBackground(value) }
+
         fun setCommentsPreview(value: Boolean) = write { preferences.setCommentsPreviewEnabled(value) }
+
+        fun setCommentProfileTap(value: CommentProfileTap) = write { preferences.setCommentProfileTap(value) }
 
         fun setCommentGifs(value: Boolean) = write { preferences.setCommentGifsEnabled(value) }
 
@@ -378,6 +420,8 @@ class PlaybackSettingsViewModel
         fun setSimilarMix(value: Boolean) = write { preferences.setMusicRadioSimilarMix(value) }
 
         fun setMusicVideoSwitch(value: Boolean) = write { preferences.setMusicVideoSwitch(value) }
+
+        fun setMusicVideoQuality(value: MusicVideoQuality) = write { preferences.setMusicVideoQuality(value) }
 
         fun setPauseMusicWhenMuted(value: Boolean) = write { preferences.setPauseMusicWhenMuted(value) }
 
@@ -451,6 +495,7 @@ class PlaybackSettingsViewModel
 /** The stored values of the Shorts playback mode preference. */
 object ShortsPlaybackModes {
     const val LOOP = "loop"
+    const val PLAY_ONCE = "play_once"
     const val AUTO_NEXT = "auto_next"
     const val AUTO_INTERVAL = "auto_interval"
 }

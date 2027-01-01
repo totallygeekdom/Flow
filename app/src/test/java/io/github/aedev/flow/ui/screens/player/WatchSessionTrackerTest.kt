@@ -244,7 +244,9 @@ class WatchSessionTrackerTest {
             coVerify(exactly = 0) {
                 viewHistory.savePlaybackPosition("v1", 40_000L, any(), any(), any(), any(), any(), any(), any(), any())
             }
-            verify(exactly = 0) { FlowNeuroEngine.onVideoInteractionAsync(any(), any(), any(), any()) }
+            verify(exactly = 1) {
+                FlowNeuroEngine.onVideoInteractionAsync(any(), match { it.id == "v1" }, InteractionType.WATCHED, 40_000f / 120_000f)
+            }
         }
 
     @Test
@@ -279,7 +281,9 @@ class WatchSessionTrackerTest {
             coVerify(exactly = 1) {
                 viewHistory.savePlaybackPosition("v1", 5_000L, any(), any(), any(), any(), any(), any(), any(), any())
             }
-            verify(exactly = 0) { FlowNeuroEngine.onVideoInteractionAsync(any(), match { it.id == "v1" }, any(), any()) }
+            verify(exactly = 1) {
+                FlowNeuroEngine.onVideoInteractionAsync(any(), match { it.id == "v1" }, InteractionType.WATCHED, 30_000f / 120_000f)
+            }
         }
 
     @Test
@@ -431,4 +435,33 @@ class WatchSessionTrackerTest {
     fun `a closed player no longer holds any video, so the last position still saves`() {
         assertThat(positionBelongsTo(videoId = "a", playerVideoId = null)).isTrue()
     }
+
+    @Test
+    fun `a device video reaches the recap with no topics, and never the engine`() =
+        runTest(testDispatcher) {
+            val tracker = tracker()
+            val local = "local_42"
+
+            listOf(0L, 30_000L, 60_000L).forEach { position ->
+                clockMs += 30_000L
+                tracker.savePlaybackPosition(
+                    videoId = local,
+                    positionMs = position,
+                    durationMs = 120_000L,
+                    title = "Holiday",
+                    thumbnailUrl = "content://media/external/video/media/42",
+                    channelName = "Camera",
+                    channelId = "",
+                    isShort = false,
+                    isLocal = true,
+                )
+            }
+            tracker.finalizeActiveSession()
+            advanceUntilIdle()
+
+            verify(exactly = 1) {
+                videoStats.onView(match { it.videoId == local && it.counted && it.channelId.isEmpty() && it.watchedMs == 60_000L }, null)
+            }
+            verify(exactly = 0) { FlowNeuroEngine.onVideoInteractionAsync(any(), any(), any(), any()) }
+        }
 }

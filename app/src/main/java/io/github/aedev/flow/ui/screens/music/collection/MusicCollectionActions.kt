@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.HeartBroken
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.QueuePlayNext
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.SaveAs
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -47,10 +48,10 @@ internal fun collectionMenu(
         if (state.isOwn || state.kind == MusicCollectionKind.SAVED) {
             add(CollectionMenuItem(stringResource(R.string.playlist_move_to_videos), Icons.Rounded.VideoLibrary, onClick = onMoveToVideos))
         }
-        if (state.isOwn) {
+        if (state.canEdit) {
             add(CollectionMenuItem(stringResource(R.string.ui_add_songs), Icons.Rounded.Add, onClick = onAddSongs))
             add(CollectionMenuItem(stringResource(R.string.edit_playlist_action), Icons.Rounded.Edit, onClick = onEdit))
-            add(CollectionMenuItem(stringResource(R.string.playlist_cover), Icons.Rounded.Image, onClick = onCover))
+            if (state.isOwn) add(CollectionMenuItem(stringResource(R.string.playlist_cover), Icons.Rounded.Image, onClick = onCover))
             add(
                 CollectionMenuItem(
                     stringResource(R.string.delete_playlist_action),
@@ -92,14 +93,16 @@ internal fun selectionActions(
     onAddTo: () -> Unit,
     onDownload: () -> Unit,
     onRemove: () -> Unit,
+    onStartRadio: (() -> Unit)?,
 ): List<FlowSelectionAction> =
     buildList {
+        onStartRadio?.let { add(FlowSelectionAction(Icons.Rounded.Radio, stringResource(R.string.start_radio), onClick = it)) }
         add(FlowSelectionAction(Icons.Rounded.QueuePlayNext, stringResource(R.string.play_next), onClick = onPlayNext))
         add(FlowSelectionAction(Icons.Rounded.AddToQueue, stringResource(R.string.add_to_queue), onClick = onAddToQueue))
         add(FlowSelectionAction(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.add_to_playlist), onClick = onAddTo))
         add(FlowSelectionAction(Icons.Rounded.Download, stringResource(R.string.download), onClick = onDownload))
-        when (state.kind) {
-            MusicCollectionKind.OWN -> {
+        when {
+            state.canEdit -> {
                 add(
                     FlowSelectionAction(
                         Icons.Rounded.RemoveCircleOutline,
@@ -109,7 +112,7 @@ internal fun selectionActions(
                 )
             }
 
-            MusicCollectionKind.LIKED -> {
+            state.kind == MusicCollectionKind.LIKED -> {
                 add(FlowSelectionAction(Icons.Rounded.HeartBroken, stringResource(R.string.unlike), onClick = onRemove))
             }
 

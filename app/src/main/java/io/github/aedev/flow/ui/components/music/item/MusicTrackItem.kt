@@ -57,6 +57,7 @@ import io.github.aedev.flow.ui.components.music.common.isTrackPlaying
 import io.github.aedev.flow.ui.components.music.common.rememberMusicArtworkColors
 import io.github.aedev.flow.ui.components.shared.DownloadedBadge
 import io.github.aedev.flow.ui.components.shared.ExplicitBadge
+import io.github.aedev.flow.ui.components.shared.MediaTitlePlaceholder
 import io.github.aedev.flow.ui.components.shared.card.rememberAiListVerdict
 import io.github.aedev.flow.ui.components.shared.onMenuKey
 import io.github.aedev.flow.ui.theme.Dimensions
@@ -92,6 +93,9 @@ private val MusicItemDensity.horizontalPadding: Dp
  * [leadingContent] for anything before the artwork, [thumbnailOverlay] for progress or state drawn
  * on it, [trailingContent] for an extra affordance before the overflow menu. [leadingContent] wins
  * when both it and [index] are supplied.
+ * [supportingText] replaces the artist line. A podcast episode shows how far it was heard.
+ * [titleUnavailable] says a song without a title won't get one, and shows its id.
+ * [showPlayCount] keeps the song's count beside its length; without a length it always shows.
  *
  * The playing row keeps its shape and takes its container and text colours from its own artwork,
  * so the highlight is the record's colour rather than the theme's.
@@ -104,9 +108,13 @@ fun MusicTrackItem(
     modifier: Modifier = Modifier,
     density: MusicItemDensity = MusicItemDensity.Comfortable,
     index: Int? = null,
+    playCount: String? = null,
+    showPlayCount: Boolean = false,
+    supportingText: String? = null,
     shape: Shape = RectangleShape,
     containerColor: Color = Color.Transparent,
     thumbnailWidth: Dp = density.thumbnailSize,
+    titleUnavailable: Boolean = false,
     isPlaying: Boolean = isTrackPlaying(track.videoId),
     isDownloaded: Boolean = false,
     showMenu: Boolean = true,
@@ -187,6 +195,7 @@ fun MusicTrackItem(
                 if (highlight != null) {
                     MusicNowPlayingOverlay(color = highlight.accent)
                 }
+                if (track.isPodcastEpisode) EpisodeProgress(track.videoId)
                 thumbnailOverlay?.invoke(this)
             }
         }
@@ -197,14 +206,18 @@ fun MusicTrackItem(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(
-                text = track.title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isPlaying) FontWeight.Bold else FontWeight.Medium,
-                color = titleColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (track.title.isEmpty() && !titleUnavailable) {
+                MediaTitlePlaceholder(style = MaterialTheme.typography.bodyLarge)
+            } else {
+                Text(
+                    text = track.title.ifEmpty { stringResource(R.string.video_title_unavailable) },
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (isPlaying) FontWeight.Bold else FontWeight.Medium,
+                    color = titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(modifier = Modifier.height(4.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -224,7 +237,9 @@ fun MusicTrackItem(
                 }
 
                 Text(
-                    text = track.metadataLine(),
+                    text =
+                        supportingText
+                            ?: track.metadataLine(playCount, showPlayCount).ifBlank { if (titleUnavailable) track.videoId else "" },
                     style = MaterialTheme.typography.bodySmall,
                     color = subtitleColor,
                     maxLines = 1,
@@ -252,12 +267,21 @@ fun MusicTrackItem(
 }
 
 @Composable
-private fun MusicTrack.metadataLine(): String {
-    val suffix =
-        when {
-            duration > 0 -> formatDuration(duration)
-            views > 0 -> formatViewCount(views)
-            else -> null
-        }
-    return if (suffix != null) stringResource(R.string.year_artist_template, artist, suffix) else artist
+private fun MusicTrack.metadataLine(
+    playCount: String?,
+    showPlayCount: Boolean,
+): String {
+    val length = duration.takeIf { it > 0 }?.let { formatDuration(it) }
+    val count = playCount ?: countLabel().takeIf { showPlayCount || length == null }
+    return listOfNotNull(length, count).fold(artist) { line, detail ->
+        stringResource(R.string.year_artist_template, line, detail)
+    }
+}
+
+/** A song is played and a video is viewed, as YouTube Music words it. */
+@Composable
+private fun MusicTrack.countLabel(): String? {
+    if (views <= 0) return null
+    val template = if (isVideoSong) R.string.views_count_short_template else R.string.plays_count_short_template
+    return stringResource(template, formatViewCount(views))
 }

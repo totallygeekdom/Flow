@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -36,14 +37,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.music.DownloadedTrack
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.video.DownloadedVideo
+import io.github.aedev.flow.ui.components.music.sheet.LocalMusicMenus
 import io.github.aedev.flow.ui.components.shared.MediaShortCard
 import io.github.aedev.flow.ui.components.shared.ShimmerBone
 import io.github.aedev.flow.ui.components.shared.ShortCardDefaults
+import io.github.aedev.flow.ui.components.shared.card.smallThumbnails
 import io.github.aedev.flow.ui.components.shared.dpadShelfRow
+import io.github.aedev.flow.ui.utils.StayAtStart
 
 private const val PLACEHOLDER_CARD_COUNT = 2
 private const val PLACEHOLDER_STAGGER_MS = 120
@@ -95,12 +100,16 @@ internal fun LibraryShelf(
     onTitleClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     horizontalInset: Dp = 16.dp,
+    smallCards: Boolean = false,
+    firstKey: Any? = null,
     content: LazyListScope.(cardWidth: Dp) -> Unit,
 ) {
     val headerFocus = remember { FocusRequester() }
     var headerHasFocus by remember { mutableStateOf(false) }
+    val rowState = rememberLazyListState()
+    rowState.StayAtStart(firstKey)
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val cardWidth = libraryShelfCardWidth(maxWidth)
+        val cardWidth = libraryShelfCardWidth(maxWidth, smallCards)
         Column(modifier = Modifier.fillMaxWidth()) {
             LibraryShelfHeader(
                 title = title,
@@ -119,6 +128,7 @@ internal fun LibraryShelf(
             )
 
             LazyRow(
+                state = rowState,
                 modifier = if (onTitleClick != null) Modifier.dpadShelfRow(headerFocus) { headerHasFocus } else Modifier,
                 contentPadding = PaddingValues(horizontal = horizontalInset),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -165,7 +175,10 @@ internal fun LibraryMediaShelf(
     onMusicClick: (MusicTrack, List<MusicTrack>, String) -> Unit,
     onDownloadedVideoClick: (List<DownloadedVideo>, Int) -> Unit,
     onDownloadedMusicClick: (List<DownloadedTrack>, Int) -> Unit,
+    videoRemoval: LibraryShelfRemoval? = null,
 ) {
+    val musicMenus = LocalMusicMenus.current
+    val songMenu = { track: MusicTrack -> if (LocalMediaIds.isLocal(track.videoId)) null else ({ musicMenus.openSong(track) }) }
     val musicQueue =
         remember(items) {
             items.mapNotNull { (it as? LibraryMediaItem.MusicItem)?.track }
@@ -179,7 +192,13 @@ internal fun LibraryMediaShelf(
             items.mapNotNull { (it as? LibraryMediaItem.DownloadedMusicItem)?.download }
         }
 
-    LibraryShelf(title = title, icon = icon, onTitleClick = onTitleClick) { cardWidth ->
+    LibraryShelf(
+        title = title,
+        icon = icon,
+        onTitleClick = onTitleClick,
+        smallCards = smallThumbnails(),
+        firstKey = items.firstOrNull()?.key,
+    ) { cardWidth ->
         val artworkSize = cardWidth * 9f / 16f
         items(
             items = items,
@@ -202,6 +221,7 @@ internal fun LibraryMediaShelf(
                         video = item.video,
                         onClick = { onVideoClick(item.video) },
                         width = cardWidth,
+                        removal = videoRemoval,
                     )
                 }
 
@@ -212,6 +232,7 @@ internal fun LibraryMediaShelf(
                         thumbnailUrl = item.track.thumbnailUrl,
                         onClick = { onMusicClick(item.track, musicQueue, sourceName) },
                         artworkSize = artworkSize,
+                        onLongClick = songMenu(item.track),
                     )
                 }
 
@@ -243,6 +264,7 @@ internal fun LibraryMediaShelf(
                             if (index >= 0) onDownloadedMusicClick(downloadedMusicQueue, index)
                         },
                         artworkSize = artworkSize,
+                        onLongClick = songMenu(item.download.track),
                     )
                 }
             }
@@ -258,7 +280,7 @@ internal fun LibraryShortsShelf(
     onTitleClick: () -> Unit,
     onShortClick: (Video) -> Unit,
 ) {
-    LibraryShelf(title = title, icon = icon, onTitleClick = onTitleClick) {
+    LibraryShelf(title = title, icon = icon, onTitleClick = onTitleClick, firstKey = shorts.firstOrNull()?.id) {
         items(shorts, key = Video::id, contentType = { "short" }) { short ->
             MediaShortCard(video = short, onClick = { onShortClick(short) }, removableFromSavedShorts = true)
         }
@@ -273,7 +295,7 @@ internal fun LibraryShelfPlaceholder(
     portrait: Boolean = false,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val cardWidth = if (portrait) ShortCardDefaults.MinWidth else libraryShelfCardWidth(maxWidth)
+        val cardWidth = if (portrait) ShortCardDefaults.stripWidth() else libraryShelfCardWidth(maxWidth, smallThumbnails())
         val aspectRatio = if (portrait) ShortCardDefaults.ASPECT_RATIO else 16f / 9f
         Column(modifier = Modifier.fillMaxWidth()) {
             LibraryShelfHeader(

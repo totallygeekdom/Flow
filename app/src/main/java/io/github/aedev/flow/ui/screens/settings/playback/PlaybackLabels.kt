@@ -5,7 +5,15 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.AudioBarTap
+import io.github.aedev.flow.data.local.CommentProfileTap
+import io.github.aedev.flow.data.local.ControlsShowDelay
+import io.github.aedev.flow.data.local.NotificationButton
+import io.github.aedev.flow.data.local.NotificationButtonPair
+import io.github.aedev.flow.data.local.PinchZoomMode
+import io.github.aedev.flow.data.local.PlayerSheetSpeed
+import io.github.aedev.flow.data.local.SeekBarDrag
 import io.github.aedev.flow.data.local.SpeedSwipeSide
+import io.github.aedev.flow.player.musicvideo.MusicVideoQuality
 import io.github.aedev.flow.player.stream.CaptionTrackResolver
 import io.github.aedev.flow.ui.components.shared.playbackSpeedLabel
 import io.github.aedev.flow.utils.LanguageCatalog
@@ -47,8 +55,36 @@ internal fun speedSwipeSideLabel(side: SpeedSwipeSide): String =
     )
 
 @Composable
+internal fun commentProfileTapLabel(tap: CommentProfileTap): String =
+    stringResource(
+        when (tap) {
+            CommentProfileTap.TAP -> R.string.settings_comment_profile_tap_single
+            CommentProfileTap.DOUBLE_TAP -> R.string.settings_comment_profile_tap_double
+            CommentProfileTap.OFF -> R.string.settings_comment_profile_tap_off
+        },
+    )
+
+@Composable
+internal fun pinchZoomModeLabel(mode: PinchZoomMode): String =
+    stringResource(
+        when (mode) {
+            PinchZoomMode.OFF -> R.string.settings_pinch_zoom_off
+            PinchZoomMode.ZOOM_IN -> R.string.settings_pinch_zoom_in
+            PinchZoomMode.ZOOM_IN_OUT -> R.string.settings_pinch_zoom_in_out
+        },
+    )
+
+@Composable
 internal fun speedSwipeStepLabel(step: Float): String =
     stringResource(R.string.player_settings_speed_swipe_step_value, formatMultiplierLabel(step))
+
+@Composable
+internal fun controlsShowDelayLabel(delay: ControlsShowDelay): String =
+    when (delay) {
+        ControlsShowDelay.INSTANT -> stringResource(R.string.player_settings_controls_show_delay_instant)
+        ControlsShowDelay.SHORT, ControlsShowDelay.MEDIUM -> stringResource(R.string.settings_milliseconds_value, delay.storedMs.toString())
+        ControlsShowDelay.DOUBLE_TAP -> stringResource(R.string.player_settings_controls_show_delay_double_tap)
+    }
 
 @Composable
 internal fun doubleTapSeekLabel(seconds: Int): String =
@@ -75,6 +111,24 @@ internal fun subtitleLanguageLabel(code: String): String =
     }
 
 @Composable
+internal fun seekBarDragLabel(drag: SeekBarDrag): String =
+    stringResource(
+        when (drag) {
+            SeekBarDrag.FROM_PLAYHEAD -> R.string.player_settings_seek_bar_drag_from_playhead
+            SeekBarDrag.JUMP_TO_TOUCH -> R.string.player_settings_seek_bar_drag_jump
+        },
+    )
+
+@Composable
+internal fun seekBarDragDetail(drag: SeekBarDrag): String =
+    stringResource(
+        when (drag) {
+            SeekBarDrag.FROM_PLAYHEAD -> R.string.player_settings_seek_bar_drag_from_playhead_detail
+            SeekBarDrag.JUMP_TO_TOUCH -> R.string.player_settings_seek_bar_drag_jump_detail
+        },
+    )
+
+@Composable
 internal fun audioBarTapLabel(tap: AudioBarTap): String =
     stringResource(
         when (tap) {
@@ -85,11 +139,52 @@ internal fun audioBarTapLabel(tap: AudioBarTap): String =
     )
 
 @Composable
+internal fun sheetSpeedLabel(speed: PlayerSheetSpeed): String =
+    stringResource(
+        when (speed) {
+            PlayerSheetSpeed.STANDARD -> R.string.player_settings_sheet_speed_standard
+            PlayerSheetSpeed.FAST -> R.string.player_settings_sheet_speed_fast
+        },
+    )
+
+@Composable
+internal fun sheetSpeedDetail(speed: PlayerSheetSpeed): String =
+    stringResource(
+        when (speed) {
+            PlayerSheetSpeed.STANDARD -> R.string.player_settings_sheet_speed_standard_detail
+            PlayerSheetSpeed.FAST -> R.string.player_settings_sheet_speed_fast_detail
+        },
+    )
+
+@Composable
 internal fun audioBarTapDetail(tap: AudioBarTap): String =
     stringResource(
         when (tap) {
             AudioBarTap.SOUND_ONLY_PLAYER -> R.string.player_settings_audio_bar_tap_sound_only_detail
             AudioBarTap.CONTROL_CARD -> R.string.player_settings_audio_bar_tap_card_detail
             AudioBarTap.VIDEO -> R.string.player_settings_audio_bar_tap_video_detail
+        },
+    )
+
+@Composable
+internal fun musicVideoQualityLabel(quality: MusicVideoQuality): String =
+    quality.height?.let { stringResource(R.string.quality_badge_height_template, it) } ?: stringResource(R.string.quality_auto)
+
+@Composable
+internal fun notificationButtonsLabel(buttons: NotificationButtonPair): String =
+    stringResource(
+        R.string.settings_notification_buttons_pair,
+        notificationButtonLabel(buttons.first),
+        notificationButtonLabel(buttons.second),
+    )
+
+@Composable
+private fun notificationButtonLabel(button: NotificationButton): String =
+    stringResource(
+        when (button) {
+            NotificationButton.LIKE -> R.string.like
+            NotificationButton.REPEAT -> R.string.repeat
+            NotificationButton.SHUFFLE -> R.string.shuffle
+            NotificationButton.CLOSE -> R.string.close
         },
     )

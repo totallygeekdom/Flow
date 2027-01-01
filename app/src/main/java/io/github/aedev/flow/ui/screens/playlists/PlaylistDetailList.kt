@@ -25,9 +25,11 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.ui.components.layout.flowBottomContentPadding
 import io.github.aedev.flow.ui.components.library.PlaylistVideoRow
 import io.github.aedev.flow.ui.components.library.libraryListThumbnailWidth
+import io.github.aedev.flow.ui.components.library.unnamedVideoIds
 import io.github.aedev.flow.ui.components.shared.FlowEmptyState
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
 import io.github.aedev.flow.ui.components.shared.animateMediaListItem
+import io.github.aedev.flow.ui.components.shared.card.smallThumbnails
 import io.github.aedev.flow.ui.components.shared.reorderHandleDrag
 import io.github.aedev.flow.ui.components.shared.reorderLift
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -66,6 +68,7 @@ internal fun PlaylistDetailList(
     header: (@Composable () -> Unit)? = null,
 ) {
     // Until the first videos are laid out the list is only its header, which would read as its end.
+    val unnamed = unnamedVideoIds()
     val canPage = hasMorePages && videos.isNotEmpty()
     LaunchedEffect(listState, canPage) {
         if (!canPage) return@LaunchedEffect
@@ -79,7 +82,8 @@ internal fun PlaylistDetailList(
             .collect { onNearEnd() }
     }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val thumbnailWidth = remember(maxWidth) { libraryListThumbnailWidth(maxWidth) }
+        val small = smallThumbnails()
+        val thumbnailWidth = remember(maxWidth, small) { libraryListThumbnailWidth(maxWidth, small) }
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
             if (header != null) item(key = "playlist-header", contentType = "header") { header() }
             if (videos.isEmpty() && mode.searchQuery.isNotBlank()) {
@@ -130,6 +134,7 @@ internal fun PlaylistDetailList(
                     PlaylistVideoRow(
                         modifier = Modifier.reorderLift(isDragging),
                         video = video,
+                        titleUnavailable = video.id in unnamed,
                         isSelected = video.id in mode.selectedIds,
                         inSelectionMode = mode.selectionMode,
                         canModify = mode.canModify,

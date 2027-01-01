@@ -1,6 +1,8 @@
 package io.github.aedev.flow.ui.screens.settings.content
 
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.aedev.flow.data.account.AccountFeeds
+import io.github.aedev.flow.data.account.HomeSource
 import io.github.aedev.flow.data.local.ExploreStartCategory
 import io.github.aedev.flow.data.local.FeedAutoplay
 import io.github.aedev.flow.data.local.PlayerPreferences
@@ -9,6 +11,7 @@ import io.github.aedev.flow.data.local.WatchedThreshold
 import io.github.aedev.flow.data.local.dao.SubscriptionGroupDao
 import io.github.aedev.flow.ui.screens.settings.SettingsViewModel
 import kotlinx.coroutines.flow.combine
+import java.util.Optional
 import javax.inject.Inject
 
 /** What shows up in the feeds: Home, Subscriptions, Shorts, Watch later, watched filtering, notes and sharing. */
@@ -18,7 +21,17 @@ class ContentSettingsViewModel
     constructor(
         private val preferences: PlayerPreferences,
         subscriptionGroupDao: SubscriptionGroupDao,
+        accountFeeds: Optional<AccountFeeds>,
     ) : SettingsViewModel() {
+        /** The signed-in account's feeds, when this build offers them; the source rows show only then. */
+        val accountFeeds: AccountFeeds? = accountFeeds.orElse(null)
+        val homeSource = preferences.homeSource.asState(HomeSource.FLOW)
+        val musicHomeSource = preferences.musicHomeSource.asState(HomeSource.FLOW)
+
+        fun setHomeSource(value: HomeSource) = write { preferences.setHomeSource(value) }
+
+        fun setMusicHomeSource(value: HomeSource) = write { preferences.setMusicHomeSource(value) }
+
         val homeFeed = preferences.homeFeedEnabled.asState(true)
         val refreshOnReselect = preferences.refreshHomeOnReselect.asState(true)
         val feedAutoplay = preferences.feedAutoplay.asState(FeedAutoplay.OFF)
@@ -35,6 +48,7 @@ class ContentSettingsViewModel
         val subsLive = preferences.subscriptionShowLive.asState(true)
         val subsUpcoming = preferences.subscriptionShowUpcoming.asState(true)
         val subsPostsChip = preferences.subscriptionPostsChip.asState(true)
+        val subsGroups = preferences.subscriptionGroupsEnabled.asState(true)
         val subsUngrouped = preferences.subscriptionUngroupedEnabled.asState(false)
         val subsAllChip = preferences.subscriptionAllChip.asState(true)
 
@@ -99,6 +113,8 @@ class ContentSettingsViewModel
         fun setSubsUpcoming(value: Boolean) = write { preferences.setSubscriptionShowUpcoming(value) }
 
         fun setSubsPostsChip(value: Boolean) = write { preferences.setSubscriptionPostsChip(value) }
+
+        fun setSubsGroups(value: Boolean) = write { preferences.setSubscriptionGroupsEnabled(value) }
 
         fun setSubsUngrouped(value: Boolean) = write { preferences.setSubscriptionUngroupedEnabled(value) }
 

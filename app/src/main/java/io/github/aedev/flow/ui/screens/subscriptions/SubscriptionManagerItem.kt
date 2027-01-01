@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.data.model.Channel
+import io.github.aedev.flow.ui.components.shared.BellCoverage
 import io.github.aedev.flow.ui.components.shared.ChannelAvatarImage
 import io.github.aedev.flow.ui.components.shared.ChannelGroupBadge
 import io.github.aedev.flow.ui.components.shared.FlowSubscribeButton
@@ -52,13 +53,15 @@ internal fun SubscriptionManagerItem(
     dragHandle: (@Composable () -> Unit)? = null,
     downloadsNewUploads: Boolean? = null,
     onDownloadNewUploadsChange: (Boolean) -> Unit = {},
+    groupsEnabled: Boolean = true,
+    bellCoverage: BellCoverage? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val organize =
         rememberChannelOrganizeActions(
             target = remember(channel) { channel.takeUnless { it.isMusic }?.toOrganizeTarget() },
             isSubscribed = true,
-        )
+        ).withoutGroupsUnless(groupsEnabled)
     Row(
         modifier =
             modifier
@@ -89,7 +92,7 @@ internal fun SubscriptionManagerItem(
                         .clip(subscriptionAvatarShape(channel.isMusic))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
             )
-            ChannelGroupBadge(channelId = channel.id)
+            if (groupsEnabled) ChannelGroupBadge(channelId = channel.id)
         }
 
         Spacer(modifier = Modifier.width(AvatarTextSpacing))
@@ -118,6 +121,7 @@ internal fun SubscriptionManagerItem(
             isNotificationsEnabled = isNotificationsEnabled,
             onUnsubscribeClick = onUnsubscribe,
             onNotificationChange = onNotificationChange,
+            bellCoverage = bellCoverage,
             areShortsExcluded = areShortsExcluded,
             onShortsExcludeChange = onShortsExcludeChange,
             downloadsNewUploads = downloadsNewUploads,

@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.video.DownloadBatch
 import io.github.aedev.flow.ui.components.library.PlaylistHeaderState
@@ -23,6 +24,7 @@ internal fun rememberPlaylistHeaderState(
     newSinceDownload: Int = 0,
 ): PlaylistHeaderState {
     val isUserCreated = uiState.isLocalPlaylist && !uiState.isSaved
+    val isEditable = isUserCreated || uiState.isAccountOwn
     val totalSeconds = remember(videos) { videos.sumOf { it.duration.coerceAtLeast(0).toLong() } }
     // While pages are still to load, YouTube's own count says how long the playlist is.
     val count = uiState.videoCount?.takeIf { uiState.hasMorePages && it > videos.size } ?: videos.size
@@ -37,7 +39,7 @@ internal fun rememberPlaylistHeaderState(
             mediaLengthLabel(totalSeconds).takeUnless { uiState.hasMorePages },
             when {
                 uiState.isWatchLater || uiState.isLikes -> stringResource(R.string.playlist_type_builtin)
-                isUserCreated -> stringResource(R.string.playlist_type_yours)
+                isEditable -> stringResource(R.string.playlist_type_yours)
                 uiState.isSaved -> stringResource(R.string.playlist_type_saved)
                 else -> null
             },
@@ -50,10 +52,12 @@ internal fun rememberPlaylistHeaderState(
         note = stringResource(R.string.playlist_unavailable_hidden).takeIf { uiState.hidesUnavailable },
         thumbnailUrl = uiState.customCover ?: videos.firstOrNull()?.thumbnailUrl ?: uiState.thumbnailUrl,
         isSaved = uiState.isSaved,
-        canSave = !isUserCreated,
+        canSave = !isEditable,
         canAddAll = !isUserCreated,
-        canEdit = isUserCreated && !uiState.isWatchLater && !uiState.isLikes,
+        canEdit = isEditable && !uiState.isWatchLater && !uiState.isLikes,
+        canChangeCover = isUserCreated,
         canExport = uiState.isLocalPlaylist,
+        canCopyYouTubeLink = isUserCreated && youTubeVideoIds(videos).isNotEmpty(),
         downloadProgress =
             downloadBatch?.takeUnless { it.isFinished }?.let {
                 if (it.total ==
@@ -70,3 +74,6 @@ internal fun rememberPlaylistHeaderState(
         newSinceDownload = newSinceDownload,
     )
 }
+
+/** The playlist's YouTube videos by id, in order; files from this device have no YouTube link. */
+internal fun youTubeVideoIds(videos: List<Video>): List<String> = videos.map { it.id }.filterNot(LocalMediaIds::isLocal)

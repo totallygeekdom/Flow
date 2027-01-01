@@ -16,6 +16,8 @@ import io.github.aedev.flow.player.sabr.core.SabrCpn
 import io.github.aedev.flow.player.sabr.integration.SabrClientIdentity
 import io.github.aedev.flow.player.sabr.integration.SabrStreamInfo
 import io.github.aedev.flow.player.sabr.integration.SabrUrlResolver
+import io.github.aedev.flow.player.stream.instance.InstanceStreams
+import io.github.aedev.flow.player.stream.instance.InstanceVideo
 import io.github.aedev.flow.utils.cipher.CipherDeobfuscator
 import io.github.aedev.flow.utils.cipher.PipePipeNsigDecoder
 import io.github.aedev.flow.utils.potoken.PagePoToken
@@ -63,7 +65,9 @@ object InnerTubeVideoStreamExtractor {
         val videoId: String,
         val forceSabr: Boolean,
         val audioOnly: Boolean,
+        val keepsSpareSession: Boolean,
         val preferred: PreferredStep?,
+        val mayAskInstance: Boolean,
     )
 
     // The token-free direct client. VISIONOS alone: it serves direct adaptive URLs with no PO Token
@@ -135,6 +139,8 @@ object InnerTubeVideoStreamExtractor {
      *   video ladder is not worth the SABR quality upgrade's wait.
      * @param sabrPlayable the caller can play a SABR session, so a web client the user chose may
      *   lead; false for callers that read direct URLs only.
+     * @param mayAskInstance whether the user's own Invidious or Piped server may answer instead (#2739); false for
+     *   extras nobody asked to play, which are not worth its bandwidth.
      */
     @OptIn(UnstableApi::class)
     suspend fun extract(
@@ -142,12 +148,23 @@ object InnerTubeVideoStreamExtractor {
         forceSabr: Boolean = false,
         audioOnly: Boolean = false,
         sabrPlayable: Boolean = true,
+        mayAskInstance: Boolean = true,
     ): VideoExtractionResult? {
         val choice = StreamClientChoice.await()
-        val preferred = if (forceSabr) null else preferredStep(choice, sabrPlayable = sabrPlayable && !audioOnly)
-        val key = ExtractionKey(videoId, forceSabr, audioOnly, preferred)
+        val playsSession = sabrPlayable && !audioOnly && !forceSabr
+        val preferred = if (forceSabr) null else preferredStep(choice, sabrPlayable = playsSession)
+        val key = ExtractionKey(videoId, forceSabr, audioOnly, playsSession, preferred, mayAskInstance)
         return extractionCoalescer.run(key) {
-            selectStreams(videoId, forceSabr, audioOnly, choice, preferred)
+            val askYouTube =
+                suspend { selectStreams(videoId, forceSabr, audioOnly, choice, preferred, SpareWebSession().takeIf { playsSession }) }
+            if (!mayAskInstance) return@run askYouTube()
+            InstanceStreams
+                .resolve(
+                    videoId = videoId,
+                    hedged = !forceSabr,
+                    failure = { PlayabilityVerdict.failure(isGone(videoId), blockOf(videoId)) },
+                    askYouTube = askYouTube,
+                )?.also { if (InstanceVideo.isInstance(it.usedClient)) forgetRefusals(videoId) }
         }
     }
 
@@ -157,14 +174,13 @@ object InnerTubeVideoStreamExtractor {
         audioOnly: Boolean,
         choice: StreamClient,
         preferred: PreferredStep?,
+        spareSession: SpareWebSession?,
     ): VideoExtractionResult? =
         withContext(Dispatchers.IO) {
             Log.w(TAG, "Extraction start for $videoId (forceSabr=$forceSabr, client=${choice.key})")
             PlayerDiagnostics.logWarning(TAG, "extract start $videoId forceSabr=$forceSabr client=${choice.key}")
             dropGatesOnIdentityChange()
-            blockedVideoIds.remove(videoId)
-            goneVideoIds.remove(videoId)
-            refusals.remove(videoId)
+            forgetRefusals(videoId)
             MovedCandidates.clear(videoId)
             if (forceSabr) {
                 val failureReasons = mutableListOf<String>()
@@ -181,7 +197,7 @@ object InnerTubeVideoStreamExtractor {
 
             var failureReasons = mutableListOf<String>()
             val walledGeneration = WebPoTokenSession.identityGeneration
-            walkLadder(videoId, audioOnly, failureReasons, choice, preferred)?.let { return@withContext it }
+            walkLadder(videoId, audioOnly, failureReasons, choice, preferred, spareSession)?.let { return@withContext it }
 
             // A wall at /player issues no stream URLs, so no 403 ever reaches the re-roll that GVS
             // refusals trigger, and a retry would ask again with the same walled visitor (#1354).
@@ -192,9 +208,10 @@ object InnerTubeVideoStreamExtractor {
                 PlayerDiagnostics.logWarning(TAG, "bot wall on $videoId, retrying once with a fresh visitor")
                 dropGatesOnIdentityChange()
                 failureReasons = mutableListOf()
-                walkLadder(videoId, audioOnly, failureReasons, choice, preferred)?.let { return@withContext it }
+                walkLadder(videoId, audioOnly, failureReasons, choice, preferred, spareSession)?.let { return@withContext it }
             }
             val freshVisitorWalled = reroll == PlayerWallReroll.REROLLED || reroll == PlayerWallReroll.FRESH_VISITOR_WALLED
+            askAsAccount(videoId, failureReasons)?.let { return@withContext it }
 
             Log.e(TAG, "All clients failed for $videoId (forceSabr=$forceSabr). Reasons: ${failureReasons.joinToString(" | ")}")
             PlayerDiagnostics.logError(TAG, "ALL clients failed $videoId: ${failureReasons.joinToString(" | ")}")
@@ -209,7 +226,8 @@ object InnerTubeVideoStreamExtractor {
 
     /**
      * Steps 1 to 5 of the ladder, from the fast token-free clients to the demoted retry, after the
-     * client the user chose ([preferred]). Null when every step failed, with why in [failureReasons].
+     * client the user chose ([preferred]). With none of them playable it falls back to the web session
+     * kept in [spareSession]. Null when every step failed, with why in [failureReasons].
      */
     private suspend fun walkLadder(
         videoId: String,
@@ -217,6 +235,7 @@ object InnerTubeVideoStreamExtractor {
         failureReasons: MutableList<String>,
         choice: StreamClient,
         preferred: PreferredStep?,
+        spareSession: SpareWebSession?,
     ): VideoExtractionResult? {
         val liveDetected = booleanArrayOf(false)
         val asked = mutableSetOf<YouTubeClient>()
@@ -313,7 +332,7 @@ object InnerTubeVideoStreamExtractor {
         // 2) Durable path: web client + BotGuard PoToken + SABR. Ranked above every remaining
         // direct client because it is the only other path whose token Flow can actually mint —
         // the clients below it are all served unattested and can be cut off mid-playback.
-        trySabrClients(videoId, failureReasons, order = sabrClientOrder(choice), exclude = asked)?.let {
+        trySabrClients(videoId, failureReasons, order = sabrClientOrder(choice), exclude = asked, spareSession = spareSession)?.let {
             return sabrOutcome(videoId, it, liveDetected, failureReasons)
         }
 
@@ -372,7 +391,10 @@ object InnerTubeVideoStreamExtractor {
             }
         }
 
-        return null
+        // 6) No client gave a playable URL, but a web client may have opened an attested session (#2973).
+        return spareSession?.takeUnless { liveDetected[0] }?.take()?.also {
+            PlayerDiagnostics.logWarning(TAG, "extract OK $videoId via ${it.usedClient.clientName} mode=SABR/session-last-resort")
+        }
     }
 
     /**
@@ -426,6 +448,12 @@ object InnerTubeVideoStreamExtractor {
     /** The promoted window's extraction, once, when [videoId] is the video that was promoted. */
     internal fun takePromoted(videoId: String): VideoExtractionResult? = promotedHandoff.take(videoId)
 
+    private fun forgetRefusals(videoId: String) {
+        goneVideoIds.remove(videoId)
+        blockedVideoIds.remove(videoId)
+        refusals.remove(videoId)
+    }
+
     private fun recordBlock(
         videoId: String,
         failureReasons: List<String>,
@@ -433,6 +461,22 @@ object InnerTubeVideoStreamExtractor {
     ) {
         PlayabilityVerdict.block(failureReasons, freshVisitorWalled)?.let { blockedVideoIds[videoId] = it }
         PlayabilityVerdict.refusalOf(failureReasons)?.let { refusals[videoId] = it }
+    }
+
+    /**
+     * A video every client refused for its age or for sign-in, asked once more on TV as the signed-in account. It runs
+     * only after the whole ladder failed, so a video that plays anonymously never reaches it; builds without sign-in
+     * and a signed-out session skip it.
+     */
+    private suspend fun askAsAccount(
+        videoId: String,
+        failureReasons: MutableList<String>,
+    ): VideoExtractionResult? {
+        if (!YouTube.hasAccount() || !PlayabilityVerdict.signInMayUnlock(failureReasons)) return null
+        PlayerDiagnostics.logWarning(TAG, "age or sign-in gate on $videoId, asking as the account")
+        return TizenStreamResolver.resolve(videoId, failureReasons, ageGate = true)?.also {
+            PlayerDiagnostics.logWarning(TAG, "extract OK $videoId via the signed-in account")
+        }
     }
 
     /** The clients GVS is not currently refusing to serve. See [ClientGateTracker]. */
@@ -498,17 +542,42 @@ object InnerTubeVideoStreamExtractor {
     }
 
     /**
-     * @param client the client that opened the session being reloaded. A reload must stay on it —
-     *   re-resolving an MWEB session as WEB would contradict the player response the server is
-     *   already tracking — so this deliberately does not walk the SABR client order.
+     * A fresh session for [playing], which the server asked to reload with [reloadToken]. It stays on
+     * the client that opened it: re-resolving an MWEB session as WEB would contradict the player
+     * response the server is already tracking, so this does not walk the SABR client order.
      */
+    suspend fun resolveSabrReload(
+        videoId: String,
+        playing: SabrStreamInfo,
+        cpn: String,
+        reloadToken: String?,
+    ): SabrStreamInfo? =
+        withContext(Dispatchers.IO) {
+            val failureReasons = mutableListOf<String>()
+            val result =
+                tryWebSabr(
+                    videoId = videoId,
+                    failureReasons = failureReasons,
+                    targetHeight = playing.targetHeight.takeIf { it > 0 } ?: playing.videoHeight,
+                    preferredCodec = VideoCodecUtils.codecKeyFromMimeType(playing.videoMimeType),
+                    cpn = cpn,
+                    reloadToken = reloadToken,
+                    client = SabrClientIdentity.sabrClientFor(playing.clientNameId),
+                    audioTrackId = playing.audioTrackId.ifEmpty { null },
+                    allowSessionOnly = true,
+                )
+            val fresh = result?.sabrInfo
+            if (fresh == null) {
+                Log.w(TAG, "SABR reload resolve failed for $videoId: ${failureReasons.joinToString(" | ")}")
+                return@withContext null
+            }
+            SabrUrlResolver.withAudioOf(fresh, playing, result.playerResponse)
+        }
+
     suspend fun resolveSabrDownload(
         videoId: String,
         targetHeight: Int = 0,
         preferredCodec: String? = null,
-        cpn: String = SabrCpn.generate(),
-        reloadToken: String? = null,
-        client: YouTubeClient = YouTubeClient.WEB,
         audioTrackId: String? = null,
     ): SabrStreamInfo? =
         withContext(Dispatchers.IO) {
@@ -518,9 +587,6 @@ object InnerTubeVideoStreamExtractor {
                 failureReasons = failureReasons,
                 targetHeight = targetHeight,
                 preferredCodec = preferredCodec,
-                cpn = cpn,
-                reloadToken = reloadToken,
-                client = client,
                 audioTrackId = audioTrackId,
             )?.sabrInfo.also { sabrInfo ->
                 if (sabrInfo == null) {
@@ -756,6 +822,7 @@ object InnerTubeVideoStreamExtractor {
         reloadToken: String? = null,
         order: List<YouTubeClient> = sabrClientOrder(StreamClientChoice.current.value ?: StreamClient.AUTOMATIC),
         exclude: Set<YouTubeClient> = emptySet(),
+        spareSession: SpareWebSession? = null,
     ): VideoExtractionResult? {
         val clients = order.filterNot { it in exclude }.ungated()
         if (clients.isEmpty()) {
@@ -775,6 +842,7 @@ object InnerTubeVideoStreamExtractor {
                 cpn = cpn,
                 reloadToken = reloadToken,
                 client = client,
+                spareSession = spareSession,
             )?.let { return it }
         }
         return null
@@ -790,6 +858,7 @@ object InnerTubeVideoStreamExtractor {
      *
      * @param allowSessionOnly return a session with no direct formats, which only a page-attested
      *   session can play through: one on the jnn token is cut at a minute.
+     * @param spareSession keeps such a session when [allowSessionOnly] is off, for when nothing else plays.
      */
     private suspend fun tryWebSabr(
         videoId: String,
@@ -801,6 +870,7 @@ object InnerTubeVideoStreamExtractor {
         client: YouTubeClient = YouTubeClient.WEB,
         audioTrackId: String? = null,
         allowSessionOnly: Boolean = false,
+        spareSession: SpareWebSession? = null,
     ): VideoExtractionResult? {
         val label = client.clientName
         try {
@@ -950,21 +1020,30 @@ object InnerTubeVideoStreamExtractor {
             PlayerDiagnostics.logWarning(
                 TAG,
                 "$label+SABR $videoId: session ready, direct fallback ${playableFormats.size}/${rawFormats.size} " +
-                    "formats pot=${streamingPot != null}",
+                    "formats pot=${streamingPot != null} token=${if (pageToken != null) "page" else "jnn"}",
             )
 
             // A session plays on its own once GVS attests it, which only a page token achieves;
             // one on the jnn token is cut at a minute, so the ladder is better off trying the next
             // client than returning a result that only looks playable.
-            if ((videoFormats.isEmpty() || audioFormats.isEmpty()) && allowSessionOnly && pageToken != null) {
-                PlayerDiagnostics.logWarning(TAG, "$label+SABR $videoId: playing the attested session alone")
-                return VideoExtractionResult(
-                    videoFormats = emptyList(),
-                    audioFormats = emptyList(),
-                    playerResponse = playerResponse,
-                    usedClient = liveClient,
-                    sabrInfo = sabrInfo.copy(videoFormats = rawFormats.filter { !it.isAudio && !it.isText }),
-                )
+            if ((videoFormats.isEmpty() || audioFormats.isEmpty()) && pageToken != null) {
+                val session =
+                    VideoExtractionResult(
+                        videoFormats = emptyList(),
+                        audioFormats = emptyList(),
+                        playerResponse = playerResponse,
+                        usedClient = liveClient,
+                        sabrInfo =
+                            sabrInfo.copy(
+                                videoFormats = rawFormats.filter { !it.isAudio && !it.isText },
+                                audioFormats = rawFormats.filter { it.isAudio },
+                            ),
+                    )
+                if (allowSessionOnly) {
+                    PlayerDiagnostics.logWarning(TAG, "$label+SABR $videoId: playing the attested session alone")
+                    return session
+                }
+                spareSession?.keep(session)
             }
             if (videoFormats.isEmpty() || audioFormats.isEmpty()) {
                 failureReasons.add("$label: SABR resolved but no format survived decipher/n-transform")

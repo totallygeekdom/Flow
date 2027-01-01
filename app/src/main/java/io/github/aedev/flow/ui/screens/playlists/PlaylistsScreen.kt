@@ -1,7 +1,7 @@
 package io.github.aedev.flow.ui.screens.playlists
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -10,8 +10,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -33,12 +32,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.backup.ExportKind
+import io.github.aedev.flow.data.local.PlaylistRepository
 import io.github.aedev.flow.data.model.PlaylistInfo
 import io.github.aedev.flow.data.playlist.PlaylistImport
 import io.github.aedev.flow.data.playlist.PlaylistListOrder
@@ -50,11 +51,11 @@ import io.github.aedev.flow.ui.components.library.PlaylistCreationTarget
 import io.github.aedev.flow.ui.components.library.PlaylistLibraryFilterRow
 import io.github.aedev.flow.ui.components.library.PlaylistOwnershipFilter
 import io.github.aedev.flow.ui.components.library.message
-import io.github.aedev.flow.ui.components.shared.CollectionEditDialog
-import io.github.aedev.flow.ui.components.shared.DeleteCollectionDialog
+import io.github.aedev.flow.ui.components.shared.AccountRefreshBox
 import io.github.aedev.flow.ui.components.shared.MediaKind
 import io.github.aedev.flow.ui.components.shared.quickactions.sharedQuickActionsViewModel
 import io.github.aedev.flow.ui.screens.music.MusicPlaylistsViewModel
+import io.github.aedev.flow.ui.utils.rememberPickerLauncher
 import io.github.aedev.flow.utils.PLAYLIST_FILE_MIME_TYPE
 import kotlinx.coroutines.launch
 
@@ -78,13 +79,18 @@ fun PlaylistsScreen(
     val videoState by viewModel.uiState.collectAsStateWithLifecycle()
     val musicState by musicViewModel.uiState.collectAsStateWithLifecycle()
     val listOrder by viewModel.listOrder.collectAsStateWithLifecycle()
-    val compact by viewModel.compactLayout.collectAsStateWithLifecycle()
+    val videoCompact by viewModel.videoCompactLayout.collectAsStateWithLifecycle()
+    val musicCompact by viewModel.musicCompactLayout.collectAsStateWithLifecycle()
     val compactCards by viewModel.compactCards.collectAsStateWithLifecycle()
+    val cardColour by viewModel.cardColour.collectAsStateWithLifecycle()
     val rememberedShowMusic by viewModel.showMusic.collectAsStateWithLifecycle()
     val contentKind: MediaKind? =
         fixedKind ?: rememberedShowMusic?.let { showMusic -> if (showMusic) MediaKind.Music else MediaKind.Videos }
+    val compact = if (contentKind == MediaKind.Music) musicCompact else videoCompact
     var ownershipFilter by rememberSaveable { mutableStateOf(PlaylistOwnershipFilter.All) }
     var reordering by rememberSaveable { mutableStateOf(false) }
+    var selection by rememberSaveable(stateSaver = PlaylistSelection.Saver) { mutableStateOf(PlaylistSelection()) }
+    var merging by rememberSaveable { mutableStateOf(false) }
     var creationTarget by remember { mutableStateOf<PlaylistCreationTarget?>(null) }
     var videoToDelete by remember { mutableStateOf<PlaylistInfo?>(null) }
     var musicToRename by remember { mutableStateOf<PlaylistInfo?>(null) }
@@ -92,9 +98,36 @@ fun PlaylistsScreen(
 
     val ownedPlaylists = if (contentKind == MediaKind.Music) musicState.playlists else videoState.playlists
     val savedPlaylists = if (contentKind == MediaKind.Music) musicState.savedPlaylists else videoState.savedPlaylists
+    val accountVideoPlaylists by viewModel.accountVideoPlaylists.collectAsStateWithLifecycle()
+    val accountMusicPlaylists by viewModel.accountMusicPlaylists.collectAsStateWithLifecycle()
+    val accountPlaylists = if (contentKind == MediaKind.Music) accountMusicPlaylists else accountVideoPlaylists
+    val accountIds = remember(accountPlaylists) { accountPlaylists.mapTo(HashSet()) { it.playlist.id } }
+    val accountOwnIds = remember(accountPlaylists) { accountPlaylists.filter { it.isOwn }.mapTo(HashSet()) { it.playlist.id } }
+    val movableIds =
+        remember(ownedPlaylists, accountIds) {
+            if (accountIds.isEmpty()) {
+                emptySet()
+            } else {
+                ownedPlaylists.mapNotNullTo(HashSet()) {
+                    it.id.takeIf { id ->
+                        id !in accountIds &&
+                            id != PlaylistRepository.WATCH_LATER_ID &&
+                            id != PlaylistRepository.SAVED_SHORTS_ID
+                    }
+                }
+            }
+        }
     val visiblePlaylists =
-        remember(ownedPlaylists, savedPlaylists, ownershipFilter, listOrder) {
-            orderedPlaylists(ownedPlaylists, savedPlaylists, ownershipFilter, listOrder)
+        remember(ownedPlaylists, savedPlaylists, accountPlaylists, ownershipFilter, listOrder) {
+            val (own, saved) = accountPlaylists.partition { it.isOwn }
+            orderedPlaylists(
+                ownedPlaylists,
+                savedPlaylists,
+                ownershipFilter,
+                listOrder,
+                accountOwned = own.map { it.playlist },
+                accountSaved = saved.map { it.playlist },
+            )
         }
     val ownedMusicPlaylistIds =
         remember(musicState.playlists) {
@@ -108,7 +141,10 @@ fun PlaylistsScreen(
         }
     val isReordering = reordering && listOrder == PlaylistListOrder.CUSTOM
 
+    val selectedPlaylists = selection.among(visiblePlaylists)
+
     fun selectKind(kind: MediaKind) {
+        selection = PlaylistSelection()
         viewModel.setShowMusic(kind == MediaKind.Music)
     }
 
@@ -116,8 +152,8 @@ fun PlaylistsScreen(
     val quickActions = sharedQuickActionsViewModel()
     val scope = rememberCoroutineScope()
     val importLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-            if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        rememberPickerLauncher(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isEmpty()) return@rememberPickerLauncher
             scope.launch {
                 val result = viewModel.importPlaylists(uris, context.getString(R.string.imported_playlist_default_name))
                 quickActions.announce(result.message(context))
@@ -138,8 +174,8 @@ fun PlaylistsScreen(
             }
         }
     val exportLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExportKind.PLAYLISTS.mimeType)) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
+        rememberPickerLauncher(ActivityResultContracts.CreateDocument(ExportKind.PLAYLISTS.mimeType)) { uri ->
+            if (uri == null) return@rememberPickerLauncher
             scope.launch {
                 val count = viewModel.exportAll(uri)
                 quickActions.announce(
@@ -158,32 +194,51 @@ fun PlaylistsScreen(
         }
     }
 
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { message -> quickActions.announce(message.resolve(context), message.undo) }
+    }
+
     BackHandler(enabled = isReordering) { reordering = false }
+    BackHandler(enabled = selection.active) { selection = PlaylistSelection() }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             FlowTopBar(
                 title =
-                    stringResource(
-                        when {
-                            isReordering -> R.string.playlists_reorder
-                            fixedKind == MediaKind.Videos -> R.string.library_video_playlists
-                            fixedKind == MediaKind.Music -> R.string.library_music_playlists
-                            else -> R.string.library_playlists_label
-                        },
-                    ),
-                onBack = if (isReordering) ({ reordering = false }) else onBackClick,
+                    if (selection.active) {
+                        pluralStringResource(R.plurals.selected_count_template, selectedPlaylists.size, selectedPlaylists.size)
+                    } else {
+                        stringResource(
+                            when {
+                                isReordering -> R.string.playlists_reorder
+                                fixedKind == MediaKind.Videos -> R.string.library_video_playlists
+                                fixedKind == MediaKind.Music -> R.string.library_music_playlists
+                                else -> R.string.library_playlists_label
+                            },
+                        )
+                    },
+                onBack =
+                    when {
+                        selection.active -> ({ selection = PlaylistSelection() })
+                        isReordering -> ({ reordering = false })
+                        else -> onBackClick
+                    },
                 actions = {
                     if (isReordering) {
                         TextButton(onClick = { reordering = false }) { Text(stringResource(R.string.done)) }
-                    } else {
+                    } else if (!selection.active) {
+                        if (visiblePlaylists.size > 1) {
+                            IconButton(onClick = { selection = PlaylistSelection(active = true) }) {
+                                Icon(Icons.Default.Checklist, contentDescription = stringResource(R.string.select_videos))
+                            }
+                        }
                         if (listOrder == PlaylistListOrder.CUSTOM) {
                             IconButton(onClick = { reordering = true }) {
                                 Icon(Icons.Rounded.SwapVert, contentDescription = stringResource(R.string.playlists_reorder))
                             }
                         }
-                        IconButton(onClick = { viewModel.setCompactLayout(!compact) }) {
+                        IconButton(onClick = { viewModel.setCompactLayout(music = contentKind == MediaKind.Music, compact = !compact) }) {
                             Icon(
                                 imageVector = if (compact) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
                                 contentDescription =
@@ -215,7 +270,7 @@ fun PlaylistsScreen(
                     )
                 }
 
-                Box(modifier = Modifier.fillMaxSize()) {
+                AccountRefreshBox(emptySet(), Modifier.fillMaxSize(), playlists = !isReordering) {
                     when {
                         isLoading || contentKind == null -> {
                             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
@@ -242,8 +297,12 @@ fun PlaylistsScreen(
                                 kind = contentKind,
                                 playlists = visiblePlaylists,
                                 ownedMusicIds = ownedMusicPlaylistIds,
+                                accountOwnIds = accountOwnIds,
+                                movableIds = movableIds,
                                 compact = compact,
                                 compactCards = compactCards,
+                                cardColour = cardColour,
+                                selection = selection,
                                 actions =
                                     remember(onVideoPlaylistClick, onMusicPlaylistClick, onPlayPlaylist) {
                                         PlaylistsGridActions(
@@ -253,7 +312,19 @@ fun PlaylistsScreen(
                                             onMusicDownload = musicViewModel::downloadPlaylist,
                                             onMusicRename = { musicToRename = it },
                                             onMusicDelete = { musicToDelete = it },
+                                            onSelect = { selection = selection.toggled(it.id) },
                                             onPlay = onPlayPlaylist,
+                                            onMoveToAccount = { playlist ->
+                                                viewModel.moveToAccount(playlist, music = contentKind == MediaKind.Music) { moved ->
+                                                    val message =
+                                                        if (moved) {
+                                                            context.getString(R.string.auth_playlist_moved, playlist.name)
+                                                        } else {
+                                                            context.getString(R.string.auth_playlist_change_refused)
+                                                        }
+                                                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
                                         )
                                     },
                             )
@@ -262,7 +333,14 @@ fun PlaylistsScreen(
                 }
             }
 
-            if (!isReordering) {
+            PlaylistsSelectionToolbar(
+                visible = selectedPlaylists.isNotEmpty(),
+                count = selectedPlaylists.size,
+                onMerge = { merging = true },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+
+            if (!isReordering && !selection.active) {
                 PlaylistCreationFabMenu(
                     onCreateVideo = { creationTarget = PlaylistCreationTarget.Video },
                     onCreateMusic = { creationTarget = PlaylistCreationTarget.Music },
@@ -278,60 +356,40 @@ fun PlaylistsScreen(
         }
     }
 
-    creationTarget?.let { target ->
-        val isVideo = target == PlaylistCreationTarget.Video
-        CollectionEditDialog(
-            title =
-                stringResource(
-                    if (isVideo) R.string.create_new_playlist else R.string.new_playlist_button,
-                ),
-            confirmLabel = stringResource(R.string.create),
-            icon = if (isVideo) Icons.Default.VideoLibrary else Icons.Default.MusicNote,
-            onDismiss = { creationTarget = null },
-            onConfirm = { name, description ->
-                if (isVideo) {
-                    viewModel.createPlaylist(name, description)
-                } else {
-                    musicViewModel.createPlaylist(name, description)
-                }
-                creationTarget = null
+    creationTarget?.let { PlaylistCreateDialog(it, viewModel, musicViewModel, onDismiss = { creationTarget = null }) }
+
+    if (merging && selectedPlaylists.isNotEmpty()) {
+        MergePlaylistsDialog(
+            playlists = selectedPlaylists,
+            onDismiss = { merging = false },
+            onConfirm = { name, description, deleteOriginals ->
+                viewModel.mergePlaylists(
+                    PlaylistMergeRequest(
+                        playlistIds = selectedPlaylists.map(PlaylistInfo::id),
+                        name = name,
+                        description = description,
+                        isMusic = contentKind == MediaKind.Music,
+                        deleteOriginals = deleteOriginals,
+                    ),
+                )
+                merging = false
+                selection = PlaylistSelection()
             },
         )
     }
 
-    videoToDelete?.let { playlist ->
-        DeleteCollectionDialog(
-            collectionName = playlist.name,
-            onDismiss = { videoToDelete = null },
-            onConfirm = {
-                viewModel.deletePlaylist(playlist.id)
-                videoToDelete = null
-            },
-        )
-    }
-
-    musicToDelete?.let { playlist ->
-        DeleteCollectionDialog(
-            collectionName = playlist.name,
-            onDismiss = { musicToDelete = null },
-            onConfirm = {
-                musicViewModel.deletePlaylist(playlist.id)
-                musicToDelete = null
-            },
-        )
-    }
-
-    musicToRename?.let { playlist ->
-        CollectionEditDialog(
-            title = stringResource(R.string.rename_playlist_title),
-            confirmLabel = stringResource(R.string.action_rename),
-            initialName = playlist.name,
-            showDescription = false,
-            onDismiss = { musicToRename = null },
-            onConfirm = { name, _ ->
-                musicViewModel.renamePlaylist(playlist.id, name)
-                musicToRename = null
-            },
-        )
-    }
+    PlaylistsChangeDialogs(
+        videoToDelete = videoToDelete,
+        musicToDelete = musicToDelete,
+        musicToRename = musicToRename,
+        accountIds = accountIds,
+        accountOwnIds = accountOwnIds,
+        viewModel = viewModel,
+        musicViewModel = musicViewModel,
+        onDismiss = {
+            videoToDelete = null
+            musicToDelete = null
+            musicToRename = null
+        },
+    )
 }

@@ -14,6 +14,7 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.player.EnhancedPlayerManager
 import io.github.aedev.flow.player.GlobalPlayerState
 import io.github.aedev.flow.player.state.EnhancedPlayerState
+import io.github.aedev.flow.ui.components.shared.savedcomments.OpenOnSavedCommentsEffect
 import io.github.aedev.flow.ui.components.videoplayer.PlayerDraggableState
 import io.github.aedev.flow.ui.components.videoplayer.PlayerSheetValue
 import io.github.aedev.flow.ui.components.videoplayer.isImmersivePlayer
@@ -99,6 +100,10 @@ internal fun VideoPlayerSessionEffects(
         )
     }
 
+    // Both a new video's reset and a collapsed player close every sheet, so this waits until the player is open.
+    val commentsCanOpen = prefs.commentsEnabled && playerSheetState.currentValue == PlayerSheetValue.Expanded
+    OpenOnSavedCommentsEffect(video.id.takeIf { commentsCanOpen }) { screenState.openSavedComments(video.id) }
+
     val globalCurrentVideo by GlobalPlayerState.currentVideo.collectAsStateWithLifecycle()
     GlobalVideoSyncEffect(
         currentVideoId = globalCurrentVideo?.id,
@@ -115,14 +120,15 @@ internal fun VideoPlayerSessionEffects(
         viewModel = playerViewModel,
     )
 
-    // Short video prompt
-    ShortVideoPromptEffect(
-        videoDuration = video.duration,
-        screenState = screenState,
-        isInQueue = playerState.queueSize > 1,
-        disableShortsPlayer = prefs.disableShortsPlayer,
-        showShortsPlayerPrompt = prefs.showShortsPlayerPrompt,
-    )
+    if (!playerUiState.isRestoredSession) {
+        ShortVideoPromptEffect(
+            videoDuration = video.duration,
+            screenState = screenState,
+            isInQueue = playerState.queueSize > 1,
+            disableShortsPlayer = prefs.disableShortsPlayer,
+            showShortsPlayerPrompt = prefs.showShortsPlayerPrompt,
+        )
+    }
 
     SponsorSkipEffect(context, showSkipNotice = prefs.sbSkipNoticeEnabled, onSkipped = playerViewModel::onSponsorSegmentSkipped)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { playerViewModel.checkpointWatchSession() }
@@ -183,19 +189,21 @@ internal fun VideoPlayerSessionEffects(
     val uiStateAtDispose by rememberUpdatedState(playerUiState)
     DisposableEffect(video.id) {
         onDispose {
+            val position =
+                watchProgressPosition(
+                    screenStarted = lifecycleOwner.isStarted(),
+                    isLive = uiStateAtDispose.isCurrentLiveStream(),
+                    screenPosition = screenState.currentPosition,
+                    playerPosition = playerPositionOrNull(video.id),
+                )
             saveWatchProgress(
                 viewModel = playerViewModel,
                 video = video,
                 uiState = uiStateAtDispose,
-                position =
-                    watchProgressPosition(
-                        screenStarted = lifecycleOwner.isStarted(),
-                        isLive = uiStateAtDispose.isCurrentLiveStream(),
-                        screenPosition = screenState.currentPosition,
-                        playerPosition = playerPositionOrNull(video.id),
-                    ),
+                position = position,
                 duration = screenState.duration,
             )
+            playerViewModel.accountReports.onClosed(video.id, position)
         }
     }
 }

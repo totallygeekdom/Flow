@@ -1,6 +1,7 @@
 package io.github.aedev.flow.data.video.downloader.resolve
 
 import android.content.Context
+import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -14,6 +15,8 @@ import io.github.aedev.flow.data.video.playsSmoothlyHere
 import io.github.aedev.flow.innertube.models.response.PlayerResponse.StreamingData.Format
 import io.github.aedev.flow.player.audio.LoudnessGain
 import io.github.aedev.flow.player.quality.VideoDecoderSupport
+import io.github.aedev.flow.player.stream.AccountStreamLane
+import io.github.aedev.flow.player.stream.AccountStreams
 import io.github.aedev.flow.player.stream.CaptionFormat
 import io.github.aedev.flow.player.stream.CaptionTrackResolver
 import io.github.aedev.flow.player.stream.InnerTubeVideoStreamExtractor
@@ -70,14 +73,27 @@ class DownloadStreamResolver
             acceptOtherTrack: Boolean = false,
         ): ResolveOutcome {
             val result =
-                recent.take(request.videoId)
+                songFromAccount(request, avoidItags)
+                    ?: recent.take(request.videoId)
                     ?: InnerTubeVideoStreamExtractor.extract(request.videoId, audioOnly = request.wantsAudioOnly, sabrPlayable = false)
                     ?: return ResolveOutcome.Unavailable
             if (result.isLive) return ResolveOutcome.Unavailable
             VideoDecoderSupport.attach(context)
+            VideoDecoderSupport.softwareAv1 = preferences.softwareAv1.first()
             val outcome = select(request, result, avoidItags, defaults(), acceptOtherTrack) { it.playsSmoothlyHere() }
             if (outcome !is ResolveOutcome.Resolved || request.wantsAudioOnly) return outcome
             return ResolveOutcome.Resolved(outcome.streams.copy(captions = captionsOf(request, result)))
+        }
+
+        /** The account's streams of a song wanted in High, when they hold a better AAC than anyone is offered. */
+        private suspend fun songFromAccount(
+            request: DownloadRequest,
+            avoidItags: Set<Int>,
+        ): VideoExtractionResult? {
+            if (!AccountStreams.isReady() || !asksAccount(request, avoidItags, preferences.musicDownloadQuality.first())) return null
+            return AccountStreams.ask(request.videoId)?.takeIf { result ->
+                result.audioFormats.any { it.itag in AccountStreamLane.ACCOUNT_ITAGS && DownloadStreamPolicy.isAacFormat(it) }
+            }
         }
 
         private suspend fun captionsOf(
@@ -100,6 +116,7 @@ class DownloadStreamResolver
                         ?.codecKey,
                 language = preferences.preferredAudioLanguage.first(),
                 musicQuality = preferences.musicDownloadQuality.first(),
+                videoAudioQuality = preferences.videoDownloadAudioQuality.first(),
             )
 
         internal data class SelectionDefaults(
@@ -107,9 +124,20 @@ class DownloadStreamResolver
             val codec: String?,
             val language: String?,
             val musicQuality: MusicAudioQuality = MusicAudioQuality.HIGH,
+            val videoAudioQuality: MusicAudioQuality = MusicAudioQuality.HIGH,
         )
 
         internal companion object {
+            fun asksAccount(
+                request: DownloadRequest,
+                avoidItags: Set<Int>,
+                quality: MusicAudioQuality,
+            ): Boolean =
+                request.isMusic &&
+                    request.audioItag == null &&
+                    quality !in setOf(MusicAudioQuality.LOW, MusicAudioQuality.MEDIUM) &&
+                    avoidItags.none { it in AccountStreamLane.ACCOUNT_ITAGS }
+
             /** The pure choice, separate from extraction so every rule is unit tested. */
             fun select(
                 request: DownloadRequest,
@@ -117,6 +145,7 @@ class DownloadStreamResolver
                 avoidItags: Set<Int>,
                 defaults: SelectionDefaults,
                 acceptOtherTrack: Boolean = false,
+                sdk: Int = Build.VERSION.SDK_INT,
                 playsSmoothly: (Format) -> Boolean = { true },
             ): ResolveOutcome {
                 val audioFormats =
@@ -125,8 +154,7 @@ class DownloadStreamResolver
                         .filterNot { it.itag in avoidItags }
                 val language = request.audioLanguage ?: defaults.language
                 val durationMs = result.durationMs()
-                // A song is only its audio, so it is the one download the song quality setting shapes.
-                val quality = if (request.wantsAudioOnly) defaults.musicQuality else MusicAudioQuality.HIGH
+                val quality = if (request.wantsAudioOnly) defaults.musicQuality else defaults.videoAudioQuality
 
                 // Every dub of a video shares one itag (140 for AAC), so a picked track is found by its
                 // track id first, or the itag alone lands on whichever dub sorts first (#1444).
@@ -169,7 +197,7 @@ class DownloadStreamResolver
 
                 val videoFormats =
                     DownloadStreamPolicy
-                        .buildDownloadVideoFormats(result.videoFormats)
+                        .buildDownloadVideoFormats(result.videoFormats, sdk)
                         .filterNot { it.itag in avoidItags }
                 request.videoItag
                     ?.let { itag -> videoFormats.firstOrNull { it.itag == itag } }
@@ -189,7 +217,7 @@ class DownloadStreamResolver
                 val atHeight = candidates.filter { DownloadStreamPolicy.videoHeight(it) == height }
                 val codec =
                     DefaultDownloadSelection
-                        .rankCodecs(atHeight.map(DownloadStreamPolicy::videoCodecKey), request.videoCodec ?: defaults.codec)
+                        .rankCodecs(atHeight.map(DownloadStreamPolicy::videoCodecKey), request.videoCodec ?: defaults.codec, sdk)
                         .firstOrNull() ?: return ResolveOutcome.Unavailable
                 val video = atHeight.first { DownloadStreamPolicy.videoCodecKey(it) == codec }
                 return ResolveOutcome.Resolved(

@@ -206,6 +206,16 @@ internal object PlaybackIndex {
             section = R.string.settings_section_pip,
             destination = page,
         )
+    val pipSeekButtons =
+        SettingEntry(
+            key = "playback.pip_seek_buttons",
+            title = R.string.player_settings_pip_seek,
+            summary = R.string.player_settings_pip_seek_subtitle,
+            keywords = R.string.settings_keywords_pip_seek,
+            section = R.string.settings_section_pip,
+            destination = page,
+            availability = SettingAvailability.NotOnTv,
+        )
     val continueWatchingMiniPlayer =
         SettingEntry(
             key = "playback.continue_watching_mini_player",
@@ -226,6 +236,14 @@ internal object PlaybackIndex {
         SettingEntry(
             key = "playback.audio_bar_tap",
             title = R.string.player_settings_audio_bar_tap_title,
+            section = R.string.settings_section_pip,
+            destination = page,
+        )
+    val sheetSpeed =
+        SettingEntry(
+            key = "playback.player_sheet_speed",
+            title = R.string.player_settings_sheet_speed_title,
+            keywords = R.string.player_settings_sheet_speed_keywords,
             section = R.string.settings_section_pip,
             destination = page,
         )
@@ -337,6 +355,13 @@ internal object PlaybackIndex {
             section = R.string.settings_section_watch_page,
             destination = page,
         )
+    val commentProfileTap =
+        SettingEntry(
+            key = "playback.comment_profile_tap",
+            title = R.string.settings_comment_profile_tap_title,
+            section = R.string.settings_section_watch_page,
+            destination = page,
+        )
     val commentGifs =
         SettingEntry(
             key = "playback.comment_gifs",
@@ -358,6 +383,14 @@ internal object PlaybackIndex {
             key = "playback.live_chat",
             title = R.string.content_settings_live_chat_enabled_title,
             summary = R.string.content_settings_live_chat_enabled_subtitle,
+            section = R.string.settings_section_watch_page,
+            destination = page,
+        )
+    val liveChatInBackground =
+        SettingEntry(
+            key = "playback.live_chat_in_background",
+            title = R.string.content_settings_live_chat_background_title,
+            summary = R.string.content_settings_live_chat_background_subtitle,
             section = R.string.settings_section_watch_page,
             destination = page,
         )
@@ -409,6 +442,15 @@ internal object PlaybackIndex {
             section = R.string.settings_section_music,
             destination = page,
         )
+    val musicNotificationButtons =
+        SettingEntry(
+            key = "playback.music_notification_buttons",
+            title = R.string.settings_music_notification_buttons_title,
+            keywords = R.string.settings_keywords_notification_buttons,
+            section = R.string.settings_section_music,
+            destination = page,
+            availability = SettingAvailability.NotOnTv,
+        )
     val musicSpeedSwipe =
         SettingEntry(
             key = "playback.music_speed_swipe",
@@ -433,6 +475,15 @@ internal object PlaybackIndex {
             title = R.string.settings_music_video_switch_title,
             summary = R.string.settings_music_video_switch_summary,
             section = R.string.settings_section_music,
+            destination = page,
+        )
+    val musicVideoQuality =
+        SettingEntry(
+            key = "playback.music_video_quality",
+            title = R.string.settings_music_video_quality_title,
+            summary = R.string.settings_music_video_quality_summary,
+            section = R.string.settings_section_music,
+            revealVia = "playback.music_video_switch",
             destination = page,
         )
     val lockScreenPlayer =
@@ -476,9 +527,11 @@ internal object PlaybackIndex {
             PlaybackButtonsIndex.all +
             listOf(
                 autoPip,
+                pipSeekButtons,
                 continueWatchingMiniPlayer,
                 minimizeToAudioBar,
                 audioBarTap,
+                sheetSpeed,
                 restoreMusicMiniPlayer,
                 openMusicPlayerOnPlay,
                 audioLanguage,
@@ -492,9 +545,11 @@ internal object PlaybackIndex {
                 watchActions,
                 comments,
                 commentsPreview,
+                commentProfileTap,
                 commentGifs,
                 commentGifsWifiOnly,
                 liveChat,
+                liveChatInBackground,
             ) +
             PlaybackShortsIndex.all +
             listOf(
@@ -507,9 +562,11 @@ internal object PlaybackIndex {
             listOf(
                 musicResume,
                 resumeFromHeadphones,
+                musicNotificationButtons,
                 musicSpeedSwipe,
                 musicVolumeSwipe,
                 musicVideoSwitch,
+                musicVideoQuality,
                 lockScreenPlayer,
             ) +
             PlaybackLyricsIndex.all

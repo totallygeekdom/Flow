@@ -69,6 +69,7 @@ internal fun PlayerDetailSideColumn(
     onPlaylistClick: (String) -> Unit,
     onChannelClick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    canSaveComments: Boolean = true,
     queueCard: (@Composable () -> Unit)? = null,
 ) {
     val commentsUiState = rememberPlayerCommentsUiState(viewModel)
@@ -86,10 +87,10 @@ internal fun PlayerDetailSideColumn(
             liveChatOpen = screenState.showLiveChatPanel,
             showRelatedVideos = showRelatedVideos,
             commentsEnabled = commentsEnabled,
-            commentsClosed = screenState.sidePaneCommentsClosed,
+            commentsKeptOpen = prefs.sidePaneComments,
             isLive = uiState.isLive,
         )
-    val closeComments = { screenState.sidePaneCommentsClosed = true }
+    val closeComments: () -> Unit = { scope.launch { playerPreferences.setSidePaneComments(false) } }
     // Closing the comments the Comments card opened would land on the same comments at rest.
     val closeCommentsSheet = {
         screenState.closeSheet()
@@ -104,14 +105,14 @@ internal fun PlayerDetailSideColumn(
                 BackHandler(onBack = closeCommentsSheet)
                 PaneContentColor {
                     PlayerCommentsPanelHost(
-                        videoId = video.id,
+                        video = video,
                         screenState = screenState,
                         viewModel = viewModel,
                         commentsUiState = commentsUiState,
-                        artworkUrl = video.thumbnailUrl,
                         onNavigateToChannel = onChannelClick,
                         onClose = closeCommentsSheet,
                         modifier = paneModifier,
+                        canSaveComments = canSaveComments,
                     )
                 }
             }
@@ -125,6 +126,7 @@ internal fun PlayerDetailSideColumn(
                         onClose = closeLiveChat,
                         modifier = paneModifier,
                         isReplay = !uiState.isLive,
+                        videoId = video.id,
                     )
                 }
             }
@@ -250,6 +252,7 @@ internal fun PlayerDetailSideColumn(
                                         onClose = { screenState.showLiveChatPanel = false },
                                         modifier = paneModifier,
                                         isReplay = !uiState.isLive,
+                                        videoId = video.id,
                                     )
                                 }
                             }
@@ -257,14 +260,14 @@ internal fun PlayerDetailSideColumn(
                             RestingPaneContent.COMMENTS -> {
                                 PaneContentColor {
                                     PlayerCommentsPanelHost(
-                                        videoId = video.id,
+                                        video = video,
                                         screenState = screenState,
                                         viewModel = viewModel,
                                         commentsUiState = commentsUiState,
-                                        artworkUrl = video.thumbnailUrl,
                                         onNavigateToChannel = onChannelClick,
                                         onClose = closeComments,
                                         modifier = paneModifier,
+                                        canSaveComments = canSaveComments,
                                     )
                                 }
                             }

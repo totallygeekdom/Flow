@@ -37,6 +37,8 @@ data class SongItem(
     val setVideoId: String? = null,
     val viewCountText: String? = null,
     val likeCountText: String? = null,
+    /** The playlist of the show a podcast episode belongs to, where the row links it. */
+    val podcastId: String? = null,
 ) : YTItem() {
     /** An official or user-made music video; a song, an official audio upload and a podcast episode are not. */
     val isVideoSong: Boolean
@@ -65,6 +67,8 @@ data class AlbumItem(
     val year: Int? = null,
     override val thumbnail: String,
     override val explicit: Boolean = false,
+    /** What YouTube calls the release, in the user's language: Album, Single or EP. */
+    val releaseType: String? = null,
 ) : YTItem() {
     override val shareLink: String
         get() = "https://music.youtube.com/playlist?list=$playlistId"

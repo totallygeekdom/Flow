@@ -7,6 +7,7 @@ import io.github.aedev.flow.data.shorts.queue.ShortsQueueSource
 import io.github.aedev.flow.ui.components.layout.navigation.DOWNLOADS_ROUTE
 import io.github.aedev.flow.ui.components.layout.navigation.FlowTab
 import io.github.aedev.flow.ui.components.layout.navigation.LOCAL_MEDIA_ROUTE
+import io.github.aedev.flow.ui.screens.history.HISTORY_ROUTE_PATTERN
 import io.github.aedev.flow.ui.screens.search.SEARCH_ROUTE_PATTERN
 import java.net.URI
 import java.net.URLEncoder
@@ -83,6 +84,9 @@ internal enum class TabTap {
     /** On a page inside the tapped tab: back to that tab's first screen. */
     POP_TO_ROOT,
 
+    /** On a page inside the tapped tab, with going back turned off: nothing happens. */
+    STAY,
+
     /** On Search as a page, or tapping the start tab from the Search tab: Search closes first, as its back arrow does. */
     LEAVE_SEARCH,
 
@@ -101,11 +105,12 @@ internal fun tabTapAction(
     ownerTab: FlowTab,
     searchIsTab: Boolean,
     startTab: FlowTab,
+    popsToRoot: Boolean = true,
 ): TabTap =
     when {
         currentTab == FlowTab.Search && tapped != FlowTab.Search && (!searchIsTab || tapped == startTab) -> TabTap.LEAVE_SEARCH
         currentTab == tapped -> TabTap.SCROLL_TO_TOP
-        currentTab == null && tapped == ownerTab -> TabTap.POP_TO_ROOT
+        currentTab == null && tapped == ownerTab -> if (popsToRoot) TabTap.POP_TO_ROOT else TabTap.STAY
         else -> TabTap.SWITCH
     }
 
@@ -118,12 +123,6 @@ internal fun ownerTab(
     visibleTabs: List<FlowTab>,
 ): FlowTab? = stackTabs.asReversed().firstNotNullOfOrNull { tab -> tab?.takeIf { it in visibleTabs } }
 
-/** The bar item to light: a tab only on its own first screen, never on a page opened over it. */
-internal fun highlightedTab(
-    currentTab: FlowTab?,
-    visibleTabs: List<FlowTab>,
-): FlowTab? = currentTab?.takeIf { it in visibleTabs }
-
 /** What a bar or rail tap does from the screen showing [currentTab], with [ownerTab] the tab whose pages are showing. */
 internal fun NavController.tabTapHandler(
     currentTab: FlowTab?,
@@ -132,15 +131,23 @@ internal fun NavController.tabTapHandler(
     startTab: FlowTab,
     currentRoute: MutableState<String>,
     navTransitions: FlowNavTransitions,
+    popsToRoot: Boolean,
 ): (FlowTab) -> Unit =
     { tab ->
-        val action = tabTapAction(tab, currentTab, ownerTab, searchIsTab = FlowTab.Search in tabs, startTab = startTab)
-        if (action == TabTap.SCROLL_TO_TOP) {
-            TabScrollEventBus.emitScrollToTop(tab.route)
-        } else {
-            currentRoute.value = tab.route
-            tapTab(action, tab, ownerTab, startTab.route)
-            if (action != TabTap.POP_TO_ROOT) navTransitions.markTabTap(currentBackStackEntry?.id)
+        when (val action = tabTapAction(tab, currentTab, ownerTab, FlowTab.Search in tabs, startTab, popsToRoot)) {
+            TabTap.STAY -> {
+                Unit
+            }
+
+            TabTap.SCROLL_TO_TOP -> {
+                TabScrollEventBus.emitScrollToTop(tab.route)
+            }
+
+            else -> {
+                currentRoute.value = tab.route
+                tapTab(action, tab, ownerTab, startTab.route)
+                if (action != TabTap.POP_TO_ROOT) navTransitions.markTabTap(currentBackStackEntry?.id)
+            }
         }
     }
 
@@ -165,7 +172,7 @@ internal fun NavController.tapTab(
             navigateToTab(tab, startRoute)
         }
 
-        TabTap.SCROLL_TO_TOP -> {
+        TabTap.SCROLL_TO_TOP, TabTap.STAY -> {
             Unit
         }
     }
@@ -197,11 +204,12 @@ internal val PAGES_WITH_NAVIGATION_BAR: Set<String> =
         "youtube_browse/{browseId}?params={params}",
         "moodsAndGenres",
         "musicSearch?query={query}",
-        "history",
+        HISTORY_ROUTE_PATTERN,
         DOWNLOADS_ROUTE,
         LOCAL_MEDIA_ROUTE,
         "savedShorts",
         "notes",
+        "savedComments",
         "notifications",
         "recognitionHistory",
         ON_REPEAT_SHUFFLE_ROUTE,

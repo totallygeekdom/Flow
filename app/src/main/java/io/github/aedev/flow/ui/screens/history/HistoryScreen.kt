@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.History
@@ -29,11 +28,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
+import androidx.paging.compose.collectAsLazyPagingItems
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.account.AccountList
 import io.github.aedev.flow.data.local.VideoHistoryEntry
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.shorts.queue.ShortsQueueSource
@@ -44,8 +47,10 @@ import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBarMenuItem
 import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBarOverflow
 import io.github.aedev.flow.ui.components.library.HistoryFilterRow
 import io.github.aedev.flow.ui.components.library.HistoryList
+import io.github.aedev.flow.ui.components.shared.AccountRefreshBox
 import io.github.aedev.flow.ui.components.shared.FlowAlertDialog
 import io.github.aedev.flow.ui.components.shared.FlowEmptyState
+import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowSearchField
 import kotlinx.coroutines.launch
 
@@ -61,7 +66,9 @@ fun HistoryScreen(
     viewModel: HistoryViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val displayEntries by viewModel.displayEntries.collectAsStateWithLifecycle()
+    val history = viewModel.history.collectAsLazyPagingItems()
+    val hasHistory by viewModel.hasHistory.collectAsStateWithLifecycle()
+    val hasShorts by viewModel.hasShorts.collectAsStateWithLifecycle()
     val availableYears by viewModel.availableYears.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val contentFilter by viewModel.contentFilter.collectAsStateWithLifecycle()
@@ -70,13 +77,15 @@ fun HistoryScreen(
 
     var showClearDialog by remember { mutableStateOf(false) }
     var showClearShortsDialog by remember { mutableStateOf(false) }
+    val accountHistoryPaused by viewModel.accountHistoryPaused.collectAsStateWithLifecycle()
+    var askedAccountAction by remember { mutableStateOf<AccountHistoryAction?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     val removedLabel = stringResource(R.string.removed_from_history)
     val undoLabel = stringResource(R.string.action_undo)
     val onRemove: (VideoHistoryEntry) -> Unit = { entry ->
-        viewModel.removeFromHistory(entry.videoId)
+        viewModel.removeFromHistory(entry.videoId, entry.isMusic)
         scope.launch {
             val result =
                 snackbarHostState.showSnackbar(
@@ -88,6 +97,19 @@ fun HistoryScreen(
             }
         }
     }
+
+    val resources = LocalResources.current
+    val changeAccountHistory: (AccountHistoryAction) -> Unit = { action ->
+        askedAccountAction = null
+        viewModel.changeAccountHistory(action) { done ->
+            val message = resources.getString(if (done) action.done else R.string.auth_playlist_change_refused)
+            scope.launch { snackbarHostState.showSnackbar(message) }
+        }
+    }
+    val accountItems =
+        accountHistoryMenuItems(accountHistoryPaused) { action ->
+            if (action == AccountHistoryAction.RESUME) changeAccountHistory(action) else askedAccountAction = action
+        }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
@@ -103,7 +125,7 @@ fun HistoryScreen(
                                     add(
                                         FlowTopBarMenuItem(
                                             label = stringResource(R.string.history_delete_shorts),
-                                            enabled = uiState.historyEntries.any { it.isShort },
+                                            enabled = hasShorts,
                                             onClick = { showClearShortsDialog = true },
                                         ),
                                     )
@@ -111,10 +133,11 @@ fun HistoryScreen(
                                 add(
                                     FlowTopBarMenuItem(
                                         label = stringResource(R.string.clear_all),
-                                        enabled = uiState.historyEntries.isNotEmpty(),
+                                        enabled = hasHistory,
                                         onClick = { showClearDialog = true },
                                     ),
                                 )
+                                addAll(accountItems)
                             },
                     )
                 },
@@ -159,8 +182,23 @@ fun HistoryScreen(
                 onYearSelected = viewModel::setYearFilter,
             )
 
+            val refresh = history.loadState.refresh
             when {
-                uiState.isLoading -> {
+                history.itemCount > 0 -> {
+                    AccountRefreshBox(setOf(AccountList.HISTORY, AccountList.MUSIC_HISTORY)) {
+                        HistoryList(
+                            pages = history,
+                            selectedFilter = contentFilter,
+                            onVideoClick = onVideoClick,
+                            onShortClick = { row, tapped -> onShortsQueue(viewModel.shortsRowSource(row, tapped)) },
+                            onMusicClick = onMusicClick,
+                            onRemove = onRemove,
+                            query = "$searchQuery|$contentFilter|$sortOrder|$yearFilter",
+                        )
+                    }
+                }
+
+                refresh is LoadState.Loading -> {
                     Box(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
@@ -169,38 +207,39 @@ fun HistoryScreen(
                     }
                 }
 
-                displayEntries.isEmpty() -> {
-                    FlowEmptyState(
-                        modifier = Modifier.fillMaxSize(),
-                        title =
-                            if (uiState.historyEntries.isEmpty()) {
-                                stringResource(R.string.empty_watch_history)
-                            } else {
-                                stringResource(R.string.history_no_results)
-                            },
-                        subtitle =
-                            if (uiState.historyEntries.isEmpty()) {
-                                stringResource(R.string.empty_watch_history_body)
-                            } else {
-                                stringResource(R.string.history_no_results_body)
-                            },
-                        icon = Icons.Outlined.History,
+                refresh is LoadState.Error -> {
+                    FlowErrorState(
+                        error = stringResource(R.string.error_occurred),
+                        onRetry = history::retry,
                     )
                 }
 
                 else -> {
-                    HistoryList(
-                        entries = displayEntries,
-                        shortVideos = uiState.shortVideos,
-                        selectedFilter = contentFilter,
-                        onVideoClick = onVideoClick,
-                        onShortClick = { row, tapped -> onShortsQueue(viewModel.shortsRowSource(row, tapped)) },
-                        onMusicClick = onMusicClick,
-                        onRemove = onRemove,
+                    val nothingUnfinished =
+                        hasHistory && contentFilter == HistoryContentFilter.Unfinished && searchQuery.isBlank() && yearFilter == null
+                    FlowEmptyState(
+                        modifier = Modifier.fillMaxSize(),
+                        title =
+                            when {
+                                nothingUnfinished -> stringResource(R.string.history_unfinished_empty)
+                                hasHistory -> stringResource(R.string.history_no_results)
+                                else -> stringResource(R.string.empty_watch_history)
+                            },
+                        subtitle =
+                            when {
+                                nothingUnfinished -> stringResource(R.string.history_unfinished_empty_body)
+                                hasHistory -> stringResource(R.string.history_no_results_body)
+                                else -> stringResource(R.string.empty_watch_history_body)
+                            },
+                        icon = Icons.Outlined.History,
                     )
                 }
             }
         }
+    }
+
+    askedAccountAction?.let { action ->
+        AccountHistoryDialog(action, onConfirm = { changeAccountHistory(action) }, onDismiss = { askedAccountAction = null })
     }
 
     if (showClearDialog) {

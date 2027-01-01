@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.account.AccountLibrary
 import io.github.aedev.flow.data.contentfilter.aislist.AiChannelReporter
 import io.github.aedev.flow.data.contentfilter.aislist.AiReportCheck
 import io.github.aedev.flow.data.contentfilter.aislist.AiReportResult
@@ -11,7 +12,10 @@ import io.github.aedev.flow.data.engagement.LikedMediaUseCase
 import io.github.aedev.flow.data.engagement.VideoEngagementUseCase
 import io.github.aedev.flow.data.engagement.VideoFeedbackUseCase
 import io.github.aedev.flow.data.local.PlaylistRepository
+import io.github.aedev.flow.data.local.SavedShorts
+import io.github.aedev.flow.data.local.ViewHistory
 import io.github.aedev.flow.data.local.entity.DownloadItemStatus
+import io.github.aedev.flow.data.local.entity.PlaylistVideoCrossRef
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.model.VideoCollaborator
 import io.github.aedev.flow.data.music.model.MusicTrack
@@ -23,6 +27,9 @@ import io.github.aedev.flow.data.video.VideoDownloadOptions
 import io.github.aedev.flow.data.video.VideoDownloadOptionsLoader
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
 import io.github.aedev.flow.player.EnhancedPlayerManager
+import io.github.aedev.flow.player.GlobalPlayerState
+import io.github.aedev.flow.player.PlaybackTarget
+import io.github.aedev.flow.ui.screens.player.state.hasVisibleQueue
 import io.github.aedev.flow.utils.ThumbnailUrlResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -42,8 +49,10 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Optional
 import javax.inject.Inject
 import javax.inject.Provider
+import io.github.aedev.flow.data.music.PlaylistRepository as MusicPlaylistRepository
 
 private const val SHARING_TIMEOUT_MS = 5_000L
 private const val MAX_AVATARS = 3
@@ -68,6 +77,10 @@ class QuickActionsViewModel
         private val musicVideos: MusicVideoVersions,
         private val autoDownload: AutoDownloadTrigger,
         private val aiReporter: AiChannelReporter,
+        private val viewHistory: ViewHistory,
+        private val musicPlaylists: MusicPlaylistRepository,
+        private val savedShorts: SavedShorts,
+        private val accountLibrary: Optional<AccountLibrary> = Optional.empty(),
     ) : ViewModel() {
         val watchLaterIds: StateFlow<Set<String>> =
             playlistRepository
@@ -178,8 +191,44 @@ class QuickActionsViewModel
         fun removeFromSavedShorts(video: Video) {
             viewModelScope.launch {
                 runAction {
-                    val removed = playlistRepository.takeVideosFromPlaylist(PlaylistRepository.SAVED_SHORTS_ID, setOf(video.id))
-                    if (removed.isNotEmpty()) emit(R.string.shorts_unsaved, undo = QuickActionUndo.PlaylistRemoval(removed))
+                    savedShorts.remove(video.id)?.let { emit(R.string.shorts_unsaved, undo = undoOf(it)) }
+                }
+            }
+        }
+
+        fun removeFromWatchLater(video: Video) {
+            viewModelScope.launch {
+                runAction {
+                    feedback.takeFromWatchLater(video.id)?.let { emit(R.string.toast_removed_from_watch_later, undo = undoOf(it)) }
+                }
+            }
+        }
+
+        /** What only the account had leaves no Undo: Flow holds nothing to put back. */
+        private fun undoOf(removed: List<PlaylistVideoCrossRef>): QuickActionUndo? =
+            removed.takeIf { it.isNotEmpty() }?.let(QuickActionUndo::PlaylistRemoval)
+
+        fun unlike(video: Video) {
+            viewModelScope.launch {
+                runAction {
+                    val removed = likedMedia.unlike(setOf(video.id))
+                    if (removed.isNotEmpty()) emit(R.string.removed_from_liked_videos, undo = QuickActionUndo.Unlike(removed))
+                }
+            }
+        }
+
+        fun removeFromHistory(video: Video) {
+            viewModelScope.launch {
+                runAction {
+                    val entry = viewHistory.getVideoHistory(video.id).first()
+                    // A card can show a watch only the account has.
+                    if (entry == null && !accountLibrary.isPresent) return@runAction
+                    if (entry != null) {
+                        viewHistory.clearVideoHistory(video.id)
+                        musicPlaylists.removeFromHistory(video.id)
+                    }
+                    accountLibrary.ifPresent { viewModelScope.launch { it.removeFromHistory(video.id, entry?.isMusic ?: video.isMusic) } }
+                    emit(R.string.removed_from_history, undo = entry?.let(QuickActionUndo::HistoryRemoval))
                 }
             }
         }
@@ -217,7 +266,9 @@ class QuickActionsViewModel
         fun markAsWatched(video: Video) {
             viewModelScope.launch {
                 runAction {
-                    emit(R.string.mark_as_watched_toast, undo = QuickActionUndo.Feedback(feedback.markWatched(video)))
+                    val playing = !video.isShort && GlobalPlayerState.currentVideo.value?.id == video.id
+                    val undo = feedback.markWatched(video, gradedAtEnd = playing)
+                    emit(R.string.mark_as_watched_toast, undo = QuickActionUndo.Feedback(undo))
                 }
             }
         }
@@ -240,7 +291,7 @@ class QuickActionsViewModel
 
         fun playVideoNext(video: Video) {
             playerManager.get().addVideoToQueueNext(video)
-            emit(R.string.play_next_toast)
+            announceQueued(R.string.play_next_toast)
         }
 
         /**
@@ -251,7 +302,14 @@ class QuickActionsViewModel
 
         fun addVideoToQueue(video: Video) {
             playerManager.get().addVideoToQueue(video)
-            emit(R.string.added_to_queue_toast)
+            announceQueued(R.string.added_to_queue_toast)
+        }
+
+        /** Offers the queue only when this device has one to show: another device keeps its own, and a first video just plays. */
+        private fun announceQueued(text: Int) {
+            val state = playerManager.get().playerState.value
+            val hasQueue = PlaybackTarget.current == null && hasVisibleQueue(state.queueTitle, state.queueSize)
+            _messages.tryEmit(QuickActionMessage(text, opensQueue = hasQueue))
         }
 
         /** A video shared to Download with Flow: its title and channel first, which name the file. */
@@ -332,11 +390,19 @@ class QuickActionsViewModel
                         }
 
                         is QuickActionUndo.PlaylistRemoval -> {
-                            playlistRepository.restorePlaylistVideos(undo.entries)
+                            feedback.restorePlaylistVideos(undo.entries)
+                        }
+
+                        is QuickActionUndo.PlaylistDeletion -> {
+                            playlistRepository.restorePlaylists(undo.playlists)
                         }
 
                         is QuickActionUndo.Unlike -> {
                             likedMedia.restore(undo.likes)
+                        }
+
+                        is QuickActionUndo.HistoryRemoval -> {
+                            viewHistory.restoreEntry(undo.entry)
                         }
 
                         is QuickActionUndo.RestoreFromTrash -> {

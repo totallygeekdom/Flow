@@ -28,7 +28,13 @@ internal data class PlayerControlActions(
     val onLiveClick: () -> Unit = {},
     val onLiveChatClick: () -> Unit = {},
     val onCommentsClick: () -> Unit = {},
+    val onLikeClick: () -> Unit = {},
+    val onDislikeClick: () -> Unit = {},
+    val onSaveClick: () -> Unit = {},
+    val onShareClick: () -> Unit = {},
     val onSleepTimerClick: () -> Unit = {},
+    /** Null where the picture cannot be saved: sound only and the 360° view. */
+    val onSaveFrame: (() -> Unit)? = null,
     val onToggleRemainingTime: () -> Unit = {},
     val onTouchLockToggle: () -> Unit = {},
     val onSeek: (Long) -> Unit = {},
