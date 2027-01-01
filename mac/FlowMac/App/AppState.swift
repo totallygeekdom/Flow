@@ -9,7 +9,9 @@ import os
 /// property here whenever that property changes. No manual notifications.
 @Observable
 final class AppState {
-    var selectedSection: SidebarItem? = .home
+    var selectedSection: SidebarItem? = SidebarItem.start(
+        preferred: UserDefaults.standard.integer(forKey: "sidebarDefaultTab"),
+        visible: SidebarItem.visible(in: .standard))
     var searchText = ""
     /// Goes up to put the cursor in the sidebar's search field, showing the sidebar first.
     private(set) var searchFocusRequest = 0
