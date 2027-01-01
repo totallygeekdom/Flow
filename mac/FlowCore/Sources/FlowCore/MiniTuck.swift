@@ -10,6 +10,27 @@ public enum MiniTuck {
         return min(over / width, 1)
     }
 
+    /// How near a side the pointer comes before a dragged picture starts to hide, in points.
+    /// Measured by eye from a recording of macOS's Picture in Picture.
+    public static let reach = 24.0
+
+    /// The side the pointer is nearer, and how far that hides a dragged picture: 0 at `reach` from
+    /// the side or further in, 1 at the side or past it.
+    public static func pointer(x: Double, container: Double) -> (side: Side, fraction: Double) {
+        let side: Side = x < container / 2 ? .left : .right
+        let distance = side == .left ? x : container - x
+        return (side, min(max((reach - distance) / reach, 0), 1))
+    }
+
+    /// Let go this far hidden, a dragged picture tucks away.
+    public static func tucks(_ fraction: Double) -> Bool { fraction >= 0.5 }
+
+    /// A tucked picture dragged by the pointer and let go clear of the side: out if it went inwards.
+    public static func dragsOut(_ side: Side, translation: Double, velocity: Double) -> Bool {
+        let inwards = side == .left ? 1.0 : -1.0
+        return translation * inwards > 8 || velocity * inwards > 900
+    }
+
     /// Where a tucked picture rests: just past its side.
     public static func restX(_ side: Side, width: Double, container: Double) -> Double {
         side == .left ? -width / 2 : container + width / 2

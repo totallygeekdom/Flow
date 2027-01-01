@@ -31,6 +31,7 @@ struct MiniPlayer: View {
     private static let margin: CGFloat = 16
     private var margin: CGFloat { Self.margin }
     private let tabWidth: CGFloat = 20
+    private static let space = "miniPlayer"
     /// Picture in Picture glides to the side and back, without a bounce.
     private static let tucking = Animation.spring(duration: 0.45, bounce: 0)
     // Android's thresholds, in points.
@@ -42,6 +43,9 @@ struct MiniPlayer: View {
     @Environment(AppState.self) private var appState
     @State private var isHovering = false
     @State private var tucked: MiniTuck.Side?
+    /// How far the picture looks hidden, from 0 to 1 (blur and tab), and towards which side.
+    @State private var hidden = 0.0
+    @State private var hiddenSide = MiniTuck.Side.right
     @State private var isOverTab = false
     @State private var swipe = Swipe()
     @State private var drag = CGSize.zero
@@ -66,12 +70,13 @@ struct MiniPlayer: View {
                 } ?? base.x
                 card(video)
                     .gesture(dragGesture(in: container.size))
-                    .modifier(Tucking(x: x + drag.width, y: base.y + drag.height, width: width,
-                                      container: container.size.width) { side, off in
+                    .modifier(Tucking(x: x + drag.width, y: base.y + drag.height, off: hidden,
+                                      side: hiddenSide, keepsTab: tucked != nil) { side, off in
                         tab(side, video: video, off: off, in: container.size)
                     })
                     .onChange(of: container.size, initial: true) { swipe.container = container.size }
             }
+            .coordinateSpace(.named(Self.space))
             // Tucked past the left side, it goes out of sight rather than over the sidebar.
             .clipped()
             .background(PlayerKeys(controller: controller, appState: appState, videoID: nil))
@@ -82,23 +87,23 @@ struct MiniPlayer: View {
         }
     }
 
-    /// Where the picture is, and how it looks for being there: past a side it blurs, and a tab
-    /// joined to its edge shows. Animatable, so both follow the picture as it glides.
+    /// Where the picture is, and how hidden it looks: it blurs, and a tab joined to its inner edge
+    /// shows. Animatable, so both follow the picture as it glides.
     private struct Tucking<Tab: View>: ViewModifier, Animatable {
         var x: CGFloat
         var y: CGFloat
-        let width: CGFloat
-        let container: CGFloat
+        var off: Double
+        let side: MiniTuck.Side
+        /// A tucked picture keeps its tab while it's dragged by it, or the drag would end with it.
+        let keepsTab: Bool
         let tab: (MiniTuck.Side, Double) -> Tab
 
-        var animatableData: AnimatablePair<CGFloat, CGFloat> {
-            get { AnimatablePair(x, y) }
-            set { (x, y) = (newValue.first, newValue.second) }
+        var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, Double> {
+            get { AnimatablePair(AnimatablePair(x, y), off) }
+            set { (x, y, off) = (newValue.first.first, newValue.first.second, newValue.second) }
         }
 
         func body(content: Content) -> some View {
-            let off = MiniTuck.offFraction(x: x, width: width, container: container)
-            let side: MiniTuck.Side = x < container / 2 ? .left : .right
             content
                 .overlay {
                     RoundedRectangle(cornerRadius: 12)
@@ -107,7 +112,7 @@ struct MiniPlayer: View {
                         .allowsHitTesting(false)
                 }
                 .overlay(alignment: side == .right ? .leading : .trailing) {
-                    if off > 0 { tab(side, off) }
+                    if off > 0 || keepsTab { tab(side, keepsTab ? 1 : off) }
                 }
                 .position(x: x, y: y)
         }
@@ -142,7 +147,10 @@ struct MiniPlayer: View {
             .opacity(min(off * 4, 1))
             .onTapGesture {
                 drag = CGSize(width: 0, height: 0)
-                withAnimation(Self.tucking) { tucked = nil }
+                withAnimation(Self.tucking) {
+                    tucked = nil
+                    hidden = 0
+                }
             }
             .gesture(dragGesture(in: container))
             .onHover { isOverTab = $0 }
@@ -174,19 +182,27 @@ struct MiniPlayer: View {
     // MARK: Dragging
 
     private func dragGesture(in container: CGSize) -> some Gesture {
-        DragGesture(minimumDistance: 4, coordinateSpace: .global)
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.space))
             .onChanged { value in
                 drag = value.translation
+                // As macOS does it, hiding goes by how near the pointer is to a side, wherever
+                // the picture was taken hold of.
+                let near = MiniTuck.pointer(x: value.location.x, container: container.width)
+                hidden = near.fraction
+                if near.fraction > 0 { hiddenSide = near.side }
                 let y = center(of: corner, in: container).y + value.translation.height
                 isCloseArmed = y > container.height - margin
             }
             .onEnded { value in
                 isCloseArmed = false
-                release(translation: value.translation, velocity: value.velocity, in: container)
+                release(translation: value.translation, velocity: value.velocity,
+                        pointer: value.location.x, in: container)
             }
     }
 
-    private func release(translation: CGSize, velocity: CGSize, in container: CGSize) {
+    /// `pointer` is where the drag let go; a two-finger swipe has none and goes by the picture.
+    private func release(translation: CGSize, velocity: CGSize, pointer: CGFloat? = nil,
+                         in container: CGSize) {
         let from = corner
         let was = tucked
         var origin = center(of: from, in: container)
@@ -198,19 +214,25 @@ struct MiniPlayer: View {
         if now.y > container.height - margin || flungDown {
             drag = .zero
             tucked = nil
+            hidden = 0
             controller.stop()
             return
         }
 
-        // Past a side edge by half its width (or flicked sideways off its own side): tuck away.
-        // Already tucked, it stays so unless pulled back.
+        // Let go with the pointer at a side (a swipe: past it by half the width), or flicked
+        // sideways off its own side: tuck away. Already tucked, it stays so unless pulled back.
         let sideways = abs(velocity.width) > abs(velocity.height) * 3
         var side: MiniTuck.Side?
-        if let was {
-            let out = MiniTuck.pullsOut(was, translation: translation.width, velocity: velocity.width, width: width)
+        let near = pointer.map { MiniTuck.pointer(x: $0, container: container.width) }
+        if let near, MiniTuck.tucks(near.fraction) {
+            side = near.side
+        } else if let was {
+            let out = pointer == nil
+                ? MiniTuck.pullsOut(was, translation: translation.width, velocity: velocity.width, width: width)
+                : MiniTuck.dragsOut(was, translation: translation.width, velocity: velocity.width)
             side = out ? nil : was
-        } else if now.x > container.width - margin { side = .right }
-        else if now.x < margin { side = .left }
+        } else if pointer == nil, now.x > container.width - margin { side = .right }
+        else if pointer == nil, now.x < margin { side = .left }
         else if sideways, velocity.width > flingVelocity, !from.isLeading { side = .right }
         else if sideways, velocity.width < -flingVelocity, from.isLeading { side = .left }
 
@@ -234,9 +256,13 @@ struct MiniPlayer: View {
         } ?? destination.x
         cornerRaw = target.rawValue
         tucked = side
+        if let side { hiddenSide = side }
         drag = CGSize(width: now.x - restX, height: now.y - destination.y)
         let toOrFromSide = side != nil || was != nil
-        withAnimation(toOrFromSide ? Self.tucking : .spring(duration: 0.35, bounce: 0.2)) { drag = .zero }
+        withAnimation(toOrFromSide ? Self.tucking : .spring(duration: 0.35, bounce: 0.2)) {
+            drag = .zero
+            hidden = side == nil ? 0 : 1
+        }
     }
 
     // MARK: Two-finger swipes
@@ -291,6 +317,11 @@ struct MiniPlayer: View {
             release(translation: swipe.total, velocity: swipe.velocity, in: swipe.container)
         } else {
             drag = swipe.total
+            // The pointer stays put during a swipe, so the picture's own place says how hidden it is.
+            let x = (tucked.map { CGFloat(MiniTuck.restX($0, width: width, container: swipe.container.width)) }
+                     ?? center(of: corner, in: swipe.container).x) + swipe.total.width
+            hidden = MiniTuck.offFraction(x: x, width: width, container: swipe.container.width)
+            if hidden > 0 { hiddenSide = x < swipe.container.width / 2 ? .left : .right }
         }
         return true
     }
