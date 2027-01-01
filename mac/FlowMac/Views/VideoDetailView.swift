@@ -379,8 +379,10 @@ struct VideoDetailView: View {
         let hasSide = wide && (showRelated || playerController.queue.isVisible || opened != nil)
         let sideWidth = min(max(size.width * 0.3, 320), 420)
         let mainWidth = size.width - 40 - (hasSide ? sideWidth + 20 : 0)
-        // The player fills its column, but leaves the title in view.
-        let height = max(min((theater ? size.width : mainWidth) * 9 / 16, size.height - (theater ? 110 : 150)), 180)
+        // The player is the full width of its column, as Android's is: a short window scrolls to the
+        // title rather than put black bars beside the video. Theater mode, which Android doesn't
+        // have, stays within the window.
+        let height = max(theater ? min(size.width * 9 / 16, size.height - 110) : mainWidth * 9 / 16, 180)
 
         return ScrollViewReader { proxy in
             ScrollView {
