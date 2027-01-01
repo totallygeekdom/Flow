@@ -317,10 +317,12 @@ struct VideoDetailView: View {
         let opened = openedPanel
         let hasSide = wide && (showRelated || playerController.queue.isVisible || opened != nil)
         let sideWidth = min(max(size.width * 0.3, 320), 420)
-        let mainWidth = size.width - 40 - (hasSide ? sideWidth + 20 : 0)
-        // The player is the full width of its column, as Android's is: a short window scrolls to the
-        // title rather than put black bars beside the video. Theater mode, which Android doesn't
-        // have, stays within the window.
+        let beside = hasSide ? sideWidth + 20 : 0
+        // The whole player fits in the window with the title starting below it. As on YouTube, a
+        // short window narrows the video's column, text and all, rather than leave bars beside
+        // the video, and the columns sit in the middle. Theater mode keeps the window's width.
+        let full = size.width - 40 - beside
+        let mainWidth = theater ? full : min(full, max(size.height - 90, 270) * 16 / 9)
         let height = max(theater ? min(size.width * 9 / 16, size.height - 110) : mainWidth * 9 / 16, 180)
 
         return ScrollViewReader { proxy in
@@ -329,12 +331,14 @@ struct VideoDetailView: View {
                     if theater {
                         watchPlayer(proxy: proxy, side: wide, theater: true).frame(height: height)
                     }
-                    columns(proxy: proxy, wide: wide, hasSide: hasSide, width: size.width,
+                    columns(proxy: proxy, wide: wide, hasSide: hasSide,
                             sideWidth: sideWidth, mainWidth: mainWidth, playerHeight: theater ? nil : height,
                             // As on the website, the queue and panels reach a little below the video,
                             // about to the foot of the title; never past the bottom of the window.
                             panelHeight: max(theater ? min(mainWidth * 9 / 16, size.height - 150)
                                 : min(mainWidth * 9 / 16 + 27, size.height - 40), 400))
+                        .frame(width: mainWidth + (wide ? beside : 0))
+                        .frame(maxWidth: .infinity)
                         .padding(20)
                 }
                 // Held, it keeps its width whatever the window does, clipped or with room spare.
@@ -366,11 +370,11 @@ struct VideoDetailView: View {
     /// keeps chat's messages and place, a download's choices, and the queue's list (taking a
     /// list down during a live resize crashes AppKit). [playerHeight] is nil in theater mode,
     /// where the player is above both columns.
-    private func columns(proxy: ScrollViewProxy, wide: Bool, hasSide: Bool, width: CGFloat,
+    private func columns(proxy: ScrollViewProxy, wide: Bool, hasSide: Bool,
                          sideWidth: CGFloat, mainWidth: CGFloat, playerHeight: CGFloat?,
                          panelHeight: CGFloat) -> some View {
         let opened = openedPanel
-        let column = wide ? mainWidth : width - 40
+        let column = mainWidth
         return WatchColumns(wide: wide, sideWidth: hasSide ? sideWidth : nil, panelFirst: opened != nil) {
             VStack(alignment: .leading, spacing: 12) {
                 if let playerHeight {
@@ -396,7 +400,7 @@ struct VideoDetailView: View {
                 .id("panel")
             VStack(spacing: 0) {
                 if !wide || hasSide {
-                    upNext(asGrid: !wide && width >= 600)
+                    upNext(asGrid: !wide && column >= 560)
                         .frame(width: stepped(wide ? sideWidth : column))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
