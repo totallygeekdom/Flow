@@ -12,21 +12,28 @@ enum FullScreenTitleBar {
     /// `log show --predicate 'category == "fullscreen"' --last 1h` after a failure.
     private static let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen")
     private static let backgrounds: Set<String> = ["NSTitlebarBackgroundView", "_NSTitlebarDecorationView"]
-    private static var observer: NSObjectProtocol?
+    private static var observer: CFRunLoopObserver?
     private static var hasReportedMiss = false
 
     static func start() {
         guard observer == nil else { return }
-        // After every update, as AppKit brings the strip back when it rebuilds the toolbar.
-        observer = NotificationCenter.default.addObserver(
-            forName: NSWindow.didUpdateNotification, object: nil, queue: .main
-        ) { notification in
-            MainActor.assumeIsolated {
-                guard let window = notification.object as? NSWindow,
-                      window.className.contains("ToolbarFullScreen"),
-                      let root = window.contentView?.superview ?? window.contentView else { return }
-                clear(root)
-            }
+        // AppKit brings the strip back when it rebuilds or reveals the toolbar, also with the
+        // video paused and no window saying it updated. So look each time the run loop is about
+        // to rest, ahead of Core Animation putting that turn's changes on screen (its observer
+        // has order 2000000). Nothing runs while the app is idle, and no timer.
+        let watch = CFRunLoopObserverCreateWithHandler(
+            nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 1_999_999
+        ) { _, _ in
+            MainActor.assumeIsolated { clearToolbarWindows() }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), watch, .commonModes)
+        observer = watch
+    }
+
+    private static func clearToolbarWindows() {
+        for window in NSApp.windows where window.className.contains("ToolbarFullScreen") {
+            guard let root = window.contentView?.superview ?? window.contentView else { continue }
+            clear(root)
         }
     }
 
