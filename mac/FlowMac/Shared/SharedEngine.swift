@@ -40,6 +40,16 @@ enum SharedEngine {
         found.subscriberText = next.subscriberText
         found.shelves = next.shelves.map(shelf(from:))
         found.hashtags = next.hashtags
+        found.extras.songs = next.songs.map {
+            DescriptionExtras.Song(title: $0.title, artist: $0.artist, album: $0.album,
+                                   thumbnailURL: URL(string: $0.thumbnailUrl), videoId: $0.videoId)
+        }
+        found.extras.songsTitle = next.songsTitle
+        found.extras.videos = next.videoCards.map {
+            DescriptionExtras.LinkedVideo(videoId: $0.videoId, start: Double($0.startSeconds), title: $0.title)
+        }
+        found.extras.disclosureTitle = next.disclosureTitle
+        found.extras.disclosureText = next.disclosureText
         found.liveChatToken = next.liveChatToken
         found.chatReplayToken = next.chatReplayToken
         found.heatmap = next.heatmap.map { map in

@@ -1,7 +1,7 @@
 package io.github.aedev.flow.shared
 
-import io.github.aedev.flow.innertube.pages.renderer.CommunityCommentsPage
 import io.github.aedev.flow.data.model.Comment
+import io.github.aedev.flow.data.model.RichTextTarget
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.innertube.models.response.ChatReplaySeed
@@ -11,25 +11,28 @@ import io.github.aedev.flow.innertube.models.response.WatchMetadataResponse
 import io.github.aedev.flow.innertube.pages.VideoCommentsSection
 import io.github.aedev.flow.innertube.pages.WatchRelatedEntry
 import io.github.aedev.flow.innertube.pages.WatchRelatedResults
-import io.github.aedev.flow.innertube.pages.toWatchPageHeader
-import io.github.aedev.flow.data.model.RichTextTarget
-import io.github.aedev.flow.innertube.pages.parseYouTubeViewCount
-import io.github.aedev.flow.innertube.pages.relatedContinuationResults
+import io.github.aedev.flow.innertube.pages.YouTubeCountParser
 import io.github.aedev.flow.innertube.pages.channel.ChannelTabContent
 import io.github.aedev.flow.innertube.pages.channel.ChannelTabKind
+import io.github.aedev.flow.innertube.pages.parseYouTubeViewCount
+import io.github.aedev.flow.innertube.pages.relatedContinuationResults
+import io.github.aedev.flow.innertube.pages.renderer.CommunityCommentsPage
 import io.github.aedev.flow.innertube.pages.renderer.CommunityPost
 import io.github.aedev.flow.innertube.pages.renderer.FeedItem
-import io.github.aedev.flow.innertube.pages.renderer.PostAttachment
 import io.github.aedev.flow.innertube.pages.renderer.FeedItemOwner
+import io.github.aedev.flow.innertube.pages.renderer.PostAttachment
 import io.github.aedev.flow.innertube.pages.renderer.videoOrNull
 import io.github.aedev.flow.innertube.pages.search.SearchSection
 import io.github.aedev.flow.innertube.pages.search.resultVideos
+import io.github.aedev.flow.innertube.pages.toVideoDescriptionPage
+import io.github.aedev.flow.innertube.pages.toWatchPageHeader
 import io.github.aedev.flow.innertube.pages.watchRelatedResults
-import io.github.aedev.flow.innertube.pages.YouTubeCountParser
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
+import io.github.aedev.flow.ui.components.shared.DescriptionBlock
+import io.github.aedev.flow.ui.components.shared.descriptionBlocks
 import io.github.aedev.flow.utils.ThumbnailUrlResolver
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 
 /** data/comments/CommentsPager.kt. */
 private const val OLDEST_PAGE_LIMIT = 25
@@ -91,7 +94,26 @@ object FlowYouTube {
         val json = YouTube.watchNextJson(videoId).getOrThrow()
         val related = json.watchRelatedResults(YouTube.locale.hl)
         val section = YouTube.commentsSection(json)
+        val page = runCatching { json.toVideoDescriptionPage(videoId) }.getOrNull()
         return SharedWatchNext(
+            songs =
+                page?.music?.songs.orEmpty().map { song ->
+                    SharedSong(
+                        song.title,
+                        song.artist,
+                        song.album.orEmpty(),
+                        song.thumbnailUrl.orEmpty(),
+                        (song.target as? RichTextTarget.Video)?.videoId.orEmpty(),
+                    )
+                },
+            songsTitle = page?.music?.title.orEmpty(),
+            videoCards =
+                page?.description?.descriptionBlocks(videoId).orEmpty().filterIsInstance<DescriptionBlock.VideoCard>().map {
+                    SharedVideoCard(it.videoId, it.startSeconds ?: 0, it.title)
+                },
+            disclosureTitle = page?.disclosure?.title.orEmpty(),
+            disclosureText =
+                listOfNotNull(page?.disclosure?.header, page?.disclosure?.body?.text).joinToString("\n"),
             related = related.laneVideos().filter { it.id != videoId }.map(::sharedVideo).withoutAiChannels(),
             shelves = related.shelves(videoId, offset = 0),
             hashtags = hashtags(json, videoId),
@@ -428,6 +450,29 @@ class SharedWatchNext(
     val shelves: List<SharedRelatedShelf> = emptyList(),
     /** The "#tags" above the title, without the "#". */
     val hashtags: List<String> = emptyList(),
+    /** The description's Music section. */
+    val songs: List<SharedSong> = emptyList(),
+    val songsTitle: String = "",
+    /** The videos the description links on a line of their own. */
+    val videoCards: List<SharedVideoCard> = emptyList(),
+    /** "How this was made", empty when there's no disclosure. */
+    val disclosureTitle: String = "",
+    val disclosureText: String = "",
+)
+
+/** A song the video uses; [videoId] is empty when its card opens nothing Flow has. */
+class SharedSong(
+    val title: String,
+    val artist: String,
+    val album: String,
+    val thumbnailUrl: String,
+    val videoId: String,
+)
+
+class SharedVideoCard(
+    val videoId: String,
+    val startSeconds: Long,
+    val title: String,
 )
 
 class SharedHeatPoint(val seconds: Double, val intensity: Double)

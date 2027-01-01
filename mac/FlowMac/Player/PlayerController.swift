@@ -233,6 +233,7 @@ final class PlayerController {
     private(set) var relatedShelves: [RelatedShelf] = []
     /// The "#tags" above the current video's title.
     private(set) var hashtags: [String] = []
+    private(set) var descriptionExtras = DescriptionExtras()
     /// Where the Timed comments point, in seconds, for dots on the seek bar.
     var commentMarks: [Int] = []
     /// What "Save Frame" has to say, shown once.
@@ -633,6 +634,7 @@ final class PlayerController {
         relatedContinuation = nil
         relatedShelves = []
         hashtags = []
+        descriptionExtras = DescriptionExtras()
         commentMarks = []
         relatedLoadFailed = false
         commentsToken = nil
@@ -857,6 +859,7 @@ final class PlayerController {
         relatedContinuation = next.relatedContinuation
         relatedShelves = next.shelves
         hashtags = next.hashtags
+        descriptionExtras = next.extras
         commentsToken = next.commentsToken
         commentsTurnedOff = next.commentsTurnedOff
         chapters = next.chapters
@@ -969,6 +972,7 @@ final class PlayerController {
         relatedContinuation = nil
         relatedShelves = []
         hashtags = []
+        descriptionExtras = DescriptionExtras()
         commentMarks = []
         relatedLoadFailed = false
         commentsToken = nil

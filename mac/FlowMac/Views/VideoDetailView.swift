@@ -839,6 +839,7 @@ struct VideoDetailView: View {
     /// it keep their own clicks, and only "Show less" closes it.
     private var descriptionBox: some View {
         let expandable = descriptionText != nil || hasChapters || hasTranscript
+            || playerController.descriptionExtras != DescriptionExtras()
         let opens = expandable && !descriptionOpen
         return VStack(alignment: .leading, spacing: 8) {
             if let facts {
@@ -853,6 +854,9 @@ struct VideoDetailView: View {
             }
             .lineLimit(descriptionOpen ? nil : 3)
             .fixedSize(horizontal: false, vertical: true)
+            if descriptionOpen {
+                DescriptionExtrasView(extras: playerController.descriptionExtras)
+            }
             if descriptionOpen, hasChapters {
                 chapterStrip
             }
