@@ -19,16 +19,21 @@ final class SharePicker: NSObject, NSSharingServicePickerDelegate {
     private var picker: NSSharingServicePicker?
     private var rows: [Row] = []
     private var own: [NSSharingService] = []
-    private var link = ""
+    private var shared = ""
+    private let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "share")
     /// The system's own Copy was used on the link.
     private var copiedBySystem: () -> Void = {}
 
-    func show(link: String, rows: [Row], copiedBySystem: @escaping () -> Void) {
-        guard let anchor, anchor.window != nil, let url = URL(string: link) else { return }
-        self.link = link
+    /// `text` is a bare link or a message with one in it (see `VideoShare`).
+    func show(text: String, rows: [Row], copiedBySystem: @escaping () -> Void) {
+        log.notice("share asked, button \(self.anchor != nil), in a window \(self.anchor?.window != nil)")
+        guard let anchor, anchor.window != nil else { return }
+        self.shared = text
         self.rows = rows
         self.copiedBySystem = copiedBySystem
-        let picker = NSSharingServicePicker(items: [url])
+        // A bare link goes as a link, which AirDrop and Safari's services want.
+        let item: Any = URL(string: text).flatMap { $0.scheme == "https" ? $0 : nil } ?? text
+        let picker = NSSharingServicePicker(items: [item])
         picker.delegate = self
         self.picker = picker
         picker.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
@@ -42,8 +47,7 @@ final class SharePicker: NSObject, NSSharingServicePickerDelegate {
                              alternateImage: nil, handler: row.action)
         }
         let titles = proposed.map(\.title).joined(separator: ", ")
-        Logger(subsystem: "io.github.aedev.flow.mac", category: "share")
-            .notice("system offers: \(titles, privacy: .public)")
+        log.notice("system offers: \(titles, privacy: .public)")
         return own + proposed
     }
 
@@ -52,12 +56,12 @@ final class SharePicker: NSObject, NSSharingServicePickerDelegate {
         // The system's Copy says nothing. Its title is in the Mac's language, so it is known by
         // what it leaves on the clipboard.
         let before = NSPasteboard.general.changeCount
-        let link = link
+        let shared = shared
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(400))
             let board = NSPasteboard.general
             let text = board.string(forType: .string) ?? board.string(forType: .URL)
-            if board.changeCount != before, text == link { copiedBySystem() }
+            if board.changeCount != before, text == shared { copiedBySystem() }
         }
     }
 }
