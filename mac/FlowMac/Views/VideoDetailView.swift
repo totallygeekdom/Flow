@@ -140,7 +140,7 @@ struct VideoDetailView: View {
             page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
             // The sidebar sliding changes the width at every frame, as a drag does, and the same
             // text can't be laid out at each of them.
-            .onChange(of: geometry.size.width) { stepWhileSliding() }
+            .onChange(of: geometry.size.width) { old, _ in stepWhileSliding(from: old) }
             // The columns change over during a drag too, as soon as they stop or start fitting.
             .onChange(of: fitsBeside((heldSize ?? geometry.size).width), initial: true) { _, fits in
                 roomBeside = fits
@@ -641,19 +641,37 @@ struct VideoDetailView: View {
         .animation(panelMotion(open: opened != nil), value: opened)
     }
 
-    /// The widest step that fits, during a resize; nil, so the column's own width, otherwise.
-    private func stepWhileSliding() {
+    /// Steps the long text while the width slides, and logs how often the page got to follow:
+    /// `log show --predicate 'category == "resize"' --last 5m`
+    private func stepWhileSliding(from old: CGFloat) {
         // A drag of the window's edge has its own start and end (`LiveResize`).
         guard !dragging else { return }
+        let now = ContinuousClock.now
+        if !resizing {
+            lastSize.slideStarted = now
+            lastSize.slideSteps = 0
+            // For comparing only: launched with `-videoPageSlide hold`, the page isn't laid out
+            // again until the slide is over, which tells its own cost from the rest of the window's.
+            if UserDefaults.standard.string(forKey: "videoPageSlide") == "hold" {
+                heldSize = CGSize(width: old, height: lastSize.value.height)
+            }
+        }
+        lastSize.slideSteps += 1
+        lastSize.slideStepped = now
         resizing = true
         settling?.cancel()
         settling = Task {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled, !dragging else { return }
             resizing = false
+            heldSize = nil
+            let took = lastSize.slideStarted.duration(to: lastSize.slideStepped) / .milliseconds(1)
+            Logger(subsystem: "io.github.aedev.flow.mac", category: "resize")
+                .notice("width slid in \(lastSize.slideSteps) steps over \(Int(took)) ms")
         }
     }
 
+    /// The widest step that fits, during a resize; nil, so the column's own width, otherwise.
     private func stepped(_ width: CGFloat) -> CGFloat? {
         resizing ? (width / 40).rounded(.down) * 40 : nil
     }
@@ -1149,6 +1167,9 @@ private struct WatchColumns: Layout {
 /// The last size seen, without redrawing anything when it changes.
 private final class SizeBox {
     var value = CGSize.zero
+    var slideSteps = 0
+    var slideStarted = ContinuousClock.now
+    var slideStepped = ContinuousClock.now
 }
 
 /// Told when a drag that resizes the window (or a column) begins and ends.
