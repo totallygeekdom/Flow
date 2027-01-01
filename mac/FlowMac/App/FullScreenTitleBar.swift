@@ -47,8 +47,10 @@ enum FullScreenTitleBar {
             // A bare layer rather than a view, and what still painted the strip with the views
             // below hidden.
             // Emptied as well as hidden: should AppKit only unhide it, it still paints nothing.
+            // A fill on its own isn't cleared again: hidden it paints nothing, and AppKit kept
+            // refilling it, which ran this every frame.
             for layer in view.layer?.sublayers ?? [] where layer.name == "NSOpaqueBackstop"
-                && (!layer.isHidden || layer.opacity != 0 || layer.backgroundColor != nil) {
+                && (!layer.isHidden || layer.opacity != 0) {
                 log.notice("""
                     clearing the opaque backstop of \(name, privacy: .public): hidden \(layer.isHidden) \
                     opacity \(layer.opacity) filled \(layer.backgroundColor != nil)
