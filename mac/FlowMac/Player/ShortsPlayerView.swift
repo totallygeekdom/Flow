@@ -56,6 +56,7 @@ struct ShortsPlayerView: View {
         return min(360, max(260, pageSize.width - short - 96 - 12))
     }
     @State private var isBoosting = false
+    @State private var slide = SlideMeter()
     private static let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "shorts")
     @State private var pageID = UUID()
     /// Keyboard focus, so the keys reach this page without a click first.
@@ -85,7 +86,10 @@ struct ShortsPlayerView: View {
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
-        .animation(.snappy, value: panel)
+        // For comparing only: launched with `-shortsPanelSlide off`, the panel appears without
+        // sliding, which tells a freeze as it opens from the cost of each step of the slide.
+        .animation(UserDefaults.standard.string(forKey: "shortsPanelSlide") == "off" ? nil : .snappy, value: panel)
+        .onChange(of: panel) { slide.asked() }
         .background(ClickTrace(panel: panel?.rawValue))
         // Shades what passes under, so the title reads over any picture. Across the whole page:
         // on the Shorts alone it stopped in a hard edge at an open panel.
@@ -225,6 +229,7 @@ struct ShortsPlayerView: View {
                 // The shade above does this job; the system's needs a safe area.
                 .scrollEdgeEffectHidden(true, for: .top)
                 // Stay lined up on this Short when the window, sidebar or panel changes the size.
+                .onChange(of: geometry.size.width) { slide.step() }
                 .onChange(of: geometry.size) {
                     Task { proxy.scrollTo(currentID, anchor: .top) }
                 }
@@ -431,6 +436,37 @@ struct ShortsPlayerView: View {
         }
         shorts.removeAll { gone.contains($0.id) }
         if shorts.isEmpty { controller.stop() }
+    }
+}
+
+/// Times how the Shorts follow a change of width, such as the comments opening:
+/// `log show --predicate 'category == "resize"' --last 5m`
+@MainActor
+private final class SlideMeter {
+    private var askedAt: ContinuousClock.Instant?
+    private var started = ContinuousClock.now
+    private var stepped = ContinuousClock.now
+    private var steps = 0
+    private var settling: Task<Void, Never>?
+
+    func asked() { askedAt = .now }
+
+    func step() {
+        if steps == 0 { started = .now }
+        stepped = .now
+        steps += 1
+        settling?.cancel()
+        settling = Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            // -1 when no panel was opened or closed, as for a window or sidebar change.
+            let wait = askedAt.map { $0.duration(to: started) / .milliseconds(1) } ?? -1
+            let took = started.duration(to: stepped) / .milliseconds(1)
+            Logger(subsystem: "io.github.aedev.flow.mac", category: "resize")
+                .notice("Shorts width changed in \(self.steps) steps over \(took) ms, first after \(wait) ms")
+            steps = 0
+            askedAt = nil
+        }
     }
 }
 
