@@ -27,7 +27,14 @@ final class SharePicker: NSObject, NSSharingServicePickerDelegate {
     /// `text` is a bare link or a message with one in it (see `VideoShare`).
     func show(text: String, rows: [Row], copiedBySystem: @escaping () -> Void) {
         log.notice("share asked, button \(self.anchor != nil), in a window \(self.anchor?.window != nil)")
-        guard let anchor, anchor.window != nil else { return }
+        // Never nothing at all: without the button's place, the menu opens at the pointer, which
+        // is on the button just clicked.
+        var place = anchor.flatMap { $0.window == nil ? nil : (view: $0, rect: $0.bounds) }
+        if place == nil, let window = NSApp.keyWindow, let content = window.contentView {
+            let pointer = content.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            place = (content, NSRect(x: pointer.x, y: pointer.y, width: 1, height: 1))
+        }
+        guard let place else { return log.error("share has no window to open in") }
         self.shared = text
         self.rows = rows
         self.copiedBySystem = copiedBySystem
@@ -36,7 +43,7 @@ final class SharePicker: NSObject, NSSharingServicePickerDelegate {
         let picker = NSSharingServicePicker(items: [item])
         picker.delegate = self
         self.picker = picker
-        picker.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        picker.show(relativeTo: place.rect, of: place.view, preferredEdge: .minY)
     }
 
     func sharingServicePicker(_ sharingServicePicker: NSSharingServicePicker, sharingServicesForItems items: [Any],
@@ -70,8 +77,13 @@ final class SharePicker: NSObject, NSSharingServicePickerDelegate {
 struct ShareAnchor: NSViewRepresentable {
     let picker: SharePicker
 
+    /// Only a place to point at. A plain AppKit view behind a SwiftUI button can take its clicks.
+    private final class Place: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
     func makeNSView(context: Context) -> NSView {
-        let view = NSView()
+        let view = Place()
         picker.anchor = view
         return view
     }
