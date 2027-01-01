@@ -9,7 +9,7 @@ struct ProfileEditor: View {
     let existing: ProfileItem?
     @Environment(LibraryModel.self) private var library
     @Environment(\.dismiss) private var dismiss
-    private var model = ProfilesModel.shared
+    private let model = ProfilesModel.shared
     @State private var draft: ProfileDraft
     @State private var copying = false
     @State private var picksPhoto = false

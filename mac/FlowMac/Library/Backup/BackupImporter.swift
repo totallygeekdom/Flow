@@ -57,9 +57,7 @@ final class BackupImporter {
     /// The last import, if it can still be undone.
     var undoable: ImportSnapshot?
 
-    let snapshots = FileManager.default
-        .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("Flow/Before Imports", isDirectory: true)
+    let snapshots = ProfileStorage.directory.appendingPathComponent("Before Imports", isDirectory: true)
 
     init() {
         undoable = ImportSnapshot.latest(in: snapshots)
@@ -137,7 +135,7 @@ final class BackupImporter {
             }
             // 5. Settings.
             if parts.contains(.settings) {
-                for (key, value) in opened.settings { UserDefaults.standard.set(value.object, forKey: key) }
+                for (key, value) in opened.settings { ProfileStorage.store(for: key).set(value.object, forKey: key) }
                 settingsChanged(player)
             }
             library.refreshSharedStats()
@@ -169,7 +167,7 @@ final class BackupImporter {
                     try await Recap.clearBackup()
                 }
             }
-            if let searches = snapshot.searchHistory { UserDefaults.standard.set(searches, forKey: "searchHistory") }
+            if let searches = snapshot.searchHistory { UserDefaults.profile.set(searches, forKey: "searchHistory") }
             var data = library.data
             data.restore(snapshot.info.parts, from: old)
             try library.replaceLibrary(with: data)
@@ -177,9 +175,9 @@ final class BackupImporter {
                 for key in settingKeys() {
                     // A setting missing from the copy had never been changed, so go back to its default.
                     if let value = settings[key] {
-                        UserDefaults.standard.set(value, forKey: key)
+                        ProfileStorage.store(for: key).set(value, forKey: key)
                     } else {
-                        UserDefaults.standard.removeObject(forKey: key)
+                        ProfileStorage.store(for: key).removeObject(forKey: key)
                     }
                 }
                 settingsChanged(player)
@@ -195,23 +193,23 @@ final class BackupImporter {
 
     /// The settings an import can change: the fixed ones, and a sort order for each playlist that has one.
     private func settingKeys() -> [String] {
-        BackupSettings.macKeys + UserDefaults.standard.dictionaryRepresentation().keys
+        BackupSettings.macKeys + UserDefaults.profile.dictionaryRepresentation().keys
             .filter { $0.hasPrefix(BackupSettings.playlistSortPrefix) }
     }
 
     private func currentSettings() -> [String: Any] {
         var values: [String: Any] = [:]
-        for key in settingKeys() { values[key] = UserDefaults.standard.object(forKey: key) }
+        for key in settingKeys() { values[key] = ProfileStorage.store(for: key).object(forKey: key) }
         return values
     }
 
     /// `@AppStorage` notices changes by itself. The player keeps its own copy of a few, so tell it.
     private func settingsChanged(_ player: PlayerController) {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         player.autoplay = defaults.object(forKey: "autoplay") as? Bool ?? true
         player.isLooping = defaults.bool(forKey: "loopVideos")
         player.defaultMaxHeight = PlayerController.preferredMaxHeight
         player.shortsRate = Float(defaults.object(forKey: "shortsPlaybackSpeed") as? Double ?? 1)
-        player.shortsMaxHeight = defaults.object(forKey: "shortsMaxHeight") as? Int ?? 720
+        player.shortsMaxHeight = UserDefaults.standard.object(forKey: "shortsMaxHeight") as? Int ?? 720
     }
 }

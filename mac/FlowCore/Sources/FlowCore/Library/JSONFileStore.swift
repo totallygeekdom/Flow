@@ -8,9 +8,7 @@ public struct JSONFileStore<Value: Codable>: Sendable {
     public let url: URL
 
     public init(filename: String, directory: URL? = nil) {
-        let base = directory ?? FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Flow", isDirectory: true)
+        let base = directory ?? ProfileStorage.directory
         self.url = base.appendingPathComponent(filename)
     }
 

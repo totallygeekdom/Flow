@@ -68,8 +68,8 @@ final class PlayerController {
     var canStepFrames: Bool {
         info != nil && !isPlaying && !isLoading && !hasEnded && duration > 0 && info?.isLive != true
     }
-    var isLooping = UserDefaults.standard.bool(forKey: "loopVideos") {
-        didSet { UserDefaults.standard.set(isLooping, forKey: "loopVideos") }
+    var isLooping = UserDefaults.profile.bool(forKey: "loopVideos") {
+        didSet { UserDefaults.profile.set(isLooping, forKey: "loopVideos") }
     }
     var volume: Float = 1 { didSet { applyVolume(); volumeChanged() } }
     /// YouTube's loudness data for what's playing, in dB (0 or less).
@@ -77,7 +77,7 @@ final class PlayerController {
 
     /// Your volume, turned down for loud videos when "Normalize volume" is on (Android's default).
     func applyVolume() {
-        let normalize = UserDefaults.standard.object(forKey: "videoVolumeNormalization") as? Bool ?? true
+        let normalize = UserDefaults.profile.object(forKey: "videoVolumeNormalization") as? Bool ?? true
         player.volume = volume * (normalize ? Float(pow(10, loudnessGainDb / 20)) : 1)
     }
     var rate: Float = 1 { didSet { if isPlaying { player.rate = rate } } }
@@ -106,9 +106,9 @@ final class PlayerController {
     /// Goes up each time a Short reaches its end, for the Shorts playback modes.
     private(set) var shortLoopCount = 0
     /// Shorts have their own speed and quality (Android's defaults: 1x and 720p).
-    var shortsRate = Float(UserDefaults.standard.object(forKey: "shortsPlaybackSpeed") as? Double ?? 1) {
+    var shortsRate = Float(UserDefaults.profile.object(forKey: "shortsPlaybackSpeed") as? Double ?? 1) {
         didSet {
-            UserDefaults.standard.set(Double(shortsRate), forKey: "shortsPlaybackSpeed")
+            UserDefaults.profile.set(Double(shortsRate), forKey: "shortsPlaybackSpeed")
             if isPlaying, loopsCurrentVideo { player.rate = shortsRate }
         }
     }
@@ -157,7 +157,7 @@ final class PlayerController {
             let (item, used) = try await Self.makeItem(for: source, fallback: info, quality: cap)
             guard ticket == request else { return }
             if case .hls = used {
-                await Self.preferAudio(UserDefaults.standard.string(forKey: "preferredAudioLanguage") ?? "original", on: item)
+                await Self.preferAudio(UserDefaults.profile.string(forKey: "preferredAudioLanguage") ?? "original", on: item)
                 guard ticket == request else { return }
             }
             applyQualityCap(to: item)
@@ -221,8 +221,8 @@ final class PlayerController {
     }
 
     /// Play the first Up next video when one ends, like Flow on Android.
-    var autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(autoplay, forKey: "autoplay") }
+    var autoplay = UserDefaults.profile.object(forKey: "autoplay") as? Bool ?? true {
+        didSet { UserDefaults.profile.set(autoplay, forKey: "autoplay") }
     }
     /// Up next for the current video, and the token that loads its comments.
     private(set) var related: [Video] = []
@@ -402,7 +402,7 @@ final class PlayerController {
             guard startedAutoPictureInPicture else { return }
             startedAutoPictureInPicture = false
             pictureInPicture.stopPictureInPicture()
-        } else if UserDefaults.standard.object(forKey: "autoPipEnabled") as? Bool ?? true,
+        } else if UserDefaults.profile.object(forKey: "autoPipEnabled") as? Bool ?? true,
                   isPlaying, isOnVideoPage, !isSoundOnly,
                   !pictureInPicture.isPictureInPictureActive, pictureInPicture.isPictureInPicturePossible {
             startedAutoPictureInPicture = true
@@ -416,7 +416,7 @@ final class PlayerController {
     /// Android's two Shorts settings, both off by default: a playing Short moves to the floating
     /// window when its own is out of sight, or else pauses unless background play is on.
     private func shortsWindowChanged(visible: Bool) {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         if visible {
             if startedAutoPictureInPicture {
                 startedAutoPictureInPicture = false
@@ -617,7 +617,7 @@ final class PlayerController {
         cancelCountdown()
         // Autoplay and the queue moving on don't count as you opening a video.
         let openedByYou = advancing != video.id && !loopsCurrentVideo && !isSoundOnly
-        if openedByYou, UserDefaults.standard.bool(forKey: "openVideosFullscreen") { fullscreenRequests += 1 }
+        if openedByYou, UserDefaults.profile.bool(forKey: "openVideosFullscreen") { fullscreenRequests += 1 }
         finishCurrentVideo()
         applySponsorBlockSettings()
         // A file on this Mac: nothing online is asked about it.
@@ -678,7 +678,7 @@ final class PlayerController {
                     : playerInfo(for: video.id)
                 guard ticket == request else { return }
                 logStart("streams known")
-                let language = UserDefaults.standard.string(forKey: "preferredAudioLanguage") ?? "original"
+                let language = UserDefaults.profile.string(forKey: "preferredAudioLanguage") ?? "original"
                 audioTrackID = info.preferredAudioTrack(language: language)
                 guard let best = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else {
                     throw InnerTubeError.noPlayableStream
@@ -764,7 +764,7 @@ final class PlayerController {
             }
             if !loopsCurrentVideo { applyStartSpeed(channelId: info.video.channelId) }
             pausedAt = nil
-            if !startsPaused, !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
+            if !startsPaused, !(openedByYou && UserDefaults.profile.bool(forKey: "startVideosPaused")) { player.rate = playRate }
             logWaiting(ticket)
             if loopsCurrentVideo { startShortEarly(ticket) }
             updateNowPlayingInfo()
@@ -877,13 +877,13 @@ final class PlayerController {
 
     /// Android's related rules: not this video, each once, and no Shorts when they're turned off.
     private func suggestable(_ videos: [Video], to videoId: String) -> [Video] {
-        let shorts = UserDefaults.standard.object(forKey: "shortsContentEnabled") as? Bool ?? true
+        let shorts = UserDefaults.profile.object(forKey: "shortsContentEnabled") as? Bool ?? true
         var seen: Set<String> = [videoId]
         return videos.filter { (shorts || !$0.isShort) && seen.insert($0.id).inserted }
     }
 
     private func isHiddenAsWatched(_ video: Video) -> Bool {
-        UserDefaults.standard.bool(forKey: "hideWatchedSuggestions")
+        UserDefaults.profile.bool(forKey: "hideWatchedSuggestions")
             && library.visible([video], hideWatched: true).isEmpty
             && !library.data.isBlocked(video.channelId)
     }
@@ -1284,7 +1284,7 @@ final class PlayerController {
     }
 
     /// Android's "Stable volume", off by default.
-    static var stableVolume: Bool { UserDefaults.standard.bool(forKey: "videoStableVolume") }
+    static var stableVolume: Bool { UserDefaults.profile.bool(forKey: "videoStableVolume") }
 
     /// Fetches what an HLS stream really offers, for the quality menu and for holding a quality.
     private static func loadMaster(of source: PlaybackSource, into info: inout PlayerInfo) async {

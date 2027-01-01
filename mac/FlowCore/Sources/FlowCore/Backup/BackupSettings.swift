@@ -179,6 +179,8 @@ public enum BackupSettings {
         .toggle("playlistsCompactLayout", "playlists_compact_layout"),
         .toggle("playlistCompactCards", "playlists_compact_cards"),
         .toggle("showNotificationsInTopBar", "show_notifications_in_top_bar"),
+        .toggle("showProfileInTopBar", "show_profile_in_top_bar"),
+        .toggle("settingsInProfileMenu", "settings_in_profile_menu"),
         .toggle("removeWatchedFromWatchLater", "remove_watched_from_watch_later"),
         .toggle("combineShareActions", "combine_share_actions"),
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),

@@ -18,14 +18,14 @@ struct LocalMediaView: View {
     @State private var details: LocalFile?
     @State private var width: CGFloat = 0
     // Android keeps the sort and filters between visits, not the search.
-    @AppStorage("localSort") private var sort = "DATE_ADDED"
-    @AppStorage("localLengthFilter") private var length = "ANY"
-    @AppStorage("localQualityFilter") private var quality = "ANY"
-    @AppStorage("localPortraitOnly") private var portraitOnly = false
-    @AppStorage("localUnwatchedOnly") private var unwatchedOnly = false
-    @AppStorage("localFoldersView") private var foldersView = false
+    @AppStorage("localSort", store: .standard) private var sort = "DATE_ADDED"
+    @AppStorage("localLengthFilter", store: .standard) private var length = "ANY"
+    @AppStorage("localQualityFilter", store: .standard) private var quality = "ANY"
+    @AppStorage("localPortraitOnly", store: .standard) private var portraitOnly = false
+    @AppStorage("localUnwatchedOnly", store: .standard) private var unwatchedOnly = false
+    @AppStorage("localFoldersView", store: .standard) private var foldersView = false
     /// Unset, a wide window shows a grid and a narrow one a list.
-    @AppStorage("localVideosAsGrid") private var gridChoice: Bool?
+    @AppStorage("localVideosAsGrid", store: .standard) private var gridChoice: Bool?
 
     private var asGrid: Bool { gridChoice ?? (width >= 600) }
     private var twoPane: Bool { foldersView && width >= 840 && query.isEmpty }

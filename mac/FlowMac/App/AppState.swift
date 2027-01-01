@@ -12,8 +12,8 @@ final class AppState {
     /// Tells tabs apart, for which of them has the player.
     let tabID = UUID()
     var selectedSection: SidebarItem? = SidebarItem.start(
-        preferred: UserDefaults.standard.integer(forKey: "sidebarDefaultTab"),
-        visible: SidebarItem.visible(in: .standard))
+        preferred: UserDefaults.profile.integer(forKey: "sidebarDefaultTab"),
+        visible: SidebarItem.visible(in: .profile))
     var searchText = ""
     /// Goes up to put the cursor in the sidebar's search field, showing the sidebar first.
     private(set) var searchFocusRequest = 0

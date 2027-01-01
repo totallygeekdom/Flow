@@ -13,9 +13,9 @@ struct PlaylistDownloadButton: View {
     var iconOnly = false
 
     @Environment(DownloadManager.self) private var downloads
-    @AppStorage("downloadAskEveryTime") private var askEveryTime = true
-    @AppStorage("defaultDownloadQuality") private var defaultQuality = "720p"
-    @AppStorage("lastBatchDownloadQuality") private var lastQuality = "SAME_AS_DOWNLOADS"
+    @AppStorage("downloadAskEveryTime", store: .standard) private var askEveryTime = true
+    @AppStorage("defaultDownloadQuality", store: .standard) private var defaultQuality = "720p"
+    @AppStorage("lastBatchDownloadQuality", store: .standard) private var lastQuality = "SAME_AS_DOWNLOADS"
     @State private var choosing: [Video]?
     @State private var removing = false
     @State private var loading = false

@@ -10,16 +10,16 @@ struct VideoClickLayer: View {
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     // Android's settings and defaults. 0 seconds turns double-click seek off.
-    @AppStorage("doubleTapSeekSeconds") private var seconds = 10
-    @AppStorage("doubleTapSeekZone") private var zone = "NORMAL"
-    @AppStorage("seekIndicatorStyle") private var style = "DOME"
+    @AppStorage("doubleTapSeekSeconds", store: .standard) private var seconds = 10
+    @AppStorage("doubleTapSeekZone", store: .standard) private var zone = "NORMAL"
+    @AppStorage("seekIndicatorStyle", store: .standard) private var style = "DOME"
 
     /// The run of seeks on screen: which way, and how far so far.
     @State private var run: (forward: Bool, total: Int)?
     @State private var runTask: Task<Void, Never>?
 
     // Android's "hold to speed up" (2× by default; 0 turns it off).
-    @AppStorage("longPressPlaybackSpeed") private var holdSpeed = 2.0
+    @AppStorage("longPressPlaybackSpeed", store: .standard) private var holdSpeed = 2.0
     @State private var isHolding = false
     @State private var holdEnded = Date.distantPast
 

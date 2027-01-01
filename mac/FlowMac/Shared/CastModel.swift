@@ -1,3 +1,4 @@
+import FlowCore
 import FlowShared
 import Foundation
 import Observation
@@ -56,7 +57,7 @@ final class CastModel {
                 let answer = try? await FlowCast.shared.cast(
                     deviceId: device.id, videoId: video.id, title: video.title,
                     audioTrackId: controller.audioTrackID ?? "",
-                    stableVolume: UserDefaults.standard.bool(forKey: "videoStableVolume"))
+                    stableVolume: UserDefaults.profile.bool(forKey: "videoStableVolume"))
                 sent = answer?.boolValue == true
             }
             if sent {

@@ -7,27 +7,27 @@ import FlowCore
 /// and a slim scrubber along the bottom. They fade out while you watch and
 /// come back when the mouse moves.
 struct PlayerOverlay: View {
-    @AppStorage("skipSeconds") private var skipSeconds = 10
-    @AppStorage("frameStepButtons") private var frameStepButtons = false
-    @AppStorage("overlayNextPrevEnabled") private var nextPreviousButtons = true
+    @AppStorage("skipSeconds", store: .standard) private var skipSeconds = 10
+    @AppStorage("frameStepButtons", store: .standard) private var frameStepButtons = false
+    @AppStorage("overlayNextPrevEnabled", store: .standard) private var nextPreviousButtons = true
     @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = false
-    @AppStorage("overlaySponsorBlockEnabled") private var sponsorBlockButton = true
+    @AppStorage("overlaySponsorBlockEnabled", store: .standard) private var sponsorBlockButton = true
     @AppStorage("sbSkipButtonStyle") private var skipButtonStyle = "FULL"
     @AppStorage("speedSliderEnabled") private var speedSlider = false
-    @AppStorage("overlayCastEnabled") private var castButton = true
+    @AppStorage("overlayCastEnabled", store: .standard) private var castButton = true
     @AppStorage("airPlayButtonEnabled") private var airPlayButton = true
-    @AppStorage("overlayCcEnabled") private var captionsButton = false
-    @AppStorage("overlayPipEnabled") private var pipButton = false
+    @AppStorage("overlayCcEnabled", store: .standard) private var captionsButton = false
+    @AppStorage("overlayPipEnabled", store: .standard) private var pipButton = false
     @AppStorage("appPalette") private var palette = "SYSTEM"
     /// The colour Android's progress bars take.
     private var themeColor: Color { ThemePalette.tint(for: palette) ?? .accentColor }
-    @AppStorage("overlayAutoplayEnabled") private var autoplayButton = false
-    @AppStorage("overlaySpeedIndicatorEnabled") private var speedIndicator = false
-    @AppStorage("overlayCommentsEnabled") private var commentsButton = true
-    @AppStorage("overlaySleepTimerEnabled") private var sleepTimerButton = true
+    @AppStorage("overlayAutoplayEnabled", store: .standard) private var autoplayButton = false
+    @AppStorage("overlaySpeedIndicatorEnabled", store: .standard) private var speedIndicator = false
+    @AppStorage("overlayCommentsEnabled", store: .standard) private var commentsButton = true
+    @AppStorage("overlaySleepTimerEnabled", store: .standard) private var sleepTimerButton = true
     @AppStorage("scrubPreviewStyle") private var previewStyle = "STRIP"
-    @AppStorage("portraitIdleProgressBar") private var idleProgressBar = "ON_VIDEO"
-    @AppStorage("fullscreenZoomToFill") private var zoomToFill = false
+    @AppStorage("portraitIdleProgressBar", store: .standard) private var idleProgressBar = "ON_VIDEO"
+    @AppStorage("fullscreenZoomToFill", store: .standard) private var zoomToFill = false
     @AppStorage("liveChatEnabled") private var liveChatEnabled = true
     /// The right-hand time: what's left, or the whole length. Android starts on the length.
     @State private var showsRemaining = false

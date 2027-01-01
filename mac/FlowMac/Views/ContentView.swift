@@ -15,9 +15,13 @@ struct ContentView: View {
     @State private var detailSize = CGSize.zero
     /// Settings > Appearance > Notifications button (Android's default: on).
     @AppStorage("showNotificationsInTopBar") private var showsBell = true
+    /// Settings > Appearance > Profile button (Android's default: on).
+    @AppStorage("showProfileInTopBar") private var showsProfile = true
+    @State private var addsProfile = false
+    @Environment(\.openWindow) private var openWindow
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
     /// Settings > Appearance > Sidebar (Android's tab switches and order).
-    @State private var sidebar = SidebarItem.visible(in: .standard)
+    @State private var sidebar = SidebarItem.visible(in: .profile)
 
     var body: some View {
         // `@Bindable` lets us create two-way bindings ($...) into an @Observable object.
@@ -39,6 +43,11 @@ struct ContentView: View {
                     })
             }
             .safeAreaInset(edge: .top, spacing: 0) { SidebarSearchField() }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if showsProfile {
+                    ProfileSwitcherButton(openSettings: openSettings) { addsProfile = true }
+                }
+            }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
             // Each section gets its own navigation stack, so clicking a video
@@ -80,9 +89,12 @@ struct ContentView: View {
                 .overlay { PlayOnBar() }
                 .overlay { PlayerNoticeBanner() }
         }
+        .sheet(isPresented: $addsProfile) { ProfileEditor(existing: nil) }
+        .overlay { ProfileSwitchingCover() }
+        .modifier(ProfileMessage())
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
             .receive(on: RunLoop.main)) { _ in
-            let now = SidebarItem.visible(in: .standard)
+            let now = SidebarItem.visible(in: .profile)
             if now != sidebar { sidebar = now }
         }
         .onChange(of: appState.searchFocusRequest) { sidebarVisibility = .all }
@@ -130,6 +142,11 @@ struct ContentView: View {
                 }
             }
         )
+    }
+
+    private func openSettings(_ page: String?) {
+        if let page { SettingsRouter.shared.requestedPage = page }
+        openWindow(id: SettingsWindow<EmptyView>.id)
     }
 
     /// The chosen section's first page.

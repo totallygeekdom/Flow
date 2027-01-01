@@ -1,3 +1,4 @@
+import FlowCore
 import AVFoundation
 import FlowShared
 import MediaToolbox
@@ -28,18 +29,18 @@ final class AudioEffects {
     var needsTap: Bool { Self.skipsSilence || CoreEqualizer.changesSound(equalizer.json) }
 
     private init() {
-        equalizer = CoreEqualizer.state(UserDefaults.standard.string(forKey: Self.equalizerKey) ?? "")
+        equalizer = CoreEqualizer.state(UserDefaults.profile.string(forKey: Self.equalizerKey) ?? "")
     }
 
     /// Android's "Skip silence", off by default.
-    static var skipsSilence: Bool { UserDefaults.standard.bool(forKey: skipSilenceKey) }
+    static var skipsSilence: Bool { UserDefaults.profile.bool(forKey: skipSilenceKey) }
 
     /// Makes one change to the equalizer, keeps it and lets you hear it.
     func change(_ edit: (String) -> EqualizerSnapshot) {
         let before = needsTap
         previewed = nil
         equalizer = edit(equalizer.json)
-        UserDefaults.standard.set(equalizer.json, forKey: Self.equalizerKey)
+        UserDefaults.profile.set(equalizer.json, forKey: Self.equalizerKey)
         if !before && needsTap { needsTapAgain?() }
         Task { await apply(to: item) }
     }
@@ -54,7 +55,7 @@ final class AudioEffects {
     /// Takes up what a backup import or another window wrote.
     func reload() {
         let before = needsTap
-        equalizer = CoreEqualizer.state(UserDefaults.standard.string(forKey: Self.equalizerKey) ?? "")
+        equalizer = CoreEqualizer.state(UserDefaults.profile.string(forKey: Self.equalizerKey) ?? "")
         if !before && needsTap {
             needsTapAgain?()
             Task { await apply(to: item) }

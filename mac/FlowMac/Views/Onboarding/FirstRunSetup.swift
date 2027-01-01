@@ -24,7 +24,7 @@ struct FirstRunSetup: ViewModifier {
     /// Android asks its engine. The Mac first looks at the library, so a copy that is already in
     /// use is only marked as set up, and nothing else about it is touched.
     private static func isNeeded(_ library: LibraryData) async -> Bool {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         if defaults.bool(forKey: "onboardingDone") { return false }
         // Quit part way through: carry on, even though channels may have been added by now.
         if defaults.bool(forKey: "onboardingStarted") { return true }

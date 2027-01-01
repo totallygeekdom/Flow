@@ -285,7 +285,7 @@ enum DownloadTransfer {
         } else {
             // Android's "Subtitle file" setting, for downloads made without the sheet.
             guard UserDefaults.standard.bool(forKey: "downloadSubtitleFile") else { return nil }
-            let preferred = UserDefaults.standard.string(forKey: "preferredSubtitleLanguage") ?? "none"
+            let preferred = UserDefaults.profile.string(forKey: "preferredSubtitleLanguage") ?? "none"
             track = preferred == "none" || preferred.isEmpty
                 ? own.first { !$0.isAutomatic } ?? own.first
                 : SharedCaptions.bestMatch(in: own, language: preferred)

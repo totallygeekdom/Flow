@@ -70,9 +70,7 @@ final class SubscriptionsModel {
     private var visibleReport: Task<Void, Never>?
 
     init(library: LibraryData) {
-        let directory = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Flow/Subscriptions", isDirectory: true)
+        let directory = ProfileStorage.directory.appendingPathComponent("Subscriptions", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         engine.start(directory: directory.path)
         sync(library, everything: true)

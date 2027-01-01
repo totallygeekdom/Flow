@@ -50,12 +50,12 @@ struct MiniPlayer: View {
     @State private var swipe = Swipe()
     @State private var drag = CGSize.zero
     @State private var isCloseArmed = false
-    @AppStorage("miniPlayerCorner") private var cornerRaw = Corner.bottomTrailing.rawValue
+    @AppStorage("miniPlayerCorner", store: .standard) private var cornerRaw = Corner.bottomTrailing.rawValue
     /// Android's Small / Normal / Large (`mini_player_scale`, default 0.45).
     @AppStorage("miniPlayerScale") private var scale = 0.45
     /// Android's "show skip controls on the mini player" (default off).
     @AppStorage("miniPlayerShowSkipControls") private var showSkip = false
-    @AppStorage("skipSeconds") private var skipSeconds = 10
+    @AppStorage("skipSeconds", store: .standard) private var skipSeconds = 10
 
     private var corner: Corner { Corner(rawValue: cornerRaw) ?? .bottomTrailing }
     private var width: CGFloat { Self.restingWidth(scale: scale, wide: appState.isMiniPlayerWide) }

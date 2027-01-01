@@ -111,7 +111,7 @@ struct PlayerSettingsPanel: View {
     @AppStorage("skipSilenceEnabled") private var skipSilence = false
     @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
     @AppStorage("videoAmbientGlowEnabled") private var ambientGlow = false
-    @AppStorage("fullscreenZoomToFill") private var zoomToFill = false
+    @AppStorage("fullscreenZoomToFill", store: .standard) private var zoomToFill = false
     @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = false
     @AppStorage("notesEnabled") private var personalNotes = true
     @AppStorage("videoNotesEnabled") private var videoNotes = true

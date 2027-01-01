@@ -57,7 +57,7 @@ final class HomePreviewModel {
     private var mayPlay: Bool {
         // As on Android, nothing previews while another device is driven from here.
         if PlayOnModel.isDrivingElsewhere { return false }
-        let setting = UserDefaults.standard.string(forKey: "feedAutoplay") ?? "OFF"
+        let setting = UserDefaults.profile.string(forKey: "feedAutoplay") ?? "OFF"
         if setting == "OFF" || (setting == "WIFI_ONLY" && isExpensiveNetwork) { return false }
         if NSWorkspace.shared.isVoiceOverEnabled { return false }
         // Android plays no previews while a video is on a TV.
@@ -146,7 +146,7 @@ final class HomePreviewModel {
         }
         // Android's choice: your subtitle language, else the Mac's, else the first that isn't a
         // translation. They start on only when your language matched.
-        let preferred = UserDefaults.standard.string(forKey: "preferredSubtitleLanguage") ?? "none"
+        let preferred = UserDefaults.profile.string(forKey: "preferredSubtitleLanguage") ?? "none"
         let system = Locale.current.language.languageCode?.identifier ?? "en"
         let tracks = info.captionTracks
         let match = SharedCaptions.bestMatch(in: tracks, language: preferred)

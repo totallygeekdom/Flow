@@ -463,9 +463,9 @@ struct ListeningWindowView: View {
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
-    @AppStorage("listeningWindowShowsQueue") private var showsQueue = false
-    @AppStorage("listeningWindowOnTop") private var onTop = false
-    @AppStorage("listeningWindowLastDrawer") private var lastDrawer = MiniPlayerResize.Drawer.queue.rawValue
+    @AppStorage("listeningWindowShowsQueue", store: .standard) private var showsQueue = false
+    @AppStorage("listeningWindowOnTop", store: .standard) private var onTop = false
+    @AppStorage("listeningWindowLastDrawer", store: .standard) private var lastDrawer = MiniPlayerResize.Drawer.queue.rawValue
     /// Which half this is: the controls in the title bar, or the panel.
     private let inTitlebar: Bool
 

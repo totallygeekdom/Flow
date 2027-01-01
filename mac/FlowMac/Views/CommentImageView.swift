@@ -9,7 +9,7 @@ struct CommentImageView: View {
     let ratio: Double
 
     @AppStorage("commentGifsEnabled") private var enabled = true
-    @AppStorage("commentGifsWifiOnly") private var wifiOnly = false
+    @AppStorage("commentGifsWifiOnly", store: .standard) private var wifiOnly = false
     @State private var showsFullSize = false
     @State private var requested = false
 

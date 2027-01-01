@@ -6,10 +6,10 @@ import SwiftUI
 struct ProfileSwitcherButton: View {
     let openSettings: (_ page: String?) -> Void
     let add: () -> Void
-    private var model = ProfilesModel.shared
+    private let model = ProfilesModel.shared
     @State private var isOpen = false
     /// Android's "Settings in profile menu" (default: off).
-    @AppStorage("settingsInProfileMenu", store: .profile) private var settingsInMenu = false
+    @AppStorage("settingsInProfileMenu") private var settingsInMenu = false
 
     init(openSettings: @escaping (String?) -> Void, add: @escaping () -> Void) {
         self.openSettings = openSettings
@@ -98,7 +98,7 @@ struct ProfileSwitcherButton: View {
 
 /// Covers the window while Flow gets ready to relaunch as another profile.
 struct ProfileSwitchingCover: View {
-    private var model = ProfilesModel.shared
+    private let model = ProfilesModel.shared
 
     var body: some View {
         if let target = model.switchingTo {
@@ -109,6 +109,20 @@ struct ProfileSwitchingCover: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.background)
+        }
+    }
+}
+
+/// Says what a delete, a photo or a switch that didn't happen did, in the front tab only.
+struct ProfileMessage: ViewModifier {
+    @Environment(AppState.self) private var appState
+    private let model = ProfilesModel.shared
+
+    func body(content: Content) -> some View {
+        content.alert(model.message ?? "", isPresented: Binding(
+            get: { model.message != nil && AppTabs.shared.front === appState },
+            set: { if !$0 { model.message = nil } })) {
+            Button("OK", role: .cancel) {}
         }
     }
 }

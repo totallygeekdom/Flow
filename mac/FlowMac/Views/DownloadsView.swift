@@ -11,15 +11,15 @@ struct DownloadsView: View {
     @Environment(PlayerController.self) private var player
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
-    @AppStorage("downloadsStorageCard") private var showsStorage = true
-    @AppStorage("downloadsConfirmDelete") private var confirmsDelete = true
-    @AppStorage("downloadsSort") private var sort = "NEWEST"
+    @AppStorage("downloadsStorageCard", store: .standard) private var showsStorage = true
+    @AppStorage("downloadsConfirmDelete", store: .standard) private var confirmsDelete = true
+    @AppStorage("downloadsSort", store: .standard) private var sort = "NEWEST"
     @State private var search = ""
     @State private var selection: Set<String> = []
     @State private var deleting: Set<String> = []
     @State private var confirmingCancelAll = false
     @State private var cancelling: DownloadManager.Job?
-    @AppStorage(DownloadFolder.pathKey) private var chosenFolder = ""
+    @AppStorage(DownloadFolder.pathKey, store: .standard) private var chosenFolder = ""
     /// The downloaded playlist the list is narrowed to.
     @State private var collection: String?
     @State private var removing: DownloadManager.Collection?

@@ -41,16 +41,16 @@ final class ChannelModel {
     func state(of tab: ChannelPageTab) -> TabState { tabs[tab.kind] ?? TabState() }
 
     private var showShorts: Bool {
-        UserDefaults.standard.object(forKey: "shortsContentEnabled") as? Bool ?? true
+        UserDefaults.profile.object(forKey: "shortsContentEnabled") as? Bool ?? true
     }
 
     func load(_ id: String) async {
         guard screen == nil else { return }
         errorMessage = nil
         do {
-            let showTab = showShorts || UserDefaults.standard.bool(forKey: "channelShortsTabWhenHidden")
+            let showTab = showShorts || UserDefaults.profile.bool(forKey: "channelShortsTabWhenHidden")
             let loaded = try await SharedEngine.channelScreen(id: id, showShorts: showTab)
-            if UserDefaults.standard.bool(forKey: "channelOpensOnVideos") {
+            if UserDefaults.profile.bool(forKey: "channelOpensOnVideos") {
                 selectedTab = loaded.tabs.firstIndex { $0.kind == "Videos" } ?? 0
             }
             screen = loaded

@@ -30,9 +30,9 @@ struct PlayerAppearanceSettings: View {
     @AppStorage("videoAmbientGlowEnabled") private var ambientGlowEnabled = false
     @AppStorage("videoAmbientResponsive") private var ambientResponsive = false
     @AppStorage("paidPromotionLabel") private var paidPromotionLabel = false
-    @AppStorage("frameStepButtons") private var frameStepButtons = false
-    @AppStorage("portraitIdleProgressBar") private var idleProgressBar = "ON_VIDEO"
-    @AppStorage("fullscreenZoomToFill") private var zoomToFill = false
+    @AppStorage("frameStepButtons", store: .standard) private var frameStepButtons = false
+    @AppStorage("portraitIdleProgressBar", store: .standard) private var idleProgressBar = "ON_VIDEO"
+    @AppStorage("fullscreenZoomToFill", store: .standard) private var zoomToFill = false
     @AppStorage("miniPlayerScale") private var miniPlayerScale = 0.45
     @AppStorage("miniPlayerShowSkipControls") private var miniPlayerShowSkipControls = false
 

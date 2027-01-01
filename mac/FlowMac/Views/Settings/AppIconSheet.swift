@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Android's icon picker: a grid, and nothing changes until Apply.
 struct AppIconSheet: View {
-    @AppStorage(AppIconChoice.key) private var saved = AppIconChoice.standard.id
+    @AppStorage(AppIconChoice.key, store: .standard) private var saved = AppIconChoice.standard.id
     @State private var picked: String?
     @Environment(\.dismiss) private var dismiss
 

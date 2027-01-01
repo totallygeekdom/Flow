@@ -76,6 +76,20 @@ public enum ProfileStorage {
         UserDefaults.standard.removePersistentDomain(forName: suiteName(of: id))
     }
 
+    /// Where `key` is kept: with the device's settings, or the running profile's.
+    public static func store(for key: String) -> UserDefaults {
+        deviceKeys.contains(key) ? .standard : defaults
+    }
+
+    /// Every setting as the running profile sees it, for a backup.
+    public static func allSettings() -> [String: Any] {
+        var all = defaults.dictionaryRepresentation()
+        guard !running.isDefault else { return all }
+        let device = UserDefaults.standard.dictionaryRepresentation()
+        for key in deviceKeys { all[key] = device[key] }
+        return all
+    }
+
     // MARK: Which settings belong to the Mac rather than to a profile
 
     /// Settings all profiles share: what Android keeps in its device store (downloads, language,
@@ -105,7 +119,7 @@ public enum ProfileStorage {
         "localSort", "localFoldersView", "localLengthFilter", "localQualityFilter", "localPortraitOnly",
         "localUnwatchedOnly", "localVideosAsGrid", "localHiddenFolders", "localMediaFolders",
         "syncAutomatically", "syncLastPort", "miniPlayerCorner", "settingsPage", "settingsWindowSize",
-        "videoPageResize", "listeningWindowOnTop", "listeningWindowShowsQueue", "listeningWindowLarge",
+        "videoPageResize", "appIcon", "artworkCacheSizeMb", "chatWindowOnTop", "listeningWindowOnTop", "listeningWindowShowsQueue", "listeningWindowLarge",
         "listeningWindowWidth", "listeningWindowDrawerHeight", "listeningWindowLastDrawer",
     ]
 

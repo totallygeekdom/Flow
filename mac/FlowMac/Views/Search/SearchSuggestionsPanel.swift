@@ -17,8 +17,8 @@ struct SearchSuggestionList: View {
     /// Only the rows, without the scrolling, for the window to measure.
     var isMeasuring = false
 
-    @AppStorage("deepFlowOnSearch") private var deepFlowOnSearch = false
-    @AppStorage("deepFlowActive") private var deepFlow = false
+    @AppStorage("deepFlowOnSearch", store: .profile) private var deepFlowOnSearch = false
+    @AppStorage("deepFlowActive", store: .profile) private var deepFlow = false
     @State private var hovered: String?
 
     var body: some View {

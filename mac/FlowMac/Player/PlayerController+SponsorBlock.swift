@@ -1,10 +1,11 @@
+import FlowCore
 import AVFoundation
 
 /// SponsorBlock: Android's rules (run by the shared engine) applied to the player.
 extension PlayerController {
     /// Reads Settings > Integrations. Android's defaults: off, and on for each video when enabled.
     func applySponsorBlockSettings() {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         var actions: [String: String] = [:]
         for category in SponsorCategory.all {
             actions[category.id] = defaults.string(forKey: category.actionKey) ?? category.defaultAction
@@ -22,7 +23,7 @@ extension PlayerController {
     /// Sends a new segment under this install's own id, then reads the video's segments again.
     func submitSponsorSegment(start: Double, end: Double, category: String) async -> Bool {
         guard let video = info?.video else { return false }
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         var userId = defaults.string(forKey: "sbUserId") ?? ""
         if userId.isEmpty {
             userId = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
@@ -92,7 +93,7 @@ extension PlayerController {
     }
 
     private func announce(_ tick: SponsorTick) {
-        if let category = tick.skipped, UserDefaults.standard.object(forKey: "sbSkipNotice") as? Bool ?? true {
+        if let category = tick.skipped, UserDefaults.profile.object(forKey: "sbSkipNotice") as? Bool ?? true {
             announce("Skipped \(SponsorCategory.title(category))")
         }
         if let category = tick.notice { announce("\(SponsorCategory.title(category)) segment") }

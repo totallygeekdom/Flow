@@ -19,12 +19,12 @@ struct LanguageSettings: View {
                                            keywords: ["translation", "libretranslate", "lingva", "server"])
     static let translateInto = SettingInfo("Translate into", keywords: ["translation language"])
 
-    @AppStorage("translation_use_server") private var useServer = false
-    @AppStorage("translation_server_type") private var serverType = "libretranslate"
-    @AppStorage("translation_server_url") private var serverURL = ""
-    @AppStorage("translation_api_key") private var apiKey = ""
-    @AppStorage("translation_target") private var target = ""
-    @AppStorage("contentLanguage") private var language = "app"
+    @AppStorage("translation_use_server", store: .standard) private var useServer = false
+    @AppStorage("translation_server_type", store: .standard) private var serverType = "libretranslate"
+    @AppStorage("translation_server_url", store: .standard) private var serverURL = ""
+    @AppStorage("translation_api_key", store: .standard) private var apiKey = ""
+    @AppStorage("translation_target", store: .standard) private var target = ""
+    @AppStorage("contentLanguage", store: .standard) private var language = "app"
     @AppStorage("originalTitles") private var original = false
     @Environment(LibraryModel.self) private var library
 

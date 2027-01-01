@@ -206,7 +206,7 @@ extension BackupImporter {
 
     private func save(_ found: Found, kind: AppImportKind, library: LibraryModel) async throws {
         progress = "Saving…"
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         let keepsSearches = defaults.object(forKey: "searchHistoryEnabled") as? Bool ?? true
         let searches = keepsSearches ? found.searches : []
         let oldSearches = defaults.string(forKey: "searchHistory") ?? ""

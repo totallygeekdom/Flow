@@ -71,9 +71,9 @@ final class LibraryModel {
             writer.sync {}
         }
         let saved = dataStore.load()
-        let mustLeave = saved == nil || UserDefaults.standard.bool(forKey: Self.mustLeaveKey)
+        let mustLeave = saved == nil || UserDefaults.profile.bool(forKey: Self.mustLeaveKey)
         // Kept until sync has left, in case the app quits first.
-        if mustLeave { UserDefaults.standard.set(true, forKey: Self.mustLeaveKey) }
+        if mustLeave { UserDefaults.profile.set(true, forKey: Self.mustLeaveKey) }
         mustLeaveSync = mustLeave
         let loaded = saved ?? LibraryData()
         data = loaded
@@ -82,7 +82,7 @@ final class LibraryModel {
         // Loading FlowNeuro also moves over anything the old Swift engine learned.
         refreshSharedStats()
         // Settings > Feeds & content > Refresh on launch (Android's default: off).
-        if UserDefaults.standard.bool(forKey: "refreshSubscriptionsOnLaunch") {
+        if UserDefaults.profile.bool(forKey: "refreshSubscriptionsOnLaunch") {
             Task { await refreshSubscriptions() }
         }
     }
@@ -204,7 +204,7 @@ final class LibraryModel {
         if video.isShort, progress >= WatchRules.shortCompleteFraction { progress = 1 }
         if !DeepFlow.blocksWatchHistory {
             data.updateProgress(videoId: video.id, progress: progress, position: position)
-            if UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater"), data.isWatched(video.id) {
+            if UserDefaults.profile.bool(forKey: "removeWatchedFromWatchLater"), data.isWatched(video.id) {
                 data.watchLater.removeAll { $0.id == video.id }
             }
         }
@@ -261,7 +261,7 @@ final class LibraryModel {
         let played = watchedFraction(video.id)
         if watched, played >= 0.2 { learn(.watched(progress: played), video: video) }
         data.setWatched(watched, video: video)
-        if watched && UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater") {
+        if watched && UserDefaults.profile.bool(forKey: "removeWatchedFromWatchLater") {
             data.watchLater.removeAll { $0.id == video.id }
         }
         save()
@@ -398,7 +398,7 @@ final class LibraryModel {
 
     /// The Shorts feed without blocked channels and, unless you turn it off, Shorts you finished.
     func shortsForFeed(_ shorts: [Video]) -> [Video] {
-        let hidesWatched = UserDefaults.standard.object(forKey: "hideWatchedShorts") as? Bool ?? true
+        let hidesWatched = UserDefaults.profile.object(forKey: "hideWatchedShorts") as? Bool ?? true
         let finished = hidesWatched
             ? Set(data.history.filter { $0.progress >= WatchRules.shortCompleteFraction }.map(\.id))
             : []
@@ -464,8 +464,8 @@ final class LibraryModel {
             print("Shared FlowNeuro: reset failed: \(error)")
         }
         // Android offers first-run setup again. The Mac still skips it on a copy that is in use.
-        UserDefaults.standard.removeObject(forKey: "onboardingDone")
-        UserDefaults.standard.removeObject(forKey: "onboardingStarted")
+        UserDefaults.profile.removeObject(forKey: "onboardingDone")
+        UserDefaults.profile.removeObject(forKey: "onboardingStarted")
         refreshSharedStats()
         save()
         home.refresh()
@@ -476,7 +476,7 @@ final class LibraryModel {
         // Blocks sync before the new library can be read by it.
         let blocked = mustLeaveSync
         mustLeaveSync = true
-        UserDefaults.standard.set(true, forKey: Self.mustLeaveKey)
+        UserDefaults.profile.set(true, forKey: Self.mustLeaveKey)
         do {
             try writer.sync { try dataStore.save(newData) }
         } catch {
@@ -527,7 +527,7 @@ final class LibraryModel {
 
     func didLeaveSync() {
         mustLeaveSync = false
-        UserDefaults.standard.removeObject(forKey: Self.mustLeaveKey)
+        UserDefaults.profile.removeObject(forKey: Self.mustLeaveKey)
     }
 
     // MARK: Imports from other apps
@@ -680,7 +680,7 @@ final class LibraryModel {
             ? teach { try await SharedRecommendations.watched(video, played: played) } : nil
         data.setWatched(watched, video: video)
         let later = data.watchLater
-        let leaves = watched && UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater")
+        let leaves = watched && UserDefaults.profile.bool(forKey: "removeWatchedFromWatchLater")
         if leaves { data.watchLater.removeAll { $0.id == video.id } }
         save()
         if watched { home.markedWatched(video.id) }
@@ -696,9 +696,9 @@ final class LibraryModel {
     }
 
     /// The order of the lists of playlists, Android's "playlist_list_order".
-    var listOrder = UserDefaults.standard.string(forKey: "playlistListOrder")
+    var listOrder = UserDefaults.profile.string(forKey: "playlistListOrder")
         .flatMap(PlaylistListOrder.init) ?? .newest {
-        didSet { UserDefaults.standard.set(listOrder.rawValue, forKey: "playlistListOrder") }
+        didSet { UserDefaults.profile.set(listOrder.rawValue, forKey: "playlistListOrder") }
     }
 
     func removeFromWatchLater(_ ids: Set<String>) {
@@ -729,7 +729,7 @@ final class LibraryModel {
 
     /// Android's "Remove watched videos" for Watch Later, off unless turned on.
     func sweepWatchLater() {
-        guard UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater") else { return }
+        guard UserDefaults.profile.bool(forKey: "removeWatchedFromWatchLater") else { return }
         let watched = Set(data.watchLater.map(\.id).filter(data.isWatched))
         guard !watched.isEmpty else { return }
         let before = data.watchLater

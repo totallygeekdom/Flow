@@ -1,3 +1,4 @@
+import FlowCore
 import SwiftUI
 
 extension SettingsPage {
@@ -44,21 +45,21 @@ private struct SponsorCategoryRow: View {
                 Text("Show in seek bar").tag("IGNORE")
                 Text("Disable").tag("DISABLED")
             }
-            if UserDefaults.standard.object(forKey: category.colorKey) != nil {
+            if UserDefaults.profile.object(forKey: category.colorKey) != nil {
                 IconButton("Reset to default color", systemImage: "arrow.uturn.backward") {
-                    UserDefaults.standard.removeObject(forKey: category.colorKey)
+                    UserDefaults.profile.removeObject(forKey: category.colorKey)
                     color = category.chosenColor
                 }
                 .buttonStyle(.borderless)
             }
         }
         .onAppear {
-            action = UserDefaults.standard.string(forKey: category.actionKey) ?? category.defaultAction
+            action = UserDefaults.profile.string(forKey: category.actionKey) ?? category.defaultAction
             color = category.chosenColor
         }
         .onChange(of: action) { old, new in
             guard !old.isEmpty else { return }
-            UserDefaults.standard.set(new, forKey: category.actionKey)
+            UserDefaults.profile.set(new, forKey: category.actionKey)
             onChange()
         }
         .onChange(of: color) { _, new in
@@ -68,7 +69,7 @@ private struct SponsorCategoryRow: View {
                 Int((c.redComponent * 255).rounded()) << 16 | Int((c.greenComponent * 255).rounded()) << 8
                     | Int((c.blueComponent * 255).rounded())
             }
-            if pack(rgb) != pack(current) { UserDefaults.standard.set(pack(rgb), forKey: category.colorKey) }
+            if pack(rgb) != pack(current) { UserDefaults.profile.set(pack(rgb), forKey: category.colorKey) }
         }
     }
 }

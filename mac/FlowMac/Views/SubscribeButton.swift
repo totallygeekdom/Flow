@@ -61,8 +61,8 @@ struct SubscribeButton: View {
         let id = channel.id
         let belled = notifications.belled.contains(id)
         menu.addItem(ActionItem("Notifications", on: belled) { notifications.setBell(id, !belled) })
-        let defaults = UserDefaults.standard
-        if defaults.bool(forKey: "channelAutoDownloadEnabled") {
+        let defaults = UserDefaults.profile
+        if UserDefaults.standard.bool(forKey: "channelAutoDownloadEnabled") {
             var channels = Set(defaults.stringArray(forKey: "autoDownloadChannels") ?? [])
             let on = channels.contains(id)
             menu.addItem(ActionItem("Download new uploads", on: on) {
@@ -100,7 +100,7 @@ struct SubscribeButton: View {
 struct ChannelAlertItems: View {
     let channelId: String
     @Environment(NotificationsModel.self) private var notifications
-    @AppStorage("channelAutoDownloadEnabled") private var autoDownloads = false
+    @AppStorage("channelAutoDownloadEnabled", store: .standard) private var autoDownloads = false
 
     var body: some View {
         Toggle("Notifications", isOn: Binding(
@@ -109,11 +109,11 @@ struct ChannelAlertItems: View {
         ))
         if autoDownloads {
             Toggle("Download new uploads", isOn: Binding(
-                get: { (UserDefaults.standard.stringArray(forKey: "autoDownloadChannels") ?? []).contains(channelId) },
+                get: { (UserDefaults.profile.stringArray(forKey: "autoDownloadChannels") ?? []).contains(channelId) },
                 set: { on in
-                    var channels = Set(UserDefaults.standard.stringArray(forKey: "autoDownloadChannels") ?? [])
+                    var channels = Set(UserDefaults.profile.stringArray(forKey: "autoDownloadChannels") ?? [])
                     if on { channels.insert(channelId) } else { channels.remove(channelId) }
-                    UserDefaults.standard.set(channels.sorted(), forKey: "autoDownloadChannels")
+                    UserDefaults.profile.set(channels.sorted(), forKey: "autoDownloadChannels")
                 }
             ))
         }

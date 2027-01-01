@@ -31,7 +31,7 @@ struct ShortsPlayerView: View {
     @Environment(AppState.self) private var appState
     @AppStorage("shortsPlaybackMode") private var mode = ShortsPlaybackMode.loop.rawValue
     @AppStorage("shortsAutoScrollSeconds") private var autoScrollSeconds = 10
-    @AppStorage("skipSeconds") private var skipSeconds = 10
+    @AppStorage("skipSeconds", store: .standard) private var skipSeconds = 10
     /// Android's "Continue with recommendations": the feed takes over when a shelf runs out.
     @AppStorage("shortsQueueContinuesIntoFeed") private var continueIntoFeed = true
     @AppStorage("shortsContentEnabled") private var shortsEnabled = true

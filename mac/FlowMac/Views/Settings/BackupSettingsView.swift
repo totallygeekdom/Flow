@@ -42,10 +42,10 @@ struct BackupSettingsView: View {
     @State private var importer = BackupImporter()
     @State private var choosingFile = false
     @State private var confirmingUndo = false
-    @AppStorage("autoBackupFrequency") private var schedule = "NONE"
-    @AppStorage("autoBackupType") private var type = BackupKind.appData.rawValue
-    @AppStorage("autoBackupFolder") private var folderBookmark: Data?
-    @AppStorage("autoBackupLastRun") private var lastBackup = 0.0
+    @AppStorage("autoBackupFrequency", store: .standard) private var schedule = "NONE"
+    @AppStorage("autoBackupType", store: .standard) private var type = BackupKind.appData.rawValue
+    @AppStorage("autoBackupFolder", store: .standard) private var folderBookmark: Data?
+    @AppStorage("autoBackupLastRun", store: .standard) private var lastBackup = 0.0
     @State private var isBackingUp = false
     @State private var exportError: String?
     /// What an export left out.

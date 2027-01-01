@@ -91,7 +91,7 @@ final class DownloadManager {
     @ObservationIgnored private var stopping: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var retry: Task<Void, Never>?
     @ObservationIgnored private let waits = DownloadRetryWaits()
-    @ObservationIgnored private let store = JSONFileStore<Saved>(filename: "downloads.json")
+    @ObservationIgnored private let store = JSONFileStore<Saved>(filename: "downloads.json", directory: ProfileStorage.base)
     @ObservationIgnored private let monitor = NWPathMonitor()
 
     init() {
@@ -368,20 +368,20 @@ final class DownloadManager {
     }
 
     private func queuePendingUploads() {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         guard !pendingUploads.isEmpty else { return }
-        guard defaults.bool(forKey: "channelAutoDownloadEnabled") else {
+        guard UserDefaults.standard.bool(forKey: "channelAutoDownloadEnabled") else {
             pendingUploads = []
             save()
             return
         }
-        if defaults.object(forKey: "channelAutoDownloadWifiOnly") as? Bool ?? true, metered || !online {
+        if UserDefaults.standard.object(forKey: "channelAutoDownloadWifiOnly") as? Bool ?? true, metered || !online {
             save()
             return
         }
         let channels = Set(defaults.stringArray(forKey: "autoDownloadChannels") ?? [])
-        let shorts = defaults.bool(forKey: "channelAutoDownloadShorts")
-        let quality = DownloadBatchQuality(rawValue: defaults.string(forKey: "channelAutoDownloadQuality") ?? "") ?? .SAME_AS_DOWNLOADS
+        let shorts = UserDefaults.standard.bool(forKey: "channelAutoDownloadShorts")
+        let quality = DownloadBatchQuality(rawValue: UserDefaults.standard.string(forKey: "channelAutoDownloadQuality") ?? "") ?? .SAME_AS_DOWNLOADS
         for video in pendingUploads where channels.contains(video.channelId ?? "") && (shorts || !video.isShort) {
             queueQuietly(video, quality.request)
         }

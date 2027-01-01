@@ -8,9 +8,7 @@ enum SharedShorts {
 
     /// The same folder Home and the Kotlin brain use.
     private static func start() async throws {
-        let directory = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Flow/SharedNeuro", isDirectory: true)
+        let directory = ProfileStorage.directory.appendingPathComponent("SharedNeuro", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try await shared.start(directory: directory.path)
     }

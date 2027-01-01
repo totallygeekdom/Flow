@@ -12,15 +12,15 @@ struct DownloadSheet: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(\.dismiss) private var dismiss
     private var inPanel: Bool { closePanel != nil }
-    @AppStorage("downloadDialogStyle") private var style = "FULL"
-    @AppStorage("defaultDownloadQuality") private var defaultQuality = "720p"
-    @AppStorage("lastDownloadSubtitleLanguage") private var lastSubtitle = ""
+    @AppStorage("downloadDialogStyle", store: .standard) private var style = "FULL"
+    @AppStorage("defaultDownloadQuality", store: .standard) private var defaultQuality = "720p"
+    @AppStorage("lastDownloadSubtitleLanguage", store: .standard) private var lastSubtitle = ""
     // What Compact opens on next time.
-    @AppStorage("lastDownloadType") private var lastType = ""
-    @AppStorage("lastDownloadHeight") private var lastHeight = 0
-    @AppStorage("lastDownloadCodec") private var lastCodec = ""
-    @AppStorage("lastDownloadAudioLabel") private var lastAudioLabel = ""
-    @AppStorage("downloadThreads") private var savedThreads = 3
+    @AppStorage("lastDownloadType", store: .standard) private var lastType = ""
+    @AppStorage("lastDownloadHeight", store: .standard) private var lastHeight = 0
+    @AppStorage("lastDownloadCodec", store: .standard) private var lastCodec = ""
+    @AppStorage("lastDownloadAudioLabel", store: .standard) private var lastAudioLabel = ""
+    @AppStorage("downloadThreads", store: .standard) private var savedThreads = 3
     @State private var choices: DownloadChoices?
     @State private var failure: String?
     @State private var height: Int?

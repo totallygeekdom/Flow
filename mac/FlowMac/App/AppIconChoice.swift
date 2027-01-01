@@ -49,7 +49,7 @@ struct AppIconChoice: Identifiable {
 
 /// Keeps the Dock icon on the saved choice, from launch and after a backup import.
 struct FollowsAppIcon: ViewModifier {
-    @AppStorage(AppIconChoice.key) private var icon = AppIconChoice.standard.id
+    @AppStorage(AppIconChoice.key, store: .standard) private var icon = AppIconChoice.standard.id
 
     func body(content: Content) -> some View {
         content.onChange(of: icon, initial: true) { AppIconChoice.apply(icon) }

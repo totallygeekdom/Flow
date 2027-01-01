@@ -12,7 +12,7 @@ struct ProfileSettings: View {
     static let add = SettingInfo("Add profile", "Each profile keeps its own feed, history and settings",
                                  keywords: ["profile", "user", "person", "family", "account", "switch user"])
 
-    private var model = ProfilesModel.shared
+    private let model = ProfilesModel.shared
     @State private var editing: ProfileItem?
     @State private var adds = false
 

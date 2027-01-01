@@ -8,9 +8,7 @@ enum Recap {
     private static var shared: FlowRecap { FlowRecap.shared }
 
     static func start(_ data: LibraryData) {
-        let directory = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Flow/SharedNeuro", isDirectory: true)
+        let directory = ProfileStorage.directory.appendingPathComponent("SharedNeuro", isDirectory: true)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let watched = Dictionary(data.history.compactMap { entry in
             entry.video.channelId.map { (entry.video.id, $0) }

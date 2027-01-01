@@ -10,6 +10,7 @@ extension SettingsPage {
             AppearanceSettings.cardActions, AppearanceSettings.cardMarkWatched, AppearanceSettings.theme,
             AppearanceSettings.watchProgress, AppearanceSettings.dateTime, AppearanceSettings.palette, AppearanceSettings.libraryPreviews,
             AppearanceSettings.playlistCards, AppearanceSettings.notificationsButton,
+            AppearanceSettings.profileButton, AppearanceSettings.settingsInProfileMenu,
         ]
     ) { AppearanceSettings() }
 }
@@ -28,6 +29,10 @@ struct AppearanceSettings: View {
     static let playlistCards = SettingInfo("Playlist cards", "Show compact playlists as cards")
     static let notificationsButton = SettingInfo("Notifications button", "Show the bell in the top bar",
                                                  keywords: ["notifications", "bell", "inbox", "top bar", "hide"])
+    static let profileButton = SettingInfo("Profile button", "Show your profile at the bottom of the sidebar",
+                                           keywords: ["profile", "avatar", "switch user", "account"])
+    static let settingsInProfileMenu = SettingInfo("Settings in profile menu", "Add Settings to the profile button's menu",
+                                                   keywords: ["profile", "settings"])
     static let homeViewMode = SettingInfo("Home Display Mode", "Grid or list on Home")
     static let cardsPerRow = SettingInfo("Cards per row", "Auto fits the window. Pick a number to fix it.",
                                          keywords: ["columns", "grid", "layout"])
@@ -45,8 +50,10 @@ struct AppearanceSettings: View {
     @AppStorage("libraryShelfPreviews") private var libraryPreviews = true
     @AppStorage("playlistCompactCards") private var playlistCards = false
     @AppStorage("showNotificationsInTopBar") private var notificationsButton = true
+    @AppStorage("showProfileInTopBar") private var profileButton = true
+    @AppStorage("settingsInProfileMenu") private var settingsInProfileMenu = false
 
-    @AppStorage(AppIconChoice.key) private var appIcon = AppIconChoice.standard.id
+    @AppStorage(AppIconChoice.key, store: .standard) private var appIcon = AppIconChoice.standard.id
     @State private var choosingIcon = false
 
     var body: some View {
@@ -85,6 +92,8 @@ struct AppearanceSettings: View {
                 SettingToggle(Self.libraryPreviews, isOn: $libraryPreviews)
                 SettingToggle(Self.playlistCards, isOn: $playlistCards)
                 SettingToggle(Self.notificationsButton, isOn: $notificationsButton)
+                SettingToggle(Self.profileButton, isOn: $profileButton)
+                if profileButton { SettingToggle(Self.settingsInProfileMenu, isOn: $settingsInProfileMenu) }
                 SettingPicker(Self.cardsPerRow, selection: $feedColumns) {
                     ForEach(FeedColumns.allCases, id: \.rawValue) { columns in
                         Text(columns.fixedCount.map(String.init) ?? "Auto").tag(columns.rawValue)
@@ -115,7 +124,7 @@ struct AppearanceSettings: View {
 enum AppTheme {
     /// The full screen video's window is dark whatever this says (`PlayerScreen`).
     static func apply() {
-        NSApp.appearance = switch UserDefaults.standard.string(forKey: "appThemeMode") {
+        NSApp.appearance = switch UserDefaults.profile.string(forKey: "appThemeMode") {
         case "LIGHT": NSAppearance(named: .aqua)
         case "DARK": NSAppearance(named: .darkAqua)
         default: nil

@@ -5,8 +5,8 @@ struct AiListSection: View {
     @Environment(LibraryModel.self) private var library
     @AppStorage("aiListBlockEnabled") private var block = false
     @AppStorage("aiListWarnEnabled") private var warn = false
-    @AppStorage("aiListSourceUrl") private var sourceUrl = ""
-    @AppStorage("aiListSourceKey") private var sourceKey = ""
+    @AppStorage("aiListSourceUrl", store: .standard) private var sourceUrl = ""
+    @AppStorage("aiListSourceKey", store: .standard) private var sourceKey = ""
     @State private var showsHidden = false
     @State private var showsSource = false
 

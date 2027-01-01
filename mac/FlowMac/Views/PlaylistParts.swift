@@ -30,11 +30,11 @@ enum PlaylistOrder: String, CaseIterable, Identifiable {
     }
 
     static func stored(for playlistId: String) -> PlaylistOrder {
-        UserDefaults.standard.string(forKey: "playlistSort.\(playlistId)").flatMap(PlaylistOrder.init) ?? .manual
+        UserDefaults.profile.string(forKey: "playlistSort.\(playlistId)").flatMap(PlaylistOrder.init) ?? .manual
     }
 
     func store(for playlistId: String) {
-        UserDefaults.standard.set(rawValue, forKey: "playlistSort.\(playlistId)")
+        UserDefaults.profile.set(rawValue, forKey: "playlistSort.\(playlistId)")
     }
 
     /// Sorted by Android's own code.

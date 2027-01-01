@@ -31,14 +31,11 @@ enum BackupExporter {
         let brain = try await SharedRecommendations.exportBrain()
         if kind == .engine { return Data(brain.utf8) }
 
-        let defaults = UserDefaults.standard
         var export = BackupExport(library: library)
-        export.settings = defaults.dictionaryRepresentation()
-        export.searchHistory = defaults.string(forKey: "searchHistory")
+        export.settings = ProfileStorage.allSettings()
+        export.searchHistory = UserDefaults.profile.string(forKey: "searchHistory")
         // The shared Subscriptions screen keeps groups and bells in its own files.
-        let subscriptions = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Flow/Subscriptions", isDirectory: true)
+        let subscriptions = ProfileStorage.directory.appendingPathComponent("Subscriptions", isDirectory: true)
         export.groupsJSON = try? Data(contentsOf: subscriptions.appendingPathComponent("subscription_groups.json"))
         export.channelChecksJSON = try? Data(contentsOf: subscriptions.appendingPathComponent("subscription_checks.json"))
         export.brainJSON = brain
@@ -95,17 +92,20 @@ enum AutoBackup {
     }
 
     /// Writes one backup into the folder, over the last one.
+    private(set) static var isRunning = false
+
     static func run(_ library: LibraryData) async throws {
-        let defaults = UserDefaults.standard
-        guard let bookmark = defaults.data(forKey: "autoBackupFolder"), let folder = folder(from: bookmark) else {
+        isRunning = true
+        defer { isRunning = false }
+        guard let bookmark = UserDefaults.standard.data(forKey: "autoBackupFolder"), let folder = folder(from: bookmark) else {
             throw CocoaError(.fileNoSuchFile)
         }
-        let kind = defaults.string(forKey: "autoBackupType").flatMap { BackupKind(rawValue: $0) } ?? .appData
+        let kind = UserDefaults.standard.string(forKey: "autoBackupType").flatMap { BackupKind(rawValue: $0) } ?? .appData
         let data = try await BackupExporter.data(kind, library: library)
         let allowed = folder.startAccessingSecurityScopedResource()
         defer { if allowed { folder.stopAccessingSecurityScopedResource() } }
         try data.write(to: folder.appendingPathComponent(kind.fileName()), options: .atomic)
-        defaults.set(Date.now.timeIntervalSince1970, forKey: "autoBackupLastRun")
+        UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "autoBackupLastRun")
     }
 
     private static func notify(_ title: String) async {

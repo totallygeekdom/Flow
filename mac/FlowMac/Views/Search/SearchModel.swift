@@ -116,7 +116,7 @@ final class SearchModel {
     // MARK: History
 
     private func remember() {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         // Searches stay out of history during Deep Flow, as on Android.
         let keepsHistory = (defaults.object(forKey: "searchHistoryEnabled") as? Bool ?? true) && !DeepFlow.isActive
         Recap.searched(keepsHistory ? query : nil)

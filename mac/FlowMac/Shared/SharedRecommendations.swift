@@ -11,9 +11,7 @@ import FlowShared
 /// Swift sees every Kotlin `suspend fun` as `async throws`. The Kotlin side runs one call
 /// at a time, so these can be called from anywhere.
 enum SharedRecommendations {
-    private static let support = FileManager.default
-        .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("Flow", isDirectory: true)
+    private static let support = ProfileStorage.directory
     private static let directory = support.appendingPathComponent("SharedNeuro", isDirectory: true)
     /// What the Mac's earlier Swift engine learned.
     private static let swiftBrain = support.appendingPathComponent("brain.json")

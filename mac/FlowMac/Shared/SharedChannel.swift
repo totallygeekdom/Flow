@@ -70,7 +70,7 @@ extension SharedEngine {
             sortToken: sortToken,
             watchState: watchState,
             watchedIds: watchedIds,
-            hideMembersOnly: UserDefaults.standard.bool(forKey: "hideMembersOnly")
+            hideMembersOnly: UserDefaults.profile.bool(forKey: "hideMembersOnly")
         )
         return ChannelTabPages { continuation in
             let page = try await session.page(continuation: continuation)

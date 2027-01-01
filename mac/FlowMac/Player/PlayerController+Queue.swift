@@ -5,7 +5,7 @@ import FlowCore
 extension PlayerController {
     /// Settings > Player & playback > Autoplay queued videos (Android's default: on).
     static var queueAutoplay: Bool {
-        UserDefaults.standard.object(forKey: "queueAutoplayEnabled") as? Bool ?? true
+        UserDefaults.profile.object(forKey: "queueAutoplayEnabled") as? Bool ?? true
     }
 
     var canPlayNext: Bool { queue.hasNext || upNext != nil }

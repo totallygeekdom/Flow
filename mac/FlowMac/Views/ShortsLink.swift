@@ -5,8 +5,8 @@ import SwiftUI
 /// the video page like any video.
 enum ShortsPlayerChoice {
     static var isDisabled: Bool {
-        UserDefaults.standard.bool(forKey: "disableShortsPlayer")
-            || !(UserDefaults.standard.object(forKey: "shortsContentEnabled") as? Bool ?? true)
+        UserDefaults.profile.bool(forKey: "disableShortsPlayer")
+            || !(UserDefaults.profile.object(forKey: "shortsContentEnabled") as? Bool ?? true)
     }
 }
 

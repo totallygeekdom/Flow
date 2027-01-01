@@ -7,8 +7,7 @@ import UniformTypeIdentifiers
 enum PlaylistCovers {
     private static func folder(_ playlistId: String) -> URL {
         let safe = playlistId.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? playlistId
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Flow/playlist-covers/\(safe)", isDirectory: true)
+        return ProfileStorage.directory.appendingPathComponent("playlist-covers/\(safe)", isDirectory: true)
     }
 
     static func save(_ playlistId: String, image: URL) throws -> URL {

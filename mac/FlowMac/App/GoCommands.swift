@@ -18,7 +18,7 @@ struct GoCommands: Commands {
                 .keyboardShortcut("f", modifiers: .command)
             Divider()
             // The sidebar's rows, numbered from ⌘1 in your order.
-            ForEach(Array(SidebarItem.visible(in: .standard).enumerated()), id: \.element) { index, item in
+            ForEach(Array(SidebarItem.visible(in: .profile).enumerated()), id: \.element) { index, item in
                 Button(item.title) {
                     guard let appState else { return }
                     // Search is a field, not a page to switch to.

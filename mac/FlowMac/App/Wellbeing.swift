@@ -1,3 +1,4 @@
+import FlowCore
 import SwiftUI
 import AppKit
 import UserNotifications
@@ -63,7 +64,7 @@ enum Wellbeing {
     static func scheduleBedtime() {
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: ["bedtime"])
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         guard defaults.bool(forKey: "bedtimeReminder") else { return }
         var time = DateComponents()
         time.hour = defaults.object(forKey: "bedtimeStartHour") as? Int ?? 23
