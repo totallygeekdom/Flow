@@ -1,5 +1,6 @@
 package io.github.aedev.flow.shared
 
+import io.github.aedev.flow.data.recommendation.NeuroLengthBand
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.engagement.HiddenPositions
 import io.github.aedev.flow.data.feed.FeedPrefetchQueue
@@ -275,6 +276,11 @@ private class MacHome(context: Context, private val published: MutableStateFlow<
                     .getRecentVideoHistory(LIVE_BACKFILL_ROWS, includeShorts = false)
                     .filter { it.duration > 0 }
                     .map { LiveTitlePlay(it.videoId, it.title, it.timestamp) }
+            },
+            recentLengths = {
+                viewHistory.getRecentTimedVideoHistory(NeuroLengthBand.HISTORY_ROWS).map {
+                    NeuroLengthBand.Play((it.duration / 1000).toInt(), (it.position / 1000).toInt())
+                }
             },
             chipFeeds = chipFeeds,
             snapshotRecorder = HomeSnapshotRecorder(),

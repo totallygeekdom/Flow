@@ -253,6 +253,7 @@ val localMediaFiles =
         "data/localmedia/LocalMediaPreferences.kt",
         "data/localmedia/LocalMediaVisibility.kt",
         "ui/screens/library/LocalMediaFilters.kt",
+        "ui/screens/library/LocalMusicGroups.kt",
     ).map { "io/github/aedev/flow/$it" }
 
 val channelFiles = listOf(
@@ -336,6 +337,20 @@ val shortsFeedFiles =
 
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
+    // Split out of files above in Android 3.1.0.
+    "io/github/aedev/flow/data/recommendation/InterestGroupNaming.kt",
+    "io/github/aedev/flow/data/subscriptions/SubscriptionRefreshQueue.kt",
+    "io/github/aedev/flow/data/subscriptions/FeedStreamColumns.kt",
+    "io/github/aedev/flow/sync/protocol/RecordPages.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeSeedTurns.kt",
+    "io/github/aedev/flow/notification/UpcomingReminder.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeFirstPlaces.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeUiStateNormalization.kt",
+    "io/github/aedev/flow/data/local/FailedPlaybackMarks.kt",
+    // The types a build with YouTube sign-in would fill; the Mac binds none.
+    "io/github/aedev/flow/data/account/AccountFeeds.kt",
+    "io/github/aedev/flow/data/account/AccountActions.kt",
+    "io/github/aedev/flow/sync2/engine/Push.kt",
     "io/github/aedev/flow/innertube/**",
     "io/github/aedev/flow/data/model/Models.kt",
     "io/github/aedev/flow/data/model/RichText.kt",
@@ -444,6 +459,8 @@ val compatImports = mapOf(
     "androidx.lifecycle.SavedStateHandle" to "io.github.aedev.flow.shared.compat.SavedStateHandle",
     "com.google.gson.annotations.SerializedName" to "io.github.aedev.flow.shared.compat.SerializedName",
     "android.util.Log" to "io.github.aedev.flow.shared.compat.Log",
+    "java.util.Optional" to "io.github.aedev.flow.shared.compat.Optional",
+    "android.os.Build" to "io.github.aedev.flow.shared.compat.Build",
     "androidx.media3.common.text.Cue" to "io.github.aedev.flow.shared.compat.Cue",
     "androidx.media3.extractor.text.CuesWithTiming" to "io.github.aedev.flow.shared.compat.CuesWithTiming",
     "java.util.ArrayDeque" to "io.github.aedev.flow.shared.compat.ArrayDeque",

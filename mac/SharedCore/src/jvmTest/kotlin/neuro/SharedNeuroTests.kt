@@ -1,5 +1,8 @@
 package neuro
 
+import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
+import io.github.aedev.flow.shared.compat.Context
+import io.github.aedev.flow.shared.compat.File
 import io.github.aedev.flow.shared.SharedInteraction
 import io.github.aedev.flow.shared.SharedNeuro
 import io.github.aedev.flow.shared.SharedVideo
@@ -20,6 +23,8 @@ class SharedNeuroTests {
     @Test
     fun learnsAndRanks() = runBlocking {
         SharedNeuro.start(dir)
+        // Other tests in the same process teach the same brain.
+        SharedNeuro.reset()
         val redstone = (1..6).map { video("r$it", "Minecraft redstone computer tutorial part $it", "Redstoner") }
         redstone.forEach { SharedNeuro.record(it, SharedInteraction.WATCHED, 0.95f, "Building logic gates with redstone in Minecraft survival") }
         SharedNeuro.record(video("c1", "Easy pasta carbonara recipe", "Chef"), SharedInteraction.SKIPPED, 0.03f, "")
@@ -33,6 +38,8 @@ class SharedNeuroTests {
         val ranked = SharedNeuro.rank(candidates, emptyList())
         println("NEURO ranked $ranked, queries ${SharedNeuro.discoveryQueries()}, interests ${SharedNeuro.interests()}")
         assertEquals("x2", ranked.first())
+        // Saves are debounced, so write the pending one before looking.
+        FlowNeuroEngine.getInstance(Context(File(dir))).awaitWrites()
         assertTrue(java.io.File("$dir/datastore").exists() || java.io.File(dir).list()!!.isNotEmpty(), "nothing saved under $dir")
     }
 

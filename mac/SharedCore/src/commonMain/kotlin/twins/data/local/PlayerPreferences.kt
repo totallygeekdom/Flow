@@ -1,5 +1,6 @@
 package io.github.aedev.flow.data.local
 
+import io.github.aedev.flow.data.account.HomeSource
 import io.github.aedev.flow.shared.FlowDeepFlow
 import io.github.aedev.flow.shared.KeyValueStore
 import io.github.aedev.flow.shared.MacHomeData
@@ -37,6 +38,20 @@ class PlayerPreferences(@Suppress("UNUSED_PARAMETER") context: Context) {
     }
 
     private val rotationFile get() = MacHomeData.requireContext().filesDir.resolve("home_subs_cursor")
+
+    // Android's "keep Home close to your taste"; off until the Mac offers it.
+    val homeNarrowTaste = boolean("homeNarrowTaste", false)
+    val subscriptionGroupsEnabled = boolean("subsGroupsEnabled", true)
+
+    /** Playback that gave up for a passing reason. The Mac keeps no such marks. */
+    val failedPlaybackMarks: Flow<Map<String, Long>> = flowOf(emptyMap())
+
+    val notifScheduledEnabled = boolean("notifScheduledEnabled", true)
+    val mutedShortsChannels = stringSet("notifMutedShorts")
+    val mutedLiveChannels = stringSet("notifMutedLive")
+
+    /** The Mac has no account to take Home from. */
+    val homeSource: Flow<HomeSource> = flowOf(HomeSource.FLOW)
 
     // Subscriptions: what the feed shows.
     val subscriptionShowVideos = boolean("subsShowVideos", true)

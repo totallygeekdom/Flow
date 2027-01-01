@@ -60,6 +60,9 @@ class NotificationDao(file: File) {
             current.filterNot { it.id in gone }
         }
 
+    suspend fun deleteByVideoIds(videoIds: List<String>) =
+        edit { current -> videoIds.toHashSet().let { gone -> current.filterNot { it.videoId in gone } } }
+
     suspend fun markAllAsRead() = edit { current -> current.map { it.copy(isRead = true) } }
 
     suspend fun deleteAllNotifications() = edit { emptyList() }

@@ -6,5 +6,5 @@ private const val LOOKUP_BATCH
 <<<<<<< CUT FROM
 /** The start time alone when it is today
 ======= UP TO
-/** Each of [videos]
+/** New videos with their kind
 >>>>>>>

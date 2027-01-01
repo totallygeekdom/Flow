@@ -99,3 +99,15 @@ annotation class ApplicationContext
 /** Gson's field name annotation; the Mac reads JSON with kotlinx instead. */
 @Target(AnnotationTarget.FIELD, AnnotationTarget.PROPERTY, AnnotationTarget.VALUE_PARAMETER)
 annotation class SerializedName(val value: String)
+
+/** `android.os.Build`, for download rules that ask how old Android is. The Mac counts as a new one. */
+object Build {
+    object VERSION {
+        const val SDK_INT = 36
+    }
+
+    object VERSION_CODES {
+        const val Q = 29
+        const val S = 31
+    }
+}

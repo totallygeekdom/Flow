@@ -6,6 +6,7 @@ import io.github.aedev.flow.data.repository.LiveChatRepository
 import io.github.aedev.flow.ui.screens.player.ChatReplayController
 import io.github.aedev.flow.ui.screens.player.ChatReplayPlayback
 import io.github.aedev.flow.ui.screens.player.LiveChatController
+import io.github.aedev.flow.ui.screens.player.LiveChatSurface
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -82,7 +83,8 @@ class SharedLiveChat internal constructor(dispatcher: CoroutineDispatcher) {
         if (isReplay) controller.startReplay(videoId) else controller.start(videoId)
     }
 
-    fun setPanelVisible(visible: Boolean) = controller.setPanelVisible(visible)
+    fun setPanelVisible(visible: Boolean) =
+        controller.setSurface(LiveChatSurface(panelVisible = visible, inFront = visible))
 
     fun setPlayback(videoId: String, isPlaying: Boolean, positionMs: Long) {
         this.positionMs = positionMs

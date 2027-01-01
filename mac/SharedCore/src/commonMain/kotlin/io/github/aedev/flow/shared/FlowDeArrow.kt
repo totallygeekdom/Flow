@@ -1,5 +1,7 @@
 package io.github.aedev.flow.shared
 
+import io.github.aedev.flow.ui.components.shared.card.VideoCardPreferences
+import io.github.aedev.flow.ui.components.shared.card.deArrowThumbnailMode
 import io.github.aedev.flow.data.model.DeArrowContent
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.repository.DeArrowBrandingPolicy
@@ -90,7 +92,8 @@ object FlowDeArrow {
                 isLiveOrUpcoming = video.isLive || video.isUpcoming,
             )
         }
-        val thumbnail = CardThumbnailPolicy.resolve(video, DeArrowLookup(result, answered), thumbnailsOnly)
+        val thumbnail = CardThumbnailPolicy.resolve(video, DeArrowLookup(result, answered),
+            VideoCardPreferences(deArrowEnabled = true, deArrowThumbnailsOnly = thumbnailsOnly).deArrowThumbnailMode)
         val own = video.thumbnailUrl.ifEmpty { null }
         val frame = "https://i.ytimg.com/vi/${video.id}/hq2.jpg"
         val replaced = result?.thumbnailUrl != null

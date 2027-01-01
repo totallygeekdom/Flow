@@ -23,6 +23,20 @@ class SyncDataAccess {
         SyncSerialization.decodeWatchHistory(lines(SyncCollection.WATCH_HISTORY))
             .map { it.copy(hlc = Hlc(it.watchedAtMs, 0, node).encode()) }
 
+    fun readWatchHistoryPage(
+        node: String,
+        afterVideoId: String,
+        limit: Int,
+    ): List<CanonicalWatchHistory> =
+        readWatchHistory(node).filter { it.videoId > afterVideoId }.sortedBy { it.videoId }.take(limit)
+
+    fun readWatchHistoryKeys(
+        afterVideoId: String,
+        limit: Int,
+    ): List<String> =
+        SyncSerialization.decodeWatchHistory(lines(SyncCollection.WATCH_HISTORY))
+            .map { it.videoId }.filter { it > afterVideoId }.sorted().take(limit)
+
     fun readWatchHistoryOf(
         node: String,
         videoIds: Collection<String>,

@@ -10,6 +10,8 @@ internal data class TasteGroup(
     val share: Float,
     val evidence: Int,
     val members: List<TasteTopic>,
+    val pick: String? = null,
+    val keys: List<String> = emptyList(),
 )
 
 internal data class TasteTopic(
@@ -20,4 +22,6 @@ internal data class TasteTopic(
     val preferred: Boolean,
     /** Watches, likes and searches behind it ([evidenceOf]). */
     val evidence: Int = 0,
+    val blocked: Boolean = false,
+    val standsFor: List<String> = emptyList(),
 )

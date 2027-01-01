@@ -1,10 +1,5 @@
 <<<<<<< FIND
-withContext(Dispatchers.Main.immediate) {
+scope.launch(Dispatchers.Main) {
 =======
-withContext(io.github.aedev.flow.shared.compat.ViewModelDispatcher) {
->>>>>>>
-<<<<<<< FIND
-withContext(NonCancellable + Dispatchers.Main.immediate) {
-=======
-withContext(NonCancellable + io.github.aedev.flow.shared.compat.ViewModelDispatcher) {
+scope.launch(io.github.aedev.flow.shared.compat.ViewModelDispatcher) {
 >>>>>>>

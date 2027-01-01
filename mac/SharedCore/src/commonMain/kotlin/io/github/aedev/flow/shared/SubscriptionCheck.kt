@@ -9,14 +9,14 @@ import io.github.aedev.flow.data.shorts.ChannelReelIndex
 import io.github.aedev.flow.data.subscriptions.ChannelRssClient
 import io.github.aedev.flow.data.subscriptions.ChannelRssParser
 import io.github.aedev.flow.data.subscriptions.SubscriptionFeedRepository
+import io.github.aedev.flow.data.subscriptions.SubscriptionPlayerLookup
 import io.github.aedev.flow.data.subscriptions.fetchSubscriptionPlayerMetadata
 import io.github.aedev.flow.data.subscriptions.withCheckLookup
 import io.github.aedev.flow.notification.CheckedEntry
 import io.github.aedev.flow.notification.SubscriptionCheckPlan
 import io.github.aedev.flow.notification.SubscriptionNotifications
 import io.github.aedev.flow.notification.SubscriptionNotifications.toInboxEntry
-import io.github.aedev.flow.notification.classifyNewVideos
-import io.github.aedev.flow.shared.compat.ConcurrentHashMap
+import io.github.aedev.flow.notification.lookUpNewVideos
 import io.github.aedev.flow.shared.compat.Log
 import io.github.aedev.flow.utils.PerformanceDispatcher
 import kotlin.coroutines.cancellation.CancellationException
@@ -57,6 +57,9 @@ internal class SubscriptionCheck(
                 alertsWanted = alertsWanted,
                 announceReelsInFeed = preferences.effectiveSubscriptionShowShorts.first(),
                 notifyShorts = preferences.notifShortsEnabled.first(),
+                notifyScheduled = preferences.notifScheduledEnabled.first(),
+                mutedShorts = preferences.mutedShortsChannels.first(),
+                mutedLive = preferences.mutedLiveChannels.first(),
                 autoDownloadEnabled = autoEnabled,
                 autoChannels = autoChannels,
                 includeShorts = preferences.channelAutoDownloadShorts.first(),
@@ -87,15 +90,22 @@ internal class SubscriptionCheck(
         // A collaboration two followed channels both list must still notify once.
         val alerts = found.filter(plan::alert).map { it.video }.distinctBy { it.videoId }
         val downloads = found.filter(plan::download).distinctBy { it.video.videoId }
-        val lookedUp = ConcurrentHashMap<String, Video>()
-        val classified =
-            classifyNewVideos(
+        val lookups =
+            lookUpNewVideos(
                 (alerts + downloads.map { it.video }).distinctBy { it.videoId },
                 PerformanceDispatcher.networkIO,
-            ) { entry -> lookUp(entry)?.also { lookedUp[entry.videoId] = it } }
-        foldLookupsIntoFeed(classified.mapNotNull { lookedUp[it.videoId] })
-        val alertIds = alerts.mapTo(HashSet()) { it.videoId }
-        val announced = classified.filter { it.videoId in alertIds }
+                ::lookUp,
+            )
+        val classified = lookups.videos
+        val lookedUp = lookups.found.mapNotNull { (id, lookup) -> lookup.enriched?.let { id to it } }.toMap()
+        foldLookupsIntoFeed(lookedUp.values.toList())
+        // A channel whose streams are muted: the feed may already have listed one in the inbox.
+        val streamIds = lookups.found.filterValues { it.isStream }.keys
+        val entries = found.filter(plan::alert).filter { plan.covers(it, isStream = it.video.videoId in streamIds) }
+        val alertIds = entries.mapTo(HashSet()) { it.video.videoId }
+        inbox.removeVideos(alerts.mapTo(HashSet()) { it.videoId } - alertIds)
+        // Android also queues an alert for the start of a scheduled stream it holds back; the Mac doesn't yet.
+        val announced = classified.filter { it.videoId in alertIds && plan.announces(it.kind) }
         if (announced.isNotEmpty()) inbox.recordNew(announced.map { it.toInboxEntry() })
 
         val kinds = classified.associate { it.videoId to it.kind }
@@ -130,7 +140,7 @@ internal class SubscriptionCheck(
         }
     }
 
-    private suspend fun lookUp(entry: SubscriptionNotifications.NewVideoEntry): Video? =
+    private suspend fun lookUp(entry: SubscriptionNotifications.NewVideoEntry): SubscriptionPlayerLookup? =
         fetchSubscriptionPlayerMetadata(
             Video(
                 id = entry.videoId,
@@ -144,7 +154,7 @@ internal class SubscriptionCheck(
                 timestamp = 0L,
             ),
             LOOKUP_TIMEOUT_MS,
-        )?.enriched
+        )
 
     private suspend fun check(channel: ChannelSubscription): List<CheckedEntry> {
         val page =
