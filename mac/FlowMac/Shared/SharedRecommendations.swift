@@ -18,6 +18,11 @@ enum SharedRecommendations {
     /// What the Mac's earlier Swift engine learned.
     private static let swiftBrain = support.appendingPathComponent("brain.json")
 
+    /// Writes what FlowNeuro still has waiting to be saved.
+    static func awaitWrites() async throws {
+        try await SharedNeuro.shared.awaitWrites()
+    }
+
     /// Loads the brain the first time; later calls return at once.
     private static func started() async throws -> SharedNeuro {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
