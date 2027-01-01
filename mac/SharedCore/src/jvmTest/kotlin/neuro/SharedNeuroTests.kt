@@ -39,8 +39,10 @@ class SharedNeuroTests {
         println("NEURO ranked $ranked, queries ${SharedNeuro.discoveryQueries()}, interests ${SharedNeuro.interests()}")
         assertEquals("x2", ranked.first())
         // Saves are debounced, so write the pending one before looking.
-        FlowNeuroEngine.getInstance(Context(File(dir))).awaitWrites()
-        assertTrue(java.io.File("$dir/datastore").exists() || java.io.File(dir).list()!!.isNotEmpty(), "nothing saved under $dir")
+        // Another test in the same process may have started it first, in its own folder.
+        val home = SharedNeuro.directory!!
+        FlowNeuroEngine.getInstance(Context(File(home))).awaitWrites()
+        assertTrue(java.io.File(home).list()!!.isNotEmpty(), "nothing saved under $home")
     }
 
     @Test

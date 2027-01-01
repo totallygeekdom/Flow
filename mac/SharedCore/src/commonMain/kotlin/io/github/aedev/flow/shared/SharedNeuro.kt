@@ -41,6 +41,10 @@ object SharedNeuro {
     private val lock = Mutex()
     private var context: Context? = null
 
+    /** The folder the first [start] gave, which every later one shares. */
+    internal var directory: String? = null
+        private set
+
     /** Loads the brain kept under [directory]. Call once, before anything else. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun start(directory: String): Unit =
@@ -50,6 +54,7 @@ object SharedNeuro {
             FlowNeuroEngine.initialize(ctx)
             FlowNeuroEngine.getInstance(ctx).aiListMatcher = FlowAiList::matcher
             context = ctx
+            this.directory = directory
         }
 
     /** [candidates]' ids, best first, as Android's Home ranks them. */
