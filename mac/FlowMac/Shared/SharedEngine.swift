@@ -207,8 +207,16 @@ enum SharedEngine {
             avatarURL: URL(string: post.authorAvatarUrl),
             text: post.text,
             imageURLs: post.imageUrls.compactMap(URL.init(string:)),
+            wholeImageURLs: post.wholeImageUrls.compactMap(URL.init(string:)),
             video: post.video.map(video(from:)),
-            pollChoices: post.pollChoices,
+            playlist: post.playlist.map {
+                CorePlaylist(id: $0.id, title: $0.title, videoCount: Int($0.videoCount), thumbnailURL: URL(string: $0.thumbnailUrl))
+            },
+            pollChoices: post.pollChoices.map {
+                PostPollChoice(text: $0.text, imageURL: URL(string: $0.imageUrl), votesText: $0.votesText,
+                               ratio: $0.voteRatio >= 0 ? $0.voteRatio : nil)
+            },
+            pollTotalText: post.pollTotalText,
             likeText: post.likeCountText,
             commentText: post.commentCountText,
             publishedText: post.publishedTimeText,

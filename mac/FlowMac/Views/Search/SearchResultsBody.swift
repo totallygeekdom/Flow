@@ -305,7 +305,7 @@ private struct SearchStripView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 10) {
                 ForEach(strip.posts) { post in
-                    PostCard(post: post).frame(width: 340)
+                    PostCard(post: post, compact: true).frame(width: 340)
                 }
             }
         }

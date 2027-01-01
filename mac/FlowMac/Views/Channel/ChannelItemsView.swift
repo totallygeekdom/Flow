@@ -73,7 +73,7 @@ struct ChannelItemCell: View {
             }
             .buttonStyle(.plain)
         case .post(let post):
-            PostCard(post: post)
+            PostCard(post: post, compact: !asRow)
         }
     }
 }
