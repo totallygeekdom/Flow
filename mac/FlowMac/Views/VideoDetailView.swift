@@ -887,6 +887,18 @@ struct VideoDetailView: View {
                 .hoverHelp("Sort comments")
                 .clickable()
             }
+            if !comments.comments.isEmpty {
+                Button {
+                    if comments.isSearchOpen { comments.closeSearch() } else { comments.isSearchOpen = true }
+                } label: {
+                    Label(comments.isSearchOpen ? "Close search" : "Search comments",
+                          systemImage: comments.isSearchOpen ? "xmark" : "magnifyingglass")
+                        .pillLabel()
+                }
+                .glassPill()
+                .hoverHelp(comments.isSearchOpen ? "Close search" : "Search comments")
+                .clickable()
+            }
         }
     }
 

@@ -302,6 +302,18 @@ enum SharedEngine {
         return result
     }
 
+    /// The words of a comment search, as Android reads them.
+    static func commentSearchTerms(_ query: String) -> [String] { FlowCommentSearch.shared.terms(query: query) }
+
+    static func commentMatches(author: String, text: String, terms: [String]) -> Bool {
+        FlowCommentSearch.shared.matches(author: author, text: text, terms: terms)
+    }
+
+    /// Where `terms` are in `text`, in UTF-16 offsets.
+    static func commentFinds(_ text: String, terms: [String]) -> [Range<Int>] {
+        FlowCommentSearch.shared.found(text: text, terms: terms).map { Int($0.start)..<Int($0.end) }
+    }
+
     /// A playlist's first page (`continuation` nil) or a later one.
     static func playlist(id: String, continuation: String? = nil) async throws -> CorePlaylistPage {
         let page = try await FlowYouTube.shared.playlist(playlistId: id, continuation: continuation)

@@ -53,6 +53,14 @@ struct ShortsPanel: View {
             if kind == .comments, store.sorts.count > 1 {
                 sortMenu
             }
+            if kind == .comments, !store.comments.isEmpty {
+                IconButton(store.isSearchOpen ? "Close search" : "Search comments", systemImage: "magnifyingglass") {
+                    if store.isSearchOpen { store.closeSearch() } else { store.isSearchOpen = true }
+                }
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .clickable()
+            }
             // Escape closes the panel too.
             IconButton("Close", systemImage: "xmark", shortcut: "Esc", action: close)
                 .buttonStyle(.glass)

@@ -35,6 +35,65 @@ final class CommentsStore {
     /// Set when Oldest stopped before reaching the oldest comment.
     private(set) var cappedNote: String?
     var isTimed: Bool { sorts.count > 1 && sortIndex == sorts.count + 1 }
+
+    // Android's search through the comments loaded so far; YouTube has no comment search.
+    var isSearchOpen = false
+    var query = ""
+    private(set) var terms: [String] = []
+    /// True while "Keep searching" reads more pages.
+    private(set) var isSearchReading = false
+    private var searchReading: Task<Void, Never>?
+    /// Replies that have been read, which the search looks through too.
+    var loadedReplies: [String: [Comment]] = [:]
+    /// What one press of "Keep searching" reads at most, and the new matches that end it early.
+    private static let pagesPerPress = 25, matchesPerPress = 20
+
+    var isSearching: Bool { !terms.isEmpty }
+
+    func matches(_ comment: Comment) -> Bool {
+        SharedEngine.commentMatches(author: comment.author, text: comment.text, terms: terms)
+    }
+
+    func foundInReplies(_ comment: Comment) -> Bool {
+        isSearching && !matches(comment) && loadedReplies[comment.id]?.contains(where: matches) == true
+    }
+
+    func filtered(_ list: [Comment]) -> [Comment] {
+        isSearching ? list.filter { matches($0) || foundInReplies($0) } : list
+    }
+
+    func applySearch(_ query: String) {
+        stopSearchReading()
+        terms = SharedEngine.commentSearchTerms(query)
+    }
+
+    func closeSearch() {
+        isSearchOpen = false
+        query = ""
+        applySearch("")
+    }
+
+    func searchMore() {
+        guard !isSearchReading else { return }
+        isSearchReading = true
+        searchReading = Task {
+            let enough = filtered(comments).count + Self.matchesPerPress
+            var pages = 0
+            while pages < Self.pagesPerPress, let token = nextToken, !Task.isCancelled {
+                let before = comments.count
+                await load(token, first: false)
+                pages += 1
+                if comments.count == before || filtered(comments).count >= enough { break }
+            }
+            if !Task.isCancelled { isSearchReading = false }
+        }
+    }
+
+    private func stopSearchReading() {
+        searchReading?.cancel()
+        searchReading = nil
+        isSearchReading = false
+    }
     /// Android's four orders: YouTube's Top and Newest, then Oldest and Timed, built from them.
     var sortTitles: [String] {
         let own = sorts.map(\.title)
@@ -52,6 +111,8 @@ final class CommentsStore {
         sorts = []
         sortIndex = 0
         cappedNote = nil
+        loadedReplies = [:]
+        closeSearch()
         dropTimed()
         guard let token else { return }
         await load(token, first: true)
@@ -61,6 +122,7 @@ final class CommentsStore {
     /// Reads the comments again in another of the section's orders.
     func choose(_ index: Int) async {
         guard sortTitles.indices.contains(index), index != sortIndex else { return }
+        stopSearchReading()
         sortIndex = index
         comments = []
         nextToken = nil
@@ -138,6 +200,35 @@ final class CommentsStore {
     }
 }
 
+/// The search box over the comments, with how many of the loaded ones match.
+private struct CommentSearchField: View {
+    @Bindable var store: CommentsStore
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            TextField("Search comments", text: $store.query)
+                .textFieldStyle(.roundedBorder)
+                .focused($focused)
+                .onExitCommand { store.closeSearch() }
+            Text(note).font(.caption).foregroundStyle(.secondary)
+        }
+        .onAppear { focused = true }
+        .task(id: store.query) {
+            if !store.query.trimmingCharacters(in: .whitespaces).isEmpty {
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            if !Task.isCancelled { store.applySearch(store.query) }
+        }
+    }
+
+    private var note: String {
+        guard store.isSearching else { return "Searches the comments loaded so far" }
+        let found = store.filtered(store.comments).count
+        return "\(found) match\(found == 1 ? "" : "es") in \(store.comments.count) loaded comments"
+    }
+}
+
 /// The comments themselves, for the video page or the Shorts panel.
 struct CommentsList: View {
     let store: CommentsStore
@@ -150,7 +241,7 @@ struct CommentsList: View {
     /// The latest comment the video has reached, or nil before the first.
     @State private var reached: Int?
 
-    private var following: Bool { canFollow && follow && store.isTimed }
+    private var following: Bool { canFollow && follow && store.isTimed && !store.isSearching }
 
     /// The Timed list, latest first. YouTube also marks times past the end, which go.
     private var timedList: [Comment] {
@@ -163,16 +254,53 @@ struct CommentsList: View {
             if let note = store.cappedNote {
                 Text(note).font(.caption).foregroundStyle(.secondary)
             }
-            if store.isTimed {
+            if store.isSearchOpen {
+                CommentSearchField(store: store)
+            }
+            if store.isSearching {
+                searchRows
+            } else if store.isTimed {
                 timedRows
             } else {
-                ForEach(store.comments) { CommentRow(comment: $0, isShort: store.isShort) }
+                ForEach(store.comments) { row($0) }
                 if let nextToken = store.nextToken {
                     LoadMoreRow { await store.load(nextToken, first: false) }
                         .id(nextToken)
                 } else if store.failed {
                     Text("Couldn't load comments.").foregroundStyle(.secondary)
                 }
+            }
+        }
+    }
+
+    private func row(_ comment: Comment) -> CommentRow {
+        CommentRow(comment: comment, isShort: store.isShort, finds: store.terms,
+                   opensReplies: store.foundInReplies(comment),
+                   knownReplies: store.loadedReplies[comment.id] ?? []) { store.loadedReplies[comment.id] = $0 }
+    }
+
+    /// The matches, then a button that reads more pages, their progress, or that none are left.
+    @ViewBuilder
+    private var searchRows: some View {
+        let list = store.isTimed ? timedList.reversed() : store.comments
+        let found = store.filtered(list)
+        if found.isEmpty {
+            Text("No loaded comments match").foregroundStyle(.secondary)
+        }
+        ForEach(found) { row($0) }
+        // Oldest and Timed say for themselves how far they read.
+        if store.sortIndex < max(store.sorts.count, 1) {
+            if store.isSearchReading {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity)
+            } else if store.nextToken != nil {
+                Button("Keep searching") { store.searchMore() }
+                    .buttonStyle(.link)
+                    .clickable()
+            } else {
+                Text("Every comment was searched")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
             }
         }
     }
@@ -197,7 +325,7 @@ struct CommentsList: View {
                 .foregroundStyle(.secondary)
         }
         ForEach(shown) { comment in
-            CommentRow(comment: comment, isShort: store.isShort)
+            row(comment)
                 .padding(6)
                 .background(.quaternary.opacity(following && comment.id == shown.first?.id ? 1 : 0),
                             in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -271,6 +399,12 @@ struct CommentRow: View {
     let isShort: Bool
     /// A community post's comments have replies of their own kind.
     var isPost = false
+    var finds: [String] = []
+    /// A search found one of the replies, so they show.
+    var opensReplies = false
+    /// Replies read earlier, which a row that scrolled away gets back.
+    var knownReplies: [Comment] = []
+    var onReplies: ([Comment]) -> Void = { _ in }
 
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -303,7 +437,7 @@ struct CommentRow: View {
                 }
                 .font(.subheadline)
 
-                TranslatableText(text: comment.text, onlyIfForeign: true)
+                TranslatableText(text: comment.text, onlyIfForeign: true, finds: finds)
 
                 if let image = comment.imageURL, comment.imageWidth > 0, comment.imageHeight > 0 {
                     CommentImageView(url: image, ratio: Double(comment.imageWidth) / Double(comment.imageHeight))
@@ -331,7 +465,7 @@ struct CommentRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-                if showsReplies, let token = comment.repliesToken {
+                if showsReplies || opensReplies, let token = comment.repliesToken {
                     repliesList(firstToken: token)
                 }
             }
@@ -341,7 +475,7 @@ struct CommentRow: View {
     /// Replies sit under the comment, indented by the avatar column, and load a page at a time.
     private func repliesList(firstToken: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(replies) { CommentRow(comment: $0, isShort: isShort, isPost: isPost) }
+            ForEach(replies) { CommentRow(comment: $0, isShort: isShort, isPost: isPost, finds: finds) }
             if repliesFailed {
                 Button("Couldn't load replies. Try Again") { repliesFailed = false }
                     .buttonStyle(.link)
@@ -355,6 +489,7 @@ struct CommentRow: View {
             }
         }
         .padding(.top, 6)
+        .onAppear { if replies.isEmpty { replies = knownReplies } }
     }
 
     private func loadReplies(_ token: String) async {
@@ -367,6 +502,7 @@ struct CommentRow: View {
             var seen = Set(replies.map(\.id))
             replies += page.comments.filter { seen.insert($0.id).inserted }
             nextRepliesToken = page.comments.isEmpty ? nil : page.continuation
+            onReplies(replies)
             if replies.isEmpty { repliesFailed = true }
         } catch is CancellationError {
         } catch {

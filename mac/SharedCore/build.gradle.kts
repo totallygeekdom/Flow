@@ -353,6 +353,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/sync2/engine/Push.kt",
     "io/github/aedev/flow/innertube/**",
     "io/github/aedev/flow/data/model/Models.kt",
+    "io/github/aedev/flow/ui/components/shared/CommentMatching.kt",
     "io/github/aedev/flow/data/model/RichText.kt",
     "io/github/aedev/flow/data/model/PlaylistInfo.kt",
     "io/github/aedev/flow/data/model/WatchRelatedPage.kt",
