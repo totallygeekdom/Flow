@@ -64,6 +64,11 @@ extension BackupImporter {
         case .youTubePlaylist, .watchLater:
             return Found(try await reader.playlistCsv(
                 fileName: url.lastPathComponent, text: Self.text(url), watchLater: kind == .watchLater))
+        case .libreTubeHistory:
+            // Dated before what's here, so nothing of your own history is overwritten.
+            let oldest = library.data.history.map(\.watchedAt).min() ?? .now
+            return Found(try await reader.libreTubeHistory(text: Self.text(url),
+                                                          newestMs: Int64(oldest.timeIntervalSince1970 * 1000) - 1))
         case .libreTubePlaylists:
             return Found(try await reader.libreTubePlaylists(text: Self.text(url)))
         case .newPipeSubscriptions:

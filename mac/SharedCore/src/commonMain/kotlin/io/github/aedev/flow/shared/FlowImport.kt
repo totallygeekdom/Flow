@@ -1,5 +1,6 @@
 package io.github.aedev.flow.shared
 
+import io.github.aedev.flow.data.local.extractImportedChannelId
 import io.github.aedev.flow.data.local.SearchHistoryCodec
 import io.github.aedev.flow.data.local.SearchHistoryItem
 import io.github.aedev.flow.data.local.TakeoutLibrarySong
@@ -309,6 +310,42 @@ object FlowImport {
                 if (id.isEmpty()) null else SharedImportChannel(id, it.text("name"), it.text("avatar"))
             }
         return SharedImport(channels = channels)
+    }
+
+    /**
+     * Android's LibreTubeHistory: LibreTube lists videos oldest first and stores no date for them, so
+     * they're dated a second apart, ending at [newestMs].
+     */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun libreTubeHistory(text: String, newestMs: Long): SharedImport = offMain { libreTubeHistoryNow(text, newestMs) }
+
+    private fun libreTubeHistoryNow(text: String, newestMs: Long): SharedImport {
+        val root = root(text)
+        val positions =
+            (root["watchPositions"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                .associate { it.text("videoId") to (it.number("position") ?: 0L) }
+        val watches =
+            (root["watchHistory"] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+                .filter { it.text("videoId").isNotBlank() && it.text("title").isNotBlank() }
+                .asReversed()
+                .mapIndexed { index, watched ->
+                    val id = watched.text("videoId")
+                    val durationMs = (watched.number("duration") ?: 0L).coerceAtLeast(0L) * 1_000
+                    val reached = (positions[id] ?: 0L).coerceAtLeast(0L)
+                    SharedImportWatch(
+                        id,
+                        watched.text("title"),
+                        watched.text("uploader"),
+                        extractImportedChannelId(watched.text("uploaderUrl")),
+                        watched.text("thumbnailUrl").ifBlank { thumbnail(id) },
+                        if (durationMs > 0) reached.coerceAtMost(durationMs) else reached,
+                        durationMs,
+                        newestMs - index * 1_000L,
+                        false,
+                    )
+                }
+        if (watches.isEmpty()) throw SharedImportException("no_entries")
+        return SharedImport(watches = watches)
     }
 
     /** LibreTube's own playlists and the Piped-style ones in the same backup. */

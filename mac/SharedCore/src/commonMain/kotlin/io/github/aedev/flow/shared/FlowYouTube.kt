@@ -25,6 +25,7 @@ import io.github.aedev.flow.innertube.pages.renderer.videoOrNull
 import io.github.aedev.flow.innertube.pages.search.SearchSection
 import io.github.aedev.flow.innertube.pages.search.resultVideos
 import io.github.aedev.flow.innertube.pages.toVideoDescriptionPage
+import io.github.aedev.flow.innertube.pages.watchUpNextVideoId
 import io.github.aedev.flow.innertube.pages.toWatchPageHeader
 import io.github.aedev.flow.innertube.pages.watchRelatedResults
 import io.github.aedev.flow.ui.components.shared.DescriptionBlock
@@ -95,6 +96,7 @@ object FlowYouTube {
         val related = json.watchRelatedResults(YouTube.locale.hl)
         val section = YouTube.commentsSection(json)
         val page = runCatching { json.toVideoDescriptionPage(videoId) }.getOrNull()
+        val upNext = json.watchUpNextVideoId()
         return SharedWatchNext(
             songs =
                 page?.music?.songs.orEmpty().map { song ->
@@ -114,7 +116,14 @@ object FlowYouTube {
             disclosureTitle = page?.disclosure?.title.orEmpty(),
             disclosureText =
                 listOfNotNull(page?.disclosure?.header, page?.disclosure?.body?.text).joinToString("\n"),
-            related = related.laneVideos().filter { it.id != videoId }.map(::sharedVideo).withoutAiChannels(),
+            // Android's upNextFirst: YouTube's own next pick leads, and autoplay follows it.
+            related =
+                related
+                    .laneVideos()
+                    .filter { it.id != videoId }
+                    .sortedByDescending { it.id == upNext }
+                    .map(::sharedVideo)
+                    .withoutAiChannels(),
             shelves = related.shelves(videoId, offset = 0),
             hashtags = hashtags(json, videoId),
             relatedContinuation = related.continuation,

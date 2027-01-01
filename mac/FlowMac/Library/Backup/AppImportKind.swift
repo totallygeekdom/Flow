@@ -12,7 +12,7 @@ enum AppImportSource: String, CaseIterable, Identifiable {
 enum AppImportKind: CaseIterable, Identifiable {
     case takeout, youTubeSubscriptions, youTubeHistory, youTubeLikes, youTubePlaylist, watchLater
     case newPipeSubscriptions, newPipeHistory, newPipePlaylists
-    case libreTubeSubscriptions, libreTubePlaylists
+    case libreTubeSubscriptions, libreTubeHistory, libreTubePlaylists
     case freeTubeHistory
 
     var id: Self { self }
@@ -21,7 +21,7 @@ enum AppImportKind: CaseIterable, Identifiable {
         switch self {
         case .takeout, .youTubeSubscriptions, .youTubeHistory, .youTubeLikes, .youTubePlaylist, .watchLater: .youTube
         case .newPipeSubscriptions, .newPipeHistory, .newPipePlaylists: .newPipe
-        case .libreTubeSubscriptions, .libreTubePlaylists: .libreTube
+        case .libreTubeSubscriptions, .libreTubeHistory, .libreTubePlaylists: .libreTube
         case .freeTubeHistory: .freeTube
         }
     }
@@ -46,6 +46,8 @@ enum AppImportKind: CaseIterable, Identifiable {
         case .newPipePlaylists: ("Import NewPipe Playlists", "Import your NewPipe local playlists from a backup ZIP file.")
         case .libreTubeSubscriptions:
             ("Import from LibreTube", "Import subscriptions from a LibreTube backup file (JSON).")
+        case .libreTubeHistory:
+            ("Import LibreTube watch history", "Videos and how far you got, from a LibreTube backup file (JSON).")
         case .libreTubePlaylists:
             ("Import LibreTube Playlists", "Import your LibreTube local playlists from a backup JSON file.")
         case .freeTubeHistory: ("Import FreeTube History", "Import your watch history from a FreeTube export JSON file.")
@@ -59,7 +61,7 @@ enum AppImportKind: CaseIterable, Identifiable {
         case .takeout, .newPipePlaylists: [.zip]
         case .youTubeSubscriptions, .youTubePlaylist, .watchLater: [.commaSeparatedText, .plainText]
         case .youTubeLikes: [.json, .zip]
-        case .newPipeSubscriptions, .libreTubeSubscriptions, .libreTubePlaylists: [.json]
+        case .newPipeSubscriptions, .libreTubeSubscriptions, .libreTubeHistory, .libreTubePlaylists: [.json]
         // FreeTube names its export .db, and Takeout's history can be .html or .json.
         case .youTubeHistory, .newPipeHistory, .freeTubeHistory: []
         }
