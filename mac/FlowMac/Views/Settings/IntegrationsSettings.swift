@@ -5,7 +5,7 @@ extension SettingsPage {
         id: "integrations", title: "Integrations", symbol: "puzzlepiece.extension",
         settings: [
             IntegrationsSettings.sponsorBlock, IntegrationsSettings.startOff, IntegrationsSettings.skipNotice,
-            IntegrationsSettings.skipButtonStyle, IntegrationsSettings.segments, IntegrationsSettings.submit, IntegrationsSettings.deArrow,
+            IntegrationsSettings.skipButtonStyle, IntegrationsSettings.segments, IntegrationsSettings.submit, IntegrationsSettings.userID, IntegrationsSettings.deArrow,
             IntegrationsSettings.deArrowRandomFrame,
             IntegrationsSettings.deArrowThumbnailsOnly, IntegrationsSettings.deArrowBadge, IntegrationsSettings.dislikes,
             IntegrationsSettings.aiBlock, IntegrationsSettings.aiWarn, IntegrationsSettings.aiHidden,
@@ -20,6 +20,8 @@ struct IntegrationsSettings: View {
     static let startOff = SettingInfo("Start videos with it off", "Turn it on for a video from the player", keywords: ["SponsorBlock"])
     static let skipNotice = SettingInfo("Show skip message", "Shows a message when a segment is skipped", keywords: ["SponsorBlock"])
     static let submit = SettingInfo("Submit Segments", "Show a button in the player to submit new segments", keywords: ["SponsorBlock"])
+    static let userID = SettingInfo("SponsorBlock User ID", "Your private ID for submitting segments. Leave empty for a new one.",
+                                    keywords: ["SponsorBlock"])
     static let skipButtonStyle = SettingInfo("Skip button style", keywords: ["SponsorBlock"])
     static let segments = SettingInfo("SponsorBlock Segment Actions", "What happens for each kind of segment",
                                       keywords: ["colors", "categories"])
@@ -43,6 +45,7 @@ struct IntegrationsSettings: View {
     @AppStorage("sponsorBlockEnabled") private var sponsorBlockEnabled = false
     @AppStorage("sbStartOff") private var sponsorBlockStartOff = false
     @AppStorage("sbSubmitEnabled") private var sponsorBlockSubmit = false
+    @AppStorage("sbUserId") private var sponsorBlockUserID = ""
     @AppStorage("sbSkipNotice") private var sponsorBlockNotice = true
     @AppStorage("sbSkipButtonStyle") private var sponsorBlockButtonStyle = "FULL"
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
@@ -62,6 +65,8 @@ struct IntegrationsSettings: View {
                     SettingToggle(Self.startOff, isOn: $sponsorBlockStartOff)
                     SettingToggle(Self.skipNotice, isOn: $sponsorBlockNotice)
                     SettingToggle(Self.submit, isOn: $sponsorBlockSubmit)
+                    TextField(text: $sponsorBlockUserID, prompt: Text("Made when you first submit")) { SettingLabel(Self.userID) }
+                        .id(Self.userID.title)
                     SettingPicker(Self.skipButtonStyle, selection: $sponsorBlockButtonStyle) {
                         Text("Full (names the segment)").tag("FULL")
                         Text("Compact (just Skip)").tag("COMPACT")

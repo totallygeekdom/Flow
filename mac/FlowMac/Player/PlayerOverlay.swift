@@ -91,6 +91,8 @@ struct PlayerOverlay: View {
                     .transition(.opacity)
             }
 
+            PaidPromotionChip(videoID: controller.info?.video.id ?? "", controlsVisible: isVisible)
+
             if let countdown = controller.countdown {
                 AutoplayCountdownView(countdown: countdown)
             }
