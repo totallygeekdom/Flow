@@ -403,6 +403,7 @@ public enum BackupSettings {
         .toggle("notifNewVideosEnabled", "notif_new_videos_enabled"),
         .toggle("notifShortsEnabled", "notif_shorts_enabled"),
         .toggle("notifScheduledEnabled", "notif_scheduled_enabled"),
+        .toggle("homeNarrowTaste", "home_narrow_taste"),
         .set("notifMutedShorts", "notif_muted_shorts_channels"),
         .set("notifMutedLive", "notif_muted_live_channels"),
         .toggle("subsShowVideos", "subscription_show_videos"),

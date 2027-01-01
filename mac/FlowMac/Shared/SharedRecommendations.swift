@@ -81,6 +81,10 @@ enum SharedRecommendations {
         try await started().setTopicBlocked(topic: topic, blocked: blocked)
     }
 
+    static func forgetTopics(_ keys: [String]) async throws {
+        try await started().forgetTopics(keys: keys)
+    }
+
     static func needsOnboarding() async throws -> Bool {
         try await started().needsOnboarding().boolValue
     }
@@ -165,7 +169,11 @@ enum SharedRecommendations {
     static func tasteDetails(blockedChannelIds: [String]) async throws -> TasteDetails {
         let found = try await started().tasteDetails(blockedChannelIds: blockedChannelIds)
         func topic(_ topic: SharedTasteTopic) -> TasteTopic {
-            TasteTopic(id: topic.id, label: topic.label, evidence: Int(topic.evidence))
+            TasteTopic(id: topic.id, label: topic.label, evidence: Int(topic.evidence), forgets: topic.forgets)
+        }
+        func group(_ group: SharedTasteGroup) -> TasteGroup {
+            TasteGroup(id: group.id, label: group.label, share: Double(group.share), evidence: Int(group.evidence),
+                       members: group.members.map(topic), keys: group.keys)
         }
         return TasteDetails(
             persona: TastePersona(title: found.personaTitle, summary: found.personaDescription, icon: found.personaIcon),
@@ -173,10 +181,8 @@ enum SharedRecommendations {
             profile: found.profile.map { Double($0.floatValue) },
             now: found.now.map { Double($0.floatValue) },
             picks: found.picks.map(topic),
-            groups: found.groups.map {
-                TasteGroup(id: $0.id, label: $0.label, share: Double($0.share), evidence: Int($0.evidence),
-                           members: $0.members.map(topic))
-            },
+            groups: found.groups.map(group),
+            allGroups: found.allGroups.map(group),
             favoured: found.channelsFavoured.map { TasteChannel(id: $0.id, name: $0.name, score: $0.score) },
             counts: [
                 ("Interactions", Int(found.interactions)), ("Topics", Int(found.topics)), ("Channels", Int(found.channels)),
@@ -254,6 +260,8 @@ struct TasteTopic: Identifiable {
     let id: String
     let label: String
     let evidence: Int
+    /// What removing it forgets.
+    var forgets: [String] = []
 }
 
 /// Interests that go together. `share` is its weight against the strongest group, 0 to 1.
@@ -263,6 +271,8 @@ struct TasteGroup: Identifiable {
     let share: Double
     let evidence: Int
     let members: [TasteTopic]
+    /// What removing the whole group forgets.
+    var keys: [String] = []
 }
 
 /// A channel listed next to several of yours, which are its `pointers`.
@@ -280,6 +290,7 @@ struct TasteDetails {
     var now: [Double] = []
     var picks: [TasteTopic] = []
     var groups: [TasteGroup] = []
+    var allGroups: [TasteGroup] = []
     var favoured: [TasteChannel] = []
     var counts: [(name: String, value: Int)] = []
     var recentQueries: [String] = []
