@@ -118,7 +118,7 @@ public enum BackupSettings {
         "videoPageResize",   // a Mac-only switch for comparing how the video page resizes
         "settingsPage",      // the Settings page you were last on
         // Device-only on Android, never in its backups.
-        "stream_client", "app_lock_enabled", "app_lock_delay_minutes",
+        "stream_client", "video_instance_url", "video_instance_kind", "video_instance_use", "app_lock_enabled", "app_lock_delay_minutes",
         "translation_use_server", "translation_server_type", "translation_server_url",
         "translation_api_key", "translation_target",
         "lastSubscriptionCheck", // when new uploads were last looked for

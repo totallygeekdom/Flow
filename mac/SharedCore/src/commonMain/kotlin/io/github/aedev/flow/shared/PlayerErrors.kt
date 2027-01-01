@@ -36,7 +36,11 @@ internal fun playerError(
             error("YouTube wants to confirm you're not a bot", "Reset the YouTube session, then try again.", reset = true)
         // Android words this by whether a VPN, Wi-Fi or mobile data is in use.
         PlaybackBlock.NETWORK_WALL ->
-            error("YouTube is blocking this network", "Try another network or turn off your VPN.", reset = true)
+            error(
+                "YouTube is blocking this network",
+                "Try another network or turn off your VPN. You can also play through your own server, in Settings, Network.",
+                reset = true,
+            )
         PlaybackBlock.RATE_LIMITED ->
             error("YouTube is limiting this network", "Wait a while and try again, or switch networks.")
         PlaybackBlock.MEMBERS_OR_PAID ->

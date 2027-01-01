@@ -82,6 +82,7 @@ class Locale(val language: String, val country: String = "", val script: String 
 
     /** The language's name in the system's language, or "" when unknown. */
     val displayLanguage: String get() = platformLanguageName(language)
+    val displayName: String get() = if (country.isEmpty()) displayLanguage else "$displayLanguage ($country)"
 
     override fun equals(other: Any?): Boolean =
         other is Locale && other.language == language && other.country == country && other.script == script

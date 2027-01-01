@@ -94,8 +94,26 @@ enum SharedEngine {
         FlowPlayer.shared.resetSession()
     }
 
-    static func reportRefused(_ streamURL: URL) {
-        FlowPlayer.shared.reportRefused(streamUrl: streamURL.absoluteString)
+    /// The address `text` stands for, or nil when it isn't one.
+    static func serverAddress(_ text: String) -> String? {
+        FlowInstance.shared.normalizeUrl(text: text)
+    }
+
+    /// Why an Invidious or Piped server won't do, in Android's words; nil when it plays a video.
+    static func serverProblem(_ url: String, kind: String) async -> String? {
+        let found = try? await FlowInstance.shared.check(url: url, kind: kind)
+        switch found {
+        case .some(.works): return nil
+        case .some(.notAnInstance): return "No Invidious or Piped API answers here. Check the type and address."
+        case .some(.refused): return "This server refused the request. Its owner may have turned off app access."
+        case .some(.noStreams): return "This server answers but gives no video. Invidious needs its companion service for that."
+        case .some(.notRelaying): return "This server lists videos but doesn't pass them on"
+        default: return "Couldn't reach this server"
+        }
+    }
+
+    static func reportRefused(_ streamURL: URL, videoId: String) {
+        FlowPlayer.shared.reportRefused(streamUrl: streamURL.absoluteString, videoId: videoId)
     }
 
     /// Forgets the anonymous visitor id, so the next player request starts a fresh one.

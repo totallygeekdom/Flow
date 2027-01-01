@@ -178,6 +178,10 @@ val subscriptionFiles = listOf(
     "io/github/aedev/flow/data/local/entity/CacheEntities.kt",
     "io/github/aedev/flow/data/local/entity/SubscriptionGroupEntity.kt",
     "io/github/aedev/flow/data/model/SubscriptionGroup.kt",
+    "io/github/aedev/flow/player/stream/instance/InstanceFallback.kt",
+    "io/github/aedev/flow/player/stream/instance/InstanceVideo.kt",
+    "io/github/aedev/flow/player/stream/instance/InvidiousVideo.kt",
+    "io/github/aedev/flow/player/stream/instance/PipedVideo.kt",
     "io/github/aedev/flow/player/stream/PlayabilityVerdict.kt",
     "io/github/aedev/flow/player/quality/LiveQualitySelection.kt",
 )

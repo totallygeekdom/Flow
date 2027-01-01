@@ -1,0 +1,48 @@
+<<<<<<< FIND
+import io.github.aedev.flow.player.datasource.YouTubeHttpDataSource
+=======
+
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.player.stream.InnerTubeVideoStreamExtractor.VideoExtractionResult
+=======
+
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.HttpUrl
+=======
+
+>>>>>>>
+<<<<<<< FIND
+    private fun playerResponse(nowSeconds: Long) =
+=======
+    internal fun playerResponse(nowSeconds: Long) =
+>>>>>>>
+<<<<<<< FIND
+        private val Clients =
+            VideoInstanceKind.entries.associateWith { kind ->
+                YouTubeClient(
+                    clientName = kind.name,
+                    clientVersion = "",
+                    clientId = "",
+                    userAgent = YouTubeHttpDataSource.DEFAULT_USER_AGENT,
+                )
+            }
+
+        fun clientOf(kind: VideoInstanceKind): YouTubeClient = Clients.getValue(kind)
+
+        fun isInstance(client: YouTubeClient): Boolean = client in Clients.values
+=======
+
+>>>>>>>
+<<<<<<< CUT FROM
+    /** The shape the rest of the player reads
+======= UP TO
+    internal fun playerResponse(nowSeconds: Long) =
+>>>>>>>
+<<<<<<< CUT FROM
+/**
+ * Keeps every stream on the instance.
+======= UP TO
+internal fun instanceFormat(
+>>>>>>>

@@ -702,7 +702,7 @@ final class PlayerController {
                     guard ticket == request else { return }
                     if case .separate(let picture, _) = chosen,
                        await Self.isRefused(picture.url, at: 0, userAgent: info.userAgent) {
-                        SharedEngine.reportRefused(picture.url)
+                        SharedEngine.reportRefused(picture.url, videoId: video.id)
                     }
                     info = try await SharedEngine.player(videoId: video.id)
                     guard ticket == request else { return }
@@ -1228,7 +1228,7 @@ final class PlayerController {
         guard await Self.isRefused(url, at: duration > 0 ? currentTime / duration : 0, userAgent: info.userAgent),
               ticket == request else { return }
         recoveries += 1
-        SharedEngine.reportRefused(url)
+        SharedEngine.reportRefused(url, videoId: info.video.id)
         do {
             var fresh = try await SharedEngine.player(videoId: info.video.id)
             guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else { return }
