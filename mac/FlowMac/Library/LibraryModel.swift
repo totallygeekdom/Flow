@@ -402,8 +402,8 @@ final class LibraryModel {
         guard !owned.isEmpty || !saved.isEmpty else { return announce(added) }
         announce(added + " and deleted the originals") { [weak self] in
             guard let self else { return }
-            data.userPlaylists += owned.filter { gone in !data.userPlaylists.contains { $0.id == gone.id } }
-            data.savedPlaylists += saved.filter { !data.isSaved($0.id) }
+            data.userPlaylists += owned.filter { gone in !self.data.userPlaylists.contains { $0.id == gone.id } }
+            data.savedPlaylists += saved.filter { !self.data.isSaved($0.id) }
             save()
         }
     }
