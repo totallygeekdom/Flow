@@ -6,7 +6,7 @@ extension SettingsPage {
     static let appearance = SettingsPage(
         id: "appearance", title: "Appearance", symbol: "paintpalette",
         settings: [
-            AppearanceSettings.playerAppearance, AppearanceSettings.appIcon, AppearanceSettings.homeViewMode, AppearanceSettings.cardsPerRow,
+            AppearanceSettings.playerAppearance, AppearanceSettings.sidebar, AppearanceSettings.appIcon, AppearanceSettings.homeViewMode, AppearanceSettings.cardsPerRow,
             AppearanceSettings.cardActions, AppearanceSettings.cardMarkWatched, AppearanceSettings.theme,
             AppearanceSettings.watchProgress, AppearanceSettings.dateTime, AppearanceSettings.palette, AppearanceSettings.libraryPreviews,
             AppearanceSettings.playlistCards, AppearanceSettings.notificationsButton,
@@ -16,6 +16,8 @@ extension SettingsPage {
 
 struct AppearanceSettings: View {
     static let playerAppearance = SettingInfo("Player Appearance", "Seek bar, ambient mode and mini player")
+    static let sidebar = SettingInfo("Sidebar", "Which pages it lists, their order, and the one Flow opens on",
+                                     keywords: ["tabs", "navigation", "order", "default", "explore", "downloads", "local media"])
     static let theme = SettingInfo("Theme", "Light, dark, or the same as your Mac", keywords: ["dark mode", "follow system"])
     static let appIcon = SettingInfo("App Icon", "The Dock icon while Flow Mac is open",
                                      keywords: ["launcher", "home screen icon", "logo", "dock"])
@@ -32,6 +34,7 @@ struct AppearanceSettings: View {
     static let cardActions = SettingInfo("Video card like & dislike buttons", "Like and dislike buttons on cards to tune your feed")
     static let cardMarkWatched = SettingInfo("Video card mark as watched button", "An eye button on cards to mark videos as watched")
 
+    @State private var editingSidebar = false
     @AppStorage("appThemeMode") private var themeMode = "SYSTEM"
     @AppStorage("appPalette") private var palette = "SYSTEM"
     @AppStorage("showWatchProgress") private var showWatchProgress = true
@@ -88,6 +91,14 @@ struct AppearanceSettings: View {
                     }
                 }
             }
+            Section("Sidebar") {
+                LabeledContent {
+                    Button("Choose…") { editingSidebar = true }
+                } label: {
+                    SettingLabel(Self.sidebar)
+                }
+                .id(Self.sidebar.title)
+            }
             Section("Video cards") {
                 SettingToggle(Self.cardActions, isOn: $cardActions)
                 SettingToggle(Self.cardMarkWatched, isOn: $cardMarkWatched)
@@ -95,6 +106,7 @@ struct AppearanceSettings: View {
             }
         }
         .sheet(isPresented: $choosingIcon) { AppIconSheet() }
+        .sheet(isPresented: $editingSidebar) { SidebarSheet() }
     }
 }
 

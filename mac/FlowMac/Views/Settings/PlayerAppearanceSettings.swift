@@ -6,7 +6,8 @@ extension SettingsPage {
         settings: [
             PlayerAppearanceSettings.scrubPreview, PlayerAppearanceSettings.frameStep,
             PlayerAppearanceSettings.ambientMode, PlayerAppearanceSettings.ambientGlow,
-            PlayerAppearanceSettings.ambientMotion, PlayerAppearanceSettings.miniPlayerSize,
+            PlayerAppearanceSettings.ambientMotion, PlayerAppearanceSettings.paidPromotion,
+            PlayerAppearanceSettings.miniPlayerSize,
             PlayerAppearanceSettings.miniPlayerSkip,
         ]
     ) { PlayerAppearanceSettings() }
@@ -17,6 +18,7 @@ struct PlayerAppearanceSettings: View {
     static let ambientMode = SettingInfo("Ambient mode", "Fills black bars with the video's colors")
     static let ambientGlow = SettingInfo("Ambient glow", "The video's colors glow around the player")
     static let ambientMotion = SettingInfo("Ambient motion", "How quickly the colors follow the video")
+    static let paidPromotion = SettingInfo("Show paid promotion label", "Say when a creator declared paid promotion")
     static let frameStep = SettingInfo("Frame Step Buttons", "Show step-back and step-forward arrows while paused")
     static let idleProgress = SettingInfo("Progress Bar While Controls Are Hidden", "A thin line along the bottom of the video")
     static let zoomToFill = SettingInfo("Zoom to Fill Screen", "Full screen starts zoomed, cropping any black bars")
@@ -27,6 +29,7 @@ struct PlayerAppearanceSettings: View {
     @AppStorage("videoAmbientModeEnabled") private var ambientModeEnabled = false
     @AppStorage("videoAmbientGlowEnabled") private var ambientGlowEnabled = false
     @AppStorage("videoAmbientResponsive") private var ambientResponsive = false
+    @AppStorage("paidPromotionLabel") private var paidPromotionLabel = false
     @AppStorage("frameStepButtons") private var frameStepButtons = false
     @AppStorage("portraitIdleProgressBar") private var idleProgressBar = "ON_VIDEO"
     @AppStorage("fullscreenZoomToFill") private var zoomToFill = false
@@ -43,6 +46,7 @@ struct PlayerAppearanceSettings: View {
                     Text("Responsive").tag(true)
                 }
                 .disabled(!ambientModeEnabled && !ambientGlowEnabled)
+                SettingToggle(Self.paidPromotion, isOn: $paidPromotionLabel)
             }
             Section("Seek bar") {
                 SettingPicker(Self.scrubPreview, selection: $previewStyle) {

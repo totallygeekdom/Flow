@@ -16,6 +16,8 @@ struct ContentView: View {
     /// Settings > Appearance > Notifications button (Android's default: on).
     @AppStorage("showNotificationsInTopBar") private var showsBell = true
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
+    /// Settings > Appearance > Sidebar (Android's tab switches and order).
+    @State private var sidebar = SidebarItem.visible(in: .standard)
 
     var body: some View {
         // `@Bindable` lets us create two-way bindings ($...) into an @Observable object.
@@ -23,7 +25,7 @@ struct ContentView: View {
 
         NavigationSplitView(columnVisibility: columnVisibility) {
             // Search has no row: it's the field above. While it's open, no row is picked.
-            List(SidebarItem.allCases.filter { $0 != .search }, selection: Binding(
+            List(sidebar, selection: Binding(
                 get: { appState.selectedSection == .search ? nil : appState.selectedSection },
                 set: { if let section = $0 { appState.selectedSection = section } }
             )) { item in
@@ -77,6 +79,11 @@ struct ContentView: View {
                 }
                 .overlay { PlayOnBar() }
                 .overlay { PlayerNoticeBanner() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: RunLoop.main)) { _ in
+            let now = SidebarItem.visible(in: .standard)
+            if now != sidebar { sidebar = now }
         }
         .onChange(of: appState.searchFocusRequest) { sidebarVisibility = .all }
         // Autoplay: swap the finished video's page for the next one, so Back
@@ -135,6 +142,8 @@ struct ContentView: View {
             case .subscriptions: SubscriptionsView()
             case .search: SearchView()
             case .library: LibraryView()
+            case .downloads: DownloadsView()
+            case .localMedia: LocalMediaView()
             case nil: Text("Select a section")
             }
         }

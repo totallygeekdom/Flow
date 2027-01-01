@@ -17,8 +17,13 @@ final class VideoTests: XCTestCase {
         XCTAssertNil(video.formattedDuration)
     }
 
-    func testSidebarShortcutsAreSequential() {
-        XCTAssertEqual(SidebarItem.allCases.map(\.shortcutNumber), [1, 2, 3, 4, 5, 6])
+    func testSidebarFollowsAndroidsTabSettings() {
+        let asShipped = SidebarItem.visible(order: "") { $0.shownByDefault }
+        XCTAssertEqual(asShipped, [.home, .shorts, .subscriptions, .library])
+        let mine = SidebarItem.visible(order: "3,6,2,0") { $0 == .explore }
+        XCTAssertEqual(mine, [.subscriptions, .explore, .library])
+        XCTAssertEqual(SidebarItem.start(preferred: 4, visible: mine), .library)
+        XCTAssertEqual(SidebarItem.start(preferred: 0, visible: mine), .subscriptions)
     }
 
     func testUserPlaylists() {

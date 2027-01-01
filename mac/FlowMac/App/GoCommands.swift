@@ -1,7 +1,7 @@
 import SwiftUI
 import FlowCore
 
-/// Adds a "Go" menu to the menu bar with ⌘1–⌘4 to switch sections.
+/// Adds a "Go" menu to the menu bar with ⌘1, ⌘2, … to switch sections.
 ///
 /// Menus and keyboard shortcuts are what make an app feel like a Mac app.
 struct GoCommands: Commands {
@@ -17,7 +17,8 @@ struct GoCommands: Commands {
             Button("Search YouTube") { appState?.focusSearch() }
                 .keyboardShortcut("f", modifiers: .command)
             Divider()
-            ForEach(SidebarItem.allCases) { item in
+            // The sidebar's rows, numbered from ⌘1 in your order.
+            ForEach(Array(SidebarItem.visible(in: .standard).enumerated()), id: \.element) { index, item in
                 Button(item.title) {
                     guard let appState else { return }
                     // Search is a field, not a page to switch to.
@@ -27,7 +28,7 @@ struct GoCommands: Commands {
                     appState.selectedSection = item
                 }
                 .keyboardShortcut(
-                    KeyEquivalent(Character(String(item.shortcutNumber))),
+                    KeyEquivalent(Character(String(index + 1))),
                     modifiers: .command
                 )
             }
