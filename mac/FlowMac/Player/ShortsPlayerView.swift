@@ -480,6 +480,17 @@ private struct ClickTrace: NSViewRepresentable {
                 mouse down at \(Double(here.x)),\(Double(here.y)) of \(Double(self.bounds.width))x\(Double(self.bounds.height)), \
                 panel \(self.panel ?? "none", privacy: .public): \(chain.joined(separator: " < "), privacy: .public)
                 """)
+            // The position can come out as NaN, so something above has a broken frame or transform.
+            var above: NSView? = self
+            while let each = above {
+                let frame = NSStringFromRect(each.frame), bounds = NSStringFromRect(each.bounds)
+                let transform = each.layer.map { "\($0.transform.m11),\($0.transform.m22)" } ?? "none"
+                log.notice("""
+                    above: \(each.className, privacy: .public) frame \(frame, privacy: .public) \
+                    bounds \(bounds, privacy: .public) scale \(transform, privacy: .public)
+                    """)
+                above = each.superview
+            }
         }
     }
 }
