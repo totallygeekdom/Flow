@@ -1,0 +1,13 @@
+Kotlin/Native has no JUnit; kotlin.test names the same annotation.
+<<<<<<< FIND
+import org.junit.After
+
+=======
+import kotlin.test.AfterTest
+
+>>>>>>>
+<<<<<<< FIND
+@After
+=======
+@AfterTest
+>>>>>>>

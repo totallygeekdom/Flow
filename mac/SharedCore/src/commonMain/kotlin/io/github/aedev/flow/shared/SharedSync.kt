@@ -29,6 +29,10 @@ import io.github.aedev.flow.sync2.service.LinkedActions
 import io.github.aedev.flow.sync2.store.GroupStore
 import io.github.aedev.flow.sync2.store.LocalStore
 import io.github.aedev.flow.utils.LanAddress
+import io.github.aedev.flow.sync2.store.StoreException
+import io.github.aedev.flow.sync2.store.ServerStore
+import io.github.aedev.flow.sync2.data.serverUrl
+import io.github.aedev.flow.sync2.data.LAN_STORE
 import io.github.aedev.flow.sync2.store.StoreLogin
 import io.github.aedev.flow.sync2.data.webDavUrl
 import kotlin.coroutines.cancellation.CancellationException
@@ -63,20 +67,21 @@ data class LinkedDevice(
 /**
  * Where sync stands, for the screen. [problem] is "removed" once another device took this Mac out of the group,
  * "login" once the WebDAV folder refused the login, and otherwise what went wrong last. [folder] is the group's
- * WebDAV folder, or null for a group on this network.
+ * WebDAV folder and [server] its Flow server; both are null for a group on this network.
  */
 data class SyncStatus(
     val devices: List<LinkedDevice>,
     val lastSyncedMs: Long,
     val problem: String?,
     val folder: String? = null,
+    val server: String? = null,
 )
 
 /**
  * Everything the Mac app needs of device sync. [directory] holds its database and what was synced, and is
  * emptied on leaving; [keys] is where the device's keys are kept and [logins] a WebDAV folder's login, both in
  * the Keychain in the app. The Mac can join a group by showing a code to a device that is in one, and syncs it
- * over the local network and, for a WebDAV group, through its folder.
+ * over the local network and through the group's Flow server or WebDAV folder when it has one.
  */
 class SharedSync(
     private val directory: String,
@@ -98,6 +103,7 @@ class SharedSync(
     private val db get() = stores.db
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var lan: SharedLanSync? = null
+    private var serverLive: SharedServerLive? = null
     private val guard = Mutex()
     private var pairing: Job? = null
     private var link: PlayOnLink? = null
@@ -131,13 +137,14 @@ class SharedSync(
         val failure = lan?.failure
         val problem =
             when {
-                me !in state.members || failure is LinkedException.Removed -> "removed"
+                me !in state.members || failure is LinkedException.Removed || failure is StoreException.SignInRefused -> "removed"
                 failure != null -> failure.message ?: failure.toString()
                 else -> null
             }
-        val url = db.groups().group()?.webDavUrl
+        val record = db.groups().group()
+        val url = record?.webDavUrl
         val refused = url != null && folder.login()?.refused != false
-        return SyncStatus(others, lan?.lastMetMs ?: 0, if (refused && problem != "removed") "login" else problem, url)
+        return SyncStatus(others, lan?.lastMetMs ?: 0, if (refused && problem != "removed") "login" else problem, url, record?.serverUrl)
     }
 
     /** Shows a code and waits for a member of a group to scan it, then joins that group. [cancelPairing] stops waiting. */
@@ -173,20 +180,20 @@ class SharedSync(
         val welcomed = answerShown(offer, device, DeviceMeta("app", deviceName, "desktop"), null, screen::confirm)
         welcomed.finish(db, stores.local, welcomed.remote(device), PROFILE)
         welcomed.login?.let { folder.save(it) }
-        fetchFolder()
+        fetchRemote()
     }
 
-    /** A WebDAV group's roster and keys, which a session on what this device holds needs. Waits for the next sync if it can't. */
-    private suspend fun fetchFolder() {
-        val record = db.groups().group()?.takeIf { it.webDavUrl != null } ?: return
+    /** A server or WebDAV group's roster and keys, which a session on what this device holds needs. Waits for the next sync if it can't. */
+    private suspend fun fetchRemote() {
+        val record = db.groups().group()?.takeIf { it.storeUrl != LAN_STORE } ?: return
         try {
             val device = deviceKeys(keys)
-            val store = folder.store(record, device, stores.local)
+            val store = groupStore(record, device, stores.local, folder)
             store.download(SyncBytes.toHex(device.did), record.serverCursor, objects = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            println("Reading the sync folder: $e")
+            println("Reading the sync store: $e")
         }
     }
 
@@ -201,12 +208,32 @@ class SharedSync(
     @Throws(Throwable::class, CancellationException::class)
     suspend fun start(lastPort: Int): LanService? =
         offMain {
-            fetchFolder()
-            lan()?.start(lastPort)
+            fetchRemote()
+            lan()?.let { lan ->
+                listenToServer()
+                lan.start(lastPort)
+            }
         }
 
     fun stop() {
         lan?.stop()
+        serverLive?.stop()
+    }
+
+    /** A server group's live channel: "Play on" across networks, and a sync soon after another device stores something. */
+    private suspend fun listenToServer() {
+        val record = db.groups().group() ?: return
+        val url = record.serverUrl ?: return
+        val linked = link ?: return
+        val live =
+            serverLive ?: SharedServerLive(
+                connect = { ServerStore.connect(url, deviceKeys(keys), record.instance, record.groupId).live() },
+                channel = linked.channel,
+                devices = linked.devices,
+                scope = scope,
+                changed = { if (automatic) lan?.syncHere() },
+            ).also { serverLive = it }
+        live.start()
     }
 
     /** A `_flow._tcp` service discovery resolved. */
@@ -277,10 +304,10 @@ class SharedSync(
             if (isLinked()) {
                 val device = deviceKeys(keys)
                 val record = checkNotNull(db.groups().group())
-                val inFolder = record.webDavUrl != null
+                val shared = record.storeUrl != LAN_STORE
                 val session =
-                    if (inFolder) {
-                        val store = folder.store(record, device, stores.local)
+                    if (shared) {
+                        val store = groupStore(record, device, stores.local, folder)
                         store.download(SyncBytes.toHex(device.did), record.serverCursor, objects = false)
                         Session.open(db, store, device)
                     } else {
@@ -288,8 +315,8 @@ class SharedSync(
                     }
                 if (session.state.members.values.count { it.role == Role.DEVICE } > 1) {
                     leaveGroup(session, device)
-                    // Written to the folder, the others see it there; on this network they are told.
-                    told = inFolder || lan()?.farewell(session) ?: false
+                    // Written to the server or folder, the others see it there; on this network they are told.
+                    told = shared || lan()?.farewell(session) ?: false
                 }
             }
         } catch (e: CancellationException) {
@@ -305,6 +332,7 @@ class SharedSync(
     /** Forgets the group without telling anyone, for when its records can't be trusted any more. */
     private suspend fun forget() {
         stop()
+        serverLive = null
         playOn?.close()
         playOn = null
         link = null

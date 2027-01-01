@@ -5,6 +5,7 @@ import io.github.aedev.flow.shared.SharedFolder
 import io.github.aedev.flow.shared.SharedLibrarySync
 import io.github.aedev.flow.shared.SharedSync
 import io.github.aedev.flow.shared.SharedSyncRun
+import io.github.aedev.flow.shared.groupStore
 import io.github.aedev.flow.shared.compat.File
 import io.github.aedev.flow.sync.crypto.SyncBytes
 import io.github.aedev.flow.sync2.data.webDavUrl
@@ -63,7 +64,7 @@ internal class MemorySlot : SecretSlot {
 }
 
 /** A WebDAV server in memory: what Android's WebDavStore asks of one. */
-private class WebDavStandIn(
+private class WebDavServer(
     var password: String = "secret",
 ) {
     private val files = HashMap<String, ByteArray>()
@@ -156,12 +157,12 @@ class SharedFolderTests {
             // As Android's LinkedSync opens one: the folder's roster and keys first.
             suspend fun phoneSession(): Session {
                 val record = phoneDb.groups().group()!!
-                val store = SharedFolder(phoneLogin).store(record, phoneKeys, phoneLocal)
+                val store = groupStore(record, phoneKeys, phoneLocal, SharedFolder(phoneLogin))
                 store.download(SyncBytes.toHex(phoneKeys.did), record.serverCursor, objects = false)
                 return Session.open(phoneDb, store, phoneKeys)
             }
             withContext(Dispatchers.Default) {
-                val dav = WebDavStandIn()
+                val dav = WebDavServer()
                 val url = dav.start()
                 val macLogin = MemorySlot()
                 val mac = SharedSync("build/test-libraries/${Random.nextLong()}", MemorySlot(), macLibrary, macLogin)

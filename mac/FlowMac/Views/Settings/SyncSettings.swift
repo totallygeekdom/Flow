@@ -8,9 +8,10 @@ extension SettingsPage {
     ) { SyncSettings() }
 }
 
-/// Android's Linked devices screen, for a Mac that joins a group on this network or in a WebDAV folder.
+/// Android's Linked devices screen, for a Mac that joins a group on this network,
+/// on a Flow sync server or in a WebDAV folder.
 struct SyncSettings: View {
-    static let link = SettingInfo("Link your phone", "Show a code for a linked device to scan", keywords: ["sync", "pair", "webdav"])
+    static let link = SettingInfo("Link your phone", "Show a code for a linked device to scan", keywords: ["sync", "pair", "webdav", "server"])
     static let automatic = SettingInfo("Sync automatically", "On open, after changes, every hour and when your devices meet")
     static let syncNow = SettingInfo("Sync now")
     static let consent = SettingInfo("Playback from this device", "Whether a linked device may play on this Mac and control it",
@@ -31,7 +32,7 @@ struct SyncSettings: View {
             } else {
                 Section("Keep your devices in sync") {
                     Text("Watch history, playlists, likes and subscriptions stay the same on your phone and this Mac. End-to-end encrypted.")
-                    Text("On your phone, open Flow > Settings > Linked devices. If it isn't in a group yet, create one in a WebDAV folder to sync from anywhere, or on this network to sync over your Wi-Fi only. Then choose Add a device and scan the code shown here, with both on the same Wi-Fi.")
+                    Text("On your phone, open Flow > Settings > Linked devices. If it isn't in a group yet, create one on a Flow sync server or in a WebDAV folder to sync from anywhere, or on this network to sync over your Wi-Fi only. Then choose Add a device and scan the code shown here, with both on the same Wi-Fi.")
                         .foregroundStyle(.secondary)
                     Button(Self.link.title) { Task { await sync.pair() } }
                         .buttonStyle(.glassProminent)
@@ -96,6 +97,11 @@ struct SyncSettings: View {
                 }
             }
             Section {
+                if let server = sync.server {
+                    LabeledContent("Flow server") {
+                        Text(server).textSelection(.enabled)
+                    }
+                }
                 if let folder = sync.folder {
                     LabeledContent("WebDAV folder") {
                         Text(folder).textSelection(.enabled)
