@@ -25,6 +25,8 @@ struct PlaylistNameRequest: Identifiable {
     var adding: Video?
     /// "Add all" from a playlist page into a new one.
     var addingAll: [Video] = []
+    /// What the name field of a new playlist starts with.
+    var suggested = ""
 }
 
 @MainActor

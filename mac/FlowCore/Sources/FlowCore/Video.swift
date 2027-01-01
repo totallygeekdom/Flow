@@ -80,3 +80,22 @@ public struct Video: Identifiable, Hashable, Sendable, Codable {
         return String(format: "%d:%02d", minutes, secs)
     }
 }
+
+/// A link YouTube opens as an untitled list of videos (`watchVideosUrl` in `YouTubeLink.kt`).
+public enum WatchVideosLink {
+    public static let limit = 50
+
+    /// The YouTube videos among `ids`, each once and in order. Files on this Mac have no such id.
+    public static func youTubeIds(_ ids: [String]) -> [String] {
+        var seen = Set<String>()
+        return ids.filter {
+            $0.range(of: "^[A-Za-z0-9_-]{11}$", options: .regularExpression) != nil && seen.insert($0).inserted
+        }
+    }
+
+    /// Holds the first `limit` of them. Nil when none is a YouTube video.
+    public static func url(_ ids: [String]) -> String? {
+        let listed = youTubeIds(ids).prefix(limit)
+        return listed.isEmpty ? nil : "https://www.youtube.com/watch_videos?video_ids=" + listed.joined(separator: ",")
+    }
+}

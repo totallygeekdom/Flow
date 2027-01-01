@@ -70,6 +70,7 @@ struct QueueColumn: View {
 /// swipe left or right-click to remove.
 struct QueuePanel: View {
     @Environment(PlayerController.self) private var controller
+    @Environment(LibraryModel.self) private var library
     /// Set when the panel sits in the video page's side column; closing folds it up.
     var onCollapse: (() -> Void)?
     var columnHeight: CGFloat = 400
@@ -100,6 +101,7 @@ struct QueuePanel: View {
                     Text(subtitle).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                saveQueueMenu
                 IconButton("Shuffle", systemImage: "shuffle") { queue.setShuffled(!queue.isShuffled) }
                     .foregroundStyle(queue.isShuffled ? Color.accentColor : .primary)
                 IconButton(repeatLabel, systemImage: controller.repeatMode == .one ? "repeat.1" : "repeat") {
@@ -152,6 +154,39 @@ struct QueuePanel: View {
             }
         }
         .frame(width: onCollapse == nil ? 420 : nil, height: onCollapse == nil ? 460 : columnHeight)
+    }
+
+    /// Android's "Save queue to a playlist": every YouTube video in the queue, once each.
+    @ViewBuilder
+    private var saveQueueMenu: some View {
+        let videos = savable
+        if !videos.isEmpty {
+            Menu {
+                ForEach(library.data.userPlaylists) { playlist in
+                    Button(playlist.name) {
+                        library.addToPlaylist(videos, to: playlist.id)
+                        library.announce("Added to playlist")
+                    }
+                }
+                if !library.data.userPlaylists.isEmpty { Divider() }
+                Button("New Playlist…") {
+                    library.nameRequest = PlaylistNameRequest(addingAll: videos, suggested: controller.queue.title ?? "")
+                }
+            } label: {
+                Image(systemName: "text.badge.plus")
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .tooltip("Save queue to a playlist")
+            .clickable()
+        }
+    }
+
+    private var savable: [Video] {
+        let ids = Set(WatchVideosLink.youTubeIds(controller.queue.videos.map(\.id)))
+        var seen = Set<String>()
+        return controller.queue.videos.filter { ids.contains($0.id) && seen.insert($0.id).inserted }
     }
 
     private func scroll(_ proxy: ScrollViewProxy, rows: [Row]) {
