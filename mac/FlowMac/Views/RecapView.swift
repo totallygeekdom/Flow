@@ -260,7 +260,7 @@ struct RecapView: View {
     private func rankedRows(_ rows: [RecapData.Row], unit: String) -> some View {
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
             if row.kind == "CHANNEL" {
-                NavigationLink(value: Channel(id: row.id, name: row.name, thumbnailURL: URL(string: row.imageUrl))) {
+                PageLink(Channel(id: row.id, name: row.name, thumbnailURL: URL(string: row.imageUrl))) {
                     rankedRow(index, row, unit: unit)
                 }
                 .buttonStyle(.plain)

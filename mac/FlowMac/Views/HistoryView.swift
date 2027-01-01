@@ -10,9 +10,9 @@ struct PlaylistLink: View {
 
     var body: some View {
         if playlist.name == LibraryData.savedShortsName {
-            NavigationLink(value: SavedShortsPage()) { label }
+            PageLink(SavedShortsPage()) { label }
         } else {
-            NavigationLink(value: playlist) { label }
+            PageLink(playlist) { label }
         }
     }
 
@@ -40,7 +40,7 @@ struct SavedShortsView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 180), spacing: 14, alignment: .top)],
                           spacing: 18) {
                     ForEach(Array(shorts.enumerated()), id: \.element.id) { index, short in
-                        NavigationLink(value: ShortsSelection(shorts: shorts, index: index)) {
+                        PageLink(ShortsSelection(shorts: shorts, index: index)) {
                             ShortCard(video: short)
                         }
                         .buttonStyle(.plain)
@@ -196,7 +196,7 @@ struct HistoryView: View {
         }
         .safeAreaInset(edge: .bottom) { undoBar }
         .pageTitle("History")
-        .searchable(text: $query, prompt: "Search watch history")
+        .pageSearch(text: $query, prompt: "Search watch history")
         .pageToolbar {
             Menu {
                 if shortsEnabled {
@@ -252,7 +252,7 @@ struct HistoryView: View {
         return ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 14) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                    NavigationLink(value: ShortsSelection(shorts: videos, index: index)) {
+                    PageLink(ShortsSelection(shorts: videos, index: index)) {
                         ShortCard(video: entry.video)
                     }
                     .buttonStyle(.plain)

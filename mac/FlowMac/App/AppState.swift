@@ -23,7 +23,7 @@ final class AppState {
     var homeReselects = 0
     let search = SearchModel()
     /// The pages pushed on top of the current section (videos, channels).
-    var path = NavigationPath()
+    var path = PagePath()
     /// Theater mode hides the sidebar and video details so the player fills the window.
     var isTheaterMode = false
     /// The video alone on the whole screen, Android's full screen. The window's green button is
@@ -128,15 +128,17 @@ final class AppState {
         let depth: Int
         let close: () -> Void
     }
-    private(set) var innerPage: InnerPage?
-    private var innerPageOnTop: InnerPage? { innerPage.flatMap { $0.depth == path.count ? $0 : nil } }
+    /// One per page that has one: the pages underneath stay alive, and keep theirs.
+    private var innerPages: [InnerPage] = []
+    var innerPageOnTop: InnerPage? { innerPages.last { $0.depth == path.count } }
 
     func showInnerPage(_ id: UUID, close: @escaping () -> Void) {
-        innerPage = InnerPage(id: id, depth: path.count, close: close)
+        hideInnerPage(id)
+        innerPages.append(InnerPage(id: id, depth: path.count, close: close))
     }
 
     func hideInnerPage(_ id: UUID) {
-        if innerPage?.id == id { innerPage = nil }
+        innerPages.removeAll { $0.id == id }
     }
 
     /// The video whose page is up, laid over the navigation stack (`VideoLayer`).
@@ -401,7 +403,7 @@ final class AppState {
     func reselect(_ item: SidebarItem) {
         if canGoBack {
             dismissVideo()
-            path = NavigationPath()
+            path = PagePath()
         } else if item == .home {
             homeReselects += 1
         }
@@ -413,7 +415,7 @@ final class AppState {
         if selectedSection != .search {
             selectedSection = .search
         } else if !path.isEmpty {
-            path = NavigationPath()
+            path = PagePath()
         }
     }
 
@@ -459,7 +461,7 @@ final class AppState {
         } else if openedVideo != nil {
             openedVideo = nil
         } else if let inner = innerPageOnTop {
-            innerPage = nil
+            hideInnerPage(inner.id)
             inner.close()
         } else if !path.isEmpty {
             path.removeLast()

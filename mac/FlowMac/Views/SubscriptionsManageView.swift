@@ -4,7 +4,6 @@ import UniformTypeIdentifiers
 
 /// Android's Manage mode: search your channels, sort them, pin them and unsubscribe.
 struct SubscriptionsManageView: View {
-    @Environment(\.coveringTitle) private var covering
     /// Typed in the title bar's search field.
     @Binding var query: String
     let close: () -> Void
@@ -71,7 +70,7 @@ struct SubscriptionsManageView: View {
         .topBar {
             if let importStatus { importBar(importStatus) }
         }
-        .navigationSubtitle(covering != nil ? "" : filtered.count == 1 ? "1 channel" : "\(filtered.count) channels")
+        .pageSubtitle(filtered.count == 1 ? "1 channel" : "\(filtered.count) channels")
         .pageToolbar {
             ToolbarItem(placement: .navigation) {
                 IconButton("Back", systemImage: "chevron.left", shortcut: "Esc", action: close)

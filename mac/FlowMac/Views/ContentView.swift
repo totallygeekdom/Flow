@@ -39,21 +39,24 @@ struct ContentView: View {
             .safeAreaInset(edge: .top, spacing: 0) { SidebarSearchField() }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
-            // Each section gets its own navigation stack, so clicking a video
-            // pushes the video page and the back button returns to the list.
-            NavigationStack(path: $appState.path) {
+            // Each section gets its own stack of pages: a link adds one over the list, and Back
+            // returns to it as you left it.
+            PageStack(path: appState.path, swipe: pageSwipe, coveringTitle: appState.coveringTitle,
+                      back: { appState.completeBack() }) {
                 sectionPage
-                    .covered { appState.coveringTitle }
-                    .modifier(MainDestinations())
+            } page: {
+                MainDestination(value: $0)
             }
             // Pages with little on them (empty or loading) must still fill the window, or the
             // stack shrinks to fit them and takes the mini player along.
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // How far a page has to slide.
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { appState.pageWidth = $0 }
             // A new id resets the stack when you switch sections.
             .id(appState.selectedSection)
             .onChange(of: appState.selectedSection) {
                 appState.dismissVideo()
-                appState.path = NavigationPath()
+                appState.path = PagePath()
             }
             // A page was opened from the video's page, or from a menu: the video makes way.
             .onChange(of: appState.path) { appState.dismissVideo() }
@@ -65,9 +68,6 @@ struct ContentView: View {
                 .allowsHitTesting(false)
                 // A video page's picture on its way to the mini player, and where it starts from.
                 .background { CollapseAnchor() }
-                // Out here rather than on the stack, which takes its background out of the window
-                // once a page is pushed.
-                .background { SearchFieldCover(covered: appState.coveringTitle != nil) }
                 .overlay { VideoLayer() }
                 .overlay { CollapsingVideo() }
                 .overlay {
@@ -108,6 +108,14 @@ struct ContentView: View {
                   left === window || window.tabbedWindows?.contains(left) == true else { return }
             appState.windowLeftFullscreen()
         }
+    }
+
+    /// How far the top page is swiped, unless the swipe is something else's: the video's, or a
+    /// view standing in for part of the page.
+    private var pageSwipe: CGFloat? {
+        guard appState.isSliding, appState.openedVideo == nil, appState.innerPageOnTop == nil,
+              !appState.path.isEmpty else { return nil }
+        return appState.swipeOffset
     }
 
     private var isFront: Bool { AppTabs.shared.front === appState }
@@ -272,53 +280,43 @@ private struct SharedPopups: ViewModifier {
 }
 
 /// Every kind of page that can be opened in the main window.
-private struct MainDestinations: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-        .navigationDestination(for: Channel.self) { channel in
-            ChannelView(channel: channel).modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: Playlist.self) { playlist in
-            PlaylistView(playlist: playlist).modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: UserPlaylist.self) { playlist in
-            UserPlaylistView(list: .playlist(playlist.id)).modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: HistoryPage.self) { _ in
-            HistoryView().modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: LocalMediaPage.self) { _ in
-            LocalMediaView().modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: RecapPage.self) { _ in
-            RecapView().modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: NotesPage.self) { _ in
-            NotesView().modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: WatchLaterPage.self) { _ in
-            UserPlaylistView(list: .watchLater).modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: LikedVideosPage.self) { _ in
-            UserPlaylistView(list: .liked).modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: PlaylistsPage.self) { _ in
-            PlaylistsView().modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: SavedShortsPage.self) { _ in
-            SavedShortsView().modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: ChannelPosts.self) { posts in
-            ChannelPostsView(channel: posts.channel).modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: ExploreSeeAll.self) { seeAll in
-            ExploreSeeAllView(seeAll: seeAll).modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: DownloadsPage.self) { _ in
-            DownloadsView().modifier(SwipeBackPage())
-        }
-        .navigationDestination(for: ShortsSelection.self) { selection in
-            ShortsPlayerView(selection: selection).modifier(SwipeBackPage())
+private struct MainDestination: View {
+    let value: AnyHashable
+
+    var body: some View {
+        switch value.base {
+        case let channel as Channel:
+            ChannelView(channel: channel)
+        case let playlist as Playlist:
+            PlaylistView(playlist: playlist)
+        case let playlist as UserPlaylist:
+            UserPlaylistView(list: .playlist(playlist.id))
+        case is HistoryPage:
+            HistoryView()
+        case is LocalMediaPage:
+            LocalMediaView()
+        case is RecapPage:
+            RecapView()
+        case is NotesPage:
+            NotesView()
+        case is WatchLaterPage:
+            UserPlaylistView(list: .watchLater)
+        case is LikedVideosPage:
+            UserPlaylistView(list: .liked)
+        case is PlaylistsPage:
+            PlaylistsView()
+        case is SavedShortsPage:
+            SavedShortsView()
+        case let posts as ChannelPosts:
+            ChannelPostsView(channel: posts.channel)
+        case let seeAll as ExploreSeeAll:
+            ExploreSeeAllView(seeAll: seeAll)
+        case is DownloadsPage:
+            DownloadsView()
+        case let selection as ShortsSelection:
+            ShortsPlayerView(selection: selection)
+        default:
+            EmptyView()
         }
     }
 }

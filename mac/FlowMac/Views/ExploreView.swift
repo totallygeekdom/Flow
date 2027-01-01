@@ -115,7 +115,7 @@ private struct ShelfRow: View {
                 Text(shelf.title).font(.title2.bold())
                 Spacer()
                 if let params = shelf.moreParams {
-                    NavigationLink("See All", value: ExploreSeeAll(category: category, title: shelf.title, moreParams: params))
+                    PageLink(ExploreSeeAll(category: category, title: shelf.title, moreParams: params)) { Text("See All") }
                         .buttonStyle(.glass)
                         .buttonBorderShape(.capsule)
                 }

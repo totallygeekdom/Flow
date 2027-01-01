@@ -194,7 +194,7 @@ struct PostCard: View {
             .clipShape(Circle())
             VStack(alignment: .leading, spacing: 2) {
                 if opensAuthor && !post.authorChannelId.isEmpty {
-                    NavigationLink(value: Channel(id: post.authorChannelId, name: post.authorName, thumbnailURL: post.avatarURL)) {
+                    PageLink(Channel(id: post.authorChannelId, name: post.authorName, thumbnailURL: post.avatarURL)) {
                         Text(post.authorName).font(.headline)
                     }
                     .buttonStyle(.plain)
@@ -502,7 +502,7 @@ private struct SharedPlaylistRow: View {
     let playlist: Playlist
 
     var body: some View {
-        NavigationLink(value: playlist) {
+        PageLink(playlist) {
             HStack(spacing: 12) {
                 AsyncImage(url: playlist.thumbnailURL) { image in
                     image.resizable().scaledToFill()

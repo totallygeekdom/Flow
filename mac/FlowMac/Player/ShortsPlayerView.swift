@@ -49,6 +49,9 @@ struct ShortsPlayerView: View {
     private var isAway: Bool { hasClaimed && controller.pageOwner != appState.tabID }
     /// Keyboard focus, so the keys reach this page without a click first.
     @FocusState private var isFocused: Bool
+    /// Under another page or a video. It stays alive there, so it has to let go of the player.
+    @Environment(\.isPageHidden) private var isPageHidden
+    private var isUnder: Bool { isPageHidden || appState.openedVideo != nil }
 
     init(selection: ShortsSelection, source: ShortsSource? = nil) {
         self.selection = selection
@@ -111,8 +114,8 @@ struct ShortsPlayerView: View {
             return .handled
         }
         .pageTitle("Shorts")
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .toolbarColorScheme(.dark, for: .windowToolbar)
+        .toolbarBackgroundVisibility(isPageHidden ? .automatic : .hidden, for: .windowToolbar)
+        .toolbarColorScheme(isPageHidden ? nil : .dark, for: .windowToolbar)
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }
         // In a view of its own: reading the time here would redraw the page four times a second,
@@ -125,7 +128,7 @@ struct ShortsPlayerView: View {
             }
         }
         .task { readOnThroughSubscriptions() }
-        .onAppear { if appState.openedVideo == nil, !isAway { takeOver() } }
+        .onAppear { if !isUnder, !isAway { takeOver() } }
         // Another tab took the player: stop counting as on screen until asked back.
         .onChange(of: isAway) { _, away in
             if away {
@@ -134,10 +137,12 @@ struct ShortsPlayerView: View {
                 controller.setPage(pageID, visible: false)
             }
         }
-        // A video opened from here lies over the Shorts, which stay in place underneath.
-        .onChange(of: appState.openedVideo != nil) { _, covered in
-            if covered {
+        // A video or page opened from here lies over the Shorts, which stay in place underneath.
+        .onChange(of: isUnder) { _, under in
+            if under {
                 handOver()
+                // Behind a page there's no video to take the player over, so stop as on leaving.
+                if appState.openedVideo == nil { stopShorts() }
             } else {
                 takeOver()
                 Task { await playCurrent() }
@@ -145,13 +150,17 @@ struct ShortsPlayerView: View {
         }
         .onDisappear {
             handOver()
-            // Shorts don't continue in the mini player. Another page may already be playing something else.
-            if controller.pageOwner == appState.tabID, let id = controller.requestedID,
-               shorts.contains(where: { $0.id == id }) {
-                controller.stop()
-            }
+            stopShorts()
             // Back on this page later, it takes the player again.
             hasClaimed = false
+        }
+    }
+
+    /// Shorts don't continue in the mini player. Another page may already be playing something else.
+    private func stopShorts() {
+        if controller.pageOwner == appState.tabID, let id = controller.requestedID,
+           shorts.contains(where: { $0.id == id }) {
+            controller.stop()
         }
     }
 
@@ -366,7 +375,7 @@ struct ShortsPlayerView: View {
     }
 
     private func move(by offset: Int) {
-        guard appState.openedVideo == nil, let index = shorts.firstIndex(where: { $0.id == currentID }),
+        guard !isUnder, let index = shorts.firstIndex(where: { $0.id == currentID }),
               let next = shorts[safe: index + offset] else { return }
         withAnimation(.easeInOut(duration: 0.3)) { currentID = next.id }
         isFocused = true

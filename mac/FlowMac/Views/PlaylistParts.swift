@@ -221,12 +221,11 @@ private struct PlaylistSearchAndSort: ViewModifier {
     @Binding var query: String
     @Binding var order: PlaylistOrder
     let isLocal: Bool
-    @FocusState private var isSearching: Bool
+    @State private var isSearching = false
 
     func body(content: Content) -> some View {
         content
-            .searchable(text: $query, placement: .toolbar, prompt: "Search in playlist")
-            .searchFocused($isSearching)
+            .pageSearch(text: $query, prompt: "Search in playlist", isFocused: $isSearching)
             .pageToolbar {
                 Menu {
                     Picker("Sort", selection: $order) {

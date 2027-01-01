@@ -4,6 +4,7 @@ import FlowCore
 /// Home, laid out like Android's on a tablet: a grid of up to three columns, with the Continue
 /// Watching and Shorts rows after the first full row.
 struct HomeView: View {
+    @Environment(\.isPageHidden) private var isPageHidden
     @AppStorage("deepFlowActive") private var deepFlow = false
     @Environment(LibraryModel.self) private var library
     @AppStorage("homeSubscriptionsEnabled") private var subscriptionsOnHome = true
@@ -277,7 +278,7 @@ struct HomeView: View {
 
     /// No preview behind the main player, in another window's shadow or in the list layout.
     private var previewsAllowed: Bool {
-        feedAutoplay != "OFF" && feedEnabled && onAll && !isList && appState.openedVideo == nil
+        feedAutoplay != "OFF" && feedEnabled && onAll && !isList && appState.openedVideo == nil && !isPageHidden
             && windowState != .inactive && !playerController.isPlaying
     }
 
@@ -548,7 +549,7 @@ private struct HomeShortsRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(Array(shorts.enumerated()), id: \.element.id) { index, short in
-                        NavigationLink(value: ShortsSelection(shorts: shorts, index: index)) {
+                        PageLink(ShortsSelection(shorts: shorts, index: index)) {
                             ShortCard(video: short)
                         }
                         .buttonStyle(.plain)

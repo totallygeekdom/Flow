@@ -198,6 +198,8 @@ struct FlowChip: View {
 }
 
 private struct OneTitleBarBlur: ViewModifier {
+    @Environment(\.isPageHidden) private var isPageHidden
+
     func body(content: Content) -> some View {
         GeometryReader { space in
             content
@@ -210,7 +212,7 @@ private struct OneTitleBarBlur: ViewModifier {
                         .ignoresSafeArea(.container, edges: .top)
                 }
         }
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .toolbarBackgroundVisibility(isPageHidden ? .automatic : .hidden, for: .windowToolbar)
     }
 }
 

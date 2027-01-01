@@ -134,7 +134,7 @@ struct SearchResultsBody: View {
                             case .video(let video):
                                 VideoGridCell(video: video, asRow: isListMode)
                             case .playlist(let playlist):
-                                NavigationLink(value: playlist) {
+                                PageLink(playlist) {
                                     PlaylistCard(playlist: playlist, fillsWidth: !isListMode)
                                 }
                                 .buttonStyle(.plain)
@@ -156,7 +156,7 @@ struct SearchResultsBody: View {
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 180), spacing: 14, alignment: .top)],
                          spacing: 18) {
             ForEach(Array(shorts.enumerated()), id: \.element.id) { index, short in
-                NavigationLink(value: ShortsSelection(shorts: shorts, index: index)) {
+                PageLink(ShortsSelection(shorts: shorts, index: index)) {
                     ShortCard(video: short)
                 }
                 .buttonStyle(.plain)
@@ -172,7 +172,7 @@ private struct SearchChannelCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
-                NavigationLink(value: result.channel) {
+                PageLink(result.channel) {
                     HStack(spacing: 14) {
                         ChannelAvatar(channel: result.channel, size: 56)
                         VStack(alignment: .leading, spacing: 2) {
@@ -196,13 +196,13 @@ private struct SearchChannelCard: View {
                 }
                 .buttonStyle(.plain)
                 SubscribeButton(channel: result.channel)
-                NavigationLink(value: result.channel) { Text("Go to channel").pillLabel() }
+                PageLink(result.channel) { Text("Go to channel").pillLabel() }
                     .glassPill()
                     .clickable()
             }
             if !result.latest.isEmpty {
                 if let title = result.latestTitle {
-                    NavigationLink(value: result.channel) {
+                    PageLink(result.channel) {
                         Label(title, systemImage: "chevron.right")
                             .labelStyle(TrailingIconLabelStyle())
                             .font(.headline)
@@ -275,7 +275,7 @@ private struct SearchStripView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 14) {
                 ForEach(Array(strip.videos.enumerated()), id: \.element.id) { index, short in
-                    NavigationLink(value: ShortsSelection(shorts: strip.videos, index: index)) {
+                    PageLink(ShortsSelection(shorts: strip.videos, index: index)) {
                         ShortCard(video: short)
                     }
                     .buttonStyle(.plain)

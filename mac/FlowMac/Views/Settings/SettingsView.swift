@@ -21,7 +21,6 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        @Bindable var navigation = navigation
         NavigationSplitView {
             List(selection: $choice) {
                 if query.isEmpty {
@@ -50,11 +49,13 @@ struct SettingsView: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
             .toolbar(removing: .sidebarToggle)
         } detail: {
-            NavigationStack(path: $navigation.path) {
+            PageStack(path: navigation.path, swipe: navigation.isSliding ? navigation.swipeOffset : nil) {
                 // A new identity per page, so each one starts from the top.
                 detail(SettingsPage.named(pageID)).id(pageID)
-                    .navigationDestination(for: String.self) { subpage(SettingsPage.named($0)) }
+            } page: { value in
+                if let id = value.base as? String { detail(SettingsPage.named(id)) }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { navigation.pageWidth = $0 }
             // Always there, greyed out on a sidebar page, as in System Settings. A window with no
             // toolbar button gets a short title bar, so this also keeps it one height throughout.
             .toolbar {
@@ -119,17 +120,9 @@ struct SettingsView: View {
         }
         let page = SettingsPage.named(id)
         pageID = page.parent ?? page.id
-        navigation.path = NavigationPath()
+        navigation.path = PagePath()
         guard page.parent != nil else { return }
         navigation.path.append(page.id)
-    }
-
-    /// A page opened from a row on another page. Its Back button is the toolbar's, not the
-    /// stack's own, so that it has a tooltip and answers ⌘[.
-    private func subpage(_ page: SettingsPage) -> some View {
-        detail(page)
-            .modifier(SwipeBackPage())
-            .navigationBarBackButtonHidden()
     }
 
     private func detail(_ page: SettingsPage) -> some View {
@@ -137,7 +130,7 @@ struct SettingsView: View {
             page.content()
                 .formStyle(.grouped)
                 .modifier(ReadableSettingsWidth())
-                .navigationTitle(page.title)
+                .pageTitle(page.title)
                 .environment(\.highlightedSetting, highlighted)
                 .task(id: highlighted) {
                     guard let highlighted else { return }

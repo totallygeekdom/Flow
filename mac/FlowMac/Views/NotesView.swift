@@ -83,7 +83,7 @@ struct NotesView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .safeAreaInset(edge: .bottom) { bottomBar(shown) }
         .pageTitle(reordering ? "Reorder notes" : "Notes")
-        .searchable(text: $query, prompt: "Search notes")
+        .pageSearch(text: $query, prompt: "Search notes")
         .pageToolbar { toolbar(shown) }
         .sheet(item: $editing) { note in editor(note) }
     }

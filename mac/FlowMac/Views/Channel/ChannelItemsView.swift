@@ -49,15 +49,15 @@ struct ChannelItemCell: View {
         case .video(let video):
             VideoGridCell(video: video, asRow: asRow)
         case .short(let video):
-            NavigationLink(value: ShortsSelection(shorts: shorts, index: shorts.firstIndex { $0.id == video.id } ?? 0)) {
+            PageLink(ShortsSelection(shorts: shorts, index: shorts.firstIndex { $0.id == video.id } ?? 0)) {
                 ShortCard(video: video)
             }
             .buttonStyle(.plain)
         case .playlist(let playlist):
-            NavigationLink(value: playlist) { PlaylistCard(playlist: playlist, fillsWidth: !asRow) }
+            PageLink(playlist) { PlaylistCard(playlist: playlist, fillsWidth: !asRow) }
                 .buttonStyle(.plain)
         case .channel(let channel):
-            NavigationLink(value: channel) {
+            PageLink(channel) {
                 HStack(spacing: 12) {
                     ChannelAvatar(channel: channel, size: 48)
                     VStack(alignment: .leading) {
@@ -110,7 +110,7 @@ struct ChannelHomeShelves: View {
     @ViewBuilder
     private func title(_ shelf: PageShelf) -> some View {
         if let playlistId = shelf.morePlaylistId {
-            NavigationLink(value: Playlist(id: playlistId, title: shelf.title)) {
+            PageLink(Playlist(id: playlistId, title: shelf.title)) {
                 ShelfHeading { titleText(shelf) }
             }
             .buttonStyle(.plain)

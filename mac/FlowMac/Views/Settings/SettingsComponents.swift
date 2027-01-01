@@ -104,7 +104,14 @@ struct SettingLink: View {
     }
 
     var body: some View {
-        NavigationLink(value: page) { SettingLabel(info) }
-            .id(info.title)
+        PageLink(page) {
+            HStack {
+                SettingLabel(info)
+                Spacer()
+                Image(systemName: "chevron.forward").foregroundStyle(.tertiary)
+            }
+        }
+        .buttonStyle(.plain)
+        .id(info.title)
     }
 }

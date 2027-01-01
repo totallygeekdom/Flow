@@ -4,6 +4,7 @@ import FlowCore
 /// Android's Subscriptions screen as its tablet version lays it out: Quick access, the group
 /// chips, the refresh status, the Shorts shelf and the feed.
 struct SubscriptionsView: View {
+    @Environment(\.isPageHidden) private var isPageHidden
     @Environment(\.scenePhase) private var scenePhase
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
@@ -12,7 +13,7 @@ struct SubscriptionsView: View {
     @State private var isManaging = false
     /// The title bar's search field.
     @State private var query = ""
-    @FocusState private var isSearching: Bool
+    @State private var isSearching = false
     @State private var showsPosts = false
     /// Raised by Refresh in the Posts view, to fetch them again.
     @State private var postsReload = 0
@@ -66,21 +67,18 @@ struct SubscriptionsView: View {
                 .disabled(state.isLoading)
             }
         }
-        // A full field while there's room; macOS folds it into a button in a narrow window.
-        .searchable(text: $query, placement: .toolbar,
-                    prompt: searchOpensGlobal ? "Search YouTube" : "Search subscriptions")
-        .searchFocused($isSearching)
-        // As Android's search button does: opens your channel list, or, with "search opens
-        // global" on, searches all of YouTube.
-        .onChange(of: isSearching) { if isSearching && !searchOpensGlobal { isManaging = true } }
-        .onChange(of: query) { if !query.isEmpty && !searchOpensGlobal { isManaging = true } }
-        .onSubmit(of: .search) {
+        .pageSearch(text: $query, prompt: searchOpensGlobal ? "Search YouTube" : "Search subscriptions",
+                    isFocused: $isSearching) {
             let typed = query.trimmingCharacters(in: .whitespaces)
             guard searchOpensGlobal, !typed.isEmpty else { return }
             query = ""
             appState.pendingSearch = typed
             appState.selectedSection = .search
         }
+        // As Android's search button does: opens your channel list, or, with "search opens
+        // global" on, searches all of YouTube.
+        .onChange(of: isSearching) { if isSearching && !searchOpensGlobal { isManaging = true } }
+        .onChange(of: query) { if !query.isEmpty && !searchOpensGlobal { isManaging = true } }
         // ⌘F goes to the field.
         .background {
             Button("Find") { isSearching = true }
@@ -98,6 +96,10 @@ struct SubscriptionsView: View {
         }
         .onChange(of: downloads.items.map(\.id), initial: true) { _, ids in model.setDownloaded(ids) }
         .onDisappear { model.screenHidden() }
+        // It stays alive under the pages opened from it.
+        .onChange(of: isPageHidden) {
+            if isPageHidden { model.screenHidden() } else { Task { await model.screenShown() } }
+        }
     }
 
     private func closeManaging() {
@@ -206,7 +208,7 @@ struct SubscriptionsView: View {
         .hoverHelp(item.channel.name)
         .contextMenu {
             Button(item.isPinned ? "Unpin" : "Pin to start") { model.togglePin(item.id) }
-            NavigationLink("Open channel", value: item.channel)
+            PageLink(item.channel) { Text("Open channel") }
             if channelNotesEnabled {
                 Button(library.data.channelNotes[item.id] == nil ? "Add note" : "Edit note") { notedChannel = item.channel }
             }

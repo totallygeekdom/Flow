@@ -134,14 +134,14 @@ struct LibraryView: View {
     private func link<Content: View>(_ section: LibrarySection, @ViewBuilder label: () -> Content) -> some View {
         Group {
             switch section {
-            case .history: NavigationLink(value: HistoryPage(), label: label)
-            case .playlists: NavigationLink(value: PlaylistsPage(), label: label)
-            case .watchLater: NavigationLink(value: WatchLaterPage(), label: label)
-            case .liked: NavigationLink(value: LikedVideosPage(), label: label)
-            case .downloads: NavigationLink(value: DownloadsPage(), label: label)
-            case .savedShorts: NavigationLink(value: SavedShortsPage(), label: label)
-            case .localMedia: NavigationLink(value: LocalMediaPage(), label: label)
-            case .notes: NavigationLink(value: NotesPage(), label: label)
+            case .history: PageLink(HistoryPage(), content: label)
+            case .playlists: PageLink(PlaylistsPage(), content: label)
+            case .watchLater: PageLink(WatchLaterPage(), content: label)
+            case .liked: PageLink(LikedVideosPage(), content: label)
+            case .downloads: PageLink(DownloadsPage(), content: label)
+            case .savedShorts: PageLink(SavedShortsPage(), content: label)
+            case .localMedia: PageLink(LocalMediaPage(), content: label)
+            case .notes: PageLink(NotesPage(), content: label)
             case .settings: SettingsButton(label: label)
             }
         }
@@ -206,7 +206,7 @@ struct LibraryView: View {
                 titled(section) {
                     row {
                         ForEach(Array(shorts.prefix(shelfLimit).enumerated()), id: \.element.id) { index, short in
-                            NavigationLink(value: ShortsSelection(shorts: shorts, index: index)) {
+                            PageLink(ShortsSelection(shorts: shorts, index: index)) {
                                 ShortCard(video: short)
                             }
                             .buttonStyle(.plain)
@@ -264,7 +264,7 @@ struct UserPlaylistCard: View {
     let playlist: UserPlaylist
 
     var body: some View {
-        NavigationLink(value: playlist) {
+        PageLink(playlist) {
             CollectionCard(title: playlist.name, details: "\(playlist.videos.count) videos", url: playlist.coverURL)
         }
         .buttonStyle(.plain)
@@ -277,7 +277,7 @@ struct SavedPlaylistCard: View {
     let playlist: Playlist
 
     var body: some View {
-        NavigationLink(value: playlist) {
+        PageLink(playlist) {
             CollectionCard(title: playlist.title, details: "Saved", url: playlist.thumbnailURL)
         }
         .buttonStyle(.plain)
@@ -422,7 +422,7 @@ struct PlaylistsView: View {
     }
 
     private func savedRow(_ playlist: Playlist) -> some View {
-        NavigationLink(value: playlist) {
+        PageLink(playlist) {
             Label {
                 Text(playlist.title)
                 Text("Saved").foregroundStyle(.secondary)

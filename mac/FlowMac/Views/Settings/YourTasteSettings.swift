@@ -63,13 +63,14 @@ struct YourTasteSettings: View {
             Section {
                 Button { LinkOpener.shared.openRecap() } label: { SettingLabel(Self.recap) }
                     .id(Self.recap.title)
-                NavigationLink(value: SettingsPage.hiddenContent.id) {
+                PageLink(SettingsPage.hiddenContent.id) {
                     LabeledContent {
                         Text(hiddenCount == 0 ? "Nothing hidden" : "\(hiddenCount) hidden")
                     } label: {
                         SettingLabel(Self.hidden)
                     }
                 }
+                .buttonStyle(.plain)
                 .id(Self.hidden.title)
                 SettingLink(Self.discover, page: SettingsPage.discoverChannels.id)
             }

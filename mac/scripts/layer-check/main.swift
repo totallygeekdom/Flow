@@ -1,7 +1,7 @@
-// A video page laid over the navigation stack, and the title bar while it is: the pages' own
-// helpers (CoveredPage.swift) have to hand it over and back without flicker, also when the sidebar
-// is hidden or shown, and clicks and the page behind must survive. Every value the title bar takes
-// is recorded. Runs in an invisible window. Run from mac/ with `sh scripts/layer-check/run.sh`.
+// The app's own page stack (PageStack.swift) and the title bar: only the page on top has the title,
+// buttons, search field and clicks; pages underneath are kept as they were; a swipe shows the real
+// page behind; and a video laid over it all takes the title bar and gives it back. Runs in an
+// invisible window. Run from mac/ with `sh scripts/layer-check/run.sh`.
 
 import AppKit
 import SwiftUI
@@ -26,49 +26,29 @@ struct Mark: NSViewRepresentable {
 }
 
 @Observable final class Model {
-    var numbers: [Int] = []
+    var path = PagePath()
     var video: String?
+    var swipe: CGFloat?
     var tick = 0
     var sidebar = NavigationSplitViewVisibility.all
 }
 
+/// A page in one flat colour, so what's drawn can be told apart: the first is red, the rest green.
 struct Page: View {
     let name: String
     let model: Model
     @State private var query = ""
 
     var body: some View {
-        ScrollView {
-            Mark(name: name).frame(height: 900)
+        ZStack {
+            name == "root" ? Color.red : Color.green
+            Mark(name: name)
         }
         .pageTitle(name)
-        .searchable(text: $query, placement: .toolbar)
+        .pageSearch(text: $query, prompt: "Search \(name)")
         .pageToolbar {
             Button("R\(model.tick)") {}
         }
-    }
-}
-
-struct Layer: View {
-    var body: some View {
-        ScrollView {
-            Mark(name: "video").frame(height: 900)
-        }
-        .background(Color(nsColor: .windowBackgroundColor))
-        .toolbar {
-            ToolbarItem(placement: .navigation) { Button("Back") {} }
-        }
-    }
-}
-
-/// What `SwipeBackPage` does for the app's pushed pages.
-struct Pushed: ViewModifier {
-    let model: Model
-
-    func body(content: Content) -> some View {
-        content
-            .navigationBarBackButtonHidden(model.video != nil)
-            .covered { model.video }
     }
 }
 
@@ -80,20 +60,18 @@ struct Harness: View {
         NavigationSplitView(columnVisibility: $model.sidebar) {
             List(["library"], id: \.self) { Text($0) }.navigationSplitViewColumnWidth(200)
         } detail: {
-            NavigationStack(path: $model.numbers) {
+            PageStack(path: model.path, swipe: model.swipe, coveringTitle: model.video,
+                      back: { model.path.removeLast() }) {
                 Page(name: "root", model: model)
-                    .covered { model.video }
-                    .navigationDestination(for: Int.self) { _ in
-                        Page(name: "pushed", model: model).modifier(Pushed(model: model))
-                    }
+            } page: { value in
+                if let number = value.base as? Int { Page(name: "page\(number)", model: model) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { detail = $0 }
         }
         .overDetail(detail) {
             Color.clear.allowsHitTesting(false)
-                .background { SearchFieldCover(covered: model.video != nil) }
-                .overlay { if model.video != nil { Layer() } }
+                .overlay { if model.video != nil { ZStack { Color.black; Mark(name: "video") } } }
         }
     }
 }
@@ -105,120 +83,121 @@ struct Harness: View {
     if !passed { failures += 1 }
 }
 
-/// The title bar as it is now: the title, and what's showing besides the sidebar's own.
-@MainActor func titleBar(_ window: NSWindow) -> String {
-    let items = (window.toolbar?.items ?? []).filter {
-        let name = $0.itemIdentifier.rawValue.lowercased()
-        return !$0.isHidden && !name.contains("sidebar") && !name.contains("separator")
-            && !name.contains("space")
-    }
-    let kinds = items.map { $0 is NSSearchToolbarItem ? "search" : "button\(Int($0.view?.frame.width ?? 0))" }
-    return "'\(window.title)' [\(kinds.joined(separator: " "))]"
+@MainActor func pause() async {
+    try? await Task.sleep(for: .milliseconds(700))
 }
 
-/// Why a search field is still there: every toolbar item, and what the cover saw of them.
-@MainActor func explain(_ window: NSWindow) {
-    var views = [window.contentView!]
-    while let view = views.popLast() {
-        if let cover = view as? SearchFieldCover.Watcher {
-            let put = cover.putAway.map { "\(Unmanaged.passUnretained($0).toOpaque())" }
-            print("   cover: covered \(cover.covered), in this window \(cover.window === window), put away \(put)")
+/// What's in the title bar besides the sidebar's own.
+@MainActor func items(_ window: NSWindow) -> (searches: [String], buttons: Int) {
+    var searches: [String] = []
+    var buttons = 0
+    for item in window.toolbar?.items ?? [] where !item.isHidden {
+        let name = item.itemIdentifier.rawValue.lowercased()
+        if name.contains("sidebar") || name.contains("separator") || name.contains("space") { continue }
+        var views = item.view.map { [$0] } ?? []
+        var field: NSSearchField?
+        while let view = views.popLast() {
+            if let found = view as? NSSearchField { field = found }
+            views.append(contentsOf: view.subviews)
         }
-        views.append(contentsOf: view.subviews)
+        if let field { searches.append(field.placeholderString ?? "") } else { buttons += 1 }
     }
-    print("   toolbar \(window.toolbar.map { "\(Unmanaged.passUnretained($0).toOpaque())" } ?? "none")")
-    for item in window.toolbar?.items ?? [] {
-        print("   item \(Unmanaged.passUnretained(item).toOpaque()) \(type(of: item)) '\(item.itemIdentifier.rawValue)' "
-            + "hidden \(item.isHidden) visible \(item.isVisible)")
-    }
+    return (searches, buttons)
 }
 
-/// Does `change`, then watches the title bar for a second and returns each state it passed through.
-@MainActor func watch(_ name: String, _ window: NSWindow, _ change: () -> Void) async -> [String] {
-    var seen = [titleBar(window)]
-    change()
-    for _ in 0..<125 {
-        try? await Task.sleep(for: .milliseconds(8))
-        let now = titleBar(window)
-        if now != seen.last { seen.append(now) }
-    }
-    print("-- \(name): \(seen.joined(separator: " > "))")
-    return seen
-}
-
-/// The titles in turn, without repeats: more than two, or one coming back, is a flicker.
-func titles(_ states: [String]) -> [String] {
-    states.map { String($0.prefix(while: { $0 != "[" })) }.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+/// The colour at a point of the window's content, counted from its top left.
+@MainActor func colour(_ view: NSView, _ at: CGPoint) -> String {
+    guard let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return "?" }
+    view.cacheDisplay(in: view.bounds, to: image)
+    let scale = CGFloat(image.pixelsWide) / view.bounds.width
+    guard let colour = image.colorAt(x: Int(at.x * scale), y: Int(at.y * scale))?
+        .usingColorSpace(.sRGB) else { return "?" }
+    let (r, g) = (colour.redComponent, colour.greenComponent)
+    if r > 0.7 && g < 0.5 { return "red" }
+    if g > 0.5 && r < 0.5 { return "green" }
+    return "other"
 }
 
 @MainActor func clicked(_ window: NSWindow) -> String {
-    var view = window.contentView?.hitTest(NSPoint(x: 500, y: window.contentView!.bounds.midY))
+    var view = window.contentView?.hitTest(NSPoint(x: 600, y: window.contentView!.bounds.midY))
     while let next = view {
-        if let name = next.identifier?.rawValue, ["root", "pushed", "video"].contains(name) { return name }
+        if let name = next.identifier?.rawValue, name.hasPrefix("page") || ["root", "video"].contains(name) {
+            return name
+        }
         view = next.superview
     }
     return "nothing"
 }
 
+@MainActor func expect(_ step: String, _ window: NSWindow, title: String, top: String, back: Bool) async {
+    await pause()
+    let bar = items(window)
+    print("-- \(step): '\(window.title)' searches \(bar.searches) buttons \(bar.buttons)")
+    check("\(step): title", window.title == title)
+    check("\(step): one search field, the top page's", bar.searches == (top.isEmpty ? [] : ["Search \(top)"]))
+    check("\(step): buttons", bar.buttons == (top.isEmpty ? 0 : back ? 2 : 1))
+}
+
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 Task { @MainActor in
-    for pushed in [false, true] {
-        let page = pushed ? "pushed" : "root"
-        print("== video opened over the \(page) page")
-        Found.views = [:]
-        let model = Model()
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600),
-                              styleMask: [.titled, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
-        window.alphaValue = 0
-        window.ignoresMouseEvents = true
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Harness(model: model))
-        window.orderFrontRegardless()
-        _ = await watch("first", window) {}
-        if pushed { _ = await watch("push", window) { model.numbers = [1] } }
-        let behind = Found.views[page]
-        let plain = titleBar(window)
+    let model = Model()
+    let host = NSHostingView(rootView: Harness(model: model))
+    host.sceneBridgingOptions = [.all]
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600),
+                          styleMask: [.titled, .resizable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
+    window.alphaValue = 0
+    window.ignoresMouseEvents = true
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    window.orderFrontRegardless()
+    // Points well inside the detail column, by its left edge and towards its right.
+    let left = CGPoint(x: 260, y: 300)
+    let right = CGPoint(x: 800, y: 300)
 
-        for (step, change) in [("sidebar hidden, no video", { model.sidebar = .detailOnly }),
-                               ("sidebar shown, no video", { model.sidebar = .all })] {
-            let states = await watch(step, window, change)
-            check("\(step): the title holds", titles(states).count == 1)
-        }
+    await expect("first page", window, title: "root", top: "root", back: false)
+    let root = Found.views["root"]
+    model.path.append(1)
+    await expect("a page opened", window, title: "page1", top: "page1", back: true)
+    check("clicks go to the top page", clicked(window) == "page1")
+    check("only the top page is drawn", colour(host, left) == "green")
 
-        var states = await watch("video opens", window) { model.video = "A video" }
-        check("opening changes the title once", titles(states) == ["'\(page)' ", "'A video' "])
-        check("the page's button and search field are gone", !states.last!.contains("search"))
-        if states.last!.contains("search") {
-            explain(window)
-        }
-        check("clicks go to the video", clicked(window) == "video")
-        check("the page behind stays in the window", behind?.window === window)
+    model.swipe = 300
+    await pause()
+    check("swiping shows the page behind", colour(host, left) == "red")
+    check("the top page is still there beside it", colour(host, right) == "green")
+    model.swipe = nil
+    await pause()
+    check("swipe let go: covered again", colour(host, left) == "green")
 
-        for (step, change) in [("page underneath changes", { model.tick += 1 }),
-                               ("window resized", { window.setContentSize(NSSize(width: 1000, height: 700)) }),
-                               ("sidebar hidden, video open", { model.sidebar = .detailOnly }),
-                               ("sidebar shown, video open", { model.sidebar = .all })] {
-            let before = titleBar(window)
-            states = await watch(step, window, change)
-            check("\(step): the title holds", titles(states) == titles([before]))
-            check("\(step): the title bar ends as it was", states.last == before)
-        }
+    model.video = "A video"
+    await expect("a video over it", window, title: "A video", top: "", back: false)
+    check("clicks go to the video", clicked(window) == "video")
+    model.video = nil
+    await expect("video gone", window, title: "page1", top: "page1", back: true)
 
-        states = await watch("video closes", window) { model.video = nil }
-        check("closing changes the title once", titles(states) == ["'A video' ", "'\(page)' "])
-        check("the page's items are back", states.last!.contains("search"))
-        print("   before the video: \(plain)")
-        check("clicks go to the page", clicked(window) == page)
-        check("it is the same page, not a blank one", behind?.window === window && !behind!.bounds.isEmpty)
+    model.sidebar = .detailOnly
+    await expect("sidebar hidden", window, title: "page1", top: "page1", back: true)
+    model.sidebar = .all
+    await expect("sidebar shown", window, title: "page1", top: "page1", back: true)
 
-        _ = await watch("video opens again", window) { model.video = "A video" }
-        _ = await watch("a page opened from the video", window) { model.numbers.append(2) }
-        states = await watch("the video leaves", window) { model.video = nil }
-        check("a page opened from the video ends with its own title", titles(states).last == "'pushed' ")
-        window.close()
+    model.path.removeLast()
+    await expect("back", window, title: "root", top: "root", back: false)
+    check("clicks go to the first page", clicked(window) == "root")
+    check("it is the same page, not a new one", Found.views["root"] === root && root?.window === window)
+
+    for number in 1...7 {
+        model.path.append(number)
+        await pause()
     }
+    await expect("seven deep", window, title: "page7", top: "page7", back: true)
+    check("the fifth from the top is kept", Found.views["page3"]?.window === window)
+    check("older ones are let go", Found.views["page2"]?.window == nil)
+    check("the first page is always kept", root?.window === window)
+    model.path = PagePath()
+    await expect("back to the start", window, title: "root", top: "root", back: false)
+
     print(failures == 0 ? "all passed" : "\(failures) FAILED")
     exit(failures == 0 ? 0 : 1)
 }

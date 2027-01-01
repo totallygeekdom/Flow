@@ -870,7 +870,7 @@ struct VideoDetailView: View {
     private func searchHashtag(_ tag: String) {
         appState.pendingSearch = "#\(tag)"
         appState.dismissVideo()
-        appState.path = NavigationPath()
+        appState.path = PagePath()
         appState.selectedSection = .search
     }
 

@@ -139,7 +139,7 @@ struct DownloadsView: View {
             if found > 0 { library.announce(DownloadsView.found(found)) }
         }
         .onDeleteCommand { delete(selection) }
-        .searchable(text: $search, prompt: "Search downloads")
+        .pageSearch(text: $search, prompt: "Search downloads")
         .pageTitle("Downloads")
         .pageToolbar {
             Menu {

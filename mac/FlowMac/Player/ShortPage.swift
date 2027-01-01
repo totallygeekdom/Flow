@@ -131,7 +131,7 @@ struct ShortPage: View {
             HStack(spacing: 8) {
                 VideoChannelAvatar(video: video, size: 28)
                 if let channelId = video.channelId {
-                    NavigationLink(value: Channel(id: channelId, name: video.channelName)) {
+                    PageLink(Channel(id: channelId, name: video.channelName)) {
                         Text(video.channelName).font(.headline).lineLimit(1)
                     }
                     .buttonStyle(.plain)

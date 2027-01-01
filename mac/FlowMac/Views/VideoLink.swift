@@ -25,14 +25,13 @@ struct VideoLink<Content: View>: View {
     }
 }
 
-/// A `NavigationLink` that also works on the video's page, which has no stack of its own: the page
-/// is added to the one underneath, and the video steps aside into the mini player.
+/// A link to a page, for `PageStack`. It works on the video's page too: the page is added to the
+/// stack underneath, and the video steps aside into the mini player.
 struct PageLink<Value: Hashable, Content: View>: View {
     let value: Value
     @ViewBuilder let content: Content
 
     @Environment(AppState.self) private var appState
-    @Environment(\.isOverStack) private var isOverStack
 
     init(_ value: Value, @ViewBuilder content: () -> Content) {
         self.value = value
@@ -40,14 +39,10 @@ struct PageLink<Value: Hashable, Content: View>: View {
     }
 
     var body: some View {
-        if isOverStack {
-            Button {
-                appState.path.append(value)
-            } label: {
-                content.contentShape(Rectangle())
-            }
-        } else {
-            NavigationLink(value: value) { content }
+        Button {
+            appState.path.append(value)
+        } label: {
+            content.contentShape(Rectangle())
         }
     }
 }

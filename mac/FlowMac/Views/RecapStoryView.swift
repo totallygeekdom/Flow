@@ -38,7 +38,7 @@ struct RecapEntryRow: View {
                     }
                 }
             } else {
-                NavigationLink(value: RecapPage()) {
+                PageLink(RecapPage()) {
                     Label {
                         Text("Flow Recap")
                         Text("What you watched, month by month").foregroundStyle(.secondary)

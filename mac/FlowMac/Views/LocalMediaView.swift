@@ -78,7 +78,7 @@ struct LocalMediaView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .pageTitle("Local media")
-        .searchable(text: $query, prompt: "Search local files")
+        .pageSearch(text: $query, prompt: "Search local files")
         .pageToolbar { toolbar(state) }
         .task { store.refresh() }
         // Beside the folder list, the first folder is open.
