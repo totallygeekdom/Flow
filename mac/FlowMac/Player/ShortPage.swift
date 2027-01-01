@@ -2,7 +2,8 @@ import SwiftUI
 import FlowCore
 
 /// One Short: the video (or its thumbnail until it's the active one) in a 9:16 frame, with the
-/// channel, title and sound over the bottom and the seek bar under them.
+/// seek bar over the bottom. The channel, title and sound stand to the left of the video, as on
+/// YouTube's website; a page too narrow for that has them over the video, as Android does.
 ///
 /// Click plays and pauses, double click likes, and holding plays at 2x.
 struct ShortPage: View {
@@ -34,21 +35,34 @@ struct ShortPage: View {
 
     /// Android's "Shorts Picture-in-Picture", off by default.
     @AppStorage("shortsPipEnabled") private var shortsPip = false
+    @AppStorage("appPalette") private var palette = "SYSTEM"
     @AppStorage("videoAmbientModeEnabled") private var ambientMode = false
+    /// The title, channel and timeline with their padding.
+    @State private var textHeight: CGFloat = 0
 
     var body: some View {
         let height = size.height - 32
         let width = height * 9 / 16
+        // The room on each side of the centred video, and the column of text that goes in the left
+        // one. Short of room there, the video moves right, as far as the buttons on that side allow.
+        let side = (size.width - width) / 2
+        let shift = min(max(272 - side, 0), max(side - 80, 0))
+        let beside = side + shift >= 200
+        let column = min(side + shift - 32, 360)
+        // A narrow column has no room for Subscribe beside the channel's name.
+        let stacked = beside && column < 280
         ZStack(alignment: .bottomLeading) {
             picture
             status
             VStack(alignment: .leading, spacing: 6) {
-                metadata
+                if !beside { metadata(titleLines: 2, stacked: false) }
                 if isActive && controller.duration > 0 {
                     SlimSlider(
                         label: "Position",
                         value: Binding(get: { controller.currentTime }, set: { controller.seek(to: $0) }),
-                        range: 0...controller.duration
+                        range: 0...controller.duration,
+                        // Android's seek bar is the theme's colour.
+                        activeColor: ThemePalette.tint(for: palette) ?? .accentColor
                     )
                     .frame(height: 16)
                 }
@@ -56,11 +70,32 @@ struct ShortPage: View {
             .foregroundStyle(.white)
             .shadow(radius: 4)
             .padding(16)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
         }
         .animation(.easeOut(duration: 0.2), value: controller.hasShownFrames)
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 16))
+        // Padding on one side moves a centred view by half of it.
+        .padding(.leading, beside ? shift * 2 : 0)
         .frame(width: size.width, height: size.height)
+        .overlay(alignment: .bottomLeading) {
+            if beside {
+                VStack(alignment: .leading, spacing: 6) { metadata(titleLines: 6, stacked: stacked) }
+                    .foregroundStyle(.white)
+                    .shadow(radius: 4)
+                    .frame(width: column, alignment: .leading)
+                    // The page behind is dark in either theme.
+                    .environment(\.colorScheme, .dark)
+                    // 16 from the video, level with its bottom edge.
+                    .padding(.leading, side + shift - column - 16)
+                    .padding(.bottom, 16)
+                    // Coming back, it waits for the page to settle: faded in at once, it rode the
+                    // closing panel's slide in from under the sidebar.
+                    .transition(.asymmetric(insertion: .opacity.animation(.easeIn(duration: 0.2).delay(0.35)),
+                                            removal: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: beside)
     }
 
     private var picture: some View {
@@ -70,10 +105,11 @@ struct ShortPage: View {
                 // as on Android, instead of black bars.
                 PlayerSurface(playerController: controller, ownsPictureInPicture: shortsPip, watchesWindow: true,
                               clearBackground: ambientMode)
-                    .overlay { CaptionLayer(controlsVisible: false) }
-                // Black (the player's own background) stays over the player until frames are really
-                // playing, so there's no flash of the previous Short or of a differently framed picture.
-                if !controller.hasShownFrames { Color.black.transition(.opacity) }
+                    // 16 of the height is padding above the channel; Android leaves 8.
+                    .overlay { CaptionLayer(controlsVisible: false, above: textHeight - 8) }
+                // Android's poster stays over the player until frames are really playing, so there's
+                // no flash of the previous Short or of a differently framed picture.
+                if !controller.hasShownFrames { poster.transition(.opacity) }
             } else {
                 poster
             }
@@ -125,7 +161,7 @@ struct ShortPage: View {
     }
 
     @ViewBuilder
-    private var metadata: some View {
+    private func metadata(titleLines: Int, stacked: Bool) -> some View {
         if !video.channelName.isEmpty {
             HStack(spacing: 8) {
                 VideoChannelAvatar(video: video, size: 28)
@@ -135,17 +171,19 @@ struct ShortPage: View {
                     }
                     .buttonStyle(.plain)
                     .clickable()
-                    SubscribeButton(channel: Channel(id: channelId, name: video.channelName,
-                                                     thumbnailURL: video.channelThumbnailURL))
-                        .controlSize(.small)
+                    if !stacked { subscribe(channelId) }
                 } else {
                     Text(video.channelName).font(.headline)
                 }
             }
         }
+        if stacked, let channelId = video.channelId, !video.channelName.isEmpty {
+            subscribe(channelId)
+        }
         if !video.title.isEmpty {
             Button(action: showDescription) {
-                Text(video.title).font(.callout).lineLimit(2).multilineTextAlignment(.leading)
+                Text(video.title).font(.callout).lineLimit(titleLines).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .buttonStyle(.plain)
             .clickable()
@@ -168,6 +206,11 @@ struct ShortPage: View {
         if let sound = info?.sound, !sound.isEmpty {
             SwiftUI.Label(sound, systemImage: "music.note").font(.caption).lineLimit(1)
         }
+    }
+
+    private func subscribe(_ channelId: String) -> some View {
+        SubscribeButton(channel: Channel(id: channelId, name: video.channelName, thumbnailURL: video.channelThumbnailURL))
+            .controlSize(.small)
     }
 
     /// "1.2M views · 3 days ago"

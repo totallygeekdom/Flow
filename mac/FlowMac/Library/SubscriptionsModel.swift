@@ -62,6 +62,7 @@ final class SubscriptionsModel {
     private var engine: FlowSubscriptions { FlowSubscriptions.shared }
     private var observer: SharedSubscriptionsObserver?
     private var feedVersion: Int32 = -1
+    private var feedTask: Task<Void, Never>?
     private var pushed = LibraryData()
     /// Each hand-over waits for the one before, so an older library can't land last.
     private var handOver: Task<Void, Never>?
@@ -247,7 +248,7 @@ final class SubscriptionsModel {
 
     // MARK: From the shared code
 
-    private static func video(_ shared: SharedFeedVideo) -> CoreVideo {
+    private nonisolated static func video(_ shared: SharedFeedVideo) -> CoreVideo {
         var video = SharedEngine.video(from: shared.video)
         if shared.publishedAtMs > 0 {
             video.publishedAt = Date(timeIntervalSince1970: Double(shared.publishedAtMs) / 1_000)
@@ -255,18 +256,56 @@ final class SubscriptionsModel {
         return video
     }
 
-    private func apply(_ shared: SharedSubscriptionsState) {
-        var next = state
-        if shared.feedVersion != feedVersion {
-            feedVersion = shared.feedVersion
-            next.videos = shared.videos.map(Self.video)
-            next.shorts = shared.shorts.map(Self.video)
-            next.badges = Dictionary(
-                (shared.videos + shared.shorts).compactMap { row in
+    private struct Feed: Sendable {
+        var videos: [CoreVideo]
+        var shorts: [CoreVideo]
+        var badges: [String: String]
+
+        func put(into state: inout State) {
+            state.videos = videos
+            state.shorts = shorts
+            state.badges = badges
+        }
+    }
+
+    private nonisolated static func feed(_ videos: [SharedFeedVideo], _ shorts: [SharedFeedVideo]) -> Feed {
+        Feed(
+            videos: videos.map(video),
+            shorts: shorts.map(video),
+            badges: Dictionary(
+                (videos + shorts).compactMap { row in
                     row.isUpcoming ? (row.video.id, "UPCOMING") : row.video.isLive ? (row.video.id, "LIVE") : nil
                 },
                 uniquingKeysWith: { first, _ in first }
             )
+        )
+    }
+
+    /// Off the main thread: a whole feed converted on it, each time a refresh added to it, stopped
+    /// whatever was moving on screen (the sidebar sliding, measured on the Mac).
+    private func convertFeed(_ videos: [SharedFeedVideo], _ shorts: [SharedFeedVideo]) {
+        let converting = Task.detached(priority: .userInitiated) { Self.feed(videos, shorts) }
+        let previous = feedTask
+        feedTask = Task {
+            let feed = await converting.value
+            // In the order they were sent.
+            await previous?.value
+            var next = state
+            feed.put(into: &next)
+            state = next
+        }
+    }
+
+    private func apply(_ shared: SharedSubscriptionsState) {
+        var next = state
+        if shared.feedVersion != feedVersion {
+            feedVersion = shared.feedVersion
+            // The first feed goes in with everything else, so the screen never shows as empty.
+            if next.videos.isEmpty && next.shorts.isEmpty && feedTask == nil {
+                Self.feed(shared.videos, shared.shorts).put(into: &next)
+            } else {
+                convertFeed(shared.videos, shared.shorts)
+            }
         }
         func item(_ channel: SharedSubscribedChannel) -> ChannelItem {
             ChannelItem(

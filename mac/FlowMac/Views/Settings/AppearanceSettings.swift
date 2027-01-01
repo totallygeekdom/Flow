@@ -87,6 +87,7 @@ struct AppearanceSettings: View {
 /// Settings' light or dark choice, for every window. The palette tints the window (see ThemePalettes).
 @MainActor
 enum AppTheme {
+    /// The full screen video's window is dark whatever this says (`PlayerScreen`).
     static func apply() {
         NSApp.appearance = switch UserDefaults.standard.string(forKey: "appThemeMode") {
         case "LIGHT": NSAppearance(named: .aqua)

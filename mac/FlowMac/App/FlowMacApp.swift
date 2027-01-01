@@ -47,6 +47,29 @@ struct FlowMacApp: App {
             // The lock covers the panel; the title bar controls are only switched off.
             return inTitlebar ? AnyView(view) : AnyView(view.appLockable())
         }
+        // The chat popped out of the video page.
+        ChatWindow.shared.content = {
+            AnyView(ChatWindowView()
+                .environment(player)
+                .themed()
+                .appLockable())
+        }
+        // The video's full screen window.
+        PlayerScreen.content = { tab in
+            AnyView(PlayerScreenView()
+                .environment(tab)
+                .environment(player)
+                .environment(library)
+                .environment(downloads)
+                .environment(notifications)
+                .themed()
+                .appLockable())
+        }
+        PlayerScreen.title = { tab in
+            AnyView(PlayerScreenTitle()
+                .environment(tab)
+                .environment(player))
+        }
         // Set as early as possible, so a link that launched the app isn't lost.
         DispatchQueue.main.async { NSApp.servicesProvider = LinkOpener.shared }
     }

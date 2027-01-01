@@ -5,12 +5,13 @@ import FlowCore
 struct LiveChatPanel: View {
     let chat: LiveChatModel
     let isReplay: Bool
-    var onClose: () -> Void
+    /// Both nil in the chat's own window, which has a title bar in place of the panel's header.
+    var onClose: (() -> Void)?
+    var onPopOut: (() -> Void)?
 
     @State private var following = true
     @State private var isHovering = false
     @State private var scrollMonitor: Any?
-    @State private var emojis = ChatEmojis()
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -23,8 +24,11 @@ struct LiveChatPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PanelHeader(title: isReplay ? "Chat replay" : "Live chat", onClose: onClose)
-            Divider()
+            if let onClose {
+                PanelHeader(title: isReplay ? "Chat replay" : "Live chat", accessory: popOutButton,
+                            onClose: onClose)
+                Divider()
+            }
             content
         }
         .onAppear {
@@ -37,6 +41,13 @@ struct LiveChatPanel: View {
         .onDisappear {
             if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
             scrollMonitor = nil
+        }
+    }
+
+    private var popOutButton: AnyView? {
+        onPopOut.map { action in
+            AnyView(IconButton("Pop out chat", systemImage: "macwindow.on.rectangle", action: action)
+                .buttonStyle(.borderless))
         }
     }
 
@@ -63,7 +74,7 @@ struct LiveChatPanel: View {
     private var list: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(chat.messages) { message in
                         row(message)
                     }
@@ -100,58 +111,81 @@ struct LiveChatPanel: View {
 
     @ViewBuilder
     private func row(_ message: ChatMessage) -> some View {
-        if message.isSuperChat {
-            superChat(message)
-        } else if message.isMembership {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    avatar(message)
-                    Text(name(message)).font(.callout.weight(.semibold)).foregroundStyle(memberGreen)
-                }
-                messageText(message)
+        Group {
+            if message.isSuperChat {
+                superChat(message)
+            } else if message.isMembership {
+                membership(message)
+            } else {
+                plain(message)
+            }
+        }
+        .textSelection(.enabled)
+        // The store outlives the row, so scrolling away doesn't stop a download.
+        .onAppear {
+            InlineImages.shared.load(message.segments.compactMap(\.emojiURL), height: Self.emojiHeight)
+            InlineImages.shared.load(message.badgeURL.map { [$0] } ?? [], height: Self.badgeHeight)
+        }
+    }
+
+    private static let emojiHeight: CGFloat = 20
+    private static let badgeHeight: CGFloat = 14
+    /// YouTube's membership green, as Android's `LiveChatColors`; white is readable on it.
+    private static let membershipFill = Color(red: 0x0B / 255, green: 0x80 / 255, blue: 0x43 / 255)
+
+    /// Name, badges, time and message run on as one paragraph, as on YouTube.
+    private func plain(_ message: ChatMessage) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            avatar(message, size: 24)
+            (author(message) + Text(verbatim: "  ") + messageText(message))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 2)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(tint(message), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func membership(_ message: ChatMessage) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            avatar(message, size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                (Text(name(message)).fontWeight(.semibold) + badge(message))
+                messageText(message).font(.body.weight(.semibold))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(8)
-            .background(memberGreen.opacity(0.18), in: RoundedRectangle(cornerRadius: 10))
-        } else {
-            HStack(alignment: .top, spacing: 8) {
-                avatar(message)
-                VStack(alignment: .leading, spacing: 2) {
-                    author(message)
-                    messageText(message)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 5)
-            .background(tint(message), in: RoundedRectangle(cornerRadius: 10))
         }
+        .foregroundStyle(.white)
+        .padding(10)
+        .background(Self.membershipFill, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.vertical, 3)
     }
 
     private func superChat(_ message: ChatMessage) -> some View {
         let body = message.colour == 0 ? Color.accentColor.opacity(0.3) : Color(argb: message.colour)
         let header = message.headerColour == 0 ? body : Color(argb: message.headerColour)
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                avatar(message)
-                VStack(alignment: .leading) {
-                    Text(name(message)).font(.callout.weight(.semibold))
-                    if let amount = message.amount { Text(amount).fontWeight(.bold) }
+            HStack(spacing: 10) {
+                avatar(message, size: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    (Text(name(message)).fontWeight(.semibold) + badge(message))
+                    if let amount = message.amount { Text(amount).font(.title3.bold()) }
                 }
                 Spacer(minLength: 0)
             }
             .foregroundStyle(ink(on: message.headerColour == 0 ? message.colour : message.headerColour))
-            .padding(8)
+            .padding(10)
             .background(header)
             if message.segments.contains(where: { !$0.text.isEmpty }) {
                 messageText(message)
                     .foregroundStyle(ink(on: message.colour))
-                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .background(body)
-        .clipShape(.rect(cornerRadius: Design.panelRadius, style: .continuous))
+        .clipShape(.rect(cornerRadius: 10))
+        .padding(.vertical, 3)
     }
 
     /// Black on a light colour, white on a dark one.
@@ -167,77 +201,55 @@ struct LiveChatPanel: View {
         return .clear
     }
 
-    private func author(_ message: ChatMessage) -> some View {
-        HStack(spacing: 4) {
-            if message.isModerator {
-                Image(systemName: "shield.fill").font(.caption2).foregroundStyle(.tint)
-            }
-            Text(name(message))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(message.isOwner ? Color.red : message.isModerator ? .accentColor
-                    : message.isMember ? memberGreen : Color.primary.opacity(0.75))
-            if message.isVerified {
-                Image(systemName: "checkmark.circle.fill").font(.caption2).foregroundStyle(.secondary)
-            }
-            if let timestamp = message.timestamp, !timestamp.isEmpty {
-                Text(timestamp).font(.caption2).foregroundStyle(Color.primary.opacity(0.65))
-            }
+    private func author(_ message: ChatMessage) -> Text {
+        var text = Text(verbatim: "")
+        if message.isModerator {
+            text = text + Text(Image(systemName: "shield.fill")).font(.caption2).foregroundStyle(Color.accentColor)
+                + Text(verbatim: " ")
         }
+        text = text + Text(name(message)).fontWeight(.semibold)
+            .foregroundStyle(message.isOwner ? Color.red : message.isModerator ? .accentColor
+                : message.isMember ? memberGreen : Color.primary.opacity(0.65))
+        if message.isVerified {
+            text = text + Text(verbatim: " ")
+                + Text(Image(systemName: "checkmark.circle.fill")).font(.caption2).foregroundStyle(Color.secondary)
+        }
+        text = text + badge(message)
+        if let timestamp = message.timestamp, !timestamp.isEmpty {
+            text = text + Text(verbatim: " \(timestamp)").font(.caption2).foregroundStyle(Color.primary.opacity(0.55))
+        }
+        return text
+    }
+
+    /// A member's badge, beside the name.
+    private func badge(_ message: ChatMessage) -> Text {
+        guard let url = message.badgeURL else { return Text(verbatim: "") }
+        return Text(verbatim: "\u{2009}") + InlineImages.shared.text(url, height: Self.badgeHeight, fallback: "")
     }
 
     private func name(_ message: ChatMessage) -> String {
         message.author.isEmpty ? "—" : message.author
     }
 
-    /// The runs in one piece of text, with custom emoji drawn in line once their picture loads.
-    private func messageText(_ message: ChatMessage) -> some View {
+    /// The runs in one piece of text, with custom emoji drawn in line.
+    private func messageText(_ message: ChatMessage) -> Text {
         message.segments.reduce(Text(verbatim: "")) { text, segment in
             guard let url = segment.emojiURL else { return text + Text(verbatim: segment.text) }
-            // Lowered to sit on the line without pushing it down, with a hair of room each side.
-            if let image = emojis.images[url] {
-                return text + Text(verbatim: "\u{200A}") + Text(Image(nsImage: image)).baselineOffset(-4)
-                    + Text(verbatim: "\u{200A}")
-            }
-            return text + Text(verbatim: segment.text)
+            // A hair of room each side.
+            return text + Text(verbatim: "\u{200A}")
+                + InlineImages.shared.text(url, height: Self.emojiHeight, fallback: segment.text)
+                + Text(verbatim: "\u{200A}")
         }
-        .textSelection(.enabled)
-        .task { await emojis.load(message.segments.compactMap(\.emojiURL)) }
     }
 
-    private func avatar(_ message: ChatMessage) -> some View {
+    private func avatar(_ message: ChatMessage, size: CGFloat) -> some View {
         AsyncImage(url: message.photoURL) { image in
             image.resizable().aspectRatio(contentMode: .fill)
         } placeholder: {
             Circle().fill(.quaternary)
         }
-        .frame(width: 26, height: 26)
+        .frame(width: size, height: size)
         .clipShape(Circle())
-        .overlay(alignment: .bottomTrailing) {
-            if let badge = message.badgeURL {
-                AsyncImage(url: badge) { $0.resizable() } placeholder: { Color.clear }
-                    .frame(width: 12, height: 12)
-                    .clipShape(Circle())
-            }
-        }
-    }
-}
-
-/// Custom emoji pictures, sized to sit in a line of text.
-@MainActor @Observable
-private final class ChatEmojis {
-    private(set) var images: [URL: NSImage] = [:]
-    @ObservationIgnored private var asked: Set<URL> = []
-
-    func load(_ urls: [URL]) async {
-        for url in urls where !asked.contains(url) {
-            asked.insert(url)
-            guard let data = try? await URLSession.shared.data(from: url).0, let image = NSImage(data: data) else {
-                asked.remove(url)
-                continue
-            }
-            image.size = NSSize(width: 18, height: 18)
-            images[url] = image
-        }
     }
 }
 

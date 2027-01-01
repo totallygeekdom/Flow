@@ -1,6 +1,20 @@
 import Foundation
 
 /// One top-level comment under a video.
+/// A custom emoji's picture, in place of part of a comment's text.
+public struct CommentEmoji: Hashable, Sendable {
+    /// The part it stands in for, counted in UTF-16.
+    public var start: Int
+    public var length: Int
+    public var url: URL
+
+    public init(start: Int, length: Int, url: URL) {
+        self.start = start
+        self.length = length
+        self.url = url
+    }
+}
+
 public struct Comment: Identifiable, Hashable, Sendable {
     public let id: String
     public var author: String
@@ -21,6 +35,7 @@ public struct Comment: Identifiable, Hashable, Sendable {
     public var imageHeight = 0
     /// Where the Timed order places the comment, in seconds.
     public var timedSeconds: Int?
+    public var emojis: [CommentEmoji] = []
 
     public init(id: String, author: String, authorChannelId: String? = nil, avatarURL: URL? = nil,
                 text: String, publishedText: String? = nil, likeText: String? = nil, replyCount: Int = 0,
