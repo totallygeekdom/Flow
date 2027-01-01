@@ -4,15 +4,18 @@ import io.github.aedev.flow.data.local.PrivacyGate
 import io.github.aedev.flow.data.local.dao.WatchHistoryDao
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.recommendation.music.MusicStatsStorage
+import io.github.aedev.flow.data.stats.DayTimeSource
 import io.github.aedev.flow.data.stats.DislikedVideo
 import io.github.aedev.flow.data.stats.LedgerAction
 import io.github.aedev.flow.data.stats.LedgerTime
+import io.github.aedev.flow.data.stats.LinkedWatchTime
 import io.github.aedev.flow.data.stats.RankedItem
 import io.github.aedev.flow.data.stats.RecapAggregates
 import io.github.aedev.flow.data.stats.RecapPeriod
 import io.github.aedev.flow.data.stats.VideoStatsRecorder
 import io.github.aedev.flow.data.stats.VideoStatsSnapshot
 import io.github.aedev.flow.data.stats.ViewFormat
+import io.github.aedev.flow.data.stats.timePerDay
 import io.github.aedev.flow.shared.compat.Context
 import io.github.aedev.flow.shared.compat.File
 import io.github.aedev.flow.shared.compat.YearMonth
@@ -30,6 +33,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 
 /** One row of a ranked list. [kind] is Android's RankedKind: CHANNEL, VIDEO or OTHER. */
@@ -83,6 +87,8 @@ data class SharedRecap(
     val searches: Int,
     val topQueries: List<SharedRecapRow>,
     val sponsorSavedMs: Long,
+    /** Time linked devices watched or listened in the period, which [totalMs] includes. */
+    val otherDevicesMs: Long,
     /** Android's RecapInsight names. */
     val insights: List<String>,
     /** The story's pages in order, by Android's StoryPage names. */
@@ -110,6 +116,9 @@ object FlowRecap {
     }
 
     private var session: Session? = null
+    /** The time shared with linked devices; null until [start]. */
+    internal var linked: LinkedWatchTime? = null
+        private set
     private var recorder: VideoStatsRecorder? = null
     private var shownFile: File? = null
     private const val MIN_ACTIVITY = 20
@@ -134,7 +143,8 @@ object FlowRecap {
     fun start(directory: String, watched: Map<String, String>) {
         history.replace(emptyList(), watched)
         shownFile = File(directory).resolve("recap_last_shown")
-        recorder(Context(File(directory)))
+        val recorder = recorder(Context(File(directory)))
+        linked = LinkedWatchTime(File(directory)) { recorder.snapshot() }
     }
 
     /** Where playback is, a couple of times a second or so. A new video ends the one before. */
@@ -242,6 +252,7 @@ object FlowRecap {
         val entry = buildJsonObject {
             put("version", JsonPrimitive(1))
             put("video", recapJson.encodeToJsonElement(VideoStatsSnapshot.serializer(), snapshot))
+            linked?.let { put("ledger", JsonPrimitive(it.ledger())) }
         }
         return entry.toString()
     }
@@ -256,6 +267,8 @@ object FlowRecap {
                 video?.let { recapJson.decodeFromJsonElement(VideoStatsSnapshot.serializer(), it) }
             }.getOrNull() ?: return false
         recorder.restore(snapshot)
+        val ledger = (recapJson.parseToJsonElement(json).jsonObject["ledger"] as? JsonPrimitive)?.contentOrNull
+        if (ledger != null) linked?.restoreLedger(ledger) else linked?.imported(snapshot)
         return true
     }
 
@@ -263,6 +276,7 @@ object FlowRecap {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun clearBackup() {
         recorder?.restore(VideoStatsSnapshot())
+        linked?.imported(VideoStatsSnapshot())
     }
 
     /** [query] is null when search history is off, so only the count is kept. */
@@ -282,7 +296,8 @@ object FlowRecap {
     @Throws(Throwable::class, CancellationException::class)
     suspend fun months(): List<String> {
         val snapshot = recorder?.snapshot() ?: return emptyList()
-        return RecapAggregates.availableMonths(snapshot, MusicStatsStorage.SerializableStats()).map(LedgerTime::monthKey)
+        val others = linked?.otherDays().orEmpty().timePerDay().keys
+        return RecapAggregates.availableMonths(snapshot, MusicStatsStorage.SerializableStats(), others).map(LedgerTime::monthKey)
     }
 
     /** [period] is a month "2026-12", a year "2026", or "" for all time. */
@@ -294,7 +309,8 @@ object FlowRecap {
             period.length == 4 -> RecapPeriod.Year(period.toInt())
             else -> RecapPeriod.Month(YearMonth.parse(period))
         }
-        val summary = RecapAggregates.summarize(span, snapshot, MusicStatsStorage.SerializableStats())
+        val others = linked?.otherDays().orEmpty().timePerDay(DayTimeSource.ALL)
+        val summary = RecapAggregates.summarize(span, snapshot, MusicStatsStorage.SerializableStats(), otherDays = others)
         val video = summary.video
         val activity = video.activity
         return SharedRecap(
@@ -332,6 +348,7 @@ object FlowRecap {
             searches = video.actions[LedgerAction.SEARCH] ?: 0,
             topQueries = video.topQueries.map(::row),
             sponsorSavedMs = video.sponsorSavedMs,
+            otherDevicesMs = summary.otherDevicesMs,
             insights = summary.insights.map { it.name },
             story = storyPages(summary).map { it::class.simpleName.orEmpty() },
         )

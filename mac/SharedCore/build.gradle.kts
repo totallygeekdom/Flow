@@ -244,6 +244,7 @@ val noteFiles =
 // Recap: Android's video ledger, what writes it and how it is added up.
 val recapFiles =
     listOf(
+        "data/stats/DeviceDayTime.kt",
         "data/stats/LedgerTime.kt",
         "data/stats/MonthlyLedgerStore.kt",
         "data/stats/RecapAggregates.kt",

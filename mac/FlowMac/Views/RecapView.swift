@@ -153,6 +153,9 @@ struct RecapView: View {
     private func overview(_ recap: RecapData) -> some View {
         card("Time in Flow", subtitle: delta(recap)) {
             Text(spent(recap.totalMs)).font(.system(size: 40, weight: .bold))
+            if recap.otherDevicesMs > 0 {
+                Text("Includes \(spent(recap.otherDevicesMs)) from your other devices").foregroundStyle(.secondary)
+            }
             HStack(spacing: 32) {
                 number("\(recap.views)", "Videos watched")
                 number("\(recap.activeDays)", "Days active")
