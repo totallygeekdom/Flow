@@ -139,13 +139,7 @@ struct CommentRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            AsyncImage(url: comment.avatarURL) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                Circle().fill(.quaternary)
-            }
-            .frame(width: 32, height: 32)
-            .clipShape(Circle())
+            CommentAvatar(url: comment.avatarURL)
 
             VStack(alignment: .leading, spacing: 4) {
                 if let pinned = comment.pinnedText {
