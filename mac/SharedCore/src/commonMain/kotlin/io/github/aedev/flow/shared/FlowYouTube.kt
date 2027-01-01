@@ -500,7 +500,12 @@ class SharedComment(
     val imageHeight: Int = 0,
     /** Where Timed places the comment, in seconds; -1 when it points nowhere in the video. */
     val timedSeconds: Long = -1,
+    /** Custom emoji that stand in for parts of [text]. */
+    val emojis: List<SharedCommentEmoji> = emptyList(),
 )
+
+/** A custom emoji's picture, in place of [length] UTF-16 units of a comment's text from [start]. */
+class SharedCommentEmoji(val start: Int, val length: Int, val url: String)
 
 class SharedPlaylistPage(
     val title: String?,
@@ -618,6 +623,10 @@ internal fun sharedComment(comment: Comment) = SharedComment(
     imageWidth = comment.image?.width ?: 0,
     imageHeight = comment.image?.height ?: 0,
     timedSeconds = comment.timedSeconds() ?: -1,
+    // A run of no length is a site's icon put in front of a link, not an emoji.
+    emojis = comment.richText?.emojis.orEmpty()
+        .filter { it.length > 0 }
+        .map { SharedCommentEmoji(it.start, it.length, it.imageUrl) },
 )
 
 /** YouTube's own time for the comment, or else the first time its text points at. */

@@ -318,7 +318,8 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
     /// The window showing the app, which a pop-up with the keyboard is not.
     static func appWindow() -> NSWindow? {
         let preferred = [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 }
-        return (preferred + NSApp.windows).first { $0.toolbar != nil && $0.isVisible }
+        // Not the chat's panel, which has a toolbar of its own.
+        return (preferred + NSApp.windows).first { $0.toolbar != nil && $0.isVisible && !($0 is NSPanel) }
             ?? preferred.first
     }
 

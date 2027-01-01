@@ -100,7 +100,11 @@ struct VideoDetailView: View {
         content
             // Every way of asking for the panel brings the window forward instead.
             .onChange(of: panel) { _, wanted in
-                guard wanted == .liveChat, ChatWindow.shared.isOpen else { return }
+                guard wanted == .liveChat else {
+                    if wanted != nil { ChatWindow.shared.forgetPanel(tab: appState) }
+                    return
+                }
+                guard ChatWindow.shared.isOpen else { return }
                 ChatWindow.shared.bringForward()
                 panel = nil
             }
@@ -114,12 +118,18 @@ struct VideoDetailView: View {
                     chat = returned
                 }
                 startChat()
+                // Back where it was popped out from, if that page is still as it was.
+                if !open, isPlayerScreen == appState.videoIsInPlayerScreen, chatSource != nil, panel == nil,
+                   ChatWindow.shared.takePanel(tab: appState, videoId: video.id) {
+                    panel = .liveChat
+                }
             }
     }
 
     /// Hands this page's chat, with what it has so far, to a window of its own.
     private func popOutChat() {
         ChatWindow.shared.open(taking: chat)
+        ChatWindow.shared.restorePanelLater(tab: appState, videoId: video.id)
         chat = LiveChatModel()
         panel = nil
     }
@@ -223,6 +233,7 @@ struct VideoDetailView: View {
             if downloads.sheetVideo?.id == old { downloads.sheetVideo = nil }
             hostDownloads()
             panel = nil
+            ChatWindow.shared.forgetPanel(tab: appState)
             descriptionOpen = false
             commentsOpen = false
         }
@@ -257,6 +268,7 @@ struct VideoDetailView: View {
         }
         .onDisappear {
             chat.stop()
+            ChatWindow.shared.forgetPanel(tab: appState)
             appState.setVideoFullscreen(false)
             appState.isTheaterMode = false
             leaveDownloads()
@@ -432,6 +444,7 @@ struct VideoDetailView: View {
     private func watchPlayer(proxy: ScrollViewProxy, side: Bool, theater: Bool) -> some View {
         let open: (VideoPanel) -> Void = { wanted in
             if wanted == .queue {
+                ChatWindow.shared.forgetPanel(tab: appState)
                 panel = nil
                 queueOpen = true
             } else {
@@ -867,7 +880,11 @@ struct VideoDetailView: View {
                     Image(systemName: "chevron.down")
                 }
                 if let latest = comments.comments.first {
-                    Text("\(latest.author): \(latest.text)").lineLimit(2).multilineTextAlignment(.leading)
+                    (Text(verbatim: "\(latest.author): ")
+                        + LinkedText.text(AttributedString(latest.text), of: latest.text, emojis: latest.emojis))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .onAppear { LinkedText.load(latest.emojis) }
                 }
             }
             .padding(12)
