@@ -72,7 +72,7 @@ private struct BackWithin<Behind: View>: ViewModifier {
             .background {
                 if sliding { behind().allowsHitTesting(false) }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { appState.pageWidth = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if active { appState.pageWidth = $0 } }
             .onAppear { if active { appState.showInnerPage(id, close: close) } }
             .onDisappear { appState.hideInnerPage(id) }
             .onChange(of: active) {
