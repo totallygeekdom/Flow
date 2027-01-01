@@ -396,8 +396,11 @@ struct VideoDetailView: View {
                                    playerHeight: theater ? nil : height)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if hasSide {
-                            // As on the website, the queue and panels are about as tall as the video.
-                            let panelHeight = max(min(mainWidth * 9 / 16, size.height - 150), 400)
+                            // As on the website, the queue and panels reach a little below the video,
+                            // about to the foot of the title; never past the bottom of the window.
+                            let beside = theater ? min(mainWidth * 9 / 16, size.height - 150)
+                                : min(mainWidth * 9 / 16 + 27, size.height - 40)
+                            let panelHeight = max(beside, 400)
                             VStack(spacing: 12) {
                                 sideContent(asGrid: false, panelHeight: panelHeight, listWidth: stepped(sideWidth))
                             }
