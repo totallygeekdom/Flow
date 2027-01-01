@@ -39,21 +39,26 @@ struct ContentView: View {
                 }
             }
         )) {
-            // Search has no row: it's the field above. While it's open, no row is picked.
-            List(SidebarItem.allCases.filter { $0 != .search }, selection: Binding(
-                get: { appState.selectedSection == .search ? nil : appState.selectedSection },
-                set: { if let section = $0 { appState.selectedSection = section } }
-            )) { item in
-                Label(item.title, systemImage: item.systemImage)
-                    .tag(item)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    // The list reports only a change of selection, so a second click is caught here.
-                    .simultaneousGesture(TapGesture().onEnded {
-                        if appState.selectedSection == item { appState.reselect(item) }
-                    })
+            // The field sits above the list, not over it, so scrolled rows never show through it.
+            VStack(spacing: 0) {
+                SidebarSearchField()
+                // Search has no row: it's the field above. While it's open, no row is picked.
+                List(SidebarItem.allCases.filter { $0 != .search }, selection: Binding(
+                    get: { appState.selectedSection == .search ? nil : appState.selectedSection },
+                    set: { if let section = $0 { appState.selectedSection = section } }
+                )) { item in
+                    Label(item.title, systemImage: item.systemImage)
+                        .tag(item)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        // The list reports only a change of selection, so a second click is caught here.
+                        .simultaneousGesture(TapGesture().onEnded {
+                            if appState.selectedSection == item { appState.reselect(item) }
+                        })
+                }
+                // Only scroll, or bounce, when the rows don't fit.
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .safeAreaInset(edge: .top, spacing: 0) { SidebarSearchField() }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
             // Each section gets its own navigation stack, so clicking a video
