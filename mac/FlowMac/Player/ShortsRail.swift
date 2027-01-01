@@ -60,7 +60,7 @@ struct ShortsRail: View {
             if !controller.captionTracks.isEmpty {
                 Picker("Captions", selection: Binding(
                     get: { controller.selectedCaption },
-                    set: { track in Task { await controller.selectCaption(track) } }
+                    set: { track in Task { await controller.selectShortCaption(track) } }
                 )) {
                     Text("Off").tag(CaptionTrack?.none)
                     ForEach(controller.captionTracks, id: \.self) { Text($0.name).tag(CaptionTrack?.some($0)) }

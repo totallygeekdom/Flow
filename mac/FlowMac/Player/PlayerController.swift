@@ -519,7 +519,11 @@ final class PlayerController {
             MainActor.assumeIsolated {
                 guard let self, let item = note.object as? AVPlayerItem,
                       item === self.player.currentItem else { return }
-                self.hasEnded = !(self.isLooping || self.loopsCurrentVideo)
+                // "Play once": a Short stops at its end, with a button to play it again.
+                let stops = self.loopsCurrentVideo && !self.isLooping
+                    && UserDefaults.standard.string(forKey: "shortsPlaybackMode") == ShortsPlaybackMode.once.rawValue
+                self.hasEnded = stops || !(self.isLooping || self.loopsCurrentVideo)
+                if stops { return }
                 if !self.loopsCurrentVideo, !self.isLooping, self.sleepTimer != nil, self.sleepTimer?.fireAt == nil {
                     self.fireSleepTimer()
                 } else if self.isLooping || self.loopsCurrentVideo {
@@ -728,7 +732,7 @@ final class PlayerController {
             library.markPlayable(video.id)
             // Android's list and its choice. A track you pick yourself lasts for this video.
             captionTracks = info.captionTracks
-            if let track = info.captionTracks.first(where: { $0.baseURL == info.automaticCaption }) {
+            if let track = startingCaption(info) {
                 Task { await self.selectCaption(track) }
             }
             library.didStartWatching(info.video)
@@ -808,6 +812,23 @@ final class PlayerController {
         info?.description = online.description
         info?.video.viewCount = online.video.viewCount
         info?.video.channelId = info?.video.channelId ?? online.video.channelId
+    }
+
+    /// The subtitles a video starts with. Shorts keep their own choice once you've made one:
+    /// off, or the language last picked for one.
+    private func startingCaption(_ info: PlayerInfo) -> CaptionTrack? {
+        let choice = loopsCurrentVideo ? UserDefaults.standard.string(forKey: "shortsCaptions") ?? "" : ""
+        switch choice {
+        case "": return info.captionTracks.first { $0.baseURL == info.automaticCaption }
+        case "off": return nil
+        default: return info.captionTracks.first { $0.languageCode == choice }
+        }
+    }
+
+    /// A pick from a Short's menu, kept for the next Shorts.
+    func selectShortCaption(_ track: CaptionTrack?) async {
+        UserDefaults.standard.set(track?.languageCode ?? "off", forKey: "shortsCaptions")
+        await selectCaption(track)
     }
 
     /// Turns subtitles on with `track`, or off with nil.

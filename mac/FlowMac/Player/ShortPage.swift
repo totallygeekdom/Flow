@@ -57,6 +57,23 @@ struct ShortPage: View {
         ZStack(alignment: .bottomLeading) {
             picture
             status
+            if isActive && controller.hasEnded {
+                Button {
+                    controller.togglePlayPause()
+                } label: {
+                    Image(systemName: "arrow.counterclockwise")
+                        .font(.title)
+                        .frame(width: 56, height: 56)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white)
+                .glassEffect(.regular.interactive(), in: Circle())
+                .accessibilityLabel("Replay")
+                .tooltip("Replay")
+                .clickable()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             // Over the picture the words need a shade behind them to be read.
             if !beside {
                 LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)

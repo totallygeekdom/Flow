@@ -17,6 +17,7 @@ struct ShortInfo {
 /// What happens when a Short ends. The raw values are Android's.
 enum ShortsPlaybackMode: String, CaseIterable, Identifiable {
     case loop
+    case once
     case autoNext = "auto_next"
     case interval = "auto_interval"
 
@@ -25,6 +26,7 @@ enum ShortsPlaybackMode: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .loop: "Loop (repeat current short)"
+        case .once: "Play once (stop at the end)"
         case .autoNext: "Auto Play Next (advance to next short)"
         case .interval: "Auto-scroll after custom time"
         }
