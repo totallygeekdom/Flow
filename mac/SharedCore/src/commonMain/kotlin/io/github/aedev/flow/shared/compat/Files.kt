@@ -138,6 +138,8 @@ object DataStoreFactory {
     fun <T> create(
         serializer: Serializer<T>,
         corruptionHandler: ReplaceFileCorruptionHandler<T>? = null,
+        // Android's stores name where they write; this one writes on the caller's coroutine.
+        @Suppress("UNUSED_PARAMETER") scope: kotlinx.coroutines.CoroutineScope? = null,
         produceFile: () -> File,
     ): DataStore<T> = FileDataStore(serializer, corruptionHandler, produceFile)
 }

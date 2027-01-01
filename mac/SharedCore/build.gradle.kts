@@ -356,6 +356,11 @@ val castFiles =
         // utils/LanAddress.kt comes whole with sync (syncFiles), over compat/Addresses.
     ).map { "io/github/aedev/flow/$it" }
 
+/** Profiles: Android's list of them and its rules. FlowProfiles is the Swift-facing facade. */
+val profileFiles = listOf(
+    "io/github/aedev/flow/data/profile/ProfileRegistry.kt",
+)
+
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
     "io/github/aedev/flow/innertube/**",
@@ -434,7 +439,7 @@ val sharedFiles = listOf(
     "io/github/aedev/flow/ui/screens/settings/taste/TasteTopics.kt",
     "io/github/aedev/flow/ui/screens/settings/taste/EngineDetails.kt",
     "io/github/aedev/flow/innertube/models/YouTubeContentLanguages.kt",
-) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + captionFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + castFiles + subscriptionFiles + importFiles
+) + flowNeuroFiles + queueFiles + sponsorBlockFiles + storyboardFiles + searchFiles + channelFiles + playlistFiles + noteFiles + recapFiles + localMediaFiles + downloadFiles + deArrowFiles + captionFiles + transcriptFiles + liveChatFiles + shortsFeedFiles + frameStepFiles + castFiles + subscriptionFiles + importFiles + profileFiles
 
 
 /**
@@ -492,6 +497,7 @@ val compatImports = mapOf(
     "java.net.Proxy" to "io.github.aedev.flow.shared.compat.Proxy",
     "androidx.compose.runtime.Immutable" to "io.github.aedev.flow.shared.compat.Immutable",
     "androidx.compose.runtime.Stable" to "io.github.aedev.flow.shared.compat.Stable",
+    "java.util.UUID" to "io.github.aedev.flow.shared.compat.UUID",
     "java.util.Calendar" to "io.github.aedev.flow.shared.compat.Calendar",
     "java.text.Normalizer" to "io.github.aedev.flow.shared.compat.Normalizer",
     "java.text.BreakIterator" to "io.github.aedev.flow.shared.compat.BreakIterator",
