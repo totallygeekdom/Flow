@@ -111,6 +111,7 @@ public enum BackupSettings {
         "listeningWindowOnTop", "listeningWindowShowsQueue", // the Mac's own floating listening window
         "listeningWindowLarge", "listeningWindowWidth", "listeningWindowDrawerHeight", "listeningWindowLastDrawer", // and the size you left it
         "videoPageResize",   // a Mac-only switch for comparing how the video page resizes
+        "videoPageSlide", "shortsPanelSlide", // launch arguments for comparing slides, not settings to import
         "settingsPage",      // the Settings page you were last on
         // Device-only on Android, never in its backups.
         "stream_client", "app_lock_enabled", "app_lock_delay_minutes",
