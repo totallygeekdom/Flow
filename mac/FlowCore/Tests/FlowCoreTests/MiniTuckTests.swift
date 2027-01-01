@@ -24,4 +24,22 @@ final class MiniTuckTests: XCTestCase {
         XCTAssertFalse(MiniTuck.pullsOut(.right, translation: 200, velocity: 2000, width: 320))
         XCTAssertTrue(MiniTuck.pullsOut(.left, translation: 10, velocity: 1200, width: 320))
     }
+
+    func testThePointerHidesByItsDistanceFromTheNearerSide() {
+        XCTAssertEqual(MiniTuck.pointer(x: 500, container: 1000).fraction, 0)
+        XCTAssertEqual(MiniTuck.pointer(x: 976, container: 1000).fraction, 0)
+        XCTAssertEqual(MiniTuck.pointer(x: 988, container: 1000).fraction, 0.5)
+        XCTAssertEqual(MiniTuck.pointer(x: 12, container: 1000).fraction, 0.5)
+        XCTAssertEqual(MiniTuck.pointer(x: 12, container: 1000).side, .left)
+        XCTAssertEqual(MiniTuck.pointer(x: 1040, container: 1000).fraction, 1)
+        XCTAssertEqual(MiniTuck.pointer(x: -40, container: 1000).fraction, 1)
+        XCTAssertTrue(MiniTuck.tucks(0.5))
+        XCTAssertFalse(MiniTuck.tucks(0.4))
+    }
+
+    func testATuckedPictureComesOutWhenDraggedInwards() {
+        XCTAssertTrue(MiniTuck.dragsOut(.right, translation: -10, velocity: 0))
+        XCTAssertTrue(MiniTuck.dragsOut(.left, translation: 10, velocity: 0))
+        XCTAssertFalse(MiniTuck.dragsOut(.right, translation: 0, velocity: 0))
+    }
 }
