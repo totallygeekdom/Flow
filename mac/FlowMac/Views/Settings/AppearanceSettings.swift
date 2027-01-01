@@ -6,7 +6,7 @@ extension SettingsPage {
     static let appearance = SettingsPage(
         id: "appearance", title: "Appearance", symbol: "paintpalette",
         settings: [
-            AppearanceSettings.playerAppearance, AppearanceSettings.homeViewMode, AppearanceSettings.cardsPerRow,
+            AppearanceSettings.playerAppearance, AppearanceSettings.appIcon, AppearanceSettings.homeViewMode, AppearanceSettings.cardsPerRow,
             AppearanceSettings.cardActions, AppearanceSettings.cardMarkWatched, AppearanceSettings.theme,
             AppearanceSettings.watchProgress, AppearanceSettings.dateTime, AppearanceSettings.palette, AppearanceSettings.libraryPreviews,
             AppearanceSettings.playlistCards, AppearanceSettings.notificationsButton,
@@ -17,6 +17,8 @@ extension SettingsPage {
 struct AppearanceSettings: View {
     static let playerAppearance = SettingInfo("Player Appearance", "Seek bar, ambient mode and mini player")
     static let theme = SettingInfo("Theme", "Light, dark, or the same as your Mac", keywords: ["dark mode", "follow system"])
+    static let appIcon = SettingInfo("App Icon", "The Dock icon while Flow Mac is open",
+                                     keywords: ["launcher", "home screen icon", "logo", "dock"])
     static let watchProgress = SettingInfo("Show watch progress", "A bar on thumbnails for videos you've started")
     static let dateTime = SettingInfo("Date & Time Display", "Relative or exact upload dates")
     static let palette = SettingInfo("Palettes", "The accent colour of one of Flow's themes", keywords: ["theme", "colour", "color"])
@@ -41,6 +43,9 @@ struct AppearanceSettings: View {
     @AppStorage("playlistCompactCards") private var playlistCards = false
     @AppStorage("showNotificationsInTopBar") private var notificationsButton = true
 
+    @AppStorage(AppIconChoice.key) private var appIcon = AppIconChoice.standard.id
+    @State private var choosingIcon = false
+
     var body: some View {
         Form {
             Section {
@@ -57,6 +62,14 @@ struct AppearanceSettings: View {
                     Text("System accent colour").tag("SYSTEM")
                     ForEach(ThemePalette.all) { Text($0.name).tag($0.id) }
                 }
+            }
+            Section {
+                LabeledContent {
+                    Button(AppIconChoice.named(appIcon).name) { choosingIcon = true }
+                } label: {
+                    SettingLabel(Self.appIcon)
+                }
+                .id(Self.appIcon.title)
             }
             Section {
                 SettingLink(Self.dateTime, page: SettingsPage.dateTime.id)
@@ -81,6 +94,7 @@ struct AppearanceSettings: View {
                 SettingToggle(Self.watchProgress, isOn: $showWatchProgress)
             }
         }
+        .sheet(isPresented: $choosingIcon) { AppIconSheet() }
     }
 }
 
