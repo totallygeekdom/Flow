@@ -667,7 +667,7 @@ struct VideoDetailView: View {
             heldSize = nil
             let took = lastSize.slideStarted.duration(to: lastSize.slideStepped) / .milliseconds(1)
             Logger(subsystem: "io.github.aedev.flow.mac", category: "resize")
-                .notice("width slid in \(lastSize.slideSteps) steps over \(Int(took)) ms")
+                .notice("width slid in \(lastSize.slideSteps) steps over \(took) ms")
         }
     }
 

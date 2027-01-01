@@ -477,7 +477,7 @@ private struct ClickTrace: NSViewRepresentable {
             }
             let here = convert(event.locationInWindow, from: nil)
             log.notice("""
-                mouse down at \(Int(here.x)),\(Int(here.y)) of \(Int(self.bounds.width))x\(Int(self.bounds.height)), \
+                mouse down at \(Double(here.x)),\(Double(here.y)) of \(Double(self.bounds.width))x\(Double(self.bounds.height)), \
                 panel \(self.panel ?? "none", privacy: .public): \(chain.joined(separator: " < "), privacy: .public)
                 """)
         }
