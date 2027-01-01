@@ -173,6 +173,7 @@ enum SharedEngine {
         info.automaticCaption = captions.automatic
         info.storyboardSpec = answer.storyboardSpec
         info.loudnessGainDb = answer.loudnessGainDb
+        info.dataUse = answer.dataUse.map { (Int($0.height), $0.bytes) }
         info.userAgent = answer.userAgent
         info.passedOver = answer.passedOver
         return info

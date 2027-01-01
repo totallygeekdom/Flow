@@ -1,6 +1,8 @@
 package io.github.aedev.flow.shared
 
 import io.github.aedev.flow.player.stream.instance.YouTubeFailure
+import io.github.aedev.flow.player.stream.StreamSizeEstimator
+import kotlin.math.abs
 import io.github.aedev.flow.player.audio.LoudnessGain
 import io.github.aedev.flow.player.stream.selectAudioVariants
 import io.github.aedev.flow.innertube.YouTube
@@ -296,10 +298,34 @@ internal fun sharedPlayer(
         storyboardSpec = response.storyboards?.playerStoryboardSpecRenderer?.spec,
     ).apply {
         captionRenderer = captions
+        dataUse = dataUseOf(adaptive, (details?.lengthSeconds?.toLongOrNull() ?: 0) * 1000)
         // Casting needs every copy of the sound: the usual pick is often Opus, which TVs can't play.
         allAudio = adaptive.filter { it.isAudio }.mapNotNull { sharedStream(it, gain(it)) }
     }
 }
+
+/** Android's "Data use by quality" (Details): the sound counted is the one "Video audio quality" would play. */
+private fun dataUseOf(formats: List<PlayerResponse.StreamingData.Format>, durationMs: Long): List<SharedDataUse> {
+    val quality = KeyValueStore.string("videoAudioQuality")
+    val counted =
+        if (quality != "Low" && quality != "Medium") {
+            formats
+        } else {
+            val kept =
+                formats.filter { it.isAudio }.groupBy { it.audioTrack?.id }.values.mapNotNull { track ->
+                    if (quality == "Low") {
+                        track.minByOrNull { it.averageBitrate ?: it.bitrate }
+                    } else {
+                        track.minByOrNull { abs((it.averageBitrate ?: it.bitrate) - 70_000) }
+                    }
+                }
+            formats.filter { !it.isAudio || it in kept }
+        }
+    return StreamSizeEstimator.bytesByHeight(counted, null, durationMs).map { SharedDataUse(it.first, it.second) }
+}
+
+/** What playing the whole video takes at [height]. */
+class SharedDataUse(val height: Int, val bytes: Long)
 
 // A format without a plain url needs signature decoding, which VISIONOS answers never do.
 private fun sharedStream(format: PlayerResponse.StreamingData.Format, gainDb: Double): SharedStream? {
@@ -354,6 +380,9 @@ class SharedPlayer(
     internal var captionRenderer: PlayerResponse.Captions.PlayerCaptionsTracklistRenderer? = null
 
     internal var allAudio: List<SharedStream> = emptyList()
+
+    var dataUse: List<SharedDataUse> = emptyList()
+        internal set
 
     /** Which clients were asked before the one that answered, and why each wouldn't do; for the log. */
     var passedOver: String = ""

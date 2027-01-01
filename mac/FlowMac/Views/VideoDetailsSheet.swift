@@ -75,6 +75,9 @@ struct VideoDetailsSheet: View {
             ("Dislikes", votes.map { $0.dislikes.formatted() }),
             ("Subscribers", next?.subscriberText),
             ("Duration", (loaded?.duration ?? video.duration).flatMap { Video.format(seconds: $0) }),
+            ("Data use by quality", info?.dataUse
+                .map { "\($0.height)p  \(ByteCountFormatter.string(fromByteCount: $0.bytes, countStyle: .file))" }
+                .joined(separator: "\n")),
             ("Uploaded", (loaded?.publishedAt ?? video.publishedAt)?.formatted(date: .abbreviated, time: .omitted)
                 ?? video.publishedText),
             ("Video ID", video.id),

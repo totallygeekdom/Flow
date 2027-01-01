@@ -82,6 +82,8 @@ public struct PlayerInfo: Sendable {
     public var adaptiveFormats: [StreamFormat]
     /// Subtitle tracks, when the video has any and the response lists them.
     public var captionTracks: [CaptionTrack] = []
+    /// Android's "Data use by quality": the bytes the whole video takes at each height, highest first.
+    public var dataUse: [(height: Int, bytes: Int64)] = []
     /// The track Android turns on by itself for this video.
     public var automaticCaption: URL?
     /// The stream URLs have to be fetched with the user agent of the client that was given them.

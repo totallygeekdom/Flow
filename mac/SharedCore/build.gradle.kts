@@ -183,6 +183,7 @@ val subscriptionFiles = listOf(
     "io/github/aedev/flow/player/stream/instance/InvidiousVideo.kt",
     "io/github/aedev/flow/player/stream/instance/PipedVideo.kt",
     "io/github/aedev/flow/player/stream/PlayabilityVerdict.kt",
+    "io/github/aedev/flow/player/stream/StreamSizeEstimator.kt",
     "io/github/aedev/flow/player/quality/LiveQualitySelection.kt",
 )
 
