@@ -271,6 +271,8 @@ struct CommentRow: View {
     let isShort: Bool
     /// A community post's comments have replies of their own kind.
     var isPost = false
+    /// A pop-up has nowhere to push a page: it closes first.
+    var inPopover = false
 
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -335,7 +337,7 @@ struct CommentRow: View {
     /// Replies sit under the comment, indented by the avatar column, and load a page at a time.
     private func repliesList(firstToken: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(replies) { CommentRow(comment: $0, isShort: isShort, isPost: isPost) }
+            ForEach(replies) { CommentRow(comment: $0, isShort: isShort, isPost: isPost, inPopover: inPopover) }
             if repliesFailed {
                 Button("Couldn't load replies. Try Again") { repliesFailed = false }
                     .buttonStyle(.link)
@@ -374,8 +376,7 @@ struct CommentRow: View {
         let name = Text(comment.author).fontWeight(.semibold)
         if let channelId = comment.authorChannelId {
             let channel = Channel(id: channelId, name: comment.author.hasPrefix("@") ? String(comment.author.dropFirst()) : comment.author)
-            if isPost {
-                // Post comments are in a sheet, which has nowhere to push a page: close it first.
+            if inPopover {
                 Button {
                     dismiss()
                     appState.path.append(channel)

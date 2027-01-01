@@ -115,6 +115,7 @@ struct HomeView: View {
                         showsRefreshFailed = false
                         home.refresh()
                     }
+                    .capsuleButton()
                 }
                 .padding(12)
                 .glassEffect()
@@ -311,6 +312,7 @@ struct HomeView: View {
                 Text("Couldn't load more videos").font(.headline)
                 Text("Check your connection").foregroundStyle(.secondary)
                 Button("Retry") { home.retryLoadMore() }
+                    .capsuleButton()
             }
             .padding()
         } else if !state.hasMorePages {

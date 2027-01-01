@@ -156,6 +156,7 @@ struct PlaylistView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding()
+                        .capsuleButton()
                 } else if order == .manual && query.isEmpty {
                     // `.id` gives each page's spinner a fresh task, as in search and channels.
                     LoadMoreRow { await loadMore(token) }.id(token)

@@ -144,6 +144,7 @@ private struct TabRoot: View {
             .themed()
             .followsDeepFlow { playerController.pause() }
             .frame(minWidth: 800, minHeight: 500)
+            .background(NoTitleBarSeparator())
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                 playerController.finishCurrentVideo()
                 Recap.flush()
