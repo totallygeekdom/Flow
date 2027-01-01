@@ -16,6 +16,7 @@ struct VideoDetailView: View {
     @Environment(\.isPlayerScreen) private var isPlayerScreen
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
+    @AppStorage("videoAudioQuality") private var audioQuality = "High"
     @AppStorage("showRelatedVideos") private var showRelated = true
     /// Android's "Return YouTube Dislike" setting (on by default).
     @AppStorage("returnYouTubeDislike") private var showVoteCounts = true
@@ -162,6 +163,7 @@ struct VideoDetailView: View {
         }
         .background(ChatClock(chat: chat))
         .onChange(of: video.id) { panel = nil }
+        .onChange(of: audioQuality) { Task { await playerController.audioQualityChanged() } }
         .task(id: commentsEnabled ? commentsToken : nil) {
             await comments.start(commentsEnabled ? commentsToken : nil)
         }

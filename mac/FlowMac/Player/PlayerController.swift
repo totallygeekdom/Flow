@@ -149,8 +149,14 @@ final class PlayerController {
         await reloadSound(track: audioTrackID, name: "stable volume")
     }
 
+    /// Takes up "Video audio quality" for what's playing now.
+    func audioQualityChanged() async {
+        guard info?.isLive == false else { return }
+        await reloadSound(track: audioTrackID, name: "audio quality")
+    }
+
     private func reloadSound(track: String?, name: String) async {
-        guard let info, let source = info.bestSource(maxHeight: heightCap, audioTrack: track, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else { return }
+        guard let info, let source = info.bestSource(maxHeight: heightCap, audioTrack: track, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap, audioQuality: Self.soundQuality(short: info.video.isShort)) else { return }
         let ticket = request
         let cap = heightCap
         do {
@@ -686,7 +692,7 @@ final class PlayerController {
                 logStart("streams known")
                 let language = UserDefaults.standard.string(forKey: "preferredAudioLanguage") ?? "original"
                 audioTrackID = info.preferredAudioTrack(language: language)
-                guard let best = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else {
+                guard let best = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap, audioQuality: Self.soundQuality(short: video.isShort)) else {
                     throw InnerTubeError.noPlayableStream
                 }
                 var chosen = best
@@ -707,7 +713,7 @@ final class PlayerController {
                     info = try await SharedEngine.player(videoId: video.id)
                     guard ticket == request else { return }
                     audioTrackID = info.preferredAudioTrack(language: language)
-                    guard let again = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else {
+                    guard let again = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap, audioQuality: Self.soundQuality(short: video.isShort)) else {
                         throw InnerTubeError.noPlayableStream
                     }
                     chosen = again
@@ -1211,7 +1217,7 @@ final class PlayerController {
     /// Loads the stream again for the new quality.
     private func qualityChanged() async {
         guard let info, info.video.id == requestedID,
-              let source = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap),
+              let source = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap, audioQuality: Self.soundQuality(short: info.video.isShort)),
               // One HLS address carries every quality, so there it's the pick that tells.
               Self.url(of: source) != streamURL || info.hlsManifestURL != nil && heightCap != streamQuality
         else { return }
@@ -1231,7 +1237,7 @@ final class PlayerController {
         SharedEngine.reportRefused(url, videoId: info.video.id)
         do {
             var fresh = try await SharedEngine.player(videoId: info.video.id)
-            guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else { return }
+            guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap, audioQuality: Self.soundQuality(short: fresh.video.isShort)) else { return }
             await Self.loadMaster(of: source, into: &fresh)
             guard ticket == request else { return }
             let cap = heightCap
@@ -1310,6 +1316,16 @@ final class PlayerController {
 
     /// Android's "Stable volume", off by default.
     static var stableVolume: Bool { UserDefaults.standard.bool(forKey: "videoStableVolume") }
+
+    /// Android's "Video audio quality", High by default. Shorts keep their own. Auto is High, or
+    /// Medium on a connection macOS calls expensive (Android: mobile data).
+    static func soundQuality(short: Bool) -> PlayerInfo.AudioQuality {
+        let stored = UserDefaults.standard.string(forKey: "videoAudioQuality")
+        let chosen = stored.flatMap(PlayerInfo.AudioQuality.init(rawValue:)) ?? .high
+        if short { return .high }
+        guard chosen == .auto else { return chosen }
+        return NetworkCost.shared.isExpensive ? .medium : .high
+    }
 
     /// Fetches what an HLS stream really offers, for the quality menu and for holding a quality.
     private static func loadMaster(of source: PlaybackSource, into info: inout PlayerInfo) async {
