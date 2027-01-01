@@ -83,7 +83,6 @@ struct MiniPlayer: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .onAppear { watchSwipes() }
             .onDisappear { stopWatchingSwipes() }
-            .onChange(of: isHovering || isOverTab) { _, over in appState.isPointerOnMiniPlayer = over }
         }
     }
 
@@ -255,6 +254,9 @@ struct MiniPlayer: View {
             CGFloat(MiniTuck.restX($0, width: width, container: container.width))
         } ?? destination.x
         cornerRaw = target.rawValue
+        // The picture is about to leave the pointer, and no "exited" will say so.
+        isHovering = false
+        isOverTab = false
         tucked = side
         if let side { hiddenSide = side }
         drag = CGSize(width: now.x - restX, height: now.y - destination.y)
@@ -272,12 +274,17 @@ struct MiniPlayer: View {
         var monitor: Any?
         var container = CGSize.zero
         var isMoving = false
+        /// The latest scroll gesture began on the mini player, so all of it is the player's.
+        var isOurs = false
+        /// The picture's AppKit view, to ask where it is.
+        weak var picture: NSView?
         var total = CGSize.zero
         var velocity = CGSize.zero
         var time: TimeInterval = 0
     }
 
     private func watchSwipes() {
+        appState.miniPlayerTakesScroll = { takes($0) }
         guard swipe.monitor == nil else { return }
         swipe.monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
             followSwipe(event) ? nil : event
@@ -288,15 +295,36 @@ struct MiniPlayer: View {
         if let monitor = swipe.monitor { NSEvent.removeMonitor(monitor) }
         swipe.monitor = nil
         swipe.isMoving = false
-        appState.isPointerOnMiniPlayer = false
+        swipe.isOurs = false
+        appState.miniPlayerTakesScroll = nil
+    }
+
+    /// True when a scroll event is the mini player's: its gesture started on it.
+    private func takes(_ event: NSEvent) -> Bool {
+        if event.momentumPhase != [] { return swipe.isOurs }
+        if event.phase == [] || event.phase == .mayBegin || event.phase == .began { return isOver(event) }
+        return swipe.isOurs
+    }
+
+    /// Asked of where the picture is now, not of hovering: AppKit says nothing when a view moves
+    /// away from under a still pointer, as this one does when it's let go.
+    private func isOver(_ event: NSEvent) -> Bool {
+        guard let view = swipe.picture, view.window === event.window else { return false }
+        let point = view.convert(event.locationInWindow, from: nil)
+        guard let tucked else { return view.bounds.contains(point) }
+        // Tucked, only the tab beside its inner edge is on screen.
+        let x = tucked == .right ? -tabWidth : view.bounds.width
+        let tall = min(100, height * 0.46)
+        return CGRect(x: x, y: view.bounds.midY - tall / 2, width: tabWidth, height: tall).contains(point)
     }
 
     /// True when the event moved the mini player, so the page under it mustn't scroll too.
     private func followSwipe(_ event: NSEvent) -> Bool {
         // The glide after a swipe belongs to it, wherever the pointer is by then.
-        if event.momentumPhase != [] { return appState.isPointerOnMiniPlayer }
+        if event.momentumPhase != [] { return swipe.isOurs }
         if event.phase == .began {
-            swipe.isMoving = appState.isPointerOnMiniPlayer && event.hasPreciseScrollingDeltas
+            swipe.isOurs = isOver(event) && event.hasPreciseScrollingDeltas
+            swipe.isMoving = swipe.isOurs
             swipe.total = .zero
             swipe.velocity = .zero
             swipe.time = event.timestamp
@@ -358,6 +386,7 @@ struct MiniPlayer: View {
         .onTapGesture { appState.openFromMiniPlayer(video) }
         // SwiftUI's onHover doesn't fire over the video layer; track the mouse in AppKit.
         .background(MouseMoveTracker(onMove: { isHovering = true }, onExit: { isHovering = false }))
+        .background(PictureFinder { swipe.picture = $0 })
         .hoverHelp("\(video.title) · click to return, drag to move")
         .clickable()
     }
@@ -439,5 +468,22 @@ struct MiniPlayer: View {
         .buttonStyle(.playerControl)
         .tooltip(help)
         .clickable()
+    }
+}
+
+/// Hands over the AppKit view laid out where the picture is.
+private struct PictureFinder: NSViewRepresentable {
+    let found: (NSView) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = ClickThrough()
+        found(view)
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { found(view) }
+
+    private final class ClickThrough: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
