@@ -231,7 +231,7 @@ final class PlayerScreen: NSObject, NSWindowDelegate, NSToolbarDelegate {
             Self.log.notice("""
                 strip layer \(window, privacy: .public) \(depth) \(String(describing: type(of: layer)), privacy: .public) \
                 of \(owner, privacy: .public) \(NSStringFromRect(frame), privacy: .public) opacity \(layer.opacity) \
-                fill \(layer.backgroundColor?.alpha ?? 0) contents \(layer.contents != nil) \
+                fill \(layer.backgroundColor?.alpha ?? 0, privacy: .public) contents \(layer.contents != nil) \
                 filters \(layer.filters?.count ?? 0) name \(layer.name ?? "-", privacy: .public)
                 """)
         }
