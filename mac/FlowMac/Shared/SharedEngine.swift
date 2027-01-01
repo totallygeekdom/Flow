@@ -298,6 +298,9 @@ enum SharedEngine {
                     comment.imageHeight = Int(shared.imageHeight)
                 }
                 if shared.timedSeconds >= 0 { comment.timedSeconds = Int(shared.timedSeconds) }
+                comment.emojis = shared.emojis.compactMap { emoji in
+                    URL(string: emoji.url).map { CommentEmoji(start: Int(emoji.start), length: Int(emoji.length), url: $0) }
+                }
                 if shared.isPinned {
                     comment.pinnedText = shared.pinnedByText.isEmpty ? "Pinned by creator" : shared.pinnedByText
                 }

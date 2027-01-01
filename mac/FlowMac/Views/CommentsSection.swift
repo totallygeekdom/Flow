@@ -299,7 +299,7 @@ struct CommentRow: View {
                 }
                 .font(.subheadline)
 
-                TranslatableText(text: comment.text, onlyIfForeign: true)
+                TranslatableText(text: comment.text, emojis: comment.emojis, onlyIfForeign: true)
 
                 if let image = comment.imageURL, comment.imageWidth > 0, comment.imageHeight > 0 {
                     CommentImageView(url: image, ratio: Double(comment.imageWidth) / Double(comment.imageHeight))
