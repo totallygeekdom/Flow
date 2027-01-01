@@ -766,6 +766,7 @@ final class PlayerController {
             pausedAt = nil
             if !startsPaused, !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
             logWaiting(ticket)
+            if loopsCurrentVideo { startShortEarly(ticket) }
             updateNowPlayingInfo()
             if copy != nil { Task { await self.fillDetails(for: info.video.id) } }
             if !isLocal {
@@ -1054,6 +1055,25 @@ final class PlayerController {
                     loaded \(loaded) s, error \(item.error?.localizedDescription ?? "none", privacy: .public)
                     """)
                 if second == 2 { logStream(item, ticket) }
+            }
+        }
+    }
+
+    /// Android starts a Short once a quarter of a second of it has arrived
+    /// (`SHORTS_BUFFER_FOR_PLAYBACK_MS`). AVPlayer would rather wait until it's sure of not
+    /// stalling, which by the Mac's log went on with seconds of the Short already there. It still
+    /// waits as usual if playback does catch up with the download.
+    private func startShortEarly(_ ticket: Int) {
+        Task {
+            for _ in 0..<200 {
+                guard ticket == request, !hasShownFrames, loopsCurrentVideo else { return }
+                if player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+                   let item = player.currentItem, item.status == .readyToPlay,
+                   let loaded = item.loadedTimeRanges.first?.timeRangeValue, loaded.duration.seconds >= 0.25 {
+                    logStart("started early")
+                    return player.playImmediately(atRate: playRate)
+                }
+                try? await Task.sleep(for: .milliseconds(50))
             }
         }
     }
