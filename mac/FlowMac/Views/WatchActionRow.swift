@@ -279,6 +279,16 @@ struct WatchActionRow<LikeDislike: View>: View {
             let timed = link(at: second)
             rows.append(.init(title: "Copy Link at \(time)", symbol: "timer") { copy(timed) })
         }
+        // Android's "Open in another player", which also leaves out live streams and Shorts.
+        if !isLive, !video.isShort {
+            let controller = playerController
+            let id = video.id
+            rows += ExternalPlayers.installed().map { app in
+                .init(title: "Open in \(app.name)", symbol: "play.rectangle") {
+                    ExternalPlayers.open(id, in: app, controller: controller)
+                }
+            }
+        }
         let library = library
         let text = URL(string: link()).map { VideoShare.text(for: video, link: $0) } ?? link()
         sharePicker.show(text: text, rows: rows) { library.announceLinkCopied() }
