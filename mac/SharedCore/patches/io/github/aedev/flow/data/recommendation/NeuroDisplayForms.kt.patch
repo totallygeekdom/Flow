@@ -1,0 +1,6 @@
+<<<<<<< FIND
+    private const val EMOJI = "\\p{So}[\\p{So}\\x{1F3FB}-\\x{1F3FF}\\uFE0F\\u200D]*"
+=======
+    // Kotlin/Native rejects Java's \x{...}, so the skin tones are the characters themselves.
+    private const val EMOJI = "\\p{So}[\\p{So}\uD83C\uDFFB-\uD83C\uDFFF\\uFE0F\\u200D]*"
+>>>>>>>
