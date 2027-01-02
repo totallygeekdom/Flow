@@ -13,7 +13,7 @@ extension SettingsPage {
             PlaybackSettings.autoPip, PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage,
             PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
             PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.commentGifs, PlaybackSettings.commentGifsWifiOnly, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.normalizeVolume, PlaybackSettings.stableVolume, PlaybackSettings.audioQuality, PlaybackSettings.skipSilence, PlaybackSettings.equalizer, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.disableShortsPlayer, PlaybackSettings.shortsSuggestion, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
-            PlaybackSettings.shortsPictureInPicture,
+            PlaybackSettings.shortsPictureInPicture, PlaybackSettings.shortsPlayerUI,
             PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.castButton, PlaybackSettings.airPlayButton,
             PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
             PlaybackSettings.sleepTimerButton, PlaybackSettings.speedIndicator,
@@ -65,6 +65,8 @@ struct PlaybackSettings: View {
     static let disableShortsPlayer = SettingInfo("Disable Shorts Player", "Play Shorts in the regular video player")
     static let shortsSuggestion = SettingInfo("Shorts player suggestion", "Ask before opening videos under 2 minutes as Shorts")
     static let shortsMode = SettingInfo("Shorts Playback Mode")
+    static let shortsPlayerUI = SettingInfo("Shorts player UI",
+                                            "Simple makes Subscribe a small square over the video")
     static let shortsBackground = SettingInfo("Shorts Background Play",
                                               "Continue playing Shorts when app is in background")
     static let shortsPictureInPicture = SettingInfo("Shorts Picture-in-Picture",
@@ -115,6 +117,7 @@ struct PlaybackSettings: View {
     @AppStorage("shortsQueueContinuesIntoFeed") private var shortsContinue = true
     @AppStorage("shortsBackgroundPlay") private var shortsBackgroundPlay = false
     @AppStorage("shortsPipEnabled") private var shortsPip = false
+    @AppStorage("shortsPlayerUiMode") private var shortsPlayerUI = "DEFAULT"
     @AppStorage("overlayCastEnabled") private var castButton = true
     @AppStorage("airPlayButtonEnabled") private var airPlayButton = true
     @AppStorage("overlayCcEnabled") private var captionsButton = false
@@ -314,6 +317,10 @@ struct PlaybackSettings: View {
             SettingToggle(Self.shortsContinue, isOn: $shortsContinue)
             SettingToggle(Self.shortsBackground, isOn: $shortsBackgroundPlay)
             SettingToggle(Self.shortsPictureInPicture, isOn: $shortsPip)
+            SettingPicker(Self.shortsPlayerUI, selection: $shortsPlayerUI) {
+                Text("Default").tag("DEFAULT")
+                Text("Simple").tag("SIMPLE")
+            }
             SettingPicker(Self.shortsMode, selection: $shortsPlaybackMode) {
                 ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
             }

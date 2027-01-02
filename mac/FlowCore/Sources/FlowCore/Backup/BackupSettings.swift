@@ -209,6 +209,7 @@ public enum BackupSettings {
         .toggle("shortsQueueContinuesIntoFeed", "shorts_queue_continue_into_feed"),
         .toggle("shortsBackgroundPlay", "shorts_background_play"),
         .toggle("shortsPipEnabled", "shorts_pip_enabled"),
+        .choice("shortsPlayerUiMode", "shorts_player_ui_mode", ["DEFAULT", "SIMPLE"]),
         .toggle("disableShortsPlayer", "disable_shorts_player"),
         .toggle("shortsPlayerPrompt", "show_shorts_player_prompt"),
         .toggle("hideWatchedSuggestions", "hide_watched_suggestions"),
