@@ -280,7 +280,7 @@ class FlowPlayOnTests {
                         phone.playOn.playerChanged(false)
                         delay(5_000)
                         mac.playOn.pick(row.did)
-                        mac.screen.until { it.driving?.videoId == "abc" }
+                        mac.screen.until { it.driving?.videoId == "abc" && !it.isMoving }
                         mac.playOn.control("play", 0)
                         phone.screen.until { it.question != null }
                         phone.playOn.answer("always")
@@ -298,7 +298,7 @@ class FlowPlayOnTests {
                         while (!mac.player.playing) delay(100)
                         mac.screen.until { it.driving == null && !it.isMoving }
                         mac.playOn.pick(row.did)
-                        mac.screen.until { it.driving?.videoId == "abc" }
+                        mac.screen.until { it.driving?.videoId == "abc" && !it.isMoving }
                         // The phone goes away, as with Flow closed: the Mac says so.
                         delay(5_000)
                         phone.stop()
