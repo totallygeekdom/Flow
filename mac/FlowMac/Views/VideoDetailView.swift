@@ -178,7 +178,7 @@ struct VideoDetailView: View {
         .onDisappear { chat.stop() }
     }
 
-    private var mainBody: some View {
+    private var pageLayout: some View {
         GeometryReader { geometry in
             let _ = lastSize.value = geometry.size
             page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
@@ -228,14 +228,40 @@ struct VideoDetailView: View {
         }
         .pageSelection()
         .onChange(of: displayTitle, initial: true) { appState.videoTitle = displayTitle }
-        // `.task(id:)` runs when the view appears and again if the id changes.
-        .onChange(of: chatSource?.token, initial: true) { startChat() }
-        .onChange(of: openedPanel == .liveChat) { _, open in chat.setVisible(open) }
-        .onChange(of: playerController.isPlaying) {
+    }
+
+    /// Keeps the live chat in step with the player.
+    private func followingChat(_ content: some View) -> some View {
+        content
+            // `.task(id:)` runs when the view appears and again if the id changes.
+            .onChange(of: chatSource?.token, initial: true) { startChat() }
+            .onChange(of: openedPanel == .liveChat) { _, open in chat.setVisible(open) }
+            .onChange(of: playerController.isPlaying) {
             chat.report(isPlaying: playerController.isPlaying, position: playerController.currentTime)
         }
-        // In a view of its own: reading the time here would redraw the whole page four times a second.
-        .background(ChatClock(chat: chat))
+            // In a view of its own: reading the time here would redraw the whole page four times a second.
+            .background(ChatClock(chat: chat))
+    }
+
+    /// The dislikes and the swapped-in titles.
+    private func loadingExtras(_ content: some View) -> some View {
+        content
+            .task(id: "\(video.id)\(showVoteCounts)") {
+                votes = nil
+                if showVoteCounts, !LocalMedia.isLocal(video.id) { votes = await SharedExtras.votes(videoId: video.id) }
+            }
+            .task(id: "\(video.id) \(originalTitles)") {
+                guard originalTitles, !LocalMedia.isLocal(video.id) else { return }
+                originalTitle = (video.id, await Language.originalTitle(videoId: video.id))
+            }
+            .task(id: "\(video.id) \(dearrowEnabled)") {
+                guard dearrowEnabled, !LocalMedia.isLocal(video.id) else { return }
+                deArrowTitle = (video.id, await SharedExtras.deArrowTitle(videoId: video.id))
+            }
+    }
+
+    private var mainBody: some View {
+        loadingExtras(followingChat(pageLayout))
         .onChange(of: video.id) { old, _ in
             if downloads.sheetVideo?.id == old { downloads.sheetVideo = nil }
             hostDownloads()
@@ -266,18 +292,6 @@ struct VideoDetailView: View {
                 appState.setVideoFullscreen(false)
                 appState.isTheaterMode = false
             }
-        }
-        .task(id: "\(video.id)\(showVoteCounts)") {
-            votes = nil
-            if showVoteCounts, !LocalMedia.isLocal(video.id) { votes = await SharedExtras.votes(videoId: video.id) }
-        }
-        .task(id: "\(video.id) \(originalTitles)") {
-            guard originalTitles, !LocalMedia.isLocal(video.id) else { return }
-            originalTitle = (video.id, await Language.originalTitle(videoId: video.id))
-        }
-        .task(id: "\(video.id) \(dearrowEnabled)") {
-            guard dearrowEnabled, !LocalMedia.isLocal(video.id) else { return }
-            deArrowTitle = (video.id, await SharedExtras.deArrowTitle(videoId: video.id))
         }
         .onAppear {
             // Again after coming back from another page, which stopped it.
