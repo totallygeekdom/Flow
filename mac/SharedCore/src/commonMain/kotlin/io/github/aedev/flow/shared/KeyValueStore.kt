@@ -17,6 +17,9 @@ internal expect object KeyValueStore {
 
     /** A Boolean, Int, Long, String or Set<String>; null removes the setting. */
     fun set(key: String, value: Any?)
+
+    /** Deletes everything kept in a profile's suite. */
+    fun removeSuite(name: String)
 }
 
 /**

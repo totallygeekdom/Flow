@@ -18,6 +18,10 @@ internal actual object KeyValueStore {
     @Suppress("UNCHECKED_CAST")
     actual fun stringSet(key: String): Set<String> = values(key)[key] as? Set<String> ?: emptySet()
 
+    actual fun removeSuite(name: String) {
+        suites.remove(name)
+    }
+
     actual fun set(key: String, value: Any?) {
         if (value == null) values(key).remove(key) else values(key)[key] = value
     }

@@ -22,6 +22,11 @@ internal actual object KeyValueStore {
     actual fun stringSet(key: String): Set<String> =
         defaults(key).stringArrayForKey(key)?.filterIsInstance<String>()?.toSet().orEmpty()
 
+    actual fun removeSuite(name: String) {
+        synchronized(suites) { suites.remove(name) }
+        NSUserDefaults.standardUserDefaults.removePersistentDomainForName(name)
+    }
+
     actual fun set(key: String, value: Any?) {
         val defaults = defaults(key)
         when (value) {
