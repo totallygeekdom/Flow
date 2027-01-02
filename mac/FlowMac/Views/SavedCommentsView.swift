@@ -116,8 +116,8 @@ struct SavedCommentsView: View {
         }
         let video = Video(id: saved.targetId, title: saved.targetTitle, channelName: saved.targetChannelName,
                           channelId: saved.targetChannelId.isEmpty ? nil : saved.targetChannelId,
-                          thumbnailURL: URL(string: saved.targetThumbnailUrl),
-                          duration: saved.targetDurationSeconds > 0 ? TimeInterval(saved.targetDurationSeconds) : nil)
+                          duration: saved.targetDurationSeconds > 0 ? TimeInterval(saved.targetDurationSeconds) : nil,
+                          thumbnailURL: URL(string: saved.targetThumbnailUrl))
         appState.savedCommentsRequest = saved.targetId
         if saved.kind == .short {
             appState.openShorts(ShortsSelection(shorts: [video], index: 0))

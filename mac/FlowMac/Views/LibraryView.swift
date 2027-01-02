@@ -10,7 +10,7 @@ struct PlaylistsPage: Hashable {}
 enum LibrarySection: String, CaseIterable, Identifiable {
     case history = "HISTORY", playlists = "PLAYLISTS", watchLater = "WATCH_LATER", liked = "LIKED_VIDEOS",
          downloads = "DOWNLOADS", savedShorts = "SAVED_SHORTS",
-         localMedia = "LOCAL_MEDIA", notes = "NOTES", settings = "SETTINGS"
+         localMedia = "LOCAL_MEDIA", notes = "NOTES", savedComments = "SAVED_COMMENTS", settings = "SETTINGS"
 
     var id: String { rawValue }
 
