@@ -63,10 +63,13 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
             return
         }
         guard let content else { return }
+        // Full screen leaves first: this hides the app's windows, its own among them.
+        if appState.isVideoFullscreen {
+            return appState.leaveFullScreen { [weak self] in self?.open(player: player, appState: appState) }
+        }
         isOpen = true
         pageVideoID = player.isOnVideoPage ? player.requestedID : nil
         if player.pictureInPicture?.isPictureInPictureActive == true { player.togglePictureInPicture() }
-        appState.setVideoFullscreen(false)
         // Before hiding: Auto Picture-in-Picture leaves a sound-only video alone, as on Android.
         player.setSoundOnly(true)
         hidden = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }
@@ -363,7 +366,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
                                  backing: .buffered, defer: false)
         window.delegate = self
         window.place = { [weak self] in self?.placed($0) ?? $0 }
-        window.title = "Mini Player"
+        window.title = "Play in Background"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
@@ -670,11 +673,12 @@ struct ListeningWindowView: View {
         let liked = library.isLiked(video)
         return Button { library.toggleLike(video, description: controller.info?.description) } label: {
             Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
+                .symbolSwap(liked ? "hand.thumbsup.fill" : "hand.thumbsup")
                 .font(.system(size: 15, weight: .semibold))
                 .frame(width: 36, height: 36)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.playerControl)
         .glassEffect(.regular.interactive(), in: .circle)
         .tooltip(liked ? "Remove Like" : "Like")
     }
@@ -726,7 +730,7 @@ struct ListeningWindowView: View {
                 .background(Color.primary.opacity(isOn ? 0.15 : 0), in: .capsule)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.playerControl)
         .tooltip(label)
     }
 
@@ -774,7 +778,7 @@ struct ListeningWindowView: View {
                 .contentShape(Circle())
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(.playerControl)
         .menuIndicator(.hidden)
         .glassEffect(.regular.interactive(), in: .circle)
         .fixedSize()
@@ -878,7 +882,7 @@ struct ListeningWindowView: View {
                 .frame(width: 44, height: 38)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.playerControl)
         .tooltip(label)
     }
 }
@@ -975,7 +979,7 @@ private struct ListeningQueue: View {
                     .background(Color.primary.opacity(controller.autoplay && !controller.isLooping ? 0.15 : 0.06), in: .capsule)
                     .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.playerControl)
             .disabled(controller.isLooping)
             .hoverHelp(controller.autoplay ? "Autoplay is on" : "Autoplay is off")
             .padding(.horizontal, 12)
@@ -1068,7 +1072,7 @@ private struct ListeningQueue: View {
                 Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(Rectangle())
             }
             .menuStyle(.button)
-            .buttonStyle(.plain)
+            .buttonStyle(.playerControl)
             .menuIndicator(.hidden)
             .fixedSize()
             .tooltip("More")

@@ -4,6 +4,7 @@ import SwiftUI
 struct ActionToastView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(AppState.self) private var appState
+    @Environment(\.isPlayerScreen) private var isPlayerScreen
 
     var body: some View {
         if let toast = library.toast {
@@ -24,7 +25,7 @@ struct ActionToastView: View {
             .glassEffect()
             .shadow(radius: 8, y: 2)
             // Above the full screen player's bar.
-            .padding(.bottom, appState.isVideoFullscreen ? 170 : 20)
+            .padding(.bottom, isPlayerScreen ? 170 : 20)
             // A newer message starts its own count.
             .task(id: toast.id) {
                 try? await Task.sleep(for: .seconds(4))

@@ -1,0 +1,96 @@
+The Mac has no Context: it hands in the keys, and is always a "desktop" (deviceKind in the twins).
+<<<<<<< FIND
+import io.github.aedev.flow.platform.DeviceFormFactor
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.platform.DeviceFormFactorDetector
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync2.device.DeviceKeys
+=======
+import io.github.aedev.flow.sync2.crypto.MemberSecrets
+>>>>>>>
+<<<<<<< FIND
+        @ApplicationContext private val context: Context,
+
+=======
+>>>>>>>
+<<<<<<< FIND
+private val keys: DeviceKeys,
+=======
+private val keys: suspend () -> MemberSecrets,
+>>>>>>>
+<<<<<<< FIND
+keys.load()
+=======
+keys()
+>>>>>>>
+<<<<<<< FIND
+deviceKind(context)
+=======
+deviceKind()
+>>>>>>>
+<<<<<<< FIND
+/** The icon other devices show for this one: `tv`, `tablet` or `phone`. */
+fun deviceKind(context: Context): String =
+    when {
+        DeviceFormFactorDetector.detect(context) == DeviceFormFactor.TV -> "tv"
+        context.resources.configuration.smallestScreenWidthDp >= 600 -> "tablet"
+        else -> "phone"
+    }
+=======
+>>>>>>>
+<<<<<<< FIND
+${e.javaClass.simpleName}
+=======
+${e::class.simpleName}
+>>>>>>>
+A connection takes a moment to set up, and Android drops what is sent meanwhile, such as a quick second
+press. The Mac keeps the last few envelopes and sends the missed ones, in order, as the connection joins.
+<<<<<<< FIND
+        private var cached: Pair<Pair<GroupRecord, List<RosterRow>>, Session>? = null
+=======
+        private var cached: Pair<Pair<GroupRecord, List<RosterRow>>, Session>? = null
+        private val recent = ArrayDeque<ByteArray>()
+        private val kept = 32
+
+        /** The envelope sent last, as a mark for [attach]. */
+        suspend fun lastSent(): ByteArray? = lock.withLock { recent.lastOrNull() }
+
+        /** What was sent after [mark]; all that is still kept when [mark] is null or older than that. */
+        private fun since(mark: ByteArray?): List<ByteArray> = recent.drop(recent.indexOfLast { it === mark } + 1)
+
+        /** As [attach], first sending what went out after [mark], with nothing able to slip between. */
+        suspend fun attach(
+            transport: LiveTransport,
+            mark: ByteArray?,
+        ): () -> Unit {
+            lock.withLock {
+                since(mark).forEach { transport.send(it) }
+                transports.update { it + transport }
+            }
+            send(presence())
+            return { transports.update { it - transport } }
+        }
+
+        /** Takes [transport] off; returns the mark from which the next connection has to catch up. */
+        suspend fun detach(transport: LiveTransport): ByteArray? =
+            lock.withLock {
+                transports.update { it - transport }
+                recent.lastOrNull()
+            }
+
+        /** The first envelope sent after [mark] that is still kept. */
+        suspend fun firstSentAfter(mark: ByteArray?): ByteArray? = lock.withLock { since(mark).firstOrNull() }
+>>>>>>>
+<<<<<<< FIND
+                val envelope = session.sealLive(message, seq)
+=======
+                val envelope = session.sealLive(message, seq)
+                recent.addLast(envelope)
+                if (recent.size > kept) recent.removeFirst()
+>>>>>>>

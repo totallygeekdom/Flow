@@ -1,0 +1,164 @@
+The Mac sends with ktor where Android uses OkHttp (shared/StoreTransport.kt and ServerTransport.kt).
+<<<<<<< FIND
+import kotlinx.coroutines.Dispatchers
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import kotlinx.coroutines.withContext
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.Dns
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.HttpUrl
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.MediaType.Companion.toMediaType
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.OkHttpClient
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.Request
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.RequestBody
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.RequestBody.Companion.toRequestBody
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.Response
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.ResponseBody.Companion.toResponseBody
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.WebSocket
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import okhttp3.WebSocketListener
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import java.io.IOException
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import java.net.UnknownHostException
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import java.util.concurrent.TimeUnit
+
+=======
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync.crypto.SyncBytes
+
+=======
+import io.github.aedev.flow.shared.HttpUrl
+import io.github.aedev.flow.shared.Request
+import io.github.aedev.flow.shared.RequestBody
+import io.github.aedev.flow.shared.Response
+import io.github.aedev.flow.shared.davSend
+import io.github.aedev.flow.shared.liveSocket
+import io.github.aedev.flow.shared.storeClient
+import io.github.aedev.flow.shared.toHttpUrlOrNull
+import io.github.aedev.flow.shared.toMediaType
+import io.github.aedev.flow.shared.toRequestBody
+import io.github.aedev.flow.shared.MAX_RESPONSE
+import io.github.aedev.flow.sync.crypto.SyncBytes
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
+
+>>>>>>>
+<<<<<<< FIND
+private val client: OkHttpClient,
+=======
+private val client: HttpClient,
+>>>>>>>
+<<<<<<< FIND
+    private suspend fun send(
+        request: Request,
+        limit: Long = MAX_RESPONSE,
+    ): Response =
+        withContext(Dispatchers.IO) {
+            try {
+                client.newCall(request).execute().use { response ->
+                    response.newBuilder().body(response.body.bytesUpTo(limit).toResponseBody(response.body.contentType())).build()
+                }
+            } catch (e: IOException) {
+                throw StoreException.Network(e)
+            }
+        }
+=======
+    private suspend fun send(
+        request: Request,
+        limit: Long = MAX_RESPONSE,
+    ): Response {
+        val (code, bytes) = davSend(client, request.method, request.url, request.body, request.headers, limit) {}
+        return Response(code, io.github.aedev.flow.shared.ResponseBody(bytes))
+    }
+>>>>>>>
+<<<<<<< FIND
+    /**
+     * Opens the live channel (spec/live.md, Server relay) after signing in afresh, pinging every 15
+     * seconds so a dead connection fails instead of hanging.
+     */
+    suspend fun live(listener: WebSocketListener): WebSocket {
+        val request =
+            Request
+                .Builder()
+                .url(url("v1/live"))
+                .header("Sec-WebSocket-Protocol", "flow-sync.v1, bearer.${token(renew = true)}")
+                .build()
+        return client
+            .newBuilder()
+            .pingInterval(LIVE_PING_S, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.SECONDS)
+            .callTimeout(0, TimeUnit.SECONDS)
+            .addInterceptor(MessageLimit(MAX_LIVE_MESSAGE))
+            .build()
+            .newWebSocket(request, listener)
+    }
+=======
+    /** Opens the live channel (spec/live.md, Server relay) after signing in afresh. */
+    suspend fun live(): DefaultClientWebSocketSession = client.liveSocket(url("v1/live"), "flow-sync.v1, bearer.${token(renew = true)}")
+>>>>>>>
+<<<<<<< FIND
+import io.github.aedev.flow.sync.transport.MessageLimit
+
+=======
+>>>>>>>

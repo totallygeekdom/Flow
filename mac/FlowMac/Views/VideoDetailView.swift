@@ -12,6 +12,8 @@ struct VideoDetailView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
+    /// In the full screen window this is the video and its panels; the page stays where it was.
+    @Environment(\.isPlayerScreen) private var isPlayerScreen
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
     @AppStorage("showRelatedVideos") private var showRelated = true
@@ -21,6 +23,14 @@ struct VideoDetailView: View {
     @State private var votes: VoteCounts?
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @State private var deArrowTitle: (id: String, title: String?)?
+    /// Android's "Shorts player suggestion", on by default, and what turns it off.
+    @AppStorage("shortsPlayerPrompt") private var shortsPrompt = true
+    @AppStorage("disableShortsPlayer") private var shortsPlayerDisabled = false
+    @State private var suggestsShorts = false
+    @State private var suggestedShortsFor: String?
+    /// Android's "Original titles".
+    @AppStorage("originalTitles") private var originalTitles = false
+    @State private var originalTitle: (id: String, title: String?)?
     /// Android's "Comments" and "Comments preview" settings (both on by default).
     @AppStorage("commentsEnabled") private var commentsEnabled = true
     @AppStorage("commentsPreviewEnabled") private var commentsPreview = true
@@ -74,17 +84,57 @@ struct VideoDetailView: View {
         playerController.info?.video.id == video.id ? playerController.info!.video : video
     }
 
+    // In two parts: in one chain the compiler gave up on its type.
     var body: some View {
+        if isPlayerScreen {
+            screenBody
+        } else {
+            suggestingShorts(mainBody)
+        }
+    }
+
+    /// What the full screen window needs of the page. Playing, downloads and what follows the
+    /// video being closed stay with the page, which is still there.
+    private var screenBody: some View {
+        GeometryReader { geometry in
+            // The whole window's, which doesn't change as the toolbar comes and goes.
+            fullScreen(height: geometry.size.height + geometry.safeAreaInsets.top
+                + geometry.safeAreaInsets.bottom)
+        }
+        .task(id: "\(video.id) \(playerController.errorMessage ?? "")") {
+            premiere = nil
+            guard playerController.errorMessage != nil, playerController.requestedID == video.id else { return }
+            premiere = await SharedUpcoming.premiere(videoId: video.id)
+        }
+        .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
+                               closePanel: { closeFullScreenPanel() }))
+        .onChange(of: displayTitle, initial: true) { appState.videoTitle = displayTitle }
+        .onChange(of: chatSource?.token, initial: true) { startChat() }
+        .onChange(of: openedPanel == .liveChat) { _, open in chat.setVisible(open) }
+        .onChange(of: playerController.isPlaying) {
+            chat.report(isPlaying: playerController.isPlaying, position: playerController.currentTime)
+        }
+        .background(ChatClock(chat: chat))
+        .onChange(of: video.id) { panel = nil }
+        .task(id: commentsEnabled ? commentsToken : nil) {
+            await comments.start(commentsEnabled ? commentsToken : nil)
+        }
+        .task(id: "\(video.id) \(originalTitles)") {
+            guard originalTitles, !LocalMedia.isLocal(video.id) else { return }
+            originalTitle = (video.id, await Language.originalTitle(videoId: video.id))
+        }
+        .task(id: "\(video.id) \(dearrowEnabled)") {
+            guard dearrowEnabled, !LocalMedia.isLocal(video.id) else { return }
+            deArrowTitle = (video.id, await SharedExtras.deArrowTitle(videoId: video.id))
+        }
+        .onDisappear { chat.stop() }
+    }
+
+    private var mainBody: some View {
         GeometryReader { geometry in
             let _ = lastSize.value = geometry.size
-            Group {
-                if appState.isVideoFullscreen {
-                    fullScreen(height: geometry.size.height)
-                } else {
-                    page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
-                }
-            }
-            .onChange(of: (heldWide ?? (geometry.size.width >= 840)) && !appState.isVideoFullscreen, initial: true) { _, room in
+            page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
+            .onChange(of: heldWide ?? (geometry.size.width >= 840), initial: true) { _, room in
                 hasRoomBeside = room
                 hostDownloads()
             }
@@ -118,11 +168,12 @@ struct VideoDetailView: View {
             guard playerController.errorMessage != nil, playerController.requestedID == video.id else { return }
             premiere = await SharedUpcoming.premiere(videoId: video.id)
         }
-        .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
-                               closePanel: { closeFullScreenPanel() }))
-        // Back on the page, comments and the description are under the video again.
-        .onChange(of: appState.isVideoFullscreen) { _, full in
-            if !full, panel == .comments || panel == .description || panel == .queue { panel = nil }
+        // The keys are the full screen window's while it's up.
+        .background {
+            if !appState.videoIsInPlayerScreen {
+                PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
+                           closePanel: { closeFullScreenPanel() })
+            }
         }
         .pageSelection()
         .onChange(of: displayTitle, initial: true) { appState.videoTitle = displayTitle }
@@ -141,8 +192,6 @@ struct VideoDetailView: View {
             descriptionOpen = false
             commentsOpen = false
         }
-        // Full screen is the video and its controls, nothing else.
-        .toolbar(appState.isVideoFullscreen ? .hidden : .automatic, for: .windowToolbar)
         .task(id: commentsEnabled ? commentsToken : nil) {
             await comments.start(commentsEnabled ? commentsToken : nil)
         }
@@ -156,6 +205,10 @@ struct VideoDetailView: View {
         .task(id: "\(video.id)\(showVoteCounts)") {
             votes = nil
             if showVoteCounts, !LocalMedia.isLocal(video.id) { votes = await SharedExtras.votes(videoId: video.id) }
+        }
+        .task(id: "\(video.id) \(originalTitles)") {
+            guard originalTitles, !LocalMedia.isLocal(video.id) else { return }
+            originalTitle = (video.id, await Language.originalTitle(videoId: video.id))
         }
         .task(id: "\(video.id) \(dearrowEnabled)") {
             guard dearrowEnabled, !LocalMedia.isLocal(video.id) else { return }
@@ -176,6 +229,27 @@ struct VideoDetailView: View {
             // Keeps playing in the mini player.
             playerController.setPage(pageID, visible: false)
         }
+    }
+
+    private func suggestingShorts(_ content: some View) -> some View {
+        content
+            // Android suggests the Shorts player once for a video of 80 seconds or less that isn't
+            // part of a queue, a second after it opens. (Its wording says two minutes.)
+            .task(id: "\(video.id) \(Int(shown.duration ?? 0))") {
+                guard shortsPrompt, !shortsPlayerDisabled, shortsEnabled, suggestedShortsFor != video.id,
+                      !LocalMedia.isLocal(video.id), playerController.queue.videos.count <= 1,
+                      let duration = shown.duration, duration > 0, duration <= 80 else { return }
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                suggestedShortsFor = video.id
+                suggestsShorts = true
+            }
+            .onChange(of: video.id) { suggestsShorts = false }
+            .alert("Play Mode Suggestion", isPresented: $suggestsShorts) {
+                Button("Shorts Player") { appState.moveToShortsPlayer(shown, controller: playerController) }
+                Button("Close", role: .cancel) {}
+            } message: {
+                Text("This video is less than 2 minutes long. Would you like to switch to a specialized player?")
+            }
     }
 
     /// Takes the download choices for this video while there's a column to put them in. A
@@ -271,7 +345,7 @@ struct VideoDetailView: View {
                 action: { _, away in withAnimation(.easeOut(duration: 0.2)) { scrolled = away } }
             .overlay { TitleBarBlur(height: titleBar).opacity(scrolled ? 1 : 0) }
             .background {
-                if ambientGlow, !theater { PageGlow(anchor: glow) }
+                if ambientGlow, !theater, !appState.videoIsInPlayerScreen { PageGlow(anchor: glow) }
             }
         }
         .modifier(SeeThroughTitleBar())
@@ -342,29 +416,56 @@ struct VideoDetailView: View {
         )
     }
 
+    private var playingInFullScreen: some View {
+        Button { appState.showPlayerScreen() } label: {
+            VStack(spacing: 8) {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.largeTitle)
+                Text("Playing in full screen")
+                    .font(.headline)
+            }
+            .foregroundStyle(.white.opacity(0.7))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .tooltip("Show the Full Screen Player")
+        .clickable()
+    }
+
     private func player(openPanel: ((VideoPanel) -> Void)?, openComments: (() -> Void)?,
                         glowBehind: Bool = false) -> some View {
-        ZStack {
-            if ambientMode, !glowBehind {
+        // The video is in the full screen window: it isn't drawn twice.
+        let away = appState.videoIsInPlayerScreen && !isPlayerScreen
+        return ZStack {
+            if ambientMode, !glowBehind, !away {
                 AmbientPicture().clipped()
             }
-            PlayerSurface(playerController: playerController, clearBackground: ambientMode,
+            // Picture in Picture stays with the page's picture, which outlives the full screen one.
+            PlayerSurface(playerController: playerController, ownsPictureInPicture: !isPlayerScreen,
+                          clearBackground: ambientMode,
                           gravity: [.resizeAspect, .resize, .resizeAspectFill][resizeMode])
-            EndPicture()
-                .modifier(AsideWhileMoving(part: .picture))
-            PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments,
-                          fills: appState.isTheaterMode || appState.isVideoFullscreen, resizeMode: $resizeMode)
-                .modifier(AsideWhileMoving(part: .controls))
-            if playerController.showsStats {
-                PlayerStatsView()
-            }
-            if playerController.isLoading {
-                ProgressView().controlSize(.large)
-            } else if let premiere, playerController.requestedID == video.id {
-                PremiereView(premiere: premiere, videoID: video.id) { Task { await playerController.retry() } }
-            } else if let message = playerController.errorMessage {
-                ContentUnavailableView("Can't Play This Video", systemImage: "exclamationmark.triangle", description: Text(message))
-                    .foregroundStyle(.white)
+                // Kept in place while away, to have the picture back the moment it returns.
+                .opacity(away ? 0 : 1)
+            if away {
+                playingInFullScreen
+            } else {
+                EndPicture()
+                    .modifier(AsideWhileMoving(part: .picture))
+                PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments,
+                              fills: appState.isTheaterMode || isPlayerScreen, resizeMode: $resizeMode)
+                    .modifier(AsideWhileMoving(part: .controls))
+                if playerController.showsStats {
+                    PlayerStatsView()
+                }
+                if playerController.isLoading {
+                    ProgressView().controlSize(.large)
+                } else if let premiere, playerController.requestedID == video.id {
+                    PremiereView(premiere: premiere, videoID: video.id) { Task { await playerController.retry() } }
+                } else if let message = playerController.errorMessage {
+                    ContentUnavailableView("Can't Play This Video", systemImage: "exclamationmark.triangle", description: Text(message))
+                        .foregroundStyle(.white)
+                }
             }
         }
         .background(glowBehind ? Color.clear : .black)
@@ -393,7 +494,9 @@ struct VideoDetailView: View {
                         .clipShape(shape)
                         // The player bar's glass, so both read as the same thing floating.
                         .glassBackground(in: shape)
-                        .padding(12)
+                        .padding([.horizontal, .bottom], 12)
+                        // Below the toolbar, which would take the clicks on the panel's header.
+                        .padding(.top, Self.toolbarRoom)
                         .environment(\.colorScheme, .dark)
                         .transition(.move(edge: .trailing))
                 }
@@ -408,7 +511,6 @@ struct VideoDetailView: View {
             }
         }
         .ignoresSafeArea()
-        .background(VideoWindowReader { [appState] in appState.videoWindow = $0 })
     }
 
     /// Steadies what's read on a panel's glass, whatever glow is behind it.
@@ -416,6 +518,7 @@ struct VideoDetailView: View {
 
     /// The width a full screen panel takes from the video, its margins included.
     private static let panelRoom: CGFloat = 404
+    private static let toolbarRoom: CGFloat = 56
 
     private func togglePanel(_ wanted: VideoPanel) {
         // For a first press of Comments that showed nothing: was the click lost, or was the
@@ -429,7 +532,7 @@ struct VideoDetailView: View {
     private func fullScreenPanel(_ opened: VideoPanel, height: CGFloat) -> some View {
         switch opened {
         case .queue:
-            QueuePanel(onCollapse: { panel = nil }, columnHeight: height - 24)
+            QueuePanel(onCollapse: { panel = nil }, columnHeight: height - Self.toolbarRoom - 12)
         case .comments:
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
@@ -463,7 +566,7 @@ struct VideoDetailView: View {
 
     /// Escape closes an open full screen panel before it leaves full screen.
     private func closeFullScreenPanel() -> Bool {
-        guard appState.isVideoFullscreen, openedPanel != nil else { return false }
+        guard isPlayerScreen, openedPanel != nil else { return false }
         panel = nil
         return true
     }
@@ -542,7 +645,9 @@ struct VideoDetailView: View {
 
     /// DeArrow's title when it has one, as on Android; what's saved keeps the video's own.
     private var displayTitle: String {
-        (dearrowEnabled && deArrowTitle?.id == video.id ? deArrowTitle?.title : nil) ?? shown.title
+        (dearrowEnabled && deArrowTitle?.id == video.id ? deArrowTitle?.title : nil)
+            ?? (originalTitles && originalTitle?.id == video.id ? originalTitle?.title : nil)
+            ?? shown.title
     }
 
     /// "1,234 views · 2 days ago", with whichever parts are known.
@@ -570,7 +675,7 @@ struct VideoDetailView: View {
             .lineLimit(1)
         }
         // DeArrow's title wins; otherwise "Original titles" decides.
-        VideoTitle(videoId: video.id, fallback: displayTitle, allowsOriginal: displayTitle == shown.title)
+        Text(displayTitle)
             .font(.title2.bold())
             .lineLimit(titleLines == 0 ? nil : titleLines)
             .selectableText()
@@ -753,7 +858,7 @@ struct VideoDetailView: View {
     private func commentsSection(header: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if header { commentsHeader }
-            CommentsList(store: comments)
+            CommentsList(store: comments, canFollow: true)
         }
         // Android dots the seek bar with the comments while Timed is the chosen order.
         .onChange(of: comments.isTimed ? comments.comments.compactMap(\.timedSeconds) : [], initial: true) { _, marks in
@@ -883,7 +988,7 @@ struct VideoDetailView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(Array(shorts.enumerated()), id: \.element.id) { index, short in
-                                PageLink(ShortsSelection(shorts: shorts, index: index)) {
+                                ShortsLink(ShortsSelection(shorts: shorts, index: index)) {
                                     ShortCard(video: short)
                                 }
                                 .buttonStyle(.plain)
@@ -1008,28 +1113,6 @@ private struct AfterSlide<Content: View>: View {
         .task {
             try? await Task.sleep(for: .milliseconds(330))
             withAnimation(.easeOut(duration: 0.12)) { ready = true }
-        }
-    }
-}
-
-/// Says which window the video page is in, for full screen.
-private struct VideoWindowReader: NSViewRepresentable {
-    let found: (NSWindow) -> Void
-
-    func makeNSView(context: Context) -> Reader {
-        let reader = Reader()
-        reader.found = found
-        return reader
-    }
-
-    func updateNSView(_ view: Reader, context: Context) {}
-
-    final class Reader: NSView {
-        var found: ((NSWindow) -> Void)?
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if let window { found?(window) }
         }
     }
 }

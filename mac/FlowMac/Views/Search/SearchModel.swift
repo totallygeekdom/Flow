@@ -36,6 +36,22 @@ final class SearchModel {
         start(library)
     }
 
+    /// An empty search of one type, waiting to be typed. What's typed next keeps the filter.
+    func begin(_ type: QueryType) {
+        number += 1
+        session = nil
+        query = ""
+        filter = QueryFilter()
+        filter.type = type
+        items = []
+        correction = nil
+        musicFallback = false
+        continuation = nil
+        errorMessage = nil
+        nextPageFailed = false
+        isLoading = false
+    }
+
     func apply(_ new: QueryFilter, library: LibraryModel) {
         guard new != filter else { return }
         filter = new
