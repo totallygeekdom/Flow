@@ -495,13 +495,21 @@ final class LibraryModel {
     // MARK: Sync
 
     /// The library as sync sends it, or nil when it must not be synced.
-    func syncRecords() -> [String: [String]]? {
-        mustLeaveSync ? nil : LibraryRecords.records(from: data)
+    func syncRecords() async -> [String: [String]]? {
+        guard !mustLeaveSync else { return nil }
+        let records = await Self.encoded(data)
+        // It may have been replaced while it was being written out.
+        return mustLeaveSync ? nil : records
+    }
+
+    /// Writing a large library out as records takes long enough to stall the app, so it is done off the main actor.
+    private nonisolated static func encoded(_ library: LibraryData) async -> [String: [String]] {
+        await Task.detached(priority: .utility) { LibraryRecords.records(from: library) }.value
     }
 
     /// Takes in what sync merged and returns what the library now holds. It is saved before this
     /// returns: sync then counts these records as held, so one missing later reads as removed.
-    func applySynced(_ merged: [String: [String]]) throws -> [String: [String]]? {
+    func applySynced(_ merged: [String: [String]]) async throws -> [String: [String]]? {
         guard !mustLeaveSync else { return nil }
         var next = data
         LibraryRecords.apply(merged, to: &next)
@@ -510,7 +518,7 @@ final class LibraryModel {
         subscriptions.sync(data)
         aiList.follow(data.subscriptions.map(\.id))
         updateHome()
-        return LibraryRecords.records(from: data)
+        return await Self.encoded(data)
     }
 
     /// Keeps a copy of the library as it was before linking, in "Before Sync" beside it.

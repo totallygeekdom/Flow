@@ -4,7 +4,7 @@ import Foundation
 import Observation
 
 /// Sync with your other devices (Android's "Linked devices"): pairing, and the local-network link.
-/// The protocol, encryption and merging are Android's own code in mac/SharedCore.
+/// The protocol, encryption, merging, and the Flow server and WebDAV clients are Android's own code in mac/SharedCore.
 @MainActor
 @Observable
 final class SyncModel {
@@ -26,6 +26,12 @@ final class SyncModel {
     private(set) var lastSynced: Date?
     /// Another device took this Mac out of the group.
     private(set) var isRemoved = false
+    /// The group's WebDAV folder, or nil for a group that syncs over this network only.
+    private(set) var folder: String?
+    /// The group's Flow sync server, or nil.
+    private(set) var server: String?
+    /// The folder refused the login, so nothing is sent to it until it is entered again.
+    private(set) var needsLogin = false
     private(set) var isSyncing = false
     private(set) var message: String?
     var pairing: Pairing?
@@ -59,7 +65,8 @@ final class SyncModel {
 
     private func shared() -> SharedSync {
         if let core { return core }
-        let new = SharedSync(directory: Self.directory.path, keys: SyncKeychain(), host: SyncLibrary(library: library))
+        let new = SharedSync(directory: Self.directory.path, keys: SyncKeychain(), host: SyncLibrary(library: library),
+                             logins: SyncKeychain(SyncKeyStore(account: SyncKeyStore.webDavAccount)))
         new.automatic = automatic
         core = new
         return new
@@ -107,7 +114,10 @@ final class SyncModel {
                 lastSynced = Foundation.Date(timeIntervalSince1970: Double(status.lastSyncedMs) / 1000)
             }
             isRemoved = status.problem == "removed"
-            if let problem = status.problem, !isRemoved { message = problem }
+            needsLogin = status.problem == "login"
+            folder = status.folder
+            server = status.server
+            if let problem = status.problem, !isRemoved, !needsLogin { message = problem }
             var answers: [String: String] = [:]
             for device in devices { answers[device.id] = try await core.consent(did: device.id) }
             consent = answers
@@ -250,6 +260,21 @@ final class SyncModel {
         }
     }
 
+    /// The folder's new user name and password, after it refused the saved ones.
+    func updateLogin(user: String, password: String) async {
+        message = nil
+        do {
+            guard try await shared().updateLogin(user: user, password: password).boolValue else {
+                message = "That folder no longer holds this group."
+                return
+            }
+            await refresh()
+            await syncNow()
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
     // MARK: Leaving
 
     func leave() async {
@@ -259,11 +284,15 @@ final class SyncModel {
         do {
             let told = try await shared().leave().boolValue
             SyncKeyStore().delete()
+            SyncKeyStore(account: SyncKeyStore.webDavAccount).delete()
             library.didLeaveSync()
             isLinked = false
             devices = []
             lastSynced = nil
             isRemoved = false
+            needsLogin = false
+            folder = nil
+            server = nil
             message = told ? nil : "Your other devices couldn't be told. Remove this Mac under Linked devices on one of them."
         } catch {
             message = error.localizedDescription

@@ -26,15 +26,15 @@ import io.github.aedev.flow.sync2.live.startSessionLive
 import io.github.aedev.flow.sync2.roster.replayRoster
 import io.github.aedev.flow.sync2.store.GroupStore
 import io.github.aedev.flow.sync2.store.LocalStore
-import io.ktor.network.selector.SelectorManager
-import io.ktor.network.sockets.aSocket
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What this device advertises as `_flow._tcp`, with TXT records `v=2` and `t=`[tag]. */
@@ -80,8 +80,7 @@ class SharedLanSync(
             WsServer("/flow-sync/2", MAX_LAN_FRAME) { connection ->
                 if (greeter.takes(connection)) scope.launch { accept(connection, greeter) }
             }
-        // A port something else took since last time: any other will do, as discovery names it.
-        port = server.start(if (isFree(lastPort)) lastPort else 0)
+        port = listen(server, lastPort)
         this.server = server
         val now = System.currentTimeMillis() / 1000
         tags = listOf(now - HOUR_S, now, now + HOUR_S).map { SyncBytes.toHex(lanTag(lanKey, it)) }.toSet()
@@ -95,12 +94,25 @@ class SharedLanSync(
         return LanService(advertised, port, SyncBytes.toHex(lanTag(lanKey, now)))
     }
 
-    /** Checked before binding: the server reports a port taken only as an uncaught error. */
-    private suspend fun isFree(port: Int): Boolean =
-        port != 0 &&
-            SelectorManager().use { selector ->
-                runCatching { aSocket(selector).tcp().bind("0.0.0.0", port).close() }.isSuccess
+    /**
+     * On [lastPort] again when it can be bound; any other will do, as discovery names it. It is simply
+     * tried: a socket bound to check first is still closing when the server binds the same port.
+     */
+    private suspend fun listen(
+        server: WsServer,
+        lastPort: Int,
+    ): Int {
+        if (lastPort != 0) {
+            try {
+                return server.start(lastPort)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                platformLog("LAN port $lastPort couldn't be used: $e")
             }
+        }
+        return server.start(0)
+    }
 
     fun stop() {
         carrying?.cancel()
@@ -145,7 +157,10 @@ class SharedLanSync(
     suspend fun syncHere(): SyncRunResult? =
         syncing.withLock {
             try {
-                sync.run().also { failure = null }
+                sync.run().also {
+                    failure = null
+                    if (it?.remote == true) lastMetMs = System.currentTimeMillis()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -208,6 +223,8 @@ class SharedLanSync(
             // What changed here is written first, so this meeting carries it. A live message doesn't wait
             // for that: a real library takes long enough to merge that the message would arrive too late.
             if (envelope == null) mergeHere()
+            // What is sent from here on, while the session starts, goes along once it has.
+            val mark = envelope ?: live?.channel?.lastSent()
             claimed = guard.withLock { open.add(address) }
             if (!claimed) return
             guard.withLock { dialed[address] = System.currentTimeMillis() }
@@ -220,12 +237,14 @@ class SharedLanSync(
                 return
             }
             platformLog("LAN session dialed" + if (envelope != null) " with a live message" else "")
-            converse(link, session, envelope = envelope)
+            val left = converse(link, session, envelope = envelope, mark = mark)
             db.lan().save(LanAddressRow(link.peer, host, peerPort))
             met(link.peer)
             // Free again before the merge: a message that comes meanwhile needs its own session.
             guard.withLock { open.remove(address) }
             claimed = false
+            // Sent too late for the session that just closed: it goes on a new one, with what followed.
+            live?.channel?.firstSentAfter(left)?.let { scope.launch { dial(host, peerPort, it) } }
             afterMeeting()
         } catch (e: CancellationException) {
             throw e
@@ -268,35 +287,37 @@ class SharedLanSync(
         }
     }
 
-    /** Both pull; a removed member is only answered. */
+    /** Both pull; a removed member is only answered. Returns the channel's mark at the moment this session left it. */
     private suspend fun converse(
         link: LanLink,
         session: Session,
         serveOnly: Boolean = false,
         envelope: ByteArray? = null,
-    ) = coroutineScope {
+        mark: ByteArray? = null,
+    ): ByteArray? = coroutineScope {
         // A removed device neither hears nor is heard.
         val channel = live?.channel?.takeUnless { link.peerRemoved }
         val peer = LanPeer(link, session, local) { channel?.receive(it) }
         val reader = peer.start(this)
-        val detach =
-            channel?.let {
-                startSessionLive(
-                    object : LiveTransport {
-                        override suspend fun send(envelope: ByteArray) = peer.sendLive(envelope)
-                    },
-                    waiting = envelope,
-                    attach = if (serveOnly) null else it::attach,
-                )
+        val transport =
+            object : LiveTransport {
+                override suspend fun send(envelope: ByteArray) = peer.sendLive(envelope)
             }
+        // A session this Mac accepted has no mark: it carries only what is sent from now on.
+        val from = mark ?: channel?.lastSent()
+        channel?.let {
+            startSessionLive(transport, waiting = envelope, attach = if (serveOnly) null else { joining -> it.attach(joining, from) })
+        }
+        var left: ByteArray? = null
         try {
             if (!serveOnly && !link.peerRemoved) peer.pull()
             peer.awaitQuiet(QUIET_MS)
         } finally {
-            detach?.invoke()
+            left = withContext(NonCancellable) { channel?.detach(transport) }
         }
         link.close()
         reader.join()
+        left
     }
 
     private suspend fun mergeHere(): SyncRunResult? = if (merges()) syncHere() else null

@@ -2,7 +2,7 @@
 import Foundation
 import Security
 
-/// The device's sync keys, in the Keychain. Android keeps them in its Keystore.
+/// The device's sync keys, or a WebDAV folder's login, in the Keychain. Android keeps both sealed by its Keystore.
 public struct SyncKeyStore: Sendable {
     public struct Failure: LocalizedError {
         public let status: OSStatus
@@ -12,15 +12,20 @@ public struct SyncKeyStore: Sendable {
     }
 
     private let service: String
+    private let account: String
 
-    public init(service: String = "io.github.aedev.flow.mac.sync") {
+    /// The account a WebDAV folder's login is kept under.
+    public static let webDavAccount = "webdav-login"
+
+    public init(service: String = "io.github.aedev.flow.mac.sync", account: String = "device-keys") {
         self.service = service
+        self.account = account
     }
 
     private var item: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
-         kSecAttrAccount as String: "device-keys"]
+         kSecAttrAccount as String: account]
     }
 
     /// Nil only when there are no keys. Any other failure throws: answering nil would make new
@@ -40,7 +45,7 @@ public struct SyncKeyStore: Sendable {
         var status = SecItemUpdate(item as CFDictionary, data as CFDictionary)
         if status == errSecItemNotFound {
             var new = item.merging(data) { _, value in value }
-            new[kSecAttrLabel as String] = "Flow Mac sync keys"
+            new[kSecAttrLabel as String] = account == Self.webDavAccount ? "Flow Mac WebDAV login" : "Flow Mac sync keys"
             status = SecItemAdd(new as CFDictionary, nil)
         }
         guard status == errSecSuccess else { throw Failure(status: status) }
