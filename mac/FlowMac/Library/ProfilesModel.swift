@@ -54,6 +54,11 @@ final class ProfilesModel {
     static func attach() {
         let running = FlowProfiles(directory: ProfileStorage.base.path).running()
         ProfileStorage.attach(.init(id: running.id, isDefault: running.isDefault))
+        let profile = ProfileStorage.running
+        if !profile.isDefault {
+            FlowProfiles(directory: ProfileStorage.base.path)
+                .useSettings(suiteName: ProfileStorage.suiteName(of: profile.id), deviceKeys: ProfileStorage.deviceKeys)
+        }
     }
 
     func load() async {

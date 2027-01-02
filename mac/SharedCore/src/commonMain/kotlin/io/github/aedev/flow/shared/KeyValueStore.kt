@@ -18,3 +18,21 @@ internal expect object KeyValueStore {
     /** A Boolean, Int, Long, String or Set<String>; null removes the setting. */
     fun set(key: String, value: Any?)
 }
+
+/**
+ * Which settings file a key is in. A profile other than the default has its own, and everything
+ * shared between profiles stays with the default's. Set once by [FlowProfiles.useSettings], before
+ * anything reads a setting.
+ */
+internal object SettingsScope {
+    private var profileSuite: String? = null
+    private var shared: Set<String> = emptySet()
+
+    fun use(suiteName: String?, deviceKeys: Set<String>) {
+        profileSuite = suiteName
+        shared = deviceKeys
+    }
+
+    /** The profile's suite for [key], or null for the app's own settings. */
+    fun suite(key: String): String? = profileSuite?.takeUnless { key in shared }
+}

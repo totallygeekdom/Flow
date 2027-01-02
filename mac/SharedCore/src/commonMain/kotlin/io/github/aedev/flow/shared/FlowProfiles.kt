@@ -80,6 +80,12 @@ class FlowProfiles(directory: String) {
     /** True once, in the first launch after a switch. */
     suspend fun finishPostSwitch(): Boolean = registry.finishPostSwitch()
 
+    /**
+     * For a profile other than the default: the shared code reads and writes its settings in
+     * [suiteName], except [deviceKeys], which every profile shares. Call before anything reads one.
+     */
+    fun useSettings(suiteName: String, deviceKeys: Set<String>) = SettingsScope.use(suiteName, deviceKeys)
+
     private fun RunningProfile.shared() = SharedRunningProfile(id, isDefault, afterSwitch)
 
     private fun Profile.shared() = SharedProfile(id, name, colorKey, avatar.kind, avatar.emoji, avatar.photoVersion)
