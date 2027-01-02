@@ -47,7 +47,8 @@ final class SharePicker: NSObject, NSSharingServicePickerDelegate {
               copiedBySystem: @escaping () -> Void) {
         let button = shown(.button)
         let anchor = button ?? shown(.more)
-        log.notice("share asked, button \(button != nil), more \(self.shown(.more) != nil)")
+        let at = anchor.map { NSStringFromRect($0.convert($0.bounds, to: nil)) } ?? "nowhere"
+        log.notice("share asked, button \(button != nil), more \(self.shown(.more) != nil), at \(at, privacy: .public)")
         // Never nothing at all: without a button's place, the menu opens at the pointer.
         var place = anchor.map { (view: $0, rect: $0.bounds) }
         if place == nil, let window = NSApp.keyWindow, let content = window.contentView {
