@@ -5,10 +5,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import io.github.aedev.flow.data.local.LyricsColour
 import io.github.aedev.flow.data.local.MusicPlayerBackgroundStyle
 import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.ui.components.musicplayer.common.ImmersiveArt
+import io.github.aedev.flow.ui.components.musicplayer.common.lyricsAccentColor
 import io.github.aedev.flow.ui.components.musicplayer.common.playerBackdropColors
 import io.github.aedev.flow.ui.components.musicplayer.common.rememberMusicPlayerColorScheme
 import io.github.aedev.flow.ui.components.musicplayer.lyrics.DEFAULT_LYRICS_TEXT_SIZE
@@ -29,6 +32,10 @@ internal fun NowPlayingOverlays(
     animatedArtwork: (@Composable () -> Unit)?,
     immersiveArt: ImmersiveArt,
     controlScheme: ColorScheme,
+    lyricLine: Boolean,
+    lyricsColour: LyricsColour,
+    accentTitle: Boolean,
+    lyricsAccent: Color,
     positionState: State<Long>,
     layout: MusicPlayerLayout,
     expanded: Boolean,
@@ -48,15 +55,20 @@ internal fun NowPlayingOverlays(
         val darkScheme = rememberMusicPlayerColorScheme(palette, MusicPlayerBackgroundStyle.IMMERSIVE)
         val darkBackdrop = remember(palette) { playerBackdropColors(palette.base, palette.accent, light = false) }
         val lightPlayer = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        val coverControls = if (lightPlayer) darkScheme else controlScheme
         MaterialTheme(colorScheme = if (lightPlayer) darkScheme else MaterialTheme.colorScheme) {
             FullscreenCover(
                 cover = cover,
                 ownBackground = !coverOverPlayerArt,
+                artworkAtStart = layout == MusicPlayerLayout.WIDE || layout == MusicPlayerLayout.SPLIT,
                 thumbnailUrl = thumbnailUrl,
                 backdrop = darkBackdrop,
                 animatedArtwork = animatedArtwork,
                 immersiveArt = immersiveArt,
-                controlScheme = if (lightPlayer) darkScheme else controlScheme,
+                controlScheme = coverControls,
+                lyricLine = lyricLine,
+                lyricLineColor = lyricsAccentColor(lyricsColour, MaterialTheme.colorScheme, coverControls),
+                titleColor = if (accentTitle) coverControls.primary else MaterialTheme.colorScheme.onSurface,
                 uiState = uiState,
                 viewModel = viewModel,
                 positionState = positionState,
@@ -76,7 +88,7 @@ internal fun NowPlayingOverlays(
         visible = lyricsSheetShown,
         retainContent = expanded,
         backdropBaseColor = palette.base,
-        accentColor = MaterialTheme.colorScheme.primary,
+        accentColor = lyricsAccent,
         fallbackTitle = track.title,
         fallbackArtist = track.artist,
         artworkUrl = thumbnailUrl,

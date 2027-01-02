@@ -1,5 +1,6 @@
 package io.github.aedev.flow.data.video
 
+import android.os.Build
 import io.github.aedev.flow.data.local.MusicAudioQuality
 import io.github.aedev.flow.innertube.models.response.PlayerResponse.StreamingData.Format
 import io.github.aedev.flow.player.stream.VideoCodecUtils
@@ -16,9 +17,41 @@ object DownloadStreamPolicy {
      * Codec order within one resolution for a *download*, which is deliberately not
      * [VideoCodecUtils.playbackCodecRank]: playback ranks h264 first because it is the codec every
      * decoder handles, while a download ranks vp9 first because it is the smallest file the app can
-     * mux reliably, and av1 above the legacy vp8/hevc ladder.
+     * mux reliably, and av1 above the legacy vp8/hevc ladder. Where Android itself can't read vp9 in
+     * an MP4, h264 goes first, so the gallery and other apps can play the file too (#2986).
      */
-    val DOWNLOAD_CODEC_PRIORITY = mapOf("vp9" to 0, "h264" to 1, "av1" to 2, "vp8" to 3, "hevc" to 4)
+    fun codecPriority(sdk: Int = Build.VERSION.SDK_INT): Map<String, Int> = if (readableByAndroid("vp9", sdk)) VP9_FIRST else H264_FIRST
+
+    /** Whether Android's own MP4 reader knows [codecKey]: vp9 since Android 12, av1 since Android 10. */
+    private fun readableByAndroid(
+        codecKey: String,
+        sdk: Int,
+    ): Boolean =
+        when (codecKey) {
+            "vp9" -> sdk >= Build.VERSION_CODES.S
+            "av1" -> sdk >= Build.VERSION_CODES.Q
+            else -> true
+        }
+
+    /**
+     * The codec a dialog opens on among [available]: the one set in Settings, then the last one
+     * downloaded, then the one playing, then the first. The last two are habits rather than choices,
+     * so they don't bring back a codec Android can't read here.
+     */
+    fun openingCodec(
+        available: List<String>,
+        preferred: String?,
+        last: String?,
+        playing: String?,
+        sdk: Int = Build.VERSION.SDK_INT,
+    ): String? =
+        available.firstOrNull { it == preferred }
+            ?: available.firstOrNull { it == last && readableByAndroid(it, sdk) }
+            ?: available.firstOrNull { it == playing && readableByAndroid(it, sdk) }
+            ?: available.firstOrNull()
+
+    private val VP9_FIRST = mapOf("vp9" to 0, "h264" to 1, "av1" to 2, "vp8" to 3, "hevc" to 4)
+    private val H264_FIRST = mapOf("h264" to 0, "vp9" to 1, "av1" to 2, "vp8" to 3, "hevc" to 4)
 
     private const val UNRANKED_CODEC = 99
     private const val AUDIO_MP4 = "audio/mp4"
@@ -47,20 +80,26 @@ object DownloadStreamPolicy {
 
     /**
      * The video ladder both download dialogs show: one entry per (resolution, codec, frame rate,
-     * HDR), highest resolution first, [DOWNLOAD_CODEC_PRIORITY] within a resolution, then SDR before
+     * HDR), highest resolution first, [codecPriority] within a resolution, then SDR before
      * HDR and the higher frame rate first. Formats with no URL are dropped: selecting one can only
-     * fail.
+     * fail. So is av1 before Android 10, whose reader can't open YouTube's av1 file for the merge.
      */
-    fun buildDownloadVideoFormats(formats: List<Format>): List<Format> =
-        formats
+    fun buildDownloadVideoFormats(
+        formats: List<Format>,
+        sdk: Int = Build.VERSION.SDK_INT,
+    ): List<Format> {
+        val priority = codecPriority(sdk)
+        return formats
+            .filter { videoCodecKey(it) != "av1" || readableByAndroid("av1", sdk) }
             .filter { !it.url.isNullOrBlank() && it.height != null && containerOf(it.mimeType) in VIDEO_CONTAINERS }
             .distinctBy { listOf(videoHeight(it), videoCodecKey(it), it.fps ?: 0, isHdr(it)) }
             .sortedWith(
                 compareByDescending<Format> { videoHeight(it) }
-                    .thenBy { DOWNLOAD_CODEC_PRIORITY[videoCodecKey(it)] ?: UNRANKED_CODEC }
+                    .thenBy { priority[videoCodecKey(it)] ?: UNRANKED_CODEC }
                     .thenBy { isHdr(it) }
                     .thenByDescending { it.fps ?: 0 },
             )
+    }
 
     private fun audioBitrate(format: Format): Int = format.averageBitrate ?: format.bitrate
 
@@ -146,6 +185,29 @@ object DownloadStreamPolicy {
         }
     }
 
+    /** What tells one audio track of a video from another, whatever its bitrate. */
+    private fun trackKey(format: Format): List<String> =
+        listOf(format.audioTrack?.id.orEmpty(), audioLocale(format)?.toLanguageTag().orEmpty(), format.isOriginal.toString())
+
+    /** The AAC copies [selected]'s track comes in, best first; a video usually has two, near 128 and 48 kbps. */
+    fun audioQualityChoices(
+        streams: List<Format>,
+        selected: Format?,
+    ): List<Format> {
+        val key = trackKey(selected ?: return emptyList())
+        return streams
+            .filter { isAacFormat(it) && trackKey(it) == key }
+            .sortedByDescending(::audioBitrate)
+            .distinctBy(::audioBitrateKbps)
+    }
+
+    /** [track] in the copy closest to [current]'s bitrate, so switching language keeps the quality chosen. */
+    fun sameQualityIn(
+        streams: List<Format>,
+        track: Format,
+        current: Format?,
+    ): Format = current?.let { audioQualityChoices(streams, track).minByOrNull { abs(audioBitrate(it) - audioBitrate(current)) } } ?: track
+
     /**
      * The tracks a video download can pair with: one entry per track, its best AAC, in
      * [buildDownloadAudioFormats] order so the original comes first. A video with one track gives one
@@ -154,7 +216,7 @@ object DownloadStreamPolicy {
     fun audioTrackChoices(streams: List<Format>): List<Format> =
         streams
             .filter(::isAacFormat)
-            .groupBy { listOf(it.audioTrack?.id.orEmpty(), audioLocale(it)?.toLanguageTag().orEmpty(), it.isOriginal.toString()) }
+            .groupBy(::trackKey)
             .values
             .map { track -> track.maxBy(::audioBitrate) }
 

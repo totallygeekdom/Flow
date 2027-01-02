@@ -40,6 +40,16 @@ enum SharedEngine {
         found.subscriberText = next.subscriberText
         found.shelves = next.shelves.map(shelf(from:))
         found.hashtags = next.hashtags
+        found.extras.songs = next.songs.map {
+            DescriptionExtras.Song(title: $0.title, artist: $0.artist, album: $0.album,
+                                   thumbnailURL: URL(string: $0.thumbnailUrl), videoId: $0.videoId)
+        }
+        found.extras.songsTitle = next.songsTitle
+        found.extras.videos = next.videoCards.map {
+            DescriptionExtras.LinkedVideo(videoId: $0.videoId, start: Double($0.startSeconds), title: $0.title)
+        }
+        found.extras.disclosureTitle = next.disclosureTitle
+        found.extras.disclosureText = next.disclosureText
         found.liveChatToken = next.liveChatToken
         found.chatReplayToken = next.chatReplayToken
         found.heatmap = next.heatmap.map { map in
@@ -84,8 +94,26 @@ enum SharedEngine {
         FlowPlayer.shared.resetSession()
     }
 
-    static func reportRefused(_ streamURL: URL) {
-        FlowPlayer.shared.reportRefused(streamUrl: streamURL.absoluteString)
+    /// The address `text` stands for, or nil when it isn't one.
+    static func serverAddress(_ text: String) -> String? {
+        FlowInstance.shared.normalizeUrl(text: text)
+    }
+
+    /// Why an Invidious or Piped server won't do, in Android's words; nil when it plays a video.
+    static func serverProblem(_ url: String, kind: String) async -> String? {
+        let found = try? await FlowInstance.shared.check(url: url, kind: kind)
+        switch found {
+        case .some(.works): return nil
+        case .some(.notAnInstance): return "No Invidious or Piped API answers here. Check the type and address."
+        case .some(.refused): return "This server refused the request. Its owner may have turned off app access."
+        case .some(.noStreams): return "This server answers but gives no video. Invidious needs its companion service for that."
+        case .some(.notRelaying): return "This server lists videos but doesn't pass them on"
+        default: return "Couldn't reach this server"
+        }
+    }
+
+    static func reportRefused(_ streamURL: URL, videoId: String) {
+        FlowPlayer.shared.reportRefused(streamUrl: streamURL.absoluteString, videoId: videoId)
     }
 
     /// Forgets the anonymous visitor id, so the next player request starts a fresh one.
@@ -145,6 +173,7 @@ enum SharedEngine {
         info.automaticCaption = captions.automatic
         info.storyboardSpec = answer.storyboardSpec
         info.loudnessGainDb = answer.loudnessGainDb
+        info.dataUse = answer.dataUse.map { (Int($0.height), $0.bytes) }
         info.userAgent = answer.userAgent
         info.passedOver = answer.passedOver
         return info
@@ -311,6 +340,33 @@ enum SharedEngine {
         )
         result.sorts = page.sorts.map { CommentSort(title: $0.title, token: $0.token) }
         return result
+    }
+
+    /// The rows of a reply thread, as Android lays them out.
+    static func threadRows(_ replies: [FlowCore.Comment], hasMore: Bool, unfolded: Set<String>) -> [ThreadRow] {
+        let shared = replies.map { SharedReply(id: $0.id, author: $0.author, text: $0.text) }
+        return FlowCommentThreads.shared.rows(replies: shared, hasMore: hasMore, unfolded: Array(unfolded)).map { row in
+            ThreadRow(kind: ThreadRow.Kind(rawValue: row.kind) ?? .reply, id: row.id, count: Int(row.count),
+                      lines: ThreadLines(column: Int(row.column), elbowFrom: Int(row.elbowFrom),
+                                         through: row.through.map(\.intValue),
+                                         ownLine: row.ownLine >= 0 ? Int(row.ownLine) : nil))
+        }
+    }
+
+    static func originalPostImage(_ url: URL) -> URL {
+        URL(string: FlowCommentThreads.shared.originalPostImage(url: url.absoluteString)) ?? url
+    }
+
+    /// The words of a comment search, as Android reads them.
+    static func commentSearchTerms(_ query: String) -> [String] { FlowCommentSearch.shared.terms(query: query) }
+
+    static func commentMatches(author: String, text: String, terms: [String]) -> Bool {
+        FlowCommentSearch.shared.matches(author: author, text: text, terms: terms)
+    }
+
+    /// Where `terms` are in `text`, in UTF-16 offsets.
+    static func commentFinds(_ text: String, terms: [String]) -> [Range<Int>] {
+        FlowCommentSearch.shared.found(text: text, terms: terms).map { Int($0.start)..<Int($0.end) }
     }
 
     /// A playlist's first page (`continuation` nil) or a later one.

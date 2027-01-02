@@ -1,7 +1,6 @@
 package io.github.aedev.flow.ui.screens.settings.profiles
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -33,6 +32,7 @@ import io.github.aedev.flow.ui.components.shared.FlowConnectedToggleGroup
 import io.github.aedev.flow.ui.components.shared.FlowSwitchRow
 import io.github.aedev.flow.ui.components.shared.FlowToggleOption
 import io.github.aedev.flow.ui.components.shared.LocalDpadNavigation
+import io.github.aedev.flow.ui.utils.rememberPickerLauncher
 
 private val PreviewSize = 88.dp
 private const val NEW_PROFILE_COLOR = "blue"
@@ -83,13 +83,14 @@ internal fun ProfileEditScreen(
     ProfilesMessageEffect(message.takeUnless { it == ProfilesMessage.Deleted }, snackbarHostState, viewModel::consumeMessage)
 
     val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        rememberPickerLauncher(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) {
                 photo = uri.toString()
                 kind = ProfileAvatar.PHOTO
             }
         }
     val canPickPhoto = !LocalDpadNavigation.current || ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(context)
+    val canPin = remember { viewModel.canAddToHomeScreen() }
     val pendingPhoto = photo?.let(Uri::parse)
     val others = state?.profiles.orEmpty().filterNot { it.id == profileId }
     val issue =
@@ -214,6 +215,7 @@ internal fun ProfileEditScreen(
                     existing?.let { viewModel.delete(it.id) }
                     onBack?.invoke()
                 },
+                onAddToHome = existing?.takeIf { canPin }?.let { profile -> { viewModel.addToHomeScreen(profile) } },
             )
         }
     }

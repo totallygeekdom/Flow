@@ -58,6 +58,7 @@ final class NotificationsModel: NSObject, UNUserNotificationCenterDelegate {
     // MARK: The bell
 
     func setBell(_ channelId: String, _ enabled: Bool) {
+        if !enabled { cancelStartAlerts(channelId) }
         Task {
             if enabled { await askPermission() }
             await subscriptions.handedOver()
@@ -95,6 +96,7 @@ final class NotificationsModel: NSObject, UNUserNotificationCenterDelegate {
             }
             UserDefaults.profile.set(Date().timeIntervalSince1970, forKey: "lastSubscriptionCheck")
             for notice in result.notices { await post(notice) }
+            for alert in result.startAlerts { await queue(alert) }
             if !result.downloads.isEmpty { onNewDownloads?(result.downloads.map(SharedEngine.video(from:))) }
         } catch {
             print("Notifications: the new-upload check failed: \(error)")
@@ -115,6 +117,55 @@ final class NotificationsModel: NSObject, UNUserNotificationCenterDelegate {
         }
         try? await UNUserNotificationCenter.current()
             .add(UNNotificationRequest(identifier: notice.videoId, content: content, trigger: nil))
+    }
+
+    /// Android's alert for when a held-back stream or premiere starts. macOS delivers it, even
+    /// with Flow closed. A "Remind me" you set yourself is left alone.
+    private func queue(_ alert: SharedStartAlert) async {
+        let center = UNUserNotificationCenter.current()
+        let identifier = "premiere-\(alert.videoId)"
+        let start = Date(timeIntervalSince1970: Double(alert.startMs) / 1_000)
+        guard start > .now, !(await center.pendingNotificationRequests()).contains(where: {
+            $0.identifier == identifier && $0.content.userInfo["bellChannel"] == nil
+        }) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = alert.title
+        content.body = "\(alert.channelName) is live now"
+        content.sound = .default
+        content.userInfo = [
+            "videoId": alert.videoId, "title": alert.title, "channel": alert.channelName,
+            "bellChannel": alert.channelId, "isStream": alert.isStream,
+        ]
+        let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: start)
+        try? await center.add(UNNotificationRequest(
+            identifier: identifier, content: content,
+            trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+    }
+
+    /// Takes back the queued start alerts of a channel, or only its streams'.
+    func cancelStartAlerts(_ channelId: String, streamsOnly: Bool = false) {
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let queued = await center.pendingNotificationRequests().filter {
+                $0.content.userInfo["bellChannel"] as? String == channelId
+                    && (!streamsOnly || $0.content.userInfo["isStream"] as? Bool == true)
+            }
+            center.removePendingNotificationRequests(withIdentifiers: queued.map(\.identifier))
+        }
+    }
+
+    /// The channels whose bell leaves out Shorts, or live streams.
+    static let mutedShortsKey = "notifMutedShorts", mutedLiveKey = "notifMutedLive"
+
+    static func isMuted(_ channelId: String, _ key: String) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: key) ?? []).contains(channelId)
+    }
+
+    func setMuted(_ channelId: String, _ key: String, _ muted: Bool) {
+        var channels = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        if muted { channels.insert(channelId) } else { channels.remove(channelId) }
+        UserDefaults.standard.set(channels.sorted(), forKey: key)
+        if muted && key == Self.mutedLiveKey { cancelStartAlerts(channelId, streamsOnly: true) }
     }
 
     private static func picture(_ address: String, id: String) async -> UNNotificationAttachment? {

@@ -48,6 +48,9 @@ class QuickActionsSubscriptionStateTest {
             musicVideos = mockk(relaxed = true),
             autoDownload = mockk(relaxed = true),
             aiReporter = mockk(relaxed = true),
+            viewHistory = mockk(relaxed = true),
+            musicPlaylists = mockk(relaxed = true),
+            savedShorts = mockk(relaxed = true),
         )
 
     @Test

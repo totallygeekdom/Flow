@@ -25,6 +25,8 @@ struct PlaylistNameRequest: Identifiable {
     var adding: Video?
     /// "Add all" from a playlist page into a new one.
     var addingAll: [Video] = []
+    /// What the name field of a new playlist starts with.
+    var suggested = ""
 }
 
 @MainActor
@@ -288,6 +290,27 @@ final class LibraryModel {
         save()
     }
 
+    /// Saves a comment, or forgets it when it's saved already.
+    func toggleSavedComment(_ comment: Comment, on target: SavedCommentTarget) {
+        if data.hasSavedComment(comment.id) {
+            data.removeSavedComment(comment.id)
+        } else {
+            // Android says where it went the first time.
+            if data.savedComments.isEmpty { announce("Comment saved on this Mac only") }
+            data.restoreSavedComments([.saving(comment, on: target)])
+        }
+        save()
+    }
+
+    func removeSavedComment(_ comment: SavedComment) {
+        data.removeSavedComment(comment.id)
+        save()
+        announce("Comment removed") { [weak self] in
+            self?.data.restoreSavedComments([comment])
+            self?.save()
+        }
+    }
+
     func orderNotes(_ notes: [Note]) {
         data.orderNotes(notes)
         save()
@@ -361,6 +384,28 @@ final class LibraryModel {
     func addToPlaylist(_ videos: [Video], to id: String) {
         data.addToPlaylist(videos, id: id)
         save()
+    }
+
+    /// Puts `videos` in a new playlist; with `deletingOriginals`, the playlists they came from go,
+    /// and Undo brings those back.
+    func mergePlaylists(_ sources: Set<String>, videos: [Video], named name: String, deletingOriginals: Bool) {
+        let id = data.createPlaylist(named: name)
+        data.addToPlaylist(videos, id: id)
+        let owned = deletingOriginals ? data.userPlaylists.filter { sources.contains($0.id) } : []
+        let saved = deletingOriginals ? data.savedPlaylists.filter { sources.contains($0.id) } : []
+        if deletingOriginals {
+            data.userPlaylists.removeAll { sources.contains($0.id) }
+            data.savedPlaylists.removeAll { sources.contains($0.id) }
+        }
+        save()
+        let added = "Added \(videos.count) video\(videos.count == 1 ? "" : "s") to “\(name)”"
+        guard !owned.isEmpty || !saved.isEmpty else { return announce(added) }
+        announce(added + " and deleted the originals") { [weak self] in
+            guard let self else { return }
+            data.userPlaylists += owned.filter { gone in !self.data.userPlaylists.contains { $0.id == gone.id } }
+            data.savedPlaylists += saved.filter { !self.data.isSaved($0.id) }
+            save()
+        }
     }
 
     func removeFromPlaylist(_ videoIds: Set<String>, from id: String) {
@@ -495,13 +540,21 @@ final class LibraryModel {
     // MARK: Sync
 
     /// The library as sync sends it, or nil when it must not be synced.
-    func syncRecords() -> [String: [String]]? {
-        mustLeaveSync ? nil : LibraryRecords.records(from: data)
+    func syncRecords() async -> [String: [String]]? {
+        guard !mustLeaveSync else { return nil }
+        let records = await Self.encoded(data)
+        // It may have been replaced while it was being written out.
+        return mustLeaveSync ? nil : records
+    }
+
+    /// Writing a large library out as records takes long enough to stall the app, so it is done off the main actor.
+    private nonisolated static func encoded(_ library: LibraryData) async -> [String: [String]] {
+        await Task.detached(priority: .utility) { LibraryRecords.records(from: library) }.value
     }
 
     /// Takes in what sync merged and returns what the library now holds. It is saved before this
     /// returns: sync then counts these records as held, so one missing later reads as removed.
-    func applySynced(_ merged: [String: [String]]) throws -> [String: [String]]? {
+    func applySynced(_ merged: [String: [String]]) async throws -> [String: [String]]? {
         guard !mustLeaveSync else { return nil }
         var next = data
         LibraryRecords.apply(merged, to: &next)
@@ -510,7 +563,7 @@ final class LibraryModel {
         subscriptions.sync(data)
         aiList.follow(data.subscriptions.map(\.id))
         updateHome()
-        return LibraryRecords.records(from: data)
+        return await Self.encoded(data)
     }
 
     /// Keeps a copy of the library as it was before linking, in "Before Sync" beside it.

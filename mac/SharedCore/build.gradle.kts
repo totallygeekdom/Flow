@@ -178,7 +178,12 @@ val subscriptionFiles = listOf(
     "io/github/aedev/flow/data/local/entity/CacheEntities.kt",
     "io/github/aedev/flow/data/local/entity/SubscriptionGroupEntity.kt",
     "io/github/aedev/flow/data/model/SubscriptionGroup.kt",
+    "io/github/aedev/flow/player/stream/instance/InstanceFallback.kt",
+    "io/github/aedev/flow/player/stream/instance/InstanceVideo.kt",
+    "io/github/aedev/flow/player/stream/instance/InvidiousVideo.kt",
+    "io/github/aedev/flow/player/stream/instance/PipedVideo.kt",
     "io/github/aedev/flow/player/stream/PlayabilityVerdict.kt",
+    "io/github/aedev/flow/player/stream/StreamSizeEstimator.kt",
     "io/github/aedev/flow/player/quality/LiveQualitySelection.kt",
 )
 
@@ -244,6 +249,7 @@ val noteFiles =
 // Recap: Android's video ledger, what writes it and how it is added up.
 val recapFiles =
     listOf(
+        "data/stats/DeviceDayTime.kt",
         "data/stats/LedgerTime.kt",
         "data/stats/MonthlyLedgerStore.kt",
         "data/stats/RecapAggregates.kt",
@@ -263,6 +269,7 @@ val localMediaFiles =
         "data/localmedia/LocalMediaPreferences.kt",
         "data/localmedia/LocalMediaVisibility.kt",
         "ui/screens/library/LocalMediaFilters.kt",
+        "ui/screens/library/LocalMusicGroups.kt",
     ).map { "io/github/aedev/flow/$it" }
 
 val channelFiles = listOf(
@@ -363,8 +370,27 @@ val profileFiles = listOf(
 
 /** Android files the Mac builds, relative to app/src/main/java. */
 val sharedFiles = listOf(
+    // Split out of files above in Android 3.1.0.
+    "io/github/aedev/flow/data/recommendation/InterestGroupNaming.kt",
+    "io/github/aedev/flow/data/subscriptions/SubscriptionRefreshQueue.kt",
+    "io/github/aedev/flow/data/subscriptions/FeedStreamColumns.kt",
+    "io/github/aedev/flow/sync/protocol/RecordPages.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeSeedTurns.kt",
+    "io/github/aedev/flow/notification/UpcomingReminder.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeFirstPlaces.kt",
+    "io/github/aedev/flow/ui/screens/home/HomeUiStateNormalization.kt",
+    "io/github/aedev/flow/data/local/FailedPlaybackMarks.kt",
+    // The types a build with YouTube sign-in would fill; the Mac binds none.
+    "io/github/aedev/flow/data/account/AccountFeeds.kt",
+    "io/github/aedev/flow/data/account/AccountActions.kt",
+    "io/github/aedev/flow/sync2/engine/Push.kt",
     "io/github/aedev/flow/innertube/**",
     "io/github/aedev/flow/data/model/Models.kt",
+    "io/github/aedev/flow/ui/components/shared/CommentMatching.kt",
+    "io/github/aedev/flow/data/local/ImportedIds.kt",
+    "io/github/aedev/flow/ui/components/shared/DescriptionBlocks.kt",
+    "io/github/aedev/flow/ui/components/shared/CommentReplyNode.kt",
+    "io/github/aedev/flow/ui/components/shared/CommentThreadRows.kt",
     "io/github/aedev/flow/data/model/RichText.kt",
     "io/github/aedev/flow/data/model/PlaylistInfo.kt",
     "io/github/aedev/flow/data/model/WatchRelatedPage.kt",
@@ -471,6 +497,8 @@ val compatImports = mapOf(
     "androidx.lifecycle.SavedStateHandle" to "io.github.aedev.flow.shared.compat.SavedStateHandle",
     "com.google.gson.annotations.SerializedName" to "io.github.aedev.flow.shared.compat.SerializedName",
     "android.util.Log" to "io.github.aedev.flow.shared.compat.Log",
+    "java.util.Optional" to "io.github.aedev.flow.shared.compat.Optional",
+    "android.os.Build" to "io.github.aedev.flow.shared.compat.Build",
     "androidx.media3.common.text.Cue" to "io.github.aedev.flow.shared.compat.Cue",
     "androidx.media3.extractor.text.CuesWithTiming" to "io.github.aedev.flow.shared.compat.CuesWithTiming",
     "java.util.ArrayDeque" to "io.github.aedev.flow.shared.compat.ArrayDeque",
@@ -877,12 +905,11 @@ fun writeStringResources(out: File, names: List<String>) {
 kotlin {
     jvm()
     val xcf = XCFramework("FlowShared")
-    listOf(macosArm64(), macosX64()).forEach { target ->
-        target.binaries.framework {
-            baseName = "FlowShared"
-            isStatic = true
-            xcf.add(this)
-        }
+    // Apple silicon only: there is no Intel build of the Mac app.
+    macosArm64().binaries.framework {
+        baseName = "FlowShared"
+        isStatic = true
+        xcf.add(this)
     }
 
     sourceSets {
@@ -930,5 +957,5 @@ kotlin {
 }
 
 dependencies {
-    listOf("kspJvm", "kspMacosArm64", "kspMacosX64").forEach { add(it, "androidx.room:room-compiler:2.8.4") }
+    listOf("kspJvm", "kspMacosArm64").forEach { add(it, "androidx.room:room-compiler:2.8.4") }
 }

@@ -12,6 +12,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 =======
@@ -20,12 +21,13 @@ import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 >>>>>>>
 
 <<<<<<< FIND
 @Singleton
 class DeArrowRepository internal constructor(
-    private val client: OkHttpClient,
+    client: OkHttpClient,
     private val dispatcher: CoroutineDispatcher,
     private val clockMs: () -> Long,
 ) {
@@ -50,7 +52,7 @@ class DeArrowRepository internal constructor(
                     .addQueryParameter("videoID", videoId)
                     .build()
             try {
-                client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                brandingClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
                     if (!response.isSuccessful && response.code != 404) return@use null
                     Entry(parse(response.body.string()), clockMs()).also { store(videoId, it) }
                 }
@@ -60,11 +62,13 @@ class DeArrowRepository internal constructor(
         }
 =======
             try {
-                val response = client.get(BRANDING_URL) { parameter("videoID", videoId) }
-                if (response.status.value !in 200..299 && response.status.value != 404) {
-                    null
-                } else {
-                    Entry(parse(response.bodyAsText()), clockMs()).also { store(videoId, it) }
+                withTimeoutOrNull(CALL_TIMEOUT_S * 1_000) {
+                    val response = client.get(BRANDING_URL) { parameter("videoID", videoId) }
+                    if (response.status.value !in 200..299 && response.status.value != 404) {
+                        null
+                    } else {
+                        Entry(parse(response.bodyAsText()), clockMs()).also { store(videoId, it) }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -72,4 +76,10 @@ class DeArrowRepository internal constructor(
                 null
             }
         }
+>>>>>>>
+
+<<<<<<< FIND
+    private val brandingClient = client.newBuilder().callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS).build()
+=======
+
 >>>>>>>

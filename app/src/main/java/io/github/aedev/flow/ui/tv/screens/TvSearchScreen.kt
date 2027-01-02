@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.local.HomeFeedColumns
@@ -42,6 +43,7 @@ import io.github.aedev.flow.data.model.Channel
 import io.github.aedev.flow.data.model.Playlist
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.shorts.queue.openAtVideoId
 import io.github.aedev.flow.innertube.pages.MoodAndGenres
 import io.github.aedev.flow.ui.components.search.SearchSuggestionsPanel
 import io.github.aedev.flow.ui.components.shared.FlowConnectedToggleGroup
@@ -73,6 +75,7 @@ private val KindSelectorWidth = 320.dp
 fun TvSearchScreen(
     viewModel: SearchViewModel,
     onVideoClick: (Video) -> Unit,
+    onPlayVideoId: (String) -> Unit,
     onChannelClick: (Channel) -> Unit,
     onPlaylistClick: (Playlist) -> Unit,
     onPlayTrack: (MusicTrack, List<MusicTrack>, String?) -> Unit,
@@ -102,6 +105,12 @@ fun TvSearchScreen(
 
     // As on the phone: a query edited over finished results goes back to those results first.
     BackHandler(enabled = kind != MediaKind.Music && state.isTyping && uiState.query.isNotBlank()) { state.stopTyping() }
+
+    val musicState by musicViewModel.uiState.collectAsStateWithLifecycle()
+    BackHandler(enabled = kind == MediaKind.Music && musicState.isSearching && musicState.isTyping) {
+        musicViewModel.returnToResults()
+        text.setTextAndPlaceCursorAtEnd(musicViewModel.query.value)
+    }
 
     fun submit() {
         softwareKeyboard?.hide()
@@ -169,8 +178,11 @@ fun TvSearchScreen(
                     onMoodsSeeAll = onOpenMoods,
                     onStartRadio = onStartRadio,
                     onPlayWatchPlaylist = onPlayWatchPlaylist,
-                    dismissSearchInput = {},
-                    onSuggestionPicked = {},
+                    dismissSearchInput = {
+                        val searched = musicViewModel.query.value
+                        if (searched != text.text.toString()) text.setTextAndPlaceCursorAtEnd(searched)
+                    },
+                    onFillSuggestion = text::setTextAndPlaceCursorAtEnd,
                 )
             } else if (uiState.query.isBlank() || state.isTyping) {
                 SearchSuggestionsPanel(
@@ -187,6 +199,7 @@ fun TvSearchScreen(
                     },
                     onFill = text::setTextAndPlaceCursorAtEnd,
                     onDeleteHistoryItem = state::deleteHistoryItem,
+                    swipeToRemove = false,
                     onClearHistory = state::clearHistory,
                 )
             } else {
@@ -202,7 +215,7 @@ fun TvSearchScreen(
                     onVideoClick = onVideoClick,
                     onChannelClick = onChannelClick,
                     onPlaylistClick = onPlaylistClick,
-                    onShortsQueue = {},
+                    onShortsQueue = { source -> source.openAtVideoId?.let(onPlayVideoId) },
                     dismissKeyboard = state::stopTyping,
                     onSearch = { query ->
                         text.setTextAndPlaceCursorAtEnd(query)

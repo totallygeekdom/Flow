@@ -33,7 +33,10 @@ import io.github.aedev.flow.ui.components.shared.ChannelOrganizeTarget
 import io.github.aedev.flow.ui.components.shared.CollaboratorsBottomSheet
 import io.github.aedev.flow.ui.components.shared.FlowSubscribeButton
 import io.github.aedev.flow.ui.components.shared.FlowSubscribeButtonSize
+import io.github.aedev.flow.ui.components.shared.MediaStudioButton
+import io.github.aedev.flow.ui.components.shared.StudioLinks
 import io.github.aedev.flow.ui.components.shared.card.rememberCollaboratorChannelDisplayName
+import io.github.aedev.flow.ui.components.shared.isOwnChannel
 import io.github.aedev.flow.ui.components.shared.rememberChannelOrganizeActions
 import io.github.aedev.flow.ui.components.shared.rememberDateDisplaySettings
 import io.github.aedev.flow.ui.components.shared.rememberDateLabels
@@ -56,6 +59,7 @@ internal fun VideoInfoSection(
     uploadDate: String?,
     description: String?,
     isUpcoming: Boolean = false,
+    isLive: Boolean = false,
     channelName: String,
     channelBadge: ChannelBadge? = null,
     channelAvatarUrl: String,
@@ -170,6 +174,7 @@ internal fun VideoInfoSection(
                         LocalMediaIds.isLocal(video.id) -> stringResource(R.string.local_on_device)
                         isUpcoming && viewCount > 0L -> stringResource(R.string.upcoming_waiting_count, formatViewCount(viewCount))
                         isUpcoming -> stringResource(R.string.upcoming_label)
+                        isLive -> stringResource(R.string.live_watching_short_template, formatViewCount(viewCount))
                         else -> stringResource(R.string.views_count_short_template, formatViewCount(viewCount))
                     }
                 Text(
@@ -255,7 +260,13 @@ internal fun VideoInfoSection(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            if (!isDeviceFile && collaborators.size > 1) {
+            if (!isDeviceFile && isOwnChannel(video.channelId)) {
+                MediaStudioButton(
+                    label = stringResource(R.string.auth_studio_edit_video),
+                    url = StudioLinks.editVideo(video.id),
+                    compact = true,
+                )
+            } else if (!isDeviceFile && collaborators.size > 1) {
                 // One button cannot name which channel it follows, so it opens the list that can (#1160).
                 FlowSubscribeButton(
                     size = FlowSubscribeButtonSize.Compact,
@@ -326,6 +337,7 @@ internal fun VideoInfoSection(
                 onReportAiClick = onReportAiClick,
                 isWatched = isWatched,
                 onWatchedClick = onWatchedClick,
+                likeOnly = isDeviceFile,
                 iconOnly = iconOnlyActions,
                 contentPadding = PaddingValues(horizontal = InfoPadding),
             )

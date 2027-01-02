@@ -189,6 +189,9 @@ struct UserPlaylistView: View {
                     Button("Export…") { PlaylistExport(name: playlist.name, videos: playlist.videos).save() }
                         .disabled(playlist.videos.isEmpty)
                     if isPlaylist {
+                        if WatchVideosLink.url(playlist.videos.map(\.id)) != nil {
+                            Button("Copy YouTube Link") { copyYouTubeLink(playlist) }
+                        }
                         Button("Edit Playlist…") { editing = true }
                         Button("Change Cover…") { choosingCover = true }
                         Button("Delete Playlist", role: .destructive) { confirmingDelete = true }
@@ -201,6 +204,15 @@ struct UserPlaylistView: View {
                 .clickable()
             }
         }
+    }
+
+    private func copyYouTubeLink(_ playlist: UserPlaylist) {
+        let ids = playlist.videos.map(\.id)
+        guard let link = WatchVideosLink.url(ids) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(link, forType: .string)
+        library.announce(WatchVideosLink.youTubeIds(ids).count > WatchVideosLink.limit
+            ? "Link copied. It holds the first \(WatchVideosLink.limit) videos" : "Link copied")
     }
 
     private func row(_ video: Video, playlist: UserPlaylist, videos: [Video]) -> some View {

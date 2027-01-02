@@ -1,5 +1,8 @@
 package io.github.aedev.flow.ui.screens.music.collection
 
+import io.github.aedev.flow.data.account.ACCOUNT_LIBRARY_SONGS_ID
+import io.github.aedev.flow.data.account.AccountList
+import io.github.aedev.flow.data.account.PlaylistPrivacy
 import io.github.aedev.flow.data.local.entity.PlaylistEntity
 import io.github.aedev.flow.data.local.entity.coverUrl
 import io.github.aedev.flow.data.model.Video
@@ -25,13 +28,39 @@ data class MusicCollectionUiState(
     val failed: Boolean = false,
     val isLoadingMore: Boolean = false,
     val moreFailed: Boolean = false,
+    val songList: SongList = SongList.NotAsked,
     val isSaved: Boolean = false,
     val isDeleted: Boolean = false,
+    /** A podcast show, whose episodes keep their place. */
+    val isPodcast: Boolean = false,
     /** Your own playlist's first-song cover, and the one you chose over it. */
     val automaticCover: String = "",
     val customCover: String? = null,
+    /** A YouTube playlist the signed-in account made, which Flow changes on YouTube. */
+    val isAccountOwn: Boolean = false,
+    /** Who can see that playlist on YouTube; null until YouTube says. */
+    val accountPrivacy: PlaylistPrivacy? = null,
+    /** Whether the signed-in account keeps this album or playlist in its library; null without an account. */
+    val inAccountLibrary: Boolean? = null,
 ) {
+    /** A search that has every song's name needs no more pages, and one still asking for them waits. */
+    fun loadsPages(searching: Boolean): Boolean = !isLoadingMore && !moreFailed && (!searching || songList == SongList.Unavailable)
+
     val isOwn: Boolean get() = kind == MusicCollectionKind.OWN
+
+    /** The signed-in account's lists this page shows. */
+    val accountLists: Set<AccountList> get() =
+        when {
+            kind == MusicCollectionKind.LIKED -> setOf(AccountList.LIKED_MUSIC)
+            details?.id == ACCOUNT_LIBRARY_SONGS_ID -> setOf(AccountList.LIBRARY_SONGS)
+            else -> emptySet()
+        }
+
+    /** Your playlist, in Flow or on the account, whose songs, name and order can change. */
+    val canEdit: Boolean get() = isOwn || isAccountOwn
+
+    /** Saved in Flow, or kept in the signed-in account's library. */
+    val isKept: Boolean get() = isSaved || inAccountLibrary == true
 
     /** Your own playlist or Liked music, where songs can be taken out. */
     val canRemove: Boolean get() = kind == MusicCollectionKind.OWN || kind == MusicCollectionKind.LIKED

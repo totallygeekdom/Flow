@@ -114,6 +114,8 @@ public struct WatchNext: Sendable {
     public var shelves: [RelatedShelf] = []
     /// The "#tags" above the title, without the "#".
     public var hashtags: [String] = []
+    /// What else the description lists: songs, linked videos and "How this was made".
+    public var extras = DescriptionExtras()
     /// Where the next page of [related] loads from.
     public var relatedContinuation: String?
     public var commentsTurnedOff = false
@@ -124,6 +126,47 @@ public struct WatchNext: Sendable {
         self.commentsToken = commentsToken
         self.chapters = chapters
     }
+}
+
+/// The parts of a description that aren't its text.
+public struct DescriptionExtras: Hashable, Sendable {
+    /// A song the video uses; `videoId` is empty when there's nothing to open.
+    public struct Song: Hashable, Sendable {
+        public var title: String
+        public var artist: String
+        public var album: String
+        public var thumbnailURL: URL?
+        public var videoId: String
+
+        public init(title: String, artist: String, album: String, thumbnailURL: URL?, videoId: String) {
+            self.title = title
+            self.artist = artist
+            self.album = album
+            self.thumbnailURL = thumbnailURL
+            self.videoId = videoId
+        }
+    }
+
+    /// A video the description links on a line of its own.
+    public struct LinkedVideo: Hashable, Sendable {
+        public var videoId: String
+        public var start: Double
+        public var title: String
+
+        public init(videoId: String, start: Double, title: String) {
+            self.videoId = videoId
+            self.start = start
+            self.title = title
+        }
+    }
+
+    public var songs: [Song] = []
+    public var songsTitle = ""
+    public var videos: [LinkedVideo] = []
+    public var disclosureTitle = ""
+    public var disclosureText = ""
+
+    public init() {}
 }
 
 /// A named part of a video, starting at `start` seconds.

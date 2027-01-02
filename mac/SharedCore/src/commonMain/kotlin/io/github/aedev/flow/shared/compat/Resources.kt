@@ -107,7 +107,7 @@ class ByteBuffer private constructor(private val bytes: ByteArray, private var p
 enum class ByteOrder { BIG_ENDIAN, LITTLE_ENDIAN }
 
 /** `androidx.annotation.StringRes`. */
-@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.PROPERTY, AnnotationTarget.FIELD, AnnotationTarget.FUNCTION)
+@Target(AnnotationTarget.VALUE_PARAMETER, AnnotationTarget.PROPERTY, AnnotationTarget.FIELD, AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY_GETTER)
 annotation class StringRes
 
 /** `context.getString(R.string.x, args…)`: the English text with Android's %1$s places filled. */

@@ -82,6 +82,8 @@ public struct PlayerInfo: Sendable {
     public var adaptiveFormats: [StreamFormat]
     /// Subtitle tracks, when the video has any and the response lists them.
     public var captionTracks: [CaptionTrack] = []
+    /// Android's "Data use by quality": the bytes the whole video takes at each height, highest first.
+    public var dataUse: [(height: Int, bytes: Int64)] = []
     /// The track Android turns on by itself for this video.
     public var automaticCaption: URL?
     /// The stream URLs have to be fetched with the user agent of the client that was given them.
@@ -107,13 +109,28 @@ public struct PlayerInfo: Sendable {
         self.captionTracks = captionTracks
     }
 
+    /// Android's "Video audio quality".
+    public enum AudioQuality: String, Sendable, CaseIterable {
+        case auto = "Auto", high = "High", medium = "Medium", low = "Low"
+
+        /// Android's rule (AudioStreamSelector.byQuality): the highest, the one nearest 70 kbps, or the lowest.
+        func pick(_ formats: [StreamFormat]) -> StreamFormat? {
+            switch self {
+            case .auto, .high: formats.max { $0.bitrate < $1.bitrate }
+            case .medium: formats.min { abs($0.bitrate - 70_000) < abs($1.bitrate - 70_000) }
+            case .low: formats.min { $0.bitrate < $1.bitrate }
+            }
+        }
+    }
+
     /// Chooses what to play, preferring HLS, then the best separate streams
     /// at or below `maxHeight`, then a muxed file.
     /// `preferFiles` takes the picture and sound files over the stream where the video has both,
     /// for the equalizer, which can't work on a stream. Live videos stay on the stream.
     public func bestSource(maxHeight: Int = 1080, audioTrack: String? = nil, stableVolume: Bool = false,
-                           preferFiles: Bool = false) -> PlaybackSource? {
-        if let hlsManifestURL, !preferFiles || isLive { return .hls(hlsManifestURL) }
+                           preferFiles: Bool = false, audioQuality: AudioQuality = .high) -> PlaybackSource? {
+        // A stream carries its own sound, so a chosen sound quality needs the separate files.
+        if let hlsManifestURL, !preferFiles && audioQuality == .high || isLive { return .hls(hlsManifestURL) }
 
         let videos = adaptiveFormats.filter { $0.isVideo && $0.isAVFoundationCompatible }
         let audios = adaptiveFormats.filter { $0.isAudio && $0.isAVFoundationCompatible }
@@ -126,7 +143,7 @@ public struct PlayerInfo: Sendable {
         let tracks = preferred.isEmpty ? audios : preferred
         // "Stable volume" takes the compressed copy when the track has one.
         let wanted = tracks.filter { $0.isStableVolume == stableVolume }
-        let bestAudio = (wanted.isEmpty ? tracks : wanted).max { $0.bitrate < $1.bitrate }
+        let bestAudio = audioQuality.pick(wanted.isEmpty ? tracks : wanted)
         if let bestVideo, let bestAudio { return .separate(video: bestVideo, audio: bestAudio) }
         if let hlsManifestURL { return .hls(hlsManifestURL) }
 

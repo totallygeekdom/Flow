@@ -79,6 +79,7 @@ class EnhancedVideoPlayerScreenLayoutTest {
                         onVideoClick = {},
                         onChannelClick = {},
                         onPlaylistClick = {},
+                        canSaveComments = false,
                     )
                 }
             }
@@ -252,7 +253,10 @@ class EnhancedVideoPlayerScreenLayoutTest {
     @Test
     @Config(qualifiers = "sw800dp-w1280dp-h800dp-land")
     fun liveChatSheetSwitchesSupportingPaneFromCommentsAndRestoresCommentsOnClose() {
-        runBlocking { PlayerPreferences(context).setShowRelatedVideos(false) }
+        runBlocking {
+            PlayerPreferences(context).setShowRelatedVideos(false)
+            PlayerPreferences(context).setSidePaneComments(true)
+        }
         try {
             val screenState = PlayerScreenState()
             setScreen(screenState)
@@ -276,7 +280,10 @@ class EnhancedVideoPlayerScreenLayoutTest {
             assertThat(supportingPaneNodesWithText(R.string.chat_replay)).hasSize(1)
             assertThat(supportingPaneNodesWithText(R.string.comments)).isNotEmpty()
         } finally {
-            runBlocking { PlayerPreferences(context).setShowRelatedVideos(true) }
+            runBlocking {
+                PlayerPreferences(context).setShowRelatedVideos(true)
+                PlayerPreferences(context).setSidePaneComments(false)
+            }
         }
     }
 

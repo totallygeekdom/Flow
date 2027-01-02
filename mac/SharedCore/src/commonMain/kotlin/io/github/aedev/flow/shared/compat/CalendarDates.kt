@@ -37,6 +37,19 @@ class LocalDate private constructor(private val epochDay: Long) : Comparable<Loc
     companion object {
         fun ofEpochDay(day: Long) = LocalDate(day)
 
+        /** Far outside any date Flow records; java.time's own limits overflow epoch days here. */
+        val MIN = LocalDate(-100_000_000L)
+        val MAX = LocalDate(100_000_000L)
+
+        /** "2026-12-23"; throws for anything else, such as a day that month doesn't have. */
+        fun parse(text: CharSequence): LocalDate {
+            val match = requireNotNull(Regex("""(\d{4})-(\d{2})-(\d{2})""").matchEntire(text)) { "not a date: $text" }
+            val (year, month, day) = match.destructured
+            val date = of(year.toInt(), month.toInt(), day.toInt())
+            require(date.toString() == text.toString()) { "not a date: $text" }
+            return date
+        }
+
         fun of(year: Int, month: Int, day: Int): LocalDate {
             // Howard Hinnant's days_from_civil.
             val y = (if (month <= 2) year - 1 else year).toLong()

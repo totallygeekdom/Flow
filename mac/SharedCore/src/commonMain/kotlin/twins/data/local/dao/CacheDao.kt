@@ -79,6 +79,10 @@ class CacheDao(file: File) {
         return current().filter { it.channelId in ids }
     }
 
+    suspend fun scheduledStreamsStartedBetween(from: Long, until: Long, limit: Int): List<SubscriptionFeedEntity> =
+        current().filter { it.isLive && it.isUpcoming && it.timestamp in from..until }
+            .sortedByDescending { it.timestamp }.take(limit)
+
     suspend fun getSubscriptionFeedRow(videoId: String): SubscriptionFeedEntity? = current().firstOrNull { it.videoId == videoId }
 
     suspend fun subscriptionLatestUploads(): List<ChannelLatestUploadRow> =

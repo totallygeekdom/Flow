@@ -229,8 +229,10 @@ private struct MainDestination: View {
             PlaylistView(playlist: playlist)
         case let playlist as UserPlaylist:
             UserPlaylistView(list: .playlist(playlist.id))
-        case is HistoryPage:
-            HistoryView()
+        case let page as HistoryPage:
+            HistoryView(unfinished: page.unfinished)
+        case is SavedCommentsPage:
+            SavedCommentsView()
         case is LocalMediaPage:
             LocalMediaView()
         case is RecapPage:

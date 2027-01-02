@@ -3,14 +3,24 @@ package io.github.aedev.flow.shared.compat
 import io.github.aedev.flow.shared.time.platformTimeZoneId
 import io.github.aedev.flow.shared.time.platformUtcOffsetSeconds
 
-/** `java.util.Calendar.getInstance()` for reading the local date and time; read only. */
+/** `java.util.Calendar.getInstance()` for reading the local date and time; only the instant can be set. */
 // Swift would otherwise see this as a second `Calendar`.
 @OptIn(kotlin.experimental.ExperimentalObjCName::class)
 @kotlin.native.ObjCName("FlowCompatCalendar")
 class Calendar private constructor(epochMillis: Long) {
     private val fields = IntArray(4)
 
+    var timeInMillis: Long = epochMillis
+        set(value) {
+            field = value
+            read(value)
+        }
+
     init {
+        read(epochMillis)
+    }
+
+    private fun read(epochMillis: Long) {
         val local = epochMillis + platformUtcOffsetSeconds(platformTimeZoneId(), epochMillis) * 1000L
         val days = local.floorDiv(86_400_000L)
         val millisOfDay = local - days * 86_400_000L

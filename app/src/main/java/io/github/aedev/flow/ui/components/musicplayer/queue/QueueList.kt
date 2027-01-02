@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.innertube.pages.RadioFilter
 import io.github.aedev.flow.player.RepeatMode
 import io.github.aedev.flow.ui.components.layout.FlowBottomInsets
 import io.github.aedev.flow.ui.components.layout.LocalFlowBottomInsets
@@ -79,6 +80,7 @@ internal class QueueActions(
     val onAddRadioToQueue: (MusicTrack) -> Unit,
     val onRemoveRadioTracks: (List<MusicTrack>) -> Unit,
     val onToggleEndlessRadio: (Boolean) -> Unit,
+    val onPickRadioFilter: (RadioFilter) -> Unit,
     val onShuffleQueue: () -> Unit,
     val onCycleRepeat: () -> Unit,
     val onRemoveTracks: (List<Int>) -> Unit,
@@ -107,6 +109,7 @@ internal fun QueueList(
     clearNavigationBar: Boolean = true,
     selection: QueueSelection = remember { QueueSelection() },
     selectEntry: Boolean = false,
+    radioFilters: List<RadioFilter> = emptyList(),
 ) {
     val listState = rememberLazyListState()
     val haptics = LocalHapticFeedback.current
@@ -297,6 +300,7 @@ internal fun QueueList(
 
                 queueRadioSection(
                     radioTracks = radioTracks,
+                    filters = radioFilters,
                     isPlaying = isPlaying,
                     isRadioLoading = isRadioLoading,
                     endlessRadioEnabled = endlessRadioEnabled,
@@ -320,9 +324,6 @@ internal fun QueueList(
         // The toolbar floats over the queue's own bottom edge, not above the app's bars under the player.
         CompositionLocalProvider(LocalFlowBottomInsets provides FlowBottomInsets.None) {
             FlowSelectionToolbar(
-                // The player's own accent, like its play button; its inverse pair is plain white.
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
                 visible = selecting && picked.isNotEmpty(),
                 summary = pluralStringResource(R.plurals.selected_count_template, picked.size, picked.size),
                 actions =

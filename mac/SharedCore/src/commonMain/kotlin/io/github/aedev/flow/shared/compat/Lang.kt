@@ -83,3 +83,12 @@ class SSLException(message: String? = null) : IOException(message)
 annotation class Immutable
 
 annotation class Stable
+
+/** `java.util.Optional`, for the things Android's DI may or may not bind. The Mac binds none. */
+class Optional<T : Any> private constructor(private val value: T?) {
+    fun orElse(other: T?): T? = value ?: other
+
+    companion object {
+        fun <T : Any> empty(): Optional<T> = Optional(null)
+    }
+}

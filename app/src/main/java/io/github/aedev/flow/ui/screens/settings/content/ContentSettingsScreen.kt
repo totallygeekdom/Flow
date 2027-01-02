@@ -1,5 +1,6 @@
 package io.github.aedev.flow.ui.screens.settings.content
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.account.HomeSource
 import io.github.aedev.flow.data.local.ExploreStartCategory
 import io.github.aedev.flow.data.local.FeedAutoplay
 import io.github.aedev.flow.data.local.SharedLinkAction
@@ -42,6 +44,7 @@ internal fun ContentSettingsScreen(
     val searchShorts by viewModel.searchShorts.collectAsStateWithLifecycle()
     val subsAllChip by viewModel.subsAllChip.collectAsStateWithLifecycle()
     val subsHasGroupChip by viewModel.subsHasGroupChip.collectAsStateWithLifecycle()
+    val subsGroups by viewModel.subsGroups.collectAsStateWithLifecycle()
     val hideWatchedHome by viewModel.hideWatchedHome.collectAsStateWithLifecycle()
     val hideWatchedSubs by viewModel.hideWatchedSubs.collectAsStateWithLifecycle()
     val hideWatchedShorts by viewModel.hideWatchedShorts.collectAsStateWithLifecycle()
@@ -53,6 +56,8 @@ internal fun ContentSettingsScreen(
     var showThresholdDialog by rememberSaveable { mutableStateOf(false) }
     var showSharedLinksDialog by rememberSaveable { mutableStateOf(false) }
     var showFeedAutoplayDialog by rememberSaveable { mutableStateOf(false) }
+    var sourceDialog by rememberSaveable { mutableStateOf<SourceDialog?>(null) }
+    val accountFeeds = viewModel.accountFeeds
     var showExploreStartDialog by rememberSaveable { mutableStateOf(false) }
 
     SettingsPage(
@@ -64,6 +69,12 @@ internal fun ContentSettingsScreen(
             switch(ContentIndex.hideMembersOnly, viewModel.hideMembersOnly, viewModel::setHideMembersOnly)
         }
         group(key = "content.home", header = R.string.settings_section_home) {
+            if (accountFeeds != null) {
+                choice(ContentIndex.homeSource, onClick = { sourceDialog = SourceDialog.HOME }) {
+                    val source by viewModel.homeSource.collectAsStateWithLifecycle()
+                    homeSourceLabel(source, accountFeeds.homeLabel)
+                }
+            }
             switch(ContentIndex.homeFeed, viewModel.homeFeed, viewModel::setHomeFeed)
             switch(ContentIndex.refreshOnReselect, viewModel.refreshOnReselect, viewModel::setRefreshOnReselect)
             choice(ContentIndex.feedAutoplay, onClick = { showFeedAutoplayDialog = true }) {
@@ -78,6 +89,12 @@ internal fun ContentSettingsScreen(
             switch(ContentIndex.hideWatchedHome, viewModel.hideWatchedHome, viewModel::setHideWatchedHome)
         }
         group(key = "content.music", header = R.string.screen_title_music) {
+            if (accountFeeds != null) {
+                choice(ContentIndex.musicHomeSource, onClick = { sourceDialog = SourceDialog.MUSIC }) {
+                    val source by viewModel.musicHomeSource.collectAsStateWithLifecycle()
+                    homeSourceLabel(source, accountFeeds.musicHomeLabel)
+                }
+            }
             nav(
                 DestinationIndex.entry(SettingsDestination.MUSIC_HOME),
                 onClick = { onNavigate(SettingsTarget(SettingsDestination.MUSIC_HOME)) },
@@ -97,17 +114,18 @@ internal fun ContentSettingsScreen(
             switch(ContentIndex.subsUpcoming, viewModel.subsUpcoming, viewModel::setSubsUpcoming)
             switch(ContentIndex.subsCollaborations, viewModel.subsCollaborations, viewModel::setSubsCollaborations)
             switch(ContentIndex.subsPostsChip, viewModel.subsPostsChip, viewModel::setSubsPostsChip)
+            switch(ContentIndex.subsGroups, viewModel.subsGroups, viewModel::setSubsGroups)
             row(ContentIndex.subsAllChip.key) { shape ->
                 FlowSwitchRow(
                     title = stringResource(ContentIndex.subsAllChip.title),
                     supportingText = stringResource(R.string.content_settings_subs_all_chip_subtitle),
                     checked = subsAllChip || !subsHasGroupChip,
                     onCheckedChange = viewModel::setSubsAllChip,
-                    enabled = subsHasGroupChip,
+                    enabled = subsGroups && subsHasGroupChip,
                     shape = shape,
                 )
             }
-            switch(ContentIndex.subsUngrouped, viewModel.subsUngrouped, viewModel::setSubsUngrouped)
+            switch(ContentIndex.subsUngrouped, viewModel.subsUngrouped, viewModel::setSubsUngrouped, enabled = subsGroups)
             switch(ContentIndex.hideWatchedSubs, viewModel.hideWatchedSubs, viewModel::setHideWatchedSubs)
             switch(ContentIndex.hideUnplayableSubs, viewModel.hideUnplayableSubs, viewModel::setHideUnplayableSubs)
             switch(ContentIndex.subsRefreshOnStartup, viewModel.subsRefreshOnStartup, viewModel::setSubsRefreshOnStartup)
@@ -192,11 +210,33 @@ internal fun ContentSettingsScreen(
                     WatchedThreshold.PERCENT_99,
                     WatchedThreshold.PERCENT_95,
                     WatchedThreshold.PERCENT_90,
+                    WatchedThreshold.PERCENT_85,
+                    WatchedThreshold.PERCENT_80,
+                    WatchedThreshold.PERCENT_75,
+                    WatchedThreshold.PERCENT_70,
                 ).map { FlowChoice(it, watchedThresholdLabel(it)) },
             selected = threshold,
             onSelect = viewModel::setWatchedThreshold,
             onDismiss = { showThresholdDialog = false },
         )
+    }
+
+    if (accountFeeds != null) {
+        sourceDialog?.let { dialog ->
+            val music = dialog == SourceDialog.MUSIC
+            val source by (if (music) viewModel.musicHomeSource else viewModel.homeSource).collectAsStateWithLifecycle()
+            val accountLabel = if (music) accountFeeds.musicHomeLabel else accountFeeds.homeLabel
+            FlowChoiceDialog(
+                title =
+                    stringResource(
+                        if (music) R.string.content_settings_music_home_source_title else R.string.content_settings_home_source_title,
+                    ),
+                options = HomeSource.entries.map { FlowChoice(it, homeSourceLabel(it, accountLabel)) },
+                selected = source,
+                onSelect = { if (music) viewModel.setMusicHomeSource(it) else viewModel.setHomeSource(it) },
+                onDismiss = { sourceDialog = null },
+            )
+        }
     }
 
     if (showFeedAutoplayDialog) {
@@ -235,6 +275,20 @@ internal fun ContentSettingsScreen(
     }
 }
 
+private enum class SourceDialog { HOME, MUSIC }
+
+@Composable
+private fun homeSourceLabel(
+    source: HomeSource,
+    @StringRes accountLabel: Int,
+): String =
+    stringResource(
+        when (source) {
+            HomeSource.FLOW -> R.string.content_settings_source_flow
+            HomeSource.ACCOUNT -> accountLabel
+        },
+    )
+
 @Composable
 private fun feedAutoplayLabel(mode: FeedAutoplay): String =
     when (mode) {
@@ -255,6 +309,10 @@ private fun exploreStartLabel(category: ExploreStartCategory): String =
             ExploreStartCategory.SPORTS -> R.string.category_sports
             ExploreStartCategory.LEARNING -> R.string.category_learning
             ExploreStartCategory.FASHION -> R.string.category_fashion
+            ExploreStartCategory.PODCASTS -> R.string.filter_podcasts
+            ExploreStartCategory.SHOPPING -> R.string.category_shopping
+            ExploreStartCategory.ORIGINALS -> R.string.category_originals
+            ExploreStartCategory.COURSES -> R.string.category_courses
         },
     )
 
@@ -269,6 +327,10 @@ private fun sharedLinkActionLabel(action: SharedLinkAction): String =
 @Composable
 private fun watchedThresholdLabel(threshold: WatchedThreshold): String =
     when (threshold) {
+        WatchedThreshold.PERCENT_70 -> stringResource(R.string.content_settings_watched_threshold_70)
+        WatchedThreshold.PERCENT_75 -> stringResource(R.string.content_settings_watched_threshold_75)
+        WatchedThreshold.PERCENT_80 -> stringResource(R.string.content_settings_watched_threshold_80)
+        WatchedThreshold.PERCENT_85 -> stringResource(R.string.content_settings_watched_threshold_85)
         WatchedThreshold.PERCENT_90 -> stringResource(R.string.content_settings_watched_threshold_90)
         WatchedThreshold.PERCENT_95 -> stringResource(R.string.content_settings_watched_threshold_95)
         WatchedThreshold.PERCENT_99 -> stringResource(R.string.content_settings_watched_threshold_99)

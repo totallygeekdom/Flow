@@ -1,5 +1,6 @@
 package io.github.aedev.flow.innertube.pages.reel
 
+import io.github.aedev.flow.innertube.pages.arrayOrNull
 import io.github.aedev.flow.innertube.pages.objectOrNull
 import io.github.aedev.flow.innertube.pages.parseYouTubeViewCount
 import io.github.aedev.flow.innertube.pages.renderer.largestImageUrl
@@ -11,8 +12,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
- * One reel as a shelf, grid or search result lists it. The lockup never carries its owner or a
- * duration; those come from the page around it.
+ * One reel as a shelf, grid or search result lists it. The lockup never names its owner or a duration;
+ * those come from the page around it. [channelId] is the owner's id where the watch params hold it.
  */
 data class ReelLockup(
     val id: String,
@@ -24,6 +25,7 @@ data class ReelLockup(
     val playerParams: String? = null,
     val params: String? = null,
     val sequenceParams: String? = null,
+    val channelId: String? = null,
 )
 
 fun reelPosterUrl(videoId: String): String = "https://i.ytimg.com/vi/$videoId/oar2.jpg"
@@ -78,13 +80,9 @@ internal fun JsonObject.parseReelLockup(): ReelLockup? {
                 ?.substringBefore("?")
                 ?.takeIf { it.isNotBlank() }
             ?: return null
+    val params = reelWatch?.get("params").stringOrNull()
     val overlay = lockup["overlayMetadata"].objectOrNull()
-    val viewsText =
-        overlay
-            ?.get("secondaryText")
-            .objectOrNull()
-            ?.get("content")
-            .stringOrNull()
+    val viewsText = overlay?.viewsText()
     return ReelLockup(
         id = id,
         title =
@@ -106,7 +104,26 @@ internal fun JsonObject.parseReelLockup(): ReelLockup? {
         posterUrl = reelWatch?.get("thumbnail").largestImageUrl(),
         viewsText = viewsText,
         playerParams = reelWatch?.get("playerParams").stringOrNull(),
-        params = reelWatch?.get("params").stringOrNull(),
+        params = params,
         sequenceParams = reelWatch?.get("sequenceParams").stringOrNull(),
+        channelId = ReelParams.ownerChannelId(params),
     )
 }
+
+/**
+ * The count under the title: the only part of `secondaryText`, or the first part of the `secondRow` that
+ * replaced it, which search joins with the age ("15K views · 17h ago").
+ */
+private fun JsonObject.viewsText(): String? =
+    this["secondaryText"].youtubeText()
+        ?: this["secondRow"]
+            .objectOrNull()
+            ?.get("metadataParts")
+            .arrayOrNull()
+            ?.firstOrNull()
+            .objectOrNull()
+            ?.get("text")
+            .youtubeText()
+            ?.substringBefore(" · ")
+            ?.trim()
+            ?.takeIf(String::isNotEmpty)

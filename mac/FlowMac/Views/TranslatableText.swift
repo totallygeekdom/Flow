@@ -11,6 +11,7 @@ struct TranslatableText: View {
     var emojis: [CommentEmoji] = []
     /// Android shows Translate on a comment only when it's in another language.
     var onlyIfForeign = false
+    var finds: [String] = []
 
     @State private var translated: String?
     @State private var note: String?
@@ -19,7 +20,7 @@ struct TranslatableText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            LinkedText(text: translated ?? text, emojis: translated == nil ? emojis : [])
+            LinkedText(text: translated ?? text, emojis: translated == nil ? emojis : [], finds: finds)
                 .fixedSize(horizontal: false, vertical: true)
             if offersTranslate {
                 if Translator.usesServer {

@@ -41,6 +41,10 @@ object SharedNeuro {
     private val lock = Mutex()
     private var context: Context? = null
 
+    /** The folder the first [start] gave, which every later one shares. */
+    internal var directory: String? = null
+        private set
+
     /** Loads the brain kept under [directory]. Call once, before anything else. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun start(directory: String): Unit =
@@ -50,6 +54,7 @@ object SharedNeuro {
             FlowNeuroEngine.initialize(ctx)
             FlowNeuroEngine.getInstance(ctx).aiListMatcher = FlowAiList::matcher
             context = ctx
+            this.directory = directory
         }
 
     /** Writes what is still waiting to be saved, before a profile is copied or the app relaunches as another. */
@@ -149,6 +154,10 @@ object SharedNeuro {
             if (name.isNotEmpty()) FlowNeuroEngine.addBlockedTopic(requireContext(), name)
         }
 
+    /** Removes what was learned under [keys]; unlike a block, watching the topic again teaches it again. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun forgetTopics(keys: List<String>): Unit = lock.withLock { FlowNeuroEngine.forgetTopics(requireContext(), keys) }
+
     /**
      * Everything Android's Your taste shows from the video engine, worked out as its
      * TasteViewModel does.
@@ -161,6 +170,14 @@ object SharedNeuro {
             val picked = FlowNeuroEngine.pickKeys(brain)
             val clusters = runCatching { FlowNeuroEngine.interestClusters(brain) }.getOrDefault(emptyList())
             val engine = EngineDetails.of(brain)
+            fun groups(count: Int) =
+                tasteGroups(brain, clusters, picked, FlowNeuroEngine::specificity, count).map { group ->
+                    SharedTasteGroup(
+                        group.id, group.label, group.share, group.evidence,
+                        group.members.map { SharedTasteTopic(it.id, it.label, it.evidence, listOf(it.id) + it.standsFor) },
+                        group.keys,
+                    )
+                }
             SharedTasteDetails(
                 personaTitle = R.text(persona.titleRes),
                 personaDescription = R.text(persona.descriptionRes),
@@ -171,13 +188,8 @@ object SharedNeuro {
                 picks =
                     tastePicks(brain, FlowNeuroEngine.pickKeysByLabel(brain))
                         .map { SharedTasteTopic(it.id, it.label, it.evidence) },
-                groups =
-                    tasteGroups(brain, clusters, picked, FlowNeuroEngine::specificity, TASTE_GROUP_COUNT).map { group ->
-                        SharedTasteGroup(
-                            group.id, group.label, group.share, group.evidence,
-                            group.members.map { SharedTasteTopic(it.id, it.label, it.evidence) },
-                        )
-                    },
+                groups = groups(TASTE_GROUP_COUNT),
+                allGroups = groups(Int.MAX_VALUE),
                 channelsFavoured =
                     brain.channelScores.entries
                         .filter { it.key !in brain.blockedChannels && it.key !in blockedChannelIds }
@@ -297,10 +309,19 @@ class SharedRevision internal constructor(
 class SharedTasteChannel(val id: String, val name: String, val score: Double)
 
 /** A learned interest or a pick; [evidence] counts the watches, likes and searches behind it. */
-class SharedTasteTopic(val id: String, val label: String, val evidence: Int)
+/** [forgets] is what removing the topic forgets: it and the words only it stands for. */
+class SharedTasteTopic(val id: String, val label: String, val evidence: Int, val forgets: List<String> = emptyList())
 
 /** Interests that go together; [share] is its weight against the strongest group, 0..1. */
-class SharedTasteGroup(val id: String, val label: String, val share: Float, val evidence: Int, val members: List<SharedTasteTopic>)
+class SharedTasteGroup(
+    val id: String,
+    val label: String,
+    val share: Float,
+    val evidence: Int,
+    val members: List<SharedTasteTopic>,
+    /** Everything removing the group forgets. */
+    val keys: List<String> = emptyList(),
+)
 
 class SharedTasteDetails(
     val personaTitle: String,
@@ -311,6 +332,8 @@ class SharedTasteDetails(
     val now: List<Float>,
     val picks: List<SharedTasteTopic>,
     val groups: List<SharedTasteGroup>,
+    /** Android's "All interests": every group, not only the strongest. */
+    val allGroups: List<SharedTasteGroup>,
     val channelsFavoured: List<SharedTasteChannel>,
     val interactions: Int,
     val topics: Int,

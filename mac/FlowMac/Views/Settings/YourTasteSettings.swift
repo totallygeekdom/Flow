@@ -7,6 +7,7 @@ extension SettingsPage {
         id: "taste", title: "Your taste", symbol: "brain.head.profile",
         settings: [
             YourTasteSettings.persona, YourTasteSettings.shape, YourTasteSettings.interests,
+            YourTasteSettings.narrow, YourTasteSettings.allInterests,
             YourTasteSettings.favoured, YourTasteSettings.remembered, YourTasteSettings.recap,
             YourTasteSettings.hidden, YourTasteSettings.discover, YourTasteSettings.engine,
             YourTasteSettings.exportProfile, YourTasteSettings.importProfile, YourTasteSettings.reset,
@@ -21,6 +22,9 @@ struct YourTasteSettings: View {
     static let persona = SettingInfo("Your persona", keywords: ["profile maturity", "algorithm", "recommendations", "FlowNeuro"])
     static let shape = SettingInfo("Taste shape", keywords: ["chart", "radar", "pacing", "complexity", "duration", "live", "breadth"])
     static let interests = SettingInfo("Interests", keywords: ["topics", "boost", "block", "your picks"])
+    static let narrow = SettingInfo("Stay close to my interests", "Fewer loosely related videos and fewer new finds",
+                                    keywords: ["narrow", "focus", "strict", "broad", "exploration", "discovery"])
+    static let allInterests = SettingInfo("All interests", "Every group Flow learned, to open and clean up")
     static let favoured = SettingInfo("Channels it favours", keywords: ["block channel"])
     static let remembered = SettingInfo("Channels you keep watching", keywords: ["channel memory"])
     static let recap = SettingInfo("Flow Recap", keywords: ["statistics", "stats"])
@@ -41,7 +45,10 @@ struct YourTasteSettings: View {
     @AppStorage("deepFlowExpireHours") private var deepFlowHours = 4
     @AppStorage("deepFlowSaveToHistory") private var deepFlowSavesHistory = false
     @AppStorage("deepFlowOnSearch") private var deepFlowShowsOnSearch = false
+    @AppStorage("homeNarrowTaste") private var narrowTaste = false
     @State private var confirmingReset = false
+    /// The group waiting for "Remove" to be confirmed.
+    @State private var removing: TasteGroup?
     @State private var details = TasteDetails()
     @State private var hiddenTopics = 0
     @State private var remembered: [TasteChannel] = []
@@ -59,6 +66,7 @@ struct YourTasteSettings: View {
             }
             profileSections
             interestSections
+            allInterestsSection
             channelSections
             Section {
                 Button { LinkOpener.shared.openRecap() } label: { SettingLabel(Self.recap) }
@@ -187,6 +195,48 @@ struct YourTasteSettings: View {
             if !details.groups.isEmpty { Text("Boost a topic to see more of it, or block it to see none of it.") }
         }
         .id(Self.interests.title)
+    }
+
+    private var allInterestsSection: some View {
+        Section {
+            SettingToggle(Self.narrow, isOn: $narrowTaste)
+            if !details.allGroups.isEmpty {
+                DisclosureGroup {
+                    ForEach(details.allGroups) { group in
+                        DisclosureGroup(group.label) {
+                            ForEach(group.members) { topic in
+                                TasteMeterRow(title: topic.label, value: nil, detail: evidence(topic.evidence)) {
+                                    TasteMenu(name: topic.label) {
+                                        Button("Boost") {
+                                            change { try await SharedRecommendations.setInterest(topic.id, followed: true) }
+                                        }
+                                        Button("Remove") {
+                                            change { try await SharedRecommendations.forgetTopics(topic.forgets) }
+                                        }
+                                        Button("Block") {
+                                            change { try await SharedRecommendations.setTopicBlocked(topic.id, blocked: true) }
+                                        }
+                                    }
+                                }
+                            }
+                            Button("Remove this group…", role: .destructive) { removing = group }
+                        }
+                    }
+                } label: {
+                    SettingLabel(Self.allInterests)
+                }
+                .id(Self.allInterests.title)
+            }
+        }
+        .confirmationDialog("Remove this group?", isPresented: Binding(get: { removing != nil },
+                                                                     set: { if !$0 { removing = nil } }),
+                            presenting: removing) { group in
+            Button("Remove", role: .destructive) {
+                change { try await SharedRecommendations.forgetTopics(group.keys) }
+            }
+        } message: { group in
+            Text("Flow forgets its \(group.members.count) topics until you watch them again.")
+        }
     }
 
     @ViewBuilder

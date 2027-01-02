@@ -23,6 +23,9 @@ class ViewHistory {
     }
 
     // What the Shorts feed seeds itself from and hides.
+    suspend fun getRecentTimedVideoHistory(limit: Int): List<VideoHistoryEntry> =
+        getRecentVideoHistory(Int.MAX_VALUE, includeShorts = false).filter { it.duration > 0 }.take(limit)
+
     suspend fun getRecentShorts(limit: Int): List<VideoHistoryEntry> =
         MacHomeData.history.value.filter { it.isShort }.sortedByDescending { it.timestamp }.take(limit)
 

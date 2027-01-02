@@ -49,6 +49,8 @@ struct RecapData {
     let searches: Int
     let topQueries: [Row]
     let sponsorSavedMs: Int64
+    /// Time from your other linked devices, which `totalMs` includes.
+    let otherDevicesMs: Int64
     /// Android's RecapInsight names.
     let insights: [String]
     /// The story's pages in order, by Android's StoryPage names.

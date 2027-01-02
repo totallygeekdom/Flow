@@ -92,7 +92,7 @@ struct LibraryPrompts: ViewModifier {
                 Button("Cancel", role: .cancel) { library.nameRequest = nil }
             }
             .onChange(of: library.nameRequest?.id, initial: true) {
-                playlistName = library.nameRequest?.renaming?.name ?? ""
+                playlistName = library.nameRequest?.renaming?.name ?? library.nameRequest?.suggested ?? ""
             }
     }
 }

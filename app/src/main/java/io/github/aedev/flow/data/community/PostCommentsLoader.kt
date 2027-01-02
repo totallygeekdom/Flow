@@ -72,7 +72,9 @@ class PostCommentsLoader(
     /** Reloads the open post's comments in the order [sort] names, one of the post's own sort menu. */
     fun selectSort(sort: VideoCommentSort) {
         val postId = _state.value.activePost?.id ?: return
-        if (_state.value.sortToken == sort.token) return
+        val state = _state.value
+        val showing = state.sortToken ?: state.sortOptions.firstOrNull { it.selected }?.token
+        if (showing == sort.token) return
         _state.update {
             it.copy(
                 comments = emptyList(),
@@ -184,34 +186,39 @@ class PostCommentsLoader(
         append: Boolean,
     ) {
         val continuation = comment.continuationToken ?: return
+        if (_state.value.comments.any { it.id == comment.id && it.isLoadingReplies }) return
+        updateComment(comment.id) { it.copy(isLoadingReplies = true) }
         scope.launch(dispatcher) {
             fetchContinuation(continuation).fold(
                 onSuccess = { page ->
-                    _state.update { state ->
-                        state.copy(
-                            comments =
-                                state.comments.map { current ->
-                                    if (current.id != comment.id) return@map current
-                                    val replies =
-                                        if (append) {
-                                            (current.replies + page.comments).distinctBy(Comment::id)
-                                        } else {
-                                            page.comments
-                                        }
-                                    current.copy(
-                                        replies = replies,
-                                        continuationToken = page.continuation,
-                                        replyCount = maxOf(current.replyCount, replies.size),
-                                    )
-                                },
+                    updateComment(comment.id) { current ->
+                        val replies =
+                            if (append) {
+                                (current.replies + page.comments).distinctBy(Comment::id)
+                            } else {
+                                page.comments
+                            }
+                        current.copy(
+                            replies = replies,
+                            continuationToken = page.continuation,
+                            replyCount = maxOf(current.replyCount, replies.size),
+                            isLoadingReplies = false,
                         )
                     }
                 },
                 onFailure = { error ->
                     Log.e(TAG, "Failed to load community comment replies", error)
+                    updateComment(comment.id) { it.copy(isLoadingReplies = false) }
                 },
             )
         }
+    }
+
+    private fun updateComment(
+        id: String,
+        transform: (Comment) -> Comment,
+    ) {
+        _state.update { state -> state.copy(comments = state.comments.map { if (it.id == id) transform(it) else it }) }
     }
 
     private fun PostCommentsState.shows(

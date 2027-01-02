@@ -3,9 +3,14 @@ package io.github.aedev.flow.ui.components.shared.quickactions
 import com.google.common.truth.Truth.assertThat
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.engagement.BlockedChannel
+import io.github.aedev.flow.data.engagement.LikedMediaUseCase
 import io.github.aedev.flow.data.engagement.VideoEngagementUseCase
 import io.github.aedev.flow.data.engagement.VideoFeedbackUseCase
+import io.github.aedev.flow.data.local.LikedVideoInfo
 import io.github.aedev.flow.data.local.PlaylistRepository
+import io.github.aedev.flow.data.local.SavedShorts
+import io.github.aedev.flow.data.local.VideoHistoryEntry
+import io.github.aedev.flow.data.local.ViewHistory
 import io.github.aedev.flow.data.local.entity.PlaylistVideoCrossRef
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.music.model.MusicTrack
@@ -15,6 +20,8 @@ import io.github.aedev.flow.data.video.VideoDownloadOptions
 import io.github.aedev.flow.data.video.VideoDownloadOptionsLoader
 import io.github.aedev.flow.innertube.models.Artist
 import io.github.aedev.flow.innertube.models.SongItem
+import io.github.aedev.flow.player.EnhancedPlayerManager
+import io.github.aedev.flow.player.state.EnhancedPlayerState
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -24,6 +31,7 @@ import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -34,6 +42,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import io.github.aedev.flow.data.music.PlaylistRepository as MusicPlaylistRepository
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class QuickActionsMessagesTest {
@@ -68,8 +77,19 @@ class QuickActionsMessagesTest {
     private val song = MusicTrack("song", "Anti-Hero", "Taylor Swift", "", 201, channelId = "ts")
 
     private val playlistRepository: PlaylistRepository = mockk(relaxed = true)
+    private val savedShorts: SavedShorts = mockk(relaxed = true)
+    private val likedMedia: LikedMediaUseCase = mockk(relaxed = true)
+    private val viewHistory: ViewHistory = mockk(relaxed = true)
+    private val musicPlaylists: MusicPlaylistRepository = mockk(relaxed = true)
     private val autoDownloads = MutableSharedFlow<String>(extraBufferCapacity = 1)
     private val autoDownload: AutoDownloadTrigger = mockk(relaxed = true) { every { queued } returns autoDownloads }
+
+    private val playerState = MutableStateFlow(EnhancedPlayerState())
+    private val playerManager: EnhancedPlayerManager =
+        mockk(relaxed = true) {
+            every { playerState } returns
+                this@QuickActionsMessagesTest.playerState
+        }
 
     private fun viewModel() =
         QuickActionsViewModel(
@@ -79,11 +99,14 @@ class QuickActionsMessagesTest {
             engagement = engagement,
             feedback = feedback,
             downloadOptions = loader,
-            likedMedia = mockk(relaxed = true),
-            playerManager = { mockk(relaxed = true) },
+            likedMedia = likedMedia,
+            playerManager = { playerManager },
             musicVideos = MusicVideoVersions { videoSearch(it) },
             autoDownload = autoDownload,
             aiReporter = mockk(relaxed = true),
+            viewHistory = viewHistory,
+            musicPlaylists = musicPlaylists,
+            savedShorts = savedShorts,
         )
 
     private fun kotlinx.coroutines.test.TestScope.messagesOf(viewModel: QuickActionsViewModel): List<QuickActionMessage> {
@@ -106,6 +129,21 @@ class QuickActionsMessagesTest {
             viewModel.undo(messages.single().undo!!)
             testDispatcher.scheduler.advanceUntilIdle()
             verify(exactly = 1) { autoDownload.undo(video.id) }
+        }
+
+    @Test
+    fun `a queued video offers the queue only once something is queued behind it`() =
+        runTest(testDispatcher) {
+            val viewModel = viewModel()
+            val messages = messagesOf(viewModel)
+            playerState.value = EnhancedPlayerState(queueSize = 1)
+            viewModel.addVideoToQueue(video)
+            playerState.value = EnhancedPlayerState(queueSize = 2)
+            viewModel.addVideoToQueue(video)
+            viewModel.playVideoNext(video)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertThat(messages.map { it.opensQueue }).containsExactly(false, true, true).inOrder()
         }
 
     @Test
@@ -141,7 +179,7 @@ class QuickActionsMessagesTest {
     fun `removing a saved Short offers an undo that puts it back in place`() =
         runTest(testDispatcher) {
             val entry = PlaylistVideoCrossRef(PlaylistRepository.SAVED_SHORTS_ID, video.id, position = -5L, addedAt = 1L)
-            coEvery { playlistRepository.takeVideosFromPlaylist(PlaylistRepository.SAVED_SHORTS_ID, setOf(video.id)) } returns listOf(entry)
+            coEvery { savedShorts.remove(video.id) } returns listOf(entry)
             val viewModel = viewModel()
             val messages = messagesOf(viewModel)
             testDispatcher.scheduler.advanceUntilIdle()
@@ -152,7 +190,79 @@ class QuickActionsMessagesTest {
             assertThat(messages.map { it.text }).containsExactly(R.string.shorts_unsaved)
             viewModel.undo(messages.single().undo!!)
             testDispatcher.scheduler.advanceUntilIdle()
-            coVerify { playlistRepository.restorePlaylistVideos(listOf(entry)) }
+            coVerify { feedback.restorePlaylistVideos(listOf(entry)) }
+        }
+
+    @Test
+    fun `removing from Watch later offers an undo that puts it back in place`() =
+        runTest(testDispatcher) {
+            val entry = PlaylistVideoCrossRef(PlaylistRepository.WATCH_LATER_ID, video.id, position = 3L, addedAt = 1L)
+            coEvery { feedback.takeFromWatchLater(video.id) } returns listOf(entry)
+            val viewModel = viewModel()
+            val messages = messagesOf(viewModel)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.removeFromWatchLater(video)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertThat(messages.map { it.text }).containsExactly(R.string.toast_removed_from_watch_later)
+            viewModel.undo(messages.single().undo!!)
+            testDispatcher.scheduler.advanceUntilIdle()
+            coVerify { feedback.restorePlaylistVideos(listOf(entry)) }
+        }
+
+    @Test
+    fun `unliking offers an undo that restores the same like`() =
+        runTest(testDispatcher) {
+            val like = LikedVideoInfo(video.id, video.title, "", video.channelName, likedAt = 7L)
+            coEvery { likedMedia.unlike(setOf(video.id)) } returns listOf(like)
+            val viewModel = viewModel()
+            val messages = messagesOf(viewModel)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.unlike(video)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertThat(messages.map { it.text }).containsExactly(R.string.removed_from_liked_videos)
+            viewModel.undo(messages.single().undo!!)
+            testDispatcher.scheduler.advanceUntilIdle()
+            coVerify { likedMedia.restore(listOf(like)) }
+        }
+
+    @Test
+    fun `removing from history offers an undo that saves the entry back with its progress`() =
+        runTest(testDispatcher) {
+            val entry =
+                VideoHistoryEntry(video.id, position = 30_000L, duration = 60_000L, timestamp = 9L, title = video.title, thumbnailUrl = "")
+            every { viewHistory.getVideoHistory(video.id) } returns flowOf(entry)
+            val viewModel = viewModel()
+            val messages = messagesOf(viewModel)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.removeFromHistory(video)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            coVerify { viewHistory.clearVideoHistory(video.id) }
+            coVerify { musicPlaylists.removeFromHistory(video.id) }
+            assertThat(messages.map { it.text }).containsExactly(R.string.removed_from_history)
+            viewModel.undo(messages.single().undo!!)
+            testDispatcher.scheduler.advanceUntilIdle()
+            coVerify { viewHistory.restoreEntry(entry) }
+        }
+
+    @Test
+    fun `removing a video history no longer holds says nothing`() =
+        runTest(testDispatcher) {
+            every { viewHistory.getVideoHistory(video.id) } returns flowOf(null)
+            val viewModel = viewModel()
+            val messages = messagesOf(viewModel)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            viewModel.removeFromHistory(video)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            coVerify(exactly = 0) { viewHistory.clearVideoHistory(any()) }
+            assertThat(messages).isEmpty()
         }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.aedev.flow.ui.components.shared
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -30,14 +32,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.model.Comment
 import io.github.aedev.flow.data.model.distinctByNonBlankKey
+import io.github.aedev.flow.ui.components.shared.savedcomments.CommentSaves
 import kotlinx.coroutines.flow.drop
 
 @Composable
-fun FlowCommentsList(
+internal fun FlowCommentsList(
     comments: List<Comment>,
     isLoading: Boolean,
     listState: LazyListState,
@@ -56,19 +60,24 @@ fun FlowCommentsList(
     timedFollow: CommentsTimedFollow? = null,
     threadState: CommentThreadState? = null,
     isDisabled: Boolean = false,
+    saves: CommentSaves? = null,
+    search: CommentSearchState? = null,
 ) {
     val threads = threadState ?: rememberCommentThreadState(selectedFilter)
+    val profileTap = rememberCommentProfileTap()
     val latestOnLoadMore by rememberUpdatedState(onLoadMore)
     val currentFilter by rememberUpdatedState(selectedFilter)
     LaunchedEffect(listState) {
         snapshotFlow { currentFilter }.drop(1).collect { listState.scrollToItem(0) }
     }
     val timed = selectedFilter == CommentSortFilter.TIMED
+    // Saved comments are read from this device whole, so what the section is still fetching is not about them.
+    val saved = selectedFilter == CommentSortFilter.SAVED
     val uniqueComments =
         remember(comments) {
             comments.distinctByNonBlankKey(Comment::id)
         }
-    val followPosition = timedFollow?.takeIf { timed && it.enabled && it.isSurfaceVisible }?.positionMs
+    val followPosition = timedFollow?.takeIf { search == null && timed && it.enabled && it.isSurfaceVisible }?.positionMs
     val following = followPosition != null
     val anchor = rememberTimedAnchor(uniqueComments, followPosition)
     val pause = remember { TimedFollowPause() }
@@ -104,12 +113,15 @@ fun FlowCommentsList(
         modifier = modifier,
         contentPadding = contentPadding,
     ) {
-        if (isLoading) {
+        if (isLoading && !saved) {
             item(key = "loading") {
                 Column(Modifier.padding(16.dp)) {
                     repeat(6) { CommentSkeleton() }
                 }
             }
+        } else if (search != null && uniqueComments.isEmpty()) {
+            item(key = "search_empty") { FlowEmptyState(title = stringResource(R.string.comments_search_none)) }
+            commentSearchFooter(search, selectedFilter, hasMore, isLoadingMore)
         } else if (uniqueComments.isEmpty() && !(timed && isLoadingMore)) {
             item(key = "empty") {
                 Box(
@@ -122,6 +134,7 @@ fun FlowCommentsList(
                     Text(
                         stringResource(
                             when {
+                                saved -> R.string.no_saved_comments
                                 isDisabled -> R.string.comments_turned_off
                                 timed -> R.string.no_timed_comments
                                 else -> R.string.no_comments_yet
@@ -131,7 +144,7 @@ fun FlowCommentsList(
                     )
                 }
             }
-            if (timed && hasMore) item(key = "load_more_button") { CommentsLoadMoreButton(onLoadMore) }
+            if (timed && hasMore) item(key = "load_more_button") { CommentsLoadMoreButton(onClick = onLoadMore) }
         } else {
             itemsIndexed(
                 items = shown,
@@ -141,6 +154,8 @@ fun FlowCommentsList(
                     FlowCommentItem(
                         comment = comment,
                         tint = tint,
+                        saves = saves,
+                        profileTap = profileTap,
                         onSeekMs = seekAndResume,
                         onLoadReplies = loadRepliesAndPause,
                         onLoadMoreReplies = onLoadMoreReplies,
@@ -164,12 +179,14 @@ fun FlowCommentsList(
                     )
                 }
             }
-            if (timed) {
+            if (search != null) {
+                commentSearchFooter(search, selectedFilter, hasMore, isLoadingMore)
+            } else if (timed) {
                 when {
                     isLoadingMore -> item(key = "load_more_progress") { CommentsLoadingMoreRow() }
-                    hasMore -> item(key = "load_more_button") { CommentsLoadMoreButton(onLoadMore) }
+                    hasMore -> item(key = "load_more_button") { CommentsLoadMoreButton(onClick = onLoadMore) }
                 }
-            } else if (hasMore) {
+            } else if (hasMore && !saved) {
                 item(key = "load_more_trigger") {
                     LaunchedEffect(comments.size) {
                         latestOnLoadMore()
@@ -191,6 +208,44 @@ fun FlowCommentsList(
     }
 }
 
+/** Under a search's matches: a button that reads more pages, their progress, or that nothing is left to read. */
+private fun LazyListScope.commentSearchFooter(
+    search: CommentSearchState,
+    filter: CommentSortFilter,
+    hasMore: Boolean,
+    isLoadingMore: Boolean,
+) {
+    // Saved comments are all on this device, and Oldest and Timed say for themselves how far they read.
+    val readsPages = filter == CommentSortFilter.TOP || filter == CommentSortFilter.NEWEST
+    when {
+        filter == CommentSortFilter.SAVED -> {
+            Unit
+        }
+
+        search.isReading || isLoadingMore -> {
+            item(key = "search_reading") { CommentsLoadingMoreRow() }
+        }
+
+        hasMore -> {
+            item(key = "search_more") {
+                CommentsLoadMoreButton(R.string.comments_search_more) { search.searchMore() }
+            }
+        }
+
+        readsPages -> {
+            item(key = "search_all_read") {
+                Text(
+                    text = stringResource(R.string.comments_search_all_read),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun CommentsLoadingMoreRow() {
     Box(
@@ -205,7 +260,10 @@ private fun CommentsLoadingMoreRow() {
 }
 
 @Composable
-private fun CommentsLoadMoreButton(onClick: () -> Unit) {
+private fun CommentsLoadMoreButton(
+    @StringRes label: Int = R.string.comments_load_more,
+    onClick: () -> Unit,
+) {
     Box(
         modifier =
             Modifier
@@ -214,7 +272,7 @@ private fun CommentsLoadMoreButton(onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         TextButton(onClick = onClick) {
-            Text(stringResource(R.string.comments_load_more))
+            Text(stringResource(label))
         }
     }
 }

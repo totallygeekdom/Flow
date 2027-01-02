@@ -73,6 +73,7 @@ public struct AndroidBackup: Sendable {
         public var likedVideos: [LikedVideo]?
         public var subscriptionGroups: [SubscriptionGroup]?
         public var notes: [NoteItem]?
+        public var savedComments: [SavedComment]?
         public var contentPreferences: ContentPreferences?
         public var settings: Settings?
 

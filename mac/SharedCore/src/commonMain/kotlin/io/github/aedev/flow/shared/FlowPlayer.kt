@@ -1,5 +1,8 @@
 package io.github.aedev.flow.shared
 
+import io.github.aedev.flow.player.stream.instance.YouTubeFailure
+import io.github.aedev.flow.player.stream.StreamSizeEstimator
+import kotlin.math.abs
 import io.github.aedev.flow.player.audio.LoudnessGain
 import io.github.aedev.flow.player.stream.selectAudioVariants
 import io.github.aedev.flow.innertube.YouTube
@@ -31,6 +34,33 @@ object FlowPlayer {
 
     @Throws(Throwable::class, CancellationException::class)
     suspend fun player(videoId: String): SharedPlayer {
+        val instance = FlowInstance.current() ?: return youTubePlayer(videoId)
+        var answered: SharedPlayer? = null
+        val playing =
+            FlowInstance.fallback.resolve(
+                videoId = videoId,
+                instance = instance,
+                hedged = true,
+                failure = { failureOf(answered) },
+                askInstance = { FlowInstance.streams(it, videoId) },
+                askYouTube = { youTubePlayer(videoId).also { answered = it }.takeIf { it.refusal == null } },
+            )
+        // Neither played it: YouTube's own words are the ones worth showing.
+        return playing ?: answered ?: youTubePlayer(videoId)
+    }
+
+    /** What YouTube's answer says about asking the user's server instead. */
+    private fun failureOf(answer: SharedPlayer?): YouTubeFailure {
+        val refusal = answer?.refusal ?: return YouTubeFailure.NETWORK
+        val paid = Regex("""members-only|join this (youtube )?channel|channel's members|requires payment""", RegexOption.IGNORE_CASE)
+        return when {
+            paid.containsMatchIn(refusal) -> YouTubeFailure.FINAL
+            PlayabilityVerdict.isBotWall(refusal) -> YouTubeFailure.NETWORK
+            else -> YouTubeFailure.VIDEO
+        }
+    }
+
+    private suspend fun youTubePlayer(videoId: String): SharedPlayer {
         if (YouTube.visitorData.isNullOrBlank()) mintVisitor()
         var outcome = walk(videoId)
         var freshVisitorWalled = false
@@ -50,7 +80,13 @@ object FlowPlayer {
      * YouTube refused to serve [streamUrl] during playback. The client that handed it out is left out
      * for half an hour, as Android does, so the next [player] call asks a different one.
      */
-    fun reportRefused(streamUrl: String) {
+    fun reportRefused(streamUrl: String, videoId: String) {
+        val instance = FlowInstance.current()
+        if (instance != null) {
+            FlowInstance.fallback.onStreamsRefused(videoId)
+            // The server's streams say nothing about a YouTube client.
+            if (streamUrl.startsWith(instance.url)) return
+        }
         if (!gates.reportDenied(streamUrl)) return
         // These two are walled per visitor, so their next try needs a new one.
         if (StreamDenialClassifier.clientOf(streamUrl) in VISITOR_WALLED) resetVisitor()
@@ -262,10 +298,34 @@ internal fun sharedPlayer(
         storyboardSpec = response.storyboards?.playerStoryboardSpecRenderer?.spec,
     ).apply {
         captionRenderer = captions
+        dataUse = dataUseOf(adaptive, (details?.lengthSeconds?.toLongOrNull() ?: 0) * 1000)
         // Casting needs every copy of the sound: the usual pick is often Opus, which TVs can't play.
         allAudio = adaptive.filter { it.isAudio }.mapNotNull { sharedStream(it, gain(it)) }
     }
 }
+
+/** Android's "Data use by quality" (Details): the sound counted is the one "Video audio quality" would play. */
+private fun dataUseOf(formats: List<PlayerResponse.StreamingData.Format>, durationMs: Long): List<SharedDataUse> {
+    val quality = KeyValueStore.string("videoAudioQuality")
+    val counted =
+        if (quality != "Low" && quality != "Medium") {
+            formats
+        } else {
+            val kept =
+                formats.filter { it.isAudio }.groupBy { it.audioTrack?.id }.values.mapNotNull { track ->
+                    if (quality == "Low") {
+                        track.minByOrNull { it.averageBitrate ?: it.bitrate }
+                    } else {
+                        track.minByOrNull { abs((it.averageBitrate ?: it.bitrate) - 70_000) }
+                    }
+                }
+            formats.filter { !it.isAudio || it in kept }
+        }
+    return StreamSizeEstimator.bytesByHeight(counted, null, durationMs).map { SharedDataUse(it.first, it.second) }
+}
+
+/** What playing the whole video takes at [height]. */
+class SharedDataUse(val height: Int, val bytes: Long)
 
 // A format without a plain url needs signature decoding, which VISIONOS answers never do.
 private fun sharedStream(format: PlayerResponse.StreamingData.Format, gainDb: Double): SharedStream? {
@@ -320,6 +380,9 @@ class SharedPlayer(
     internal var captionRenderer: PlayerResponse.Captions.PlayerCaptionsTracklistRenderer? = null
 
     internal var allAudio: List<SharedStream> = emptyList()
+
+    var dataUse: List<SharedDataUse> = emptyList()
+        internal set
 
     /** Which clients were asked before the one that answered, and why each wouldn't do; for the log. */
     var passedOver: String = ""

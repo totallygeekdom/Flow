@@ -22,10 +22,10 @@ import io.github.aedev.flow.innertube.models.YouTubeLocale
 import io.github.aedev.flow.innertube.pages.AlbumPage
 import io.github.aedev.flow.innertube.pages.ArtistSectionKind
 import io.github.aedev.flow.innertube.pages.ChartsPage
-import io.github.aedev.flow.innertube.pages.ExplorePage
 import io.github.aedev.flow.innertube.pages.MoodAndGenres
 import io.github.aedev.flow.innertube.pages.RelatedShelfType
 import io.github.aedev.flow.innertube.pages.SearchSummaryPage
+import io.github.aedev.flow.innertube.pages.parseYouTubeViewCount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Year
@@ -56,16 +56,6 @@ object InnertubeMusicService {
             } catch (e: Exception) {
                 e.printStackTrace()
                 emptyList()
-            }
-        }
-
-    suspend fun fetchExplore(): ExplorePage? =
-        withContext(Dispatchers.IO) {
-            try {
-                YouTube.explore().getOrNull()
-            } catch (e: Exception) {
-                e.printStackTrace()
-                null
             }
         }
 
@@ -189,9 +179,10 @@ object InnertubeMusicService {
                     author = page.playlist.author?.name ?: "",
                     authorId = page.playlist.author?.id,
                     trackCount = tracks.size,
-                    description = null,
+                    description = page.description,
                     tracks = tracks,
-                    continuation = page.songsContinuation ?: page.continuation,
+                    // The page's own token leads to related shelves, never to more songs (#2972).
+                    continuation = page.songsContinuation,
                     totalTrackCount = page.trackCount,
                 )
             } catch (e: Exception) {
@@ -226,6 +217,9 @@ object InnertubeMusicService {
                     continuation = null,
                     durationText = page.durationText,
                     otherVersions = page.otherVersions.map { convertAlbumToPlaylist(it) },
+                    audioPlaylistId = page.album.playlistId.takeIf(String::isNotBlank),
+                    about = page.description,
+                    playCounts = page.playCounts,
                 )
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -329,8 +323,9 @@ object InnertubeMusicService {
             ArtistDetails(
                 name = artistItem.title,
                 channelId = artistItem.id,
+                subscribeChannelId = artistItem.channelId,
                 thumbnailUrl = artistItem.thumbnail ?: "",
-                subscriberCount = parseCount(page.subscriberCountText),
+                subscriberCount = parseYouTubeViewCount(page.subscriberCountText),
                 monthlyListenersText = page.monthlyListenersText,
                 description = page.description ?: "",
                 descriptionLinks = page.descriptionLinks.map { MusicTextLink(it.start, it.end, it.url) },
@@ -430,17 +425,17 @@ object InnertubeMusicService {
     suspend fun fetchPlaylistContinuation(
         playlistId: String,
         continuation: String,
-    ): Pair<List<MusicTrack>, String?> =
+    ): Pair<List<MusicTrack>, String?>? =
         withContext(Dispatchers.IO) {
             try {
-                val result = YouTube.playlistContinuation(continuation)
-                val page = result.getOrNull() ?: return@withContext emptyList<MusicTrack>() to null
+                val result = YouTube.playlistContinuation(continuation, playlistId)
+                val page = result.getOrNull() ?: return@withContext null
 
                 val tracks = page.songs.mapNotNull { convertToMusicTrack(it) }
                 tracks to page.continuation
             } catch (e: Exception) {
                 e.printStackTrace()
-                emptyList<MusicTrack>() to null
+                null
             }
         }
 
@@ -494,7 +489,7 @@ object InnertubeMusicService {
             name = item.title ?: "",
             channelId = item.id ?: "",
             thumbnailUrl = item.thumbnail ?: "",
-            subscriberCount = parseCount(item.subscriberCountText),
+            subscriberCount = parseYouTubeViewCount(item.subscriberCountText),
         )
 
     fun convertToMusicTrack(item: YTItem): MusicTrack? =
@@ -515,8 +510,10 @@ object InnertubeMusicService {
                             MusicArtist(it.name, it.id)
                         },
                     isVideoSong = item.isVideoTrack,
-                    views = parseCount(item.viewCountText),
-                    likes = parseCount(item.likeCountText),
+                    isPodcastEpisode = item.isPodcastEpisode,
+                    podcastId = item.podcastId,
+                    views = parseYouTubeViewCount(item.viewCountText),
+                    likes = parseYouTubeViewCount(item.likeCountText),
                 )
             }
 
@@ -526,28 +523,8 @@ object InnertubeMusicService {
             }
         }
 
-    suspend fun getMediaInfo(videoId: String): io.github.aedev.flow.innertube.models.MediaInfo? =
-        withContext(Dispatchers.IO) {
-            try {
-                YouTube.getMediaInfo(videoId).getOrNull()
-            } catch (e: Exception) {
-                e.printStackTrace()
-                null
-            }
-        }
-
-    private fun parseCount(text: String?): Long {
-        if (text == null) return 0
-        val cleanText = text.split(" ").firstOrNull() ?: return 0
-        return try {
-            when {
-                cleanText.endsWith("B", ignoreCase = true) -> (cleanText.dropLast(1).toDouble() * 1_000_000_000).toLong()
-                cleanText.endsWith("M", ignoreCase = true) -> (cleanText.dropLast(1).toDouble() * 1_000_000).toLong()
-                cleanText.endsWith("K", ignoreCase = true) -> (cleanText.dropLast(1).toDouble() * 1_000).toLong()
-                else -> cleanText.replace(",", "").toLong()
-            }
-        } catch (e: Exception) {
-            0
-        }
-    }
+    suspend fun getMediaInfo(
+        videoId: String,
+        withStreams: Boolean = true,
+    ): io.github.aedev.flow.innertube.models.MediaInfo = withContext(Dispatchers.IO) { YouTube.getMediaInfo(videoId, withStreams) }
 }

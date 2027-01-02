@@ -120,6 +120,7 @@ extension LibraryData {
                 videoNotes = old.videoNotes
                 channelNotes = old.channelNotes
                 noteInfo = old.noteInfo
+            case .savedComments: savedComments = old.savedComments
             case .recommendations, .recap, .settings: break
             }
         }

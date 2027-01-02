@@ -23,8 +23,10 @@ internal enum class PlaybackDialog {
     LONG_PRESS_SPEED,
     DOUBLE_TAP_SEEK,
     SEEK_ZONE_WIDTH,
+    CONTROLS_SHOW_DELAY,
     SPEED_SWIPE_SIDE,
     SPEED_SWIPE_STEP,
+    PINCH_ZOOM,
     AUDIO_LANGUAGE,
     SUBTITLE_LANGUAGE,
     SHORTS_MODE,
@@ -36,6 +38,12 @@ internal enum class PlaybackDialog {
     SEEK_CROSSFADE_DURATION,
     TRACK_GAP,
     AUDIO_BAR_TAP,
+    SHEET_SPEED,
+    SEEK_BAR_DRAG,
+    MUSIC_VIDEO_QUALITY,
+    COMMENT_PROFILE_TAP,
+    VIDEO_NOTIFICATION_BUTTONS,
+    MUSIC_NOTIFICATION_BUTTONS,
 }
 
 /**
@@ -59,6 +67,7 @@ internal fun PlaybackSettingsScreen(
     val longPressSpeed by viewModel.longPressSpeed.collectAsStateWithLifecycle()
     val comments by viewModel.comments.collectAsStateWithLifecycle()
     val commentGifs by viewModel.commentGifs.collectAsStateWithLifecycle()
+    val liveChat by viewModel.liveChat.collectAsStateWithLifecycle()
     val shortsContent by viewModel.shortsContent.collectAsStateWithLifecycle()
     val disableShortsPlayer by viewModel.disableShortsPlayer.collectAsStateWithLifecycle()
     val crossfadeEnabled by viewModel.crossfadeEnabled.collectAsStateWithLifecycle()
@@ -66,6 +75,7 @@ internal fun PlaybackSettingsScreen(
     val seekCrossfadeEnabled by viewModel.seekCrossfadeEnabled.collectAsStateWithLifecycle()
     val trackGapMs by viewModel.trackGapMs.collectAsStateWithLifecycle()
     val lyricsOnLockScreen by viewModel.lyricsOnLockScreen.collectAsStateWithLifecycle()
+    val musicVideoSwitch by viewModel.musicVideoSwitch.collectAsStateWithLifecycle()
     val lyricsOnLockScreenDelayMs by viewModel.lyricsOnLockScreenDelayMs.collectAsStateWithLifecycle()
     val resumeRewindSeconds by viewModel.resumeRewindSeconds.collectAsStateWithLifecycle()
     val resumeRewindMinPauseSeconds by viewModel.resumeRewindMinPauseSeconds.collectAsStateWithLifecycle()
@@ -93,6 +103,7 @@ internal fun PlaybackSettingsScreen(
                     musicSpeedSwipe,
                     comments,
                     commentGifs,
+                    liveChat,
                     shortsContent,
                     disableShortsPlayer,
                     backgroundRestricted = !backgroundAllowed,
@@ -101,6 +112,7 @@ internal fun PlaybackSettingsScreen(
                     seekCrossfadeEnabled = seekCrossfadeEnabled,
                     trackGapOn = trackGapMs > 0,
                     lyricsOnLockScreen = lyricsOnLockScreen,
+                    musicVideoSwitch = musicVideoSwitch,
                     lyricsOnLockScreenDelayMs = lyricsOnLockScreenDelayMs,
                     twoFingerSpeedSwipe = twoFingerSpeedSwipe,
                     holdSpeedSlide = holdSpeedSlide,
@@ -128,6 +140,7 @@ internal data class PlaybackStructure(
     val musicSpeedSwipe: Boolean,
     val comments: Boolean,
     val commentGifs: Boolean,
+    val liveChat: Boolean,
     val shortsContent: Boolean,
     val disableShortsPlayer: Boolean,
     val backgroundRestricted: Boolean,
@@ -136,6 +149,7 @@ internal data class PlaybackStructure(
     val seekCrossfadeEnabled: Boolean,
     val trackGapOn: Boolean,
     val lyricsOnLockScreen: Boolean,
+    val musicVideoSwitch: Boolean,
     val lyricsOnLockScreenDelayMs: Int,
     val twoFingerSpeedSwipe: Boolean,
     val holdSpeedSlide: Boolean,

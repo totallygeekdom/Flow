@@ -51,7 +51,6 @@ import io.github.aedev.flow.data.local.AutoDownloadMode
 import io.github.aedev.flow.data.local.DownloadDialogStyle
 import io.github.aedev.flow.data.local.MAX_CONCURRENT_DOWNLOADS
 import io.github.aedev.flow.data.local.MAX_DOWNLOAD_THREADS
-import io.github.aedev.flow.data.local.MusicAudioQuality
 import io.github.aedev.flow.data.local.VideoCodec
 import io.github.aedev.flow.data.repository.MediaCacheType
 import io.github.aedev.flow.data.video.downloader.work.RetagStatus
@@ -72,14 +71,14 @@ import io.github.aedev.flow.ui.components.shared.FlowChoiceDialog
 import io.github.aedev.flow.ui.components.shared.FlowToggleOption
 import io.github.aedev.flow.ui.screens.settings.index.DestinationIndex
 import io.github.aedev.flow.ui.screens.settings.index.DownloadsIndex
-import io.github.aedev.flow.ui.screens.settings.quality.MusicQualities
 import io.github.aedev.flow.ui.screens.settings.quality.VideoQualities
 import io.github.aedev.flow.ui.screens.settings.quality.codecLabel
 import io.github.aedev.flow.ui.screens.settings.quality.musicQualityLabel
 import io.github.aedev.flow.ui.screens.settings.quality.videoQualityLabel
 import io.github.aedev.flow.ui.utils.rememberDocumentPickerAvailable
+import io.github.aedev.flow.ui.utils.rememberPickerLauncher
 
-private enum class DownloadPicker { QUALITY, CODEC, MUSIC_QUALITY, AUTO_DOWNLOAD }
+private enum class DownloadPicker { QUALITY, VIDEO_AUDIO, CODEC, MUSIC_QUALITY, AUTO_DOWNLOAD }
 
 private val UsageSpacing = 8.dp
 
@@ -95,6 +94,7 @@ internal fun DownloadSettingsScreen(
     val context = LocalContext.current
     val locations by viewModel.locations.collectAsStateWithLifecycle()
     val quickQuality by viewModel.quickQuality.collectAsStateWithLifecycle()
+    val videoAudioQuality by viewModel.videoAudioQuality.collectAsStateWithLifecycle()
     val musicQuality by viewModel.musicQuality.collectAsStateWithLifecycle()
     val retagStatus by viewModel.retagStatus.collectAsStateWithLifecycle()
     val retagValue = retagStatus?.let { retagLabel(it) }
@@ -119,7 +119,7 @@ internal fun DownloadSettingsScreen(
     }
 
     val folderPicker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        rememberPickerLauncher(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
             val target = locationTarget
             if (uri != null && target != null) {
                 runCatching {
@@ -182,6 +182,9 @@ internal fun DownloadSettingsScreen(
         group(key = "downloads.defaults", header = R.string.settings_section_download_defaults) {
             choice(DownloadsIndex.quickQuality, onClick = { picker = DownloadPicker.QUALITY }) {
                 stringResource(videoQualityLabel(quickQuality))
+            }
+            choice(DownloadsIndex.videoAudioQuality, onClick = { picker = DownloadPicker.VIDEO_AUDIO }) {
+                stringResource(musicQualityLabel(videoAudioQuality))
             }
             choice(DownloadsIndex.codec, onClick = { picker = DownloadPicker.CODEC }) { codecLabel(codec) }
             choice(DownloadsIndex.musicQuality, onClick = { picker = DownloadPicker.MUSIC_QUALITY }) {
@@ -286,7 +289,7 @@ internal fun DownloadSettingsScreen(
         }
     cacheLimit?.let { type -> DownloadCacheLimitDialog(type, cacheViewModel, onDismiss = { cacheLimit = null }) }
     if (dialogTarget != null && dialogLocation != null) {
-        val canPickFolder = rememberDocumentPickerAvailable()
+        val canPickFolder = rememberDocumentPickerAvailable(Intent.ACTION_OPEN_DOCUMENT_TREE)
         DownloadLocationDialog(
             target = dialogTarget,
             current = dialogLocation.chosen,
@@ -327,20 +330,14 @@ internal fun DownloadSettingsScreen(
             )
         }
 
+        DownloadPicker.VIDEO_AUDIO -> {
+            DownloadAudioQualityDialog(R.string.settings_video_download_audio_quality, videoAudioQuality, viewModel::setVideoAudioQuality) {
+                picker = null
+            }
+        }
+
         DownloadPicker.MUSIC_QUALITY -> {
-            FlowChoiceDialog(
-                title = stringResource(R.string.settings_music_download_quality),
-                options =
-                    MusicQualities.filter { it != MusicAudioQuality.AUTO }.map {
-                        FlowChoice(
-                            it,
-                            stringResource(musicQualityLabel(it)),
-                        )
-                    },
-                selected = musicQuality,
-                onSelect = viewModel::setMusicQuality,
-                onDismiss = { picker = null },
-            )
+            DownloadAudioQualityDialog(R.string.settings_music_download_quality, musicQuality, viewModel::setMusicQuality) { picker = null }
         }
 
         DownloadPicker.AUTO_DOWNLOAD -> {

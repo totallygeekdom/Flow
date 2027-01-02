@@ -107,6 +107,7 @@ public enum BackupSettings {
         "lastDownloadHeight",            // device-only on Android, never in its backups
         "lastDownloadCodec",             // device-only on Android, never in its backups
         "lastDownloadAudioLabel",        // device-only on Android, never in its backups
+        "shortsCaptions", // device-only on Android, never in its backups
         "syncAutomatically", // Android keeps its auto-sync switch per device, out of backups
         "syncLastPort", "syncMustLeave", // this Mac's own sync state
         "chatWindowOnTop",   // the popped-out chat window's pin; Android has no such window
@@ -115,9 +116,10 @@ public enum BackupSettings {
         "listeningWindowOnTop", "listeningWindowShowsQueue", // the Mac's own floating listening window
         "listeningWindowLarge", "listeningWindowWidth", "listeningWindowDrawerHeight", "listeningWindowLastDrawer", // and the size you left it
         "videoPageResize",   // a Mac-only switch for comparing how the video page resizes
+        "videoPageSlide", "shortsPanelSlide", // launch arguments for comparing slides, not settings to import
         "settingsPage",      // the Settings page you were last on
         // Device-only on Android, never in its backups.
-        "stream_client", "app_lock_enabled", "app_lock_delay_minutes",
+        "stream_client", "videoAudioQuality", "video_instance_url", "video_instance_kind", "video_instance_use", "app_lock_enabled", "app_lock_delay_minutes",
         "translation_use_server", "translation_server_type", "translation_server_url",
         "translation_api_key", "translation_target",
         "lastSubscriptionCheck", // when new uploads were last looked for
@@ -198,7 +200,8 @@ public enum BackupSettings {
         .toggle("homeChipsEnabled", "home_chips_enabled"),
         .toggle("homeNewVideosButtonEnabled", "home_new_videos_button_enabled"),
         .toggle("continueWatchingEnabled", "continue_watching_enabled"),
-        .choice("watchedThreshold", "watched_threshold", ["PERCENT_90", "PERCENT_95", "PERCENT_99", "ALMOST_FINISHED"]),
+        .choice("watchedThreshold", "watched_threshold", ["PERCENT_70", "PERCENT_75", "PERCENT_80", "PERCENT_85", "PERCENT_90", "PERCENT_95",
+                                                 "PERCENT_99", "ALMOST_FINISHED"]),
         // Android once had one "hide watched" switch, and still falls back to it.
         Rule(mac: "hideWatchedVideosFromHome", read: { settings in
             (settings.booleans?["hide_watched_home_feed"] ?? settings.booleans?["hide_watched_videos"]).map(Value.bool)
@@ -209,6 +212,7 @@ public enum BackupSettings {
         .toggle("shortsQueueContinuesIntoFeed", "shorts_queue_continue_into_feed"),
         .toggle("shortsBackgroundPlay", "shorts_background_play"),
         .toggle("shortsPipEnabled", "shorts_pip_enabled"),
+        .choice("shortsPlayerUiMode", "shorts_player_ui_mode", ["DEFAULT", "SIMPLE"]),
         .toggle("disableShortsPlayer", "disable_shorts_player"),
         .toggle("shortsPlayerPrompt", "show_shorts_player_prompt"),
         .toggle("hideWatchedSuggestions", "hide_watched_suggestions"),
@@ -402,6 +406,10 @@ public enum BackupSettings {
         .toggle("notificationsEnabled", "notifications_enabled"),
         .toggle("notifNewVideosEnabled", "notif_new_videos_enabled"),
         .toggle("notifShortsEnabled", "notif_shorts_enabled"),
+        .toggle("notifScheduledEnabled", "notif_scheduled_enabled"),
+        .toggle("homeNarrowTaste", "home_narrow_taste"),
+        .set("notifMutedShorts", "notif_muted_shorts_channels"),
+        .set("notifMutedLive", "notif_muted_live_channels"),
         .toggle("subsShowVideos", "subscription_show_videos"),
         .toggle("subsShowShorts", "subscription_show_shorts"),
         .toggle("subsShowLive", "subscription_show_live"),
@@ -409,6 +417,7 @@ public enum BackupSettings {
         .toggle("subsCollaborations", "subscription_collaborations_enabled"),
         .toggle("subsPostsChip", "subs_posts_chip"),
         .toggle("subsAllChip", "subs_all_chip"),
+        .toggle("subsGroupsEnabled", "subs_groups_enabled"),
         .toggle("subsUngrouped", "subs_ungrouped_enabled"),
         .toggle("showChannelGroupBadges", "show_channel_group_badges"),
         .toggle("subsRefreshWhenOpened", "subs_refresh_when_opened"),

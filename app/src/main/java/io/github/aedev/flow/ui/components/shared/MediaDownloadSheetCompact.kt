@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.local.MusicAudioQuality
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.VideoCodec
 import io.github.aedev.flow.data.model.Video
@@ -128,21 +129,24 @@ fun MediaDownloadSheetCompact(
     }
     val smoothItags by rememberSmoothItags(videoStreams)
     val formatsAtHeight = videoStreams.filter { DownloadStreamPolicy.videoHeight(it) == selectedHeight }
+    val codecPriority = remember { DownloadStreamPolicy.codecPriority() }
     val codecsForHeight =
         formatsAtHeight
             .map(DownloadStreamPolicy::videoCodecKey)
             .distinct()
-            .sortedBy { DownloadStreamPolicy.DOWNLOAD_CODEC_PRIORITY[it] ?: UNRANKED_CODEC }
+            .sortedBy { codecPriority[it] ?: UNRANKED_CODEC }
     val smoothCodecs =
         codecsForHeight
             .filter { codec -> formatsAtHeight.any { DownloadStreamPolicy.videoCodecKey(it) == codec && smoothItags.playsSmoothly(it) } }
             .ifEmpty { codecsForHeight }
     var selectedCodec by remember(selectedHeight, lastCodec, preferredDownloadCodecKey, smoothCodecs) {
         mutableStateOf(
-            smoothCodecs.firstOrNull { it == preferredDownloadCodecKey }
-                ?: smoothCodecs.firstOrNull { it == lastCodec }
-                ?: smoothCodecs.firstOrNull { it == currentPlayingCodec }
-                ?: smoothCodecs.firstOrNull() ?: "",
+            DownloadStreamPolicy.openingCodec(
+                available = smoothCodecs,
+                preferred = preferredDownloadCodecKey,
+                last = lastCodec,
+                playing = currentPlayingCodec,
+            ) ?: "",
         )
     }
     var selectedAudioIndex by remember(audioStreams, lastAudioLabel, preferredLang) {
@@ -153,12 +157,13 @@ fun MediaDownloadSheetCompact(
         )
     }
 
-    val audioTracks = remember(audioStreams) { DownloadStreamPolicy.audioTrackChoices(audioStreams) }
-    var videoAudio by remember(audioStreams, preferredLang) {
-        mutableStateOf(DownloadStreamPolicy.pickAacAudio(audioStreams, preferredLang))
+    val videoAudioQuality by prefs.videoDownloadAudioQuality.collectAsState(initial = MusicAudioQuality.HIGH)
+    var videoAudio by remember(audioStreams, preferredLang, videoAudioQuality) {
+        mutableStateOf(DownloadStreamPolicy.pickAacAudio(audioStreams, preferredLang, videoAudioQuality))
     }
+    val sizes = rememberDownloadSizes(streamSizes, innerTubeVideoFormats, videoAudio, video.duration)
 
-    val selectedSizeText = approxDownloadSizeLabel(streamSizes[VideoCodecUtils.streamSizeKey(selectedHeight, selectedCodec)])
+    val selectedSizeText = approxDownloadSizeLabel(sizes[VideoCodecUtils.streamSizeKey(selectedHeight, selectedCodec)])
 
     fun confirmDownload(): Boolean {
         val finalTitle = title.trim().ifBlank { video.title }
@@ -272,9 +277,9 @@ fun MediaDownloadSheetCompact(
                             codecOptionLabel(codec, separatorDot) to { selectedCodec = codec }
                         },
                 )
-                if (audioTracks.size > 1) {
-                    Spacer(Modifier.height(10.dp))
-                    DownloadAudioTrackRow(tracks = audioTracks, selected = videoAudio, onSelect = { videoAudio = it })
+                if (hasAudioChoice(audioStreams, videoAudio)) {
+                    Spacer(Modifier.height(DownloadRowGap))
+                    DownloadAudioRows(audioStreams, videoAudio, onSelect = { videoAudio = it })
                 }
                 if (subtitleOptions.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))

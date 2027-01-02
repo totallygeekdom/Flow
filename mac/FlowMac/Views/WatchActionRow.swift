@@ -50,19 +50,15 @@ struct WatchActionRow<LikeDislike: View>: View {
                     button(action)
                 } else if action == .share {
                     button(action).glassPill()
-                        .background(ShareAnchor(picker: sharePicker))
+                        .background(ShareAnchor(picker: sharePicker, spot: .button))
                 } else {
                     button(action).glassPill()
                 }
             }
             if shown < actions.count {
                 let folded = Array(actions.dropFirst(shown))
-                if folded.contains(.share) {
-                    moreMenu(folded)
-                        .background(ShareAnchor(picker: sharePicker))
-                } else {
-                    moreMenu(folded)
-                }
+                moreMenu(folded)
+                    .background(ShareAnchor(picker: sharePicker, spot: .more))
             }
         }
         .fixedSize()
@@ -279,9 +275,20 @@ struct WatchActionRow<LikeDislike: View>: View {
             let timed = link(at: second)
             rows.append(.init(title: "Copy Link at \(time)", symbol: "timer") { copy(timed) })
         }
+        // Android's "Open in another player", which also leaves out live streams and Shorts.
+        if !isLive, !video.isShort {
+            let controller = playerController
+            let id = video.id
+            rows += ExternalPlayers.installed().map { app in
+                .init(title: "Open in \(app.name)", symbol: "play.rectangle") {
+                    ExternalPlayers.open(id, in: app, controller: controller)
+                }
+            }
+        }
         let library = library
         let text = URL(string: link()).map { VideoShare.text(for: video, link: $0) } ?? link()
-        sharePicker.show(text: text, rows: rows) { library.announceLinkCopied() }
+        sharePicker.show(text: text, title: video.title, thumbnail: video.thumbnailURL,
+                         rows: rows) { library.announceLinkCopied() }
     }
 
     private var shareButton: some View {

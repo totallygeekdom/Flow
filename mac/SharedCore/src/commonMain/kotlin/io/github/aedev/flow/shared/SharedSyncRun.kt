@@ -8,6 +8,8 @@ import io.github.aedev.flow.sync2.crypto.MemberSecrets
 import io.github.aedev.flow.sync2.data.LinkedDatabase
 import io.github.aedev.flow.sync2.engine.Session
 import io.github.aedev.flow.sync2.engine.collectGarbage
+import io.github.aedev.flow.sync2.engine.push
+import io.github.aedev.flow.sync2.linking.deviceNames
 import io.github.aedev.flow.sync2.linking.rotateEpoch
 import io.github.aedev.flow.sync2.store.GroupStore
 import io.github.aedev.flow.sync2.store.LocalStore
@@ -38,7 +40,7 @@ data class SyncRunResult(
 
 /**
  * One sync of the group: on what this device holds, after a LAN session has brought the other devices' objects in,
- * and with the group's Flow server or WebDAV folder when it has one. It is the Mac's part of Android's LinkedSync for a Mac, which has one profile and syncs four collections: what else
+ * and with the group's Flow server or WebDAV folder when it has one. It is the Mac's part of Android's LinkedSync for a Mac, which has one profile and syncs four library collections and its watch time: what else
  * arrives is read and left alone, and no snapshot of the profile is written, since it wouldn't hold everything.
  */
 class SharedSyncRun(
@@ -121,11 +123,12 @@ class SharedSyncRun(
                 if (mine.isEmpty()) continue
                 applyBatches(db.sent(), link, mine, System.currentTimeMillis(), ::exportRecords, { arrived ->
                     apply(arrived.mapValues { it.value.lines })
-                    received += arrived.filterKeys { it in SYNCED }.values.sumOf { it.lines.size }
+                    received += arrived.filterKeys { it in SYNCED && it != "watch_time" }.values.sumOf { it.lines.size }
                 })
             }
         }
 
+        deviceNames(session)[SyncBytes.toHex(device.did)]?.name?.takeIf { it.isNotBlank() }?.let { library.deviceName = it }
         if (!caughtUp && session.startReading(link, ::route)) db.profiles().caughtUp(link)
         val sent = session.push(wire(library.export(records())), link)
         val pulled = session.pull(setOf(link, null), ::route)
@@ -138,6 +141,7 @@ class SharedSyncRun(
     private suspend fun records(): Map<String, List<String>> = host.records() ?: throw LibraryUnavailable()
 
     private suspend fun apply(incoming: Map<String, List<String>>) {
+        library.receiveWatchTime(incoming)
         val merged = library.merge(records(), incoming)
         if (merged.isEmpty()) return
         // Not saved: stop before reading moves past these records, so the next sync reads them again.
@@ -151,6 +155,6 @@ class SharedSyncRun(
     private fun wire(records: Map<String, List<String>>) = records.mapValues { (_, lines) -> CollectionWire(lines, lines.size, "") }
 
     private companion object {
-        val SYNCED = setOf("watch_history", "playlists", "likes", "subscribed_channels")
+        val SYNCED = setOf("watch_history", "playlists", "likes", "subscribed_channels", "watch_time")
     }
 }

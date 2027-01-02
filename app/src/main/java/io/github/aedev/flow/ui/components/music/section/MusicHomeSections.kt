@@ -102,6 +102,7 @@ fun MusicTrackCardShelf(
     onCollectionClick: ((MusicTrack) -> Unit)? = null,
     onCollectionMenu: ((MusicTrack) -> Unit)? = null,
     trackSubtitle: @Composable (MusicTrack) -> String = { it.artist },
+    onNearEnd: (() -> Unit)? = null,
 ) {
     val key: (MusicTrack) -> Any = { "$keyNamespace:${it.videoId}" }
 
@@ -117,6 +118,7 @@ fun MusicTrackCardShelf(
                 subtitle = subtitle,
                 leading = leading,
                 action = action,
+                onNearEnd = onNearEnd,
             ) { track ->
                 val isArtist = track.itemType == MusicItemType.ARTIST
                 MusicCollectionCard(
@@ -269,6 +271,7 @@ fun MusicQuickPicksShelf(
         MusicTrackItem(
             track = track,
             density = MusicItemDensity.Compact,
+            showPlayCount = true,
             isDownloaded = downloadedTrackIds.contains(track.videoId),
             showMenu = false,
             shape = shape,
@@ -308,6 +311,7 @@ fun MusicChartsShelf(
             showMenu = false,
             shape = shape,
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            showPlayCount = true,
             isDownloaded = downloadedTrackIds.contains(track.videoId),
             onClick = { onTrackClick(track) },
             onLongClick = { onTrackMenu(track) },

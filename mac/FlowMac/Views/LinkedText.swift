@@ -7,11 +7,26 @@ struct LinkedText: View {
     let text: String
     /// Custom emoji that stand in for parts of `text`.
     var emojis: [CommentEmoji] = []
+    /// The words of a comment search, marked where they are found.
+    var finds: [String] = []
 
     @Environment(PlayerController.self) private var controller
 
+    private var marked: AttributedString {
+        var result = Self.attributed(text)
+        guard !finds.isEmpty else { return result }
+        for found in SharedEngine.commentFinds(text, terms: finds) {
+            let lower = String.Index(utf16Offset: found.lowerBound, in: text)
+            let upper = String.Index(utf16Offset: found.upperBound, in: text)
+            guard let start = AttributedString.Index(lower, within: result),
+                  let end = AttributedString.Index(upper, within: result) else { continue }
+            result[start..<end].backgroundColor = Color.accentColor.opacity(0.35)
+        }
+        return result
+    }
+
     var body: some View {
-        Self.text(Self.attributed(text), of: text, emojis: emojis)
+        Self.text(marked, of: text, emojis: emojis)
             .selectableText()
             .onAppear { Self.load(emojis) }
             .onChange(of: emojis) { Self.load(emojis) }

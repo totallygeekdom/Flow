@@ -8,14 +8,17 @@ import androidx.media3.common.Player
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.account.AccountActions
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.LyricsAnimationStyle
 import io.github.aedev.flow.data.local.LyricsBackgroundStyle
 import io.github.aedev.flow.data.local.LyricsGlow
 import io.github.aedev.flow.data.local.PlayerPreferences
+import io.github.aedev.flow.data.local.PrivacyGate
 import io.github.aedev.flow.data.local.ViewHistory
 import io.github.aedev.flow.data.localmedia.LocalLyricsReader
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
+import io.github.aedev.flow.data.localmedia.LocalMediaPreferences
 import io.github.aedev.flow.data.lyrics.LyricsCandidate
 import io.github.aedev.flow.data.lyrics.LyricsHelper
 import io.github.aedev.flow.data.lyrics.MusicVideoLyricsTiming
@@ -30,6 +33,7 @@ import io.github.aedev.flow.data.recommendation.music.MusicBrainEngine
 import io.github.aedev.flow.data.recommendation.music.onRepeatShelf
 import io.github.aedev.flow.data.scrobble.Scrobbler
 import io.github.aedev.flow.player.EnhancedMusicPlayerManager
+import io.github.aedev.flow.player.MusicRadioPlanner.stationOf
 import io.github.aedev.flow.player.PlaybackTarget
 import io.github.aedev.flow.ui.components.music.sheet.resolveTrackArtists
 import io.github.aedev.flow.ui.components.musicplayer.queue.QueueSwipes
@@ -40,12 +44,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Optional
 import javax.inject.Inject
 
 @HiltViewModel
@@ -56,13 +62,16 @@ class MusicPlayerViewModel
         private val playlistRepository: PlaylistRepository,
         private val downloadManager: DownloadManager,
         private val likedVideosRepository: LikedVideosRepository,
+        private val localMedia: LocalMediaPreferences,
         private val viewHistory: ViewHistory,
+        private val privacyGate: PrivacyGate,
         private val musicBrain: MusicBrainEngine,
         private val scrobbler: Scrobbler,
         private val lyricsHelper: LyricsHelper,
         private val artistLookup: MusicArtistLookup,
         localLyrics: LocalLyricsReader,
         videoLyricsTiming: MusicVideoLyricsTiming,
+        accountActions: Optional<AccountActions>,
     ) : ViewModel() {
         private val _uiState = MutableStateFlow(MusicPlayerUiState())
         val uiState: StateFlow<MusicPlayerUiState> = _uiState.asStateFlow()
@@ -85,7 +94,7 @@ class MusicPlayerViewModel
         private var loadTrackJob: kotlinx.coroutines.Job? = null
         private val seekGuard = MusicSeekGuard()
         private val radioSwitch = MusicRadioSwitch(viewModelScope, _uiState, playerPreferences)
-        private val playStart = MusicPlayStart(downloadManager, viewHistory, playerPreferences, playlistRepository)
+        private val playStart = MusicPlayStart(downloadManager, viewHistory, playerPreferences, playlistRepository, privacyGate)
         private val lyrics =
             MusicPlayerLyrics(
                 context,
@@ -109,10 +118,12 @@ class MusicPlayerViewModel
                 _uiState,
                 playlistRepository,
                 likedVideosRepository,
+                localMedia,
                 downloadManager,
                 musicBrain,
                 playerPreferences,
                 scrobbler,
+                accountActions.orElse(null),
             )
 
         init {
@@ -145,7 +156,7 @@ class MusicPlayerViewModel
                         is EnhancedMusicPlayerManager.PlayerEvent.SkippedOnPlayer -> {
                             loadTrackJob?.cancel()
                             _uiState.update { it.copy(isLoading = false, error = null) }
-                            viewModelScope.launch(PerformanceDispatcher.diskIO) { playStart.recordSkip(event.track) }
+                            viewModelScope.launch(PerformanceDispatcher.diskIO) { playStart.recordPlay(event.track) }
                         }
                     }
                 }
@@ -185,15 +196,8 @@ class MusicPlayerViewModel
                     }
                     _currentPositionMs.value = 0L
                     track?.let {
-                        if (!isLocalMediaId(it.videoId)) {
-                            checkIfFavorite(it.videoId)
-                            lyrics.onSongChanged(it)
-                        } else {
-                            favoriteJob?.cancel()
-                            _uiState.update { state -> state.copy(isLiked = false) }
-                            EnhancedMusicPlayerManager.setLiked(false)
-                            lyrics.onSongChanged(it)
-                        }
+                        checkIfFavorite(it.videoId)
+                        lyrics.onSongChanged(it)
                     }
                 }
             }
@@ -250,12 +254,18 @@ class MusicPlayerViewModel
 
         private var favoriteJob: Job? = null
 
+        /** A file on the device is liked while it is one of the device's favourites (#2866). */
         private fun checkIfFavorite(videoId: String) {
             favoriteJob?.cancel()
+            val liked =
+                if (isLocalMediaId(videoId)) {
+                    localMedia.isFavourite(videoId)
+                } else {
+                    likedVideosRepository.getLikeState(videoId).map { it == "LIKED" }
+                }
             favoriteJob =
                 viewModelScope.launch {
-                    likedVideosRepository.getLikeState(videoId).collect { state ->
-                        val isLiked = state == "LIKED"
+                    liked.collect { isLiked ->
                         _uiState.update { it.copy(isLiked = isLiked) }
                         EnhancedMusicPlayerManager.setLiked(isLiked)
                     }
@@ -308,6 +318,7 @@ class MusicPlayerViewModel
             queue: List<MusicTrack> = emptyList(),
             sourceName: String? = null,
             asRadio: Boolean = false,
+            stationId: String? = null,
         ) {
             // Tapping the song that is already loaded, from any list, keeps it going instead of
             // fetching and restarting it; a paused one resumes. The queue is left as it is.
@@ -359,6 +370,7 @@ class MusicPlayerViewModel
                     // Flagged as late as possible: the service consumes the seed on the next
                     // playlist change, and an unrelated advance during the lookup above would
                     // otherwise eat it.
+                    EnhancedMusicPlayerManager.pendingRadioStationId = stationId
                     EnhancedMusicPlayerManager.pendingRadioSeedId = track.videoId.takeIf { asRadio }
 
                     withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -383,10 +395,7 @@ class MusicPlayerViewModel
                             }
                         }
 
-                        launch(PerformanceDispatcher.diskIO) {
-                            playlistRepository.addToHistory(track)
-                            playStart.recordStart(track)
-                        }
+                        launch(PerformanceDispatcher.diskIO) { playStart.recordPlay(track) }
 
                         // Single-track queues need no special automix fill: the service
                         // seeds the radio pool for every new queue context.
@@ -424,12 +433,15 @@ class MusicPlayerViewModel
         }
 
         /**
-         * Starts a station seeded from this track alone. The seed is flagged for the service,
-         * which would otherwise read a track taken from the playing queue as an in-queue skip
-         * and leave the previous station running.
+         * Starts a station from this track, or mixed from it and a [second]. The seed is flagged for the service,
+         * which would otherwise read a track from the playing queue as a skip and leave the old station running.
          */
-        fun startRadio(track: MusicTrack) {
-            loadAndPlayTrack(track, asRadio = true)
+        fun startRadio(
+            track: MusicTrack,
+            second: MusicTrack? = null,
+        ) {
+            val stationId = second?.let { stationOf(track.videoId, it.videoId) }
+            loadAndPlayTrack(track, listOfNotNull(track, second), asRadio = true, stationId = stationId)
         }
 
         /** Local files have no InnerTube seed, so no station can be built from one. */
@@ -491,6 +503,8 @@ class MusicPlayerViewModel
 
         fun setEndlessRadioEnabled(enabled: Boolean) = radioSwitch.set(enabled)
 
+        fun armSeek() = EnhancedMusicPlayerManager.armSeek()
+
         fun seekTo(position: Long) {
             val duration =
                 _uiState.value.duration.takeIf { it > 0 }
@@ -506,6 +520,7 @@ class MusicPlayerViewModel
         }
 
         fun skipToPrevious() {
+            seekGuard.clear()
             EnhancedMusicPlayerManager.playPrevious()
         }
 
@@ -573,8 +588,6 @@ class MusicPlayerViewModel
         fun setLyricsAutoRomanize(enabled: Boolean) = lyrics.setAutoRomanize(enabled)
 
         fun setLyricsRomanizationOnly(enabled: Boolean) = lyrics.setRomanizationOnly(enabled)
-
-        fun setLyricsKeepScreenOn(enabled: Boolean) = lyrics.setKeepScreenOn(enabled)
 
         fun setLyricsBlurOtherLines(enabled: Boolean) = lyrics.setBlurOtherLines(enabled)
 

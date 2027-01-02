@@ -31,7 +31,13 @@ class SlicePartTest {
             contentPreferences = ContentPreferencesBackup(blockedChannels = setOf("UCx")),
             settings =
                 SettingsBackup(
-                    strings = mapOf("app_icon_suffix" to "Red", "theme_mode" to "DARK", "upcoming_video_reminders" to "[]"),
+                    strings =
+                        mapOf(
+                            "app_icon_suffix" to "Red",
+                            "theme_mode" to "DARK",
+                            "upcoming_video_reminders" to "[]",
+                            "notif_waiting_videos" to "[]",
+                        ),
                     booleans = mapOf("onboarding_done" to true, "deep_flow_active" to true, "autoplay_enabled" to false),
                     longs = mapOf("deep_flow_activated_at" to 5L),
                     stringSets =
@@ -53,6 +59,7 @@ class SlicePartTest {
             assertThat(seed.playlists).isNull()
             assertThat(seed.likedVideos).isNull()
             assertThat(seed.notes).isNull()
+            assertThat(seed.savedComments).isNull()
             assertThat(seed.searchHistory).isNull()
             assertThat(seed.subscriptions != null).isEqualTo(SlicePart.SUBSCRIPTIONS in parts)
             assertThat(seed.subscriptionGroups != null).isEqualTo(SlicePart.SUBSCRIPTIONS in parts)

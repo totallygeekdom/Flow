@@ -12,8 +12,8 @@ extension SettingsPage {
             PlaybackSettings.customSpeeds, PlaybackSettings.speedSlider, PlaybackSettings.holdSpeed,
             PlaybackSettings.autoPip, PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage,
             PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
-            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.commentGifs, PlaybackSettings.commentGifsWifiOnly, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.normalizeVolume, PlaybackSettings.stableVolume, PlaybackSettings.skipSilence, PlaybackSettings.equalizer, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.disableShortsPlayer, PlaybackSettings.shortsSuggestion, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
-            PlaybackSettings.shortsPictureInPicture,
+            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.commentGifs, PlaybackSettings.commentGifsWifiOnly, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.normalizeVolume, PlaybackSettings.stableVolume, PlaybackSettings.audioQuality, PlaybackSettings.skipSilence, PlaybackSettings.equalizer, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.disableShortsPlayer, PlaybackSettings.shortsSuggestion, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
+            PlaybackSettings.shortsPictureInPicture, PlaybackSettings.shortsPlayerUI,
             PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.castButton, PlaybackSettings.airPlayButton,
             PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
             PlaybackSettings.sleepTimerButton, PlaybackSettings.speedIndicator,
@@ -49,6 +49,9 @@ struct PlaybackSettings: View {
     static let normalizeVolume = SettingInfo("Normalize volume", "Turn loud videos down to the same level, like youtube.com", keywords: ["loudness", "audio"])
     static let skipSilence = SettingInfo("Skip Silence", "Skip parts with no audio", keywords: ["audio"])
     static let equalizer = SettingInfo("Equalizer", "Presets, bands and AutoEQ import", keywords: ["equaliser", "eq", "audio", "bass", "treble", "autoeq", "preamp", "sound", "spatial", "surround"])
+    static let audioQuality = SettingInfo("Video audio quality",
+                                          "Lower quality uses less data. Shorts, live streams and downloads are not affected.",
+                                          keywords: ["sound", "bitrate", "data"])
     static let stableVolume = SettingInfo("Stable volume", "Even out loud and quiet parts", keywords: ["drc", "audio"])
     static let titleLines = SettingInfo("Video Title Lines", "Maximum number of lines for the title under a video")
     static let subtitleStyle = SettingInfo("Subtitle Customization", "How captions look", keywords: ["font size", "color", "captions", "bold"])
@@ -62,6 +65,8 @@ struct PlaybackSettings: View {
     static let disableShortsPlayer = SettingInfo("Disable Shorts Player", "Play Shorts in the regular video player")
     static let shortsSuggestion = SettingInfo("Shorts player suggestion", "Ask before opening videos under 2 minutes as Shorts")
     static let shortsMode = SettingInfo("Shorts Playback Mode")
+    static let shortsPlayerUI = SettingInfo("Shorts player UI",
+                                            "Simple makes Subscribe a small square over the video")
     static let shortsBackground = SettingInfo("Shorts Background Play",
                                               "Continue playing Shorts when app is in background")
     static let shortsPictureInPicture = SettingInfo("Shorts Picture-in-Picture",
@@ -112,6 +117,7 @@ struct PlaybackSettings: View {
     @AppStorage("shortsQueueContinuesIntoFeed") private var shortsContinue = true
     @AppStorage("shortsBackgroundPlay") private var shortsBackgroundPlay = false
     @AppStorage("shortsPipEnabled") private var shortsPip = false
+    @AppStorage("shortsPlayerUiMode") private var shortsPlayerUI = "DEFAULT"
     @AppStorage("overlayCastEnabled", store: .standard) private var castButton = true
     @AppStorage("airPlayButtonEnabled") private var airPlayButton = true
     @AppStorage("overlayCcEnabled", store: .standard) private var captionsButton = false
@@ -120,6 +126,7 @@ struct PlaybackSettings: View {
     @AppStorage("videoTitleMaxLines") private var titleLines = 1
     @AppStorage("videoVolumeNormalization") private var normalizeVolume = true
     @AppStorage("videoStableVolume") private var stableVolume = false
+    @AppStorage("videoAudioQuality") private var audioQuality = "High"
     @AppStorage("skipSilenceEnabled") private var skipSilence = false
     @State private var editingEqualizer = false
     @AppStorage("commentGifsEnabled") private var commentGifs = true
@@ -233,6 +240,9 @@ struct PlaybackSettings: View {
         Section("Audio effects") {
             SettingToggle(Self.normalizeVolume, isOn: $normalizeVolume)
             SettingToggle(Self.stableVolume, isOn: $stableVolume)
+            SettingPicker(Self.audioQuality, selection: $audioQuality) {
+                ForEach(PlayerInfo.AudioQuality.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
+            }
             SettingToggle(Self.skipSilence, isOn: $skipSilence)
             LabeledContent {
                 Button("Edit…") { editingEqualizer = true }
@@ -307,6 +317,10 @@ struct PlaybackSettings: View {
             SettingToggle(Self.shortsContinue, isOn: $shortsContinue)
             SettingToggle(Self.shortsBackground, isOn: $shortsBackgroundPlay)
             SettingToggle(Self.shortsPictureInPicture, isOn: $shortsPip)
+            SettingPicker(Self.shortsPlayerUI, selection: $shortsPlayerUI) {
+                Text("Default").tag("DEFAULT")
+                Text("Simple").tag("SIMPLE")
+            }
             SettingPicker(Self.shortsMode, selection: $shortsPlaybackMode) {
                 ForEach(ShortsPlaybackMode.allCases) { Text($0.title).tag($0.rawValue) }
             }

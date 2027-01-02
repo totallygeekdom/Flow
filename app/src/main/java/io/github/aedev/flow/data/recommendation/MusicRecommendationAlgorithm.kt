@@ -11,11 +11,13 @@ import io.github.aedev.flow.data.music.model.MusicTrack
 import io.github.aedev.flow.data.profile.ProfileFiles
 import io.github.aedev.flow.innertube.YouTube
 import io.github.aedev.flow.innertube.models.AlbumItem
+import io.github.aedev.flow.innertube.models.ArtistItem
 import io.github.aedev.flow.innertube.models.PlaylistItem
 import io.github.aedev.flow.innertube.models.SongItem
 import io.github.aedev.flow.innertube.models.WatchEndpoint
 import io.github.aedev.flow.innertube.models.YTItem
 import io.github.aedev.flow.innertube.pages.HomePage
+import io.github.aedev.flow.innertube.pages.parseYouTubeViewCount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -34,6 +36,9 @@ data class MusicSection(
     val seedId: String? = null,
     val isArtistSeed: Boolean = false,
     val tracks: List<MusicTrack>,
+    /** The page behind the shelf's "More" on the signed-in account's home, which holds more of the same. */
+    val moreBrowseId: String? = null,
+    val moreParams: String? = null,
 )
 
 /**
@@ -355,16 +360,24 @@ class MusicRecommendationAlgorithm
                 return@coroutineScope finalRecommendations
             }
 
-        fun parseHomeSections(homePage: HomePage): List<MusicSection> =
+        /** [withArtists] keeps artist cards, which the signed-in account's own home shows among its shelves. */
+        fun parseHomeSections(
+            homePage: HomePage,
+            withArtists: Boolean = false,
+        ): List<MusicSection> =
             homePage.sections.mapNotNull { section ->
                 // Broaden filter to include Songs, Albums, Playlists
-                val tracks = section.items.mapNotNull { mapYTItem(it) }
+                val tracks = section.items.mapNotNull { mapYTItem(it) ?: (it as? ArtistItem)?.takeIf { withArtists }?.toArtistCard() }
 
                 if (tracks.isNotEmpty()) {
                     MusicSection(
                         title = section.title,
-                        subtitle = section.label,
+                        subtitle = section.label.takeUnless { withArtists },
+                        label = section.label.takeIf { withArtists },
+                        thumbnailUrl = section.thumbnail.takeIf { withArtists },
                         tracks = tracks,
+                        moreBrowseId = section.endpoint?.browseId?.takeIf { withArtists },
+                        moreParams = section.endpoint?.params?.takeIf { withArtists },
                     )
                 } else {
                     null
@@ -414,6 +427,18 @@ class MusicRecommendationAlgorithm
                 }
             }
 
+        private fun ArtistItem.toArtistCard(): MusicTrack =
+            MusicTrack(
+                videoId = id,
+                title = title,
+                artist = title,
+                thumbnailUrl = thumbnail.orEmpty(),
+                duration = 0,
+                channelId = id,
+                views = 0L,
+                itemType = MusicItemType.ARTIST,
+            )
+
         private fun addCandidate(
             song: SongItem,
             candidates: MutableList<MusicTrack>,
@@ -435,12 +460,14 @@ class MusicRecommendationAlgorithm
                 thumbnailUrl = song.thumbnail,
                 duration = song.duration ?: 0,
                 channelId = song.artists.firstOrNull()?.id ?: "",
-                views = parseViewCount(song.viewCountText),
+                views = parseYouTubeViewCount(song.viewCountText),
                 album = song.album?.name ?: "",
                 isExplicit = song.explicit,
                 isVideoSong = song.isVideoTrack,
                 albumId = song.album?.id,
                 artists = song.artists.map { MusicArtist(name = it.name, id = it.id) },
+                isPodcastEpisode = song.isPodcastEpisode,
+                podcastId = song.podcastId,
             )
 
         suspend fun getGenreContent(genre: String): List<MusicTrack> =
@@ -459,37 +486,4 @@ class MusicRecommendationAlgorithm
                 }
                 return@withContext emptyList()
             }
-
-        private fun parseViewCount(text: String?): Long {
-            if (text.isNullOrEmpty()) return 0L
-            // Remove "views" and commas
-            val cleanText =
-                text
-                    .replace(" views", "", ignoreCase = true)
-                    .replace(" view", "", ignoreCase = true)
-                    .replace(",", "")
-                    .trim()
-
-            return try {
-                when {
-                    cleanText.endsWith("M", ignoreCase = true) -> {
-                        (cleanText.dropLast(1).toDouble() * 1_000_000).toLong()
-                    }
-
-                    cleanText.endsWith("K", ignoreCase = true) -> {
-                        (cleanText.dropLast(1).toDouble() * 1_000).toLong()
-                    }
-
-                    cleanText.endsWith("B", ignoreCase = true) -> {
-                        (cleanText.dropLast(1).toDouble() * 1_000_000_000).toLong()
-                    }
-
-                    else -> {
-                        cleanText.toLongOrNull() ?: 0L
-                    }
-                }
-            } catch (e: Exception) {
-                0L
-            }
-        }
     }

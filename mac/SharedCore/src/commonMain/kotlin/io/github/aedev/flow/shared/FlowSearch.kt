@@ -203,7 +203,7 @@ object FlowSearch {
             is YouTubeLink.Channel -> open("channel", link.id)
             is YouTubeLink.ChannelHandle -> channelAt("https://www.youtube.com/${link.handle}")
             is YouTubeLink.LegacyChannel -> channelAt(link.url)
-            is YouTubeLink.Album, is YouTubeLink.Post -> open("unsupported", "")
+            is YouTubeLink.Album, is YouTubeLink.Post, is YouTubeLink.VideoList -> open("unsupported", "")
         }
     }
 

@@ -1,5 +1,6 @@
 import SwiftUI
 import FlowCore
+import os
 
 /// Which Shorts to show and which one to start on.
 struct ShortsSelection: Hashable {
@@ -55,6 +56,8 @@ struct ShortsPlayerView: View {
         return min(360, max(260, pageSize.width - short - 96 - 12))
     }
     @State private var isBoosting = false
+    @State private var slide = SlideMeter()
+    private static let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "shorts")
     @State private var pageID = UUID()
     /// Set once this page has had the player.
     @State private var hasClaimed = false
@@ -89,7 +92,11 @@ struct ShortsPlayerView: View {
             }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
-        .animation(.snappy, value: panel)
+        // For comparing only: launched with `-shortsPanelSlide off`, the panel appears without
+        // sliding, which tells a freeze as it opens from the cost of each step of the slide.
+        .animation(UserDefaults.standard.string(forKey: "shortsPanelSlide") == "off" ? nil : .snappy, value: panel)
+        .onChange(of: panel) { slide.asked() }
+        .background(ClickTrace(panel: panel?.rawValue))
         // Shades what passes under, so the title reads over any picture. Across the whole page:
         // on the Shorts alone it stopped in a hard edge at an open panel.
         .overlay {
@@ -119,6 +126,9 @@ struct ShortsPlayerView: View {
         .onKeyPress(.leftArrow) { controller.skip(by: -Double(skipSeconds)); return .handled }
         .onKeyPress(.rightArrow) { controller.skip(by: Double(skipSeconds)); return .handled }
         .onKeyPress(keys: [.space, "k"], phases: .all) { press in
+            if press.phase == .down {
+                Self.log.notice("space on Shorts, panel \(panel?.rawValue ?? "none", privacy: .public)")
+            }
             switch press.phase {
             case .repeat:
                 if !isBoosting { boost(true) }
@@ -147,6 +157,10 @@ struct ShortsPlayerView: View {
                     .padding(.leading, 6)
             }
             .sharedBackgroundVisibility(.hidden)
+        }
+        // The Saved comments page asked for this Short's.
+        .onChange(of: appState.savedCommentsRequest, initial: true) {
+            if let currentID, appState.savedCommentsRequest == currentID { panel = .comments }
         }
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }
@@ -259,6 +273,7 @@ struct ShortsPlayerView: View {
                 // The shade above does this job; the system's needs a safe area.
                 .scrollEdgeEffectHidden(true, for: .top)
                 // Stay lined up on this Short when the window, sidebar or panel changes the size.
+                .onChange(of: geometry.size.width) { slide.step() }
                 .onChange(of: geometry.size) {
                     Task { proxy.scrollTo(currentID, anchor: .top) }
                 }
@@ -471,6 +486,98 @@ struct ShortsPlayerView: View {
         }
         shorts.removeAll { gone.contains($0.id) }
         if shorts.isEmpty { controller.stop() }
+    }
+}
+
+/// Times how the Shorts follow a change of width, such as the comments opening:
+/// `log show --predicate 'category == "resize"' --last 5m`
+@MainActor
+private final class SlideMeter {
+    private var askedAt: ContinuousClock.Instant?
+    private var started = ContinuousClock.now
+    private var stepped = ContinuousClock.now
+    private var steps = 0
+    private var settling: Task<Void, Never>?
+
+    func asked() { askedAt = .now }
+
+    func step() {
+        if steps == 0 { started = .now }
+        stepped = .now
+        steps += 1
+        settling?.cancel()
+        settling = Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            // -1 when no panel was opened or closed, as for a window or sidebar change.
+            let wait = askedAt.map { $0.duration(to: started) / .milliseconds(1) } ?? -1
+            let took = started.duration(to: stepped) / .milliseconds(1)
+            Logger(subsystem: "io.github.aedev.flow.mac", category: "resize")
+                .notice("Shorts width changed in \(self.steps) steps over \(took) ms, first after \(wait) ms")
+            steps = 0
+            askedAt = nil
+        }
+    }
+}
+
+/// While comments are open a click on the video doesn't pause it, and the code doesn't show why.
+/// This logs which AppKit view each click lands on. To be taken out once that's known.
+private struct ClickTrace: NSViewRepresentable {
+    let panel: String?
+
+    func makeNSView(context: Context) -> Tracer { Tracer() }
+    func updateNSView(_ view: Tracer, context: Context) { view.panel = panel }
+    static func dismantleNSView(_ view: Tracer, coordinator: ()) { view.stop() }
+
+    final class Tracer: NSView {
+        var panel: String?
+        private var monitor: Any?
+        private let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "shorts")
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                // The event can't be handed across actors; it's only read here.
+                nonisolated(unsafe) let seen = event
+                MainActor.assumeIsolated { self?.note(seen) }
+                return event
+            }
+        }
+
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+
+        private func note(_ event: NSEvent) {
+            guard let window, event.window === window, let root = window.contentView?.superview else { return }
+            var chain: [String] = []
+            var view = root.hitTest(event.locationInWindow)
+            while let each = view, chain.count < 5 {
+                chain.append(each.className)
+                view = each.superview
+            }
+            let here = convert(event.locationInWindow, from: nil)
+            log.notice("""
+                mouse down at \(Double(here.x)),\(Double(here.y)) of \(Double(self.bounds.width))x\(Double(self.bounds.height)), \
+                panel \(self.panel ?? "none", privacy: .public): \(chain.joined(separator: " < "), privacy: .public)
+                """)
+            // The position can come out as NaN, so something above has a broken frame or transform.
+            var above: NSView? = self
+            while let each = above {
+                let frame = NSStringFromRect(each.frame), bounds = NSStringFromRect(each.bounds)
+                let transform = each.layer.map { "\($0.transform.m11),\($0.transform.m22)" } ?? "none"
+                log.notice("""
+                    above: \(each.className, privacy: .public) frame \(frame, privacy: .public) \
+                    bounds \(bounds, privacy: .public) scale \(transform, privacy: .public)
+                    """)
+                above = each.superview
+            }
+        }
     }
 }
 

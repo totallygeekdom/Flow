@@ -25,6 +25,9 @@ struct SubscriptionsView: View {
     @AppStorage("notesEnabled") private var personalNotes = true
     private var channelNotesEnabled: Bool { personalNotes && channelNotesSetting }
 
+    /// Android's "Channel groups" setting.
+    @AppStorage("subsGroupsEnabled") private var groupsEnabled = true
+
     private var model: SubscriptionsModel { library.subscriptions }
     private var state: SubscriptionsModel.State { library.subscriptions.state }
 
@@ -162,18 +165,20 @@ struct SubscriptionsView: View {
                 HStack(spacing: 8) {
                     if state.showsPostsChip {
                         FlowChip("Posts", isSelected: showsPosts) { showsPosts.toggle() }
-                        Divider().frame(height: 18)
+                        if groupsEnabled { Divider().frame(height: 18) }
                     }
-                    if state.showsAllChip {
+                    if groupsEnabled && state.showsAllChip {
                         FlowChip("All", isSelected: state.selectedChip == nil) { model.selectGroup(nil) }
                     }
-                    ForEach(state.chips) { group in
+                    ForEach(groupsEnabled ? state.chips : []) { group in
                         FlowChip(group.isUngrouped ? "Ungrouped" : group.name, isSelected: state.selectedChip == group.name) {
                             model.selectGroup(group.name)
                         }
                     }
-                    IconButton("Manage Groups", systemImage: "pencil") { showsGroups = true }
-                        .buttonStyle(.borderless)
+                    if groupsEnabled {
+                        IconButton("Manage Groups", systemImage: "pencil") { showsGroups = true }
+                            .buttonStyle(.borderless)
+                    }
                 }
                 .padding(.horizontal)
             }

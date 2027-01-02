@@ -72,7 +72,8 @@ enum Recap {
             discoveredChannels: recap.discoveredChannels.map(row), skippedVideos: recap.skippedVideos.map(row),
             likes: Int(recap.likes), saves: Int(recap.saves), downloads: Int(recap.downloads),
             notInterested: Int(recap.notInterested), blocked: Int(recap.blocked), searches: Int(recap.searches),
-            topQueries: recap.topQueries.map(row), sponsorSavedMs: recap.sponsorSavedMs, insights: recap.insights, story: recap.story
+            topQueries: recap.topQueries.map(row), sponsorSavedMs: recap.sponsorSavedMs,
+            otherDevicesMs: recap.otherDevicesMs, insights: recap.insights, story: recap.story
         )
     }
 

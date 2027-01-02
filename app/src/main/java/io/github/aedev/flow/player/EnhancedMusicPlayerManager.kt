@@ -3,6 +3,7 @@ package io.github.aedev.flow.player
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.os.bundleOf
@@ -69,6 +70,12 @@ object EnhancedMusicPlayerManager {
     @Volatile
     var pendingRadioSeedId: String? = null
 
+    /** The station to play for [pendingRadioSeedId] when it is not that song's own mix. Consumed with it. */
+    @Volatile
+    var pendingRadioStationId: String? = null
+
+    internal val radioTuning = MusicRadioTuning()
+
     private val _radioLoading = MutableStateFlow(false)
 
     /** True while the service is seeding or topping up the station, for the queue sheet's spinner. */
@@ -121,6 +128,7 @@ object EnhancedMusicPlayerManager {
     private var skipJob: kotlinx.coroutines.Job? = null
     private var heldSkipLimit: kotlinx.coroutines.Job? = null
     private var queueHold: kotlinx.coroutines.Job? = null
+    private var earlyNext: EarlyNext? = null
 
     /** Reads what a skip has to respect from storage. The app's ViewModel sets it; until then a skip rebuilds. */
     private var readSkipStored: (suspend (MusicTrack) -> MusicSkipPolicy.Stored)? = null
@@ -201,9 +209,9 @@ object EnhancedMusicPlayerManager {
     /** Emitted after every seek, however it was asked for, so other devices hear the new position at once. */
     private val _seekEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    // The user took a song out of the queue: the radio may now be short of songs with no song change to notice it.
-    private val _queueTrimmed = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    val queueTrimmed: SharedFlow<Unit> = _queueTrimmed.asSharedFlow()
+    // A song was taken out, or Next was pressed on the last one: the radio may be short with no song change to notice it.
+    private val _queueRanShort = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val queueRanShort: SharedFlow<Unit> = _queueRanShort.asSharedFlow()
     val seekEvent: SharedFlow<Unit> = _seekEvent.asSharedFlow()
 
     // Queue
@@ -251,7 +259,7 @@ object EnhancedMusicPlayerManager {
                 scope.launch(Dispatchers.IO) {
                     try {
                         if (isDownloaded(nextTrack.videoId)) return@launch
-                        resolveStreamUrl(nextTrack.videoId)
+                        MusicPlayerUtils.playerResponseForPlayback(nextTrack.videoId, ahead = true)
                         Log.d("EnhancedMusicPlayer", "Pre-fetched URL for next track: ${nextTrack.title}")
                     } catch (e: Exception) {
                         Log.e("EnhancedMusicPlayer", "Failed to pre-fetch next track", e)
@@ -365,7 +373,14 @@ object EnhancedMusicPlayerManager {
                     newPosition: Player.PositionInfo,
                     reason: Int,
                 ) {
-                    if (reason == Player.DISCONTINUITY_REASON_SEEK) _seekEvent.tryEmit(Unit)
+                    if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                        // The position loop only runs while sound plays, so a seek on a paused or stalled song shows here.
+                        if (pendingSkip == null) {
+                            _currentPosition.value = newPosition.positionMs
+                            _playerState.value = _playerState.value.copy(position = newPosition.positionMs)
+                        }
+                        _seekEvent.tryEmit(Unit)
+                    }
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -378,6 +393,7 @@ object EnhancedMusicPlayerManager {
                     playWhenReady: Boolean,
                     reason: Int,
                 ) {
+                    if (!playWhenReady) earlyNext = null
                     updatePlayerState()
                 }
 
@@ -1037,6 +1053,18 @@ object EnhancedMusicPlayerManager {
         replaceQueue(filled)
     }
 
+    /** Names the queued songs that were known only by their id, keeping the playing one playing. */
+    fun nameUntitled(details: Map<String, MusicTrack>) {
+        fun MusicTrack.named() = details[videoId]?.takeIf { title.isEmpty() } ?: this
+        _currentTrack.value?.let { current -> current.named().takeIf { it !== current }?.let { _currentTrack.value = it } }
+        val named = _queue.value.map { it.named() }
+        if (named != _queue.value) {
+            _queue.value = named
+            triggerQueueSave()
+        }
+        player?.nameUntitledItems(details)
+    }
+
     /**
      * Shows the music session of the device the user drives from here: its queue and song, loaded
      * but stopped, so the players show it and playing here later starts from it. The session reports
@@ -1082,7 +1110,20 @@ object EnhancedMusicPlayerManager {
     fun playNext() {
         PlaybackTarget.current?.let { return it.command("next") }
         val idx = skipBaseIndex()
-        if (idx != -1 && idx < _queue.value.size - 1) skipTo(idx + 1)
+        if (idx == -1) return
+        val next = PlaylistQueueOrder.nextIndex(_queue.value.size, idx, loopEnabled = _repeatMode.value == RepeatMode.ALL)
+        if (next != null) return skipTo(next)
+        earlyNext = _currentTrack.value?.let { EarlyNext(it.videoId, SystemClock.elapsedRealtime()) }
+        _queueRanShort.tryEmit(Unit)
+    }
+
+    /** The radio added songs: plays the first of them if Next was pressed while there were none. */
+    fun onRadioSongsAdded() {
+        val request = earlyNext ?: return
+        earlyNext = null
+        // A queue that has already ended is carried on by the service.
+        if (player?.playbackState == Player.STATE_ENDED) return
+        if (request.stillWanted(_currentTrack.value?.videoId, SystemClock.elapsedRealtime())) playNext()
     }
 
     fun playPrevious() {
@@ -1307,6 +1348,12 @@ object EnhancedMusicPlayerManager {
         }
     }
 
+    /** The seek bar was touched, so a seek is likely to follow (#2790). */
+    fun armSeek() {
+        if (PlaybackTarget.current != null) return
+        (player as? MediaController)?.let { Media3MusicService.requestArmSeek(it) }
+    }
+
     fun seekTo(position: Long) {
         PlaybackTarget.current?.let { return it.command("seek", position) }
         scope.launch {
@@ -1489,6 +1536,8 @@ object EnhancedMusicPlayerManager {
         _automixItems.value = emptyList()
         playContextGenre = null
         pendingRadioSeedId = null
+        pendingRadioStationId = null
+        radioTuning.clear()
         _radioLoading.value = false
         _radioStationActive.value = false
         _currentQueueIndex.value = 0
@@ -1497,6 +1546,7 @@ object EnhancedMusicPlayerManager {
         heldSkipLimit?.cancel()
         queueHold?.cancel()
         pendingSkip = null
+        earlyNext = null
         playerItemFiles = emptyMap()
         _currentPosition.value = 0L
         _playingFrom.value = "Flow Music"
@@ -1521,7 +1571,7 @@ object EnhancedMusicPlayerManager {
         }
         player?.let { p -> if (index < p.mediaItemCount) p.removeMediaItem(index) }
         queueEdited()
-        _queueTrimmed.tryEmit(Unit)
+        _queueRanShort.tryEmit(Unit)
         return RemovedQueueTrack(removal.removedItem, index, removal.queue.items.map { it.videoId })
     }
 

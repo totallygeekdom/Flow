@@ -20,13 +20,15 @@ private val QueueJson = Json { ignoreUnknownKeys = true }
 
 /**
  * A video queue as it was left: its videos, the one playing, the title it was started under, and
- * where its later videos load from when it was still loading its playlist.
+ * where its later videos load from when it was still loading its playlist. [savedAtMs] is 0 for a
+ * queue saved before Flow kept the time.
  */
 data class SavedVideoQueue(
     val videos: List<Video>,
     val index: Int,
     val title: String?,
     val source: QueueSourceSpec? = null,
+    val savedAtMs: Long = 0L,
 )
 
 @Serializable
@@ -35,6 +37,7 @@ internal data class StoredQueue(
     val index: Int,
     val title: String? = null,
     val source: QueueSourceSpec? = null,
+    val savedAtMs: Long = 0L,
 )
 
 @Serializable
@@ -47,6 +50,10 @@ internal data class StoredQueueItem(
     val duration: Int,
     val isMusic: Boolean = false,
     val isShort: Boolean = false,
+    val viewCount: Long = 0,
+    val uploadDate: String = "",
+    val timestamp: Long = 0,
+    val timestampIsExact: Boolean = false,
 )
 
 /** Keeps the video queue across process death, the way the music player keeps its own. */
@@ -66,14 +73,7 @@ class VideoQueueStore
                 if ((videos.size < 2 && source == null) || index !in videos.indices) {
                     prefs.remove(QueueKey)
                 } else {
-                    val window = SavedQueueWindow.around(videos.size, index, hasSource = source != null)
-                    val stored =
-                        StoredQueue(
-                            items = videos.subList(window.start, window.end).map { it.toStored() },
-                            index = index - window.start,
-                            title = title,
-                            source = source.takeIf { window.keepsSource },
-                        )
+                    val stored = videos.toStoredQueue(index, title, source).copy(savedAtMs = System.currentTimeMillis())
                     prefs[QueueKey] = QueueJson.encodeToString(StoredQueue.serializer(), stored)
                 }
             }
@@ -82,12 +82,42 @@ class VideoQueueStore
         suspend fun load(): SavedVideoQueue? {
             val raw = context.videoQueueStore.data.first()[QueueKey] ?: return null
             val stored = runCatching { QueueJson.decodeFromString(StoredQueue.serializer(), raw) }.getOrNull() ?: return null
-            return SavedVideoQueue(stored.items.map { it.toVideo() }, stored.index, stored.title, stored.source)
-                .takeIf { it.index in it.videos.indices }
+            return stored.toSavedQueue().takeIf { it.index in it.videos.indices }
         }
     }
 
-private fun Video.toStored() = StoredQueueItem(id, title, channelName, channelId, thumbnailUrl, duration, isMusic, isShort)
+/** The part of this queue around [index] that is saved; see [SavedQueueWindow]. */
+internal fun List<Video>.toStoredQueue(
+    index: Int,
+    title: String?,
+    source: QueueSourceSpec?,
+): StoredQueue {
+    val window = SavedQueueWindow.around(size, index, hasSource = source != null)
+    return StoredQueue(
+        items = subList(window.start, window.end).map { it.toStored() },
+        index = index - window.start,
+        title = title,
+        source = source.takeIf { window.keepsSource },
+    )
+}
+
+internal fun StoredQueue.toSavedQueue() = SavedVideoQueue(items.map { it.toVideo() }, index, title, source, savedAtMs)
+
+private fun Video.toStored() =
+    StoredQueueItem(
+        id = id,
+        title = title,
+        channelName = channelName,
+        channelId = channelId,
+        thumbnailUrl = thumbnailUrl,
+        duration = duration,
+        isMusic = isMusic,
+        isShort = isShort,
+        viewCount = viewCount,
+        uploadDate = uploadDate,
+        timestamp = timestamp,
+        timestampIsExact = timestampIsExact,
+    )
 
 private fun StoredQueueItem.toVideo() =
     Video(
@@ -97,8 +127,10 @@ private fun StoredQueueItem.toVideo() =
         channelId = channelId,
         thumbnailUrl = thumbnailUrl,
         duration = duration,
-        viewCount = 0,
-        uploadDate = "",
+        viewCount = viewCount,
+        uploadDate = uploadDate,
+        timestamp = timestamp,
+        timestampIsExact = timestampIsExact,
         isMusic = isMusic,
         isShort = isShort,
     )

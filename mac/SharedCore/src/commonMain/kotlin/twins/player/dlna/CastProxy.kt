@@ -43,6 +43,8 @@ import kotlin.random.Random
  */
 internal class CastProxy(
     private val http: HttpClient,
+    /** Every interface for a renderer on the network; 127.0.0.1 for a player on this Mac. */
+    private val bindHost: String = "0.0.0.0",
 ) {
     private class StreamEntry(
         val realUrl: String,
@@ -68,7 +70,7 @@ internal class CastProxy(
             val selector = SelectorManager(Dispatchers.IO)
             val bound =
                 try {
-                    aSocket(selector).tcp().bind("0.0.0.0", 0)
+                    aSocket(selector).tcp().bind(bindHost, 0)
                 } catch (e: Exception) {
                     Log.e(TAG, "Proxy server error: ${e.message}")
                     selector.close()

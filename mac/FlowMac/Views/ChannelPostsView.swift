@@ -159,7 +159,8 @@ struct PostCard: View {
             author
             if !post.text.isEmpty { words }
             if !post.imageURLs.isEmpty {
-                PostPictures(cropped: post.imageURLs, whole: post.wholeImageURLs, compact: compact)
+                PostPictures(cropped: post.imageURLs, whole: post.wholeImageURLs, compact: compact,
+                             name: PostImageSaver.baseName(channel: post.authorName, postId: post.id))
             }
             if !post.pollChoices.isEmpty {
                 PostPoll(choices: post.pollChoices, totalText: post.pollTotalText)
@@ -287,6 +288,8 @@ private struct PostPictures: View {
     let cropped: [URL]
     let whole: [URL]
     let compact: Bool
+    /// Whose post it is and which, for a saved picture's name.
+    let name: String
 
     @State private var index = 0
     @State private var isViewing = false
@@ -329,7 +332,7 @@ private struct PostPictures: View {
                     .frame(maxWidth: .infinity)
             }
         }
-        .sheet(isPresented: $isViewing) { PictureViewer(urls: whole, index: index) }
+        .sheet(isPresented: $isViewing) { PictureViewer(urls: whole, index: index, name: name) }
     }
 
     @ViewBuilder private var count: some View {
@@ -412,7 +415,11 @@ private struct PictureArrows: View {
 private struct PictureViewer: View {
     let urls: [URL]
     @State var index: Int
+    let name: String
     @Environment(\.dismiss) private var dismiss
+    /// What saving did, said under the picture.
+    @State private var note: String?
+    @State private var isSaving = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -423,13 +430,36 @@ private struct PictureViewer: View {
                 if urls.count > 1 {
                     Text("\(index + 1) / \(urls.count)").foregroundStyle(.secondary)
                 }
+                if let note {
+                    Text(note).foregroundStyle(.secondary)
+                }
                 Spacer()
+                if urls.count > 1 {
+                    IconButton("Save all images", systemImage: "square.and.arrow.down.on.square") { save(Array(urls.indices)) }
+                        .disabled(isSaving)
+                        .clickable()
+                }
+                IconButton("Save image", systemImage: "square.and.arrow.down") { save([index]) }
+                    .disabled(isSaving)
+                    .clickable()
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             }
         }
         .padding()
         .frame(width: 760, height: 620)
+    }
+
+    private func save(_ indices: [Int]) {
+        isSaving = true
+        Task {
+            var saved = 0
+            for i in indices where await PostImageSaver.save(urls[i], as: "\(name)-\(i + 1)") { saved += 1 }
+            let failed = indices.count - saved
+            note = failed > 0 ? "Couldn't save \(failed == 1 ? "1 image" : "\(failed) images")"
+                : "Saved \(saved == 1 ? "1 image" : "\(saved) images") to Pictures/Flow/Posts"
+            isSaving = false
+        }
     }
 }
 
@@ -572,6 +602,11 @@ private struct PostComments: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(comments) { CommentRow(comment: $0, isShort: false, isPost: true, inPopover: inPopover) }
+                .environment(\.commentTarget, SavedCommentTarget(
+                    id: post.id, kind: .post,
+                    // A post has no title, so its first line stands in for one.
+                    title: String((post.text.split(whereSeparator: \.isNewline).first ?? "").prefix(120)),
+                    channelName: post.authorName, channelId: post.authorChannelId, thumbnailURL: post.avatarURL))
             if isLoading || isLoadingMore {
                 ProgressView().frame(maxWidth: .infinity).padding(8)
             } else if failed {

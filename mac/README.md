@@ -10,6 +10,8 @@ Android app in this repo and is being built in four steps:
 
 ## Getting started
 
+Flow for Mac runs on Apple silicon only; Intel Macs aren't supported.
+
 You need Xcode 15.3 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen):
 
 ```sh

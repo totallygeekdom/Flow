@@ -27,6 +27,7 @@ import io.github.aedev.flow.data.shorts.ChannelReelIndex
 import io.github.aedev.flow.data.subscriptions.ChannelRssClient
 import io.github.aedev.flow.data.subscriptions.ChannelRssParser
 import io.github.aedev.flow.data.subscriptions.SubscriptionFeedRepository
+import io.github.aedev.flow.data.subscriptions.SubscriptionPlayerLookup
 import io.github.aedev.flow.data.subscriptions.fetchSubscriptionPlayerMetadata
 import io.github.aedev.flow.data.subscriptions.withCheckLookup
 import io.github.aedev.flow.data.video.ChannelAutoDownloader
@@ -38,7 +39,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -84,7 +84,7 @@ class SubscriptionCheckWorker(
         /** How many channels are polled concurrently. */
         private const val CHANNEL_CHUNK_SIZE = 10
 
-        /** How long one new video's player lookup may take before it is announced as an upload. */
+        /** How long one new video's player lookup may take before it counts as unanswered. */
         private const val LOOKUP_TIMEOUT_MS = 5_000L
 
         /**
@@ -197,6 +197,9 @@ class SubscriptionCheckWorker(
                         alertsWanted = alertsWanted,
                         announceReelsInFeed = preferences.effectiveSubscriptionShowShorts.first(),
                         notifyShorts = preferences.notifShortsEnabled.first(),
+                        notifyScheduled = preferences.notifScheduledEnabled.first(),
+                        mutedShorts = preferences.mutedShortsChannels.first(),
+                        mutedLive = preferences.mutedLiveChannels.first(),
                         autoDownloadEnabled = autoEnabled,
                         autoChannels = autoChannels,
                         includeShorts = preferences.channelAutoDownloadShorts.first(),
@@ -230,18 +233,34 @@ class SubscriptionCheckWorker(
                     }
                 }
 
+                val now = System.currentTimeMillis()
+                val storedWaiting = preferences.waitingVideos.first()
+                newVideos += waitingEntries(storedWaiting, subscriptions, now)
+
                 // A collaboration two followed channels both list must still notify once.
-                val alerts = newVideos.filter(plan::alert).map { it.video }.distinctBy { it.videoId }
+                val alerts = newVideos.filter(plan::alert)
                 val downloads = newVideos.filter(plan::download).distinctBy { it.video.videoId }
-                val lookedUp = ConcurrentHashMap<String, Video>()
-                val classified =
-                    classifyNewVideos(
-                        (alerts + downloads.map { it.video }).distinctBy { it.videoId },
+                val lookups =
+                    lookUpNewVideos(
+                        (alerts + downloads).map { it.video }.distinctBy { it.videoId },
                         PerformanceDispatcher.networkIO,
-                    ) { entry -> lookUp(entry)?.also { lookedUp[entry.videoId] = it } }
+                        ::lookUp,
+                    )
+                val classified = lookups.videos
+                val lookedUp = lookups.found.mapNotNull { (id, lookup) -> lookup.enriched?.let { id to it } }.toMap()
+                val streamIds = lookups.found.filterValues { it.isStream }.keys
+                val waiting = plan.waiting(alerts, answered = lookups.found.keys, now = now)
+                val nowWaiting = waiting.map { WaitingVideo.of(it, now) }
+                if (nowWaiting != storedWaiting) preferences.setWaitingVideos(nowWaiting)
+                if (waiting.isNotEmpty()) Log.d(TAG, "No answer about ${waiting.size} new video(s), leaving them for the next check")
                 foldLookupsIntoFeed(lookedUp.values)
-                val alertIds = alerts.mapTo(HashSet()) { it.videoId }
-                val uniqueVideos = classified.filter { it.videoId in alertIds }
+                val (covered, muted) = (alerts - waiting.toSet()).partition { plan.covers(it, isStream = it.video.videoId in streamIds) }
+                val alertChannels = covered.associate { it.video.videoId to it.channelId }
+                // The feed listed them in the inbox before the lookup could tell they are streams.
+                dependencies.notificationRepository().removeVideos(muted.mapTo(HashSet()) { it.video.videoId } - alertChannels.keys)
+                val (uniqueVideos, heldVideos) =
+                    classified.filter { it.videoId in alertChannels }.partition { plan.announces(it.kind) }
+                queueStartAlerts(heldVideos.mapNotNull { plan.startAlert(alertChannels.getValue(it.videoId), it) })
                 if (uniqueVideos.isNotEmpty()) {
                     SubscriptionNotifications.showSubscriptionUpdates(
                         applicationContext,
@@ -263,6 +282,17 @@ class SubscriptionCheckWorker(
                 Result.retry()
             }
         }
+
+    /** Queues [reminders] for their start, leaving the ones the user set themselves alone. */
+    private suspend fun queueStartAlerts(reminders: List<UpcomingReminder>) {
+        if (reminders.isEmpty()) return
+        val preferences = dependencies.playerPreferences()
+        val setByUser = preferences.upcomingVideoReminderIds.first()
+        reminders.filterNot { it.videoId in setByUser }.forEach { reminder ->
+            preferences.saveUpcomingReminder(reminder)
+            UpcomingVideoReminderWorker.schedule(applicationContext, reminder)
+        }
+    }
 
     /** The row to download for [entry], or null when it is not a finished upload or its lookup failed. */
     private fun downloadable(
@@ -299,7 +329,7 @@ class SubscriptionCheckWorker(
     }
 
     /** The player endpoint's view of [entry], which tells a stream or premiere from an upload. */
-    private suspend fun lookUp(entry: SubscriptionNotifications.NewVideoEntry): Video? =
+    private suspend fun lookUp(entry: SubscriptionNotifications.NewVideoEntry): SubscriptionPlayerLookup? =
         fetchSubscriptionPlayerMetadata(
             Video(
                 id = entry.videoId,
@@ -313,7 +343,7 @@ class SubscriptionCheckWorker(
                 timestamp = 0L,
             ),
             LOOKUP_TIMEOUT_MS,
-        )?.enriched
+        )
 
     private suspend fun checkChannel(
         subscription: ChannelSubscription,

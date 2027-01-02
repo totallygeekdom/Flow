@@ -19,6 +19,7 @@ import io.github.aedev.flow.data.backup.NewPipeSubscriptionExport
 import io.github.aedev.flow.data.local.entity.NoteEntity
 import io.github.aedev.flow.data.local.entity.PlaylistEntity
 import io.github.aedev.flow.data.local.entity.PlaylistVideoCrossRef
+import io.github.aedev.flow.data.local.entity.SavedCommentEntity
 import io.github.aedev.flow.data.local.entity.SubscriptionGroupEntity
 import io.github.aedev.flow.data.local.entity.VideoEntity
 import io.github.aedev.flow.data.model.Video
@@ -81,6 +82,7 @@ data class BackupData(
     val videos: List<VideoEntity>? = emptyList(),
     val subscriptionGroups: List<SubscriptionGroupEntity>? = emptyList(),
     val notes: List<NoteEntity>? = emptyList(),
+    val savedComments: List<SavedCommentEntity>? = emptyList(),
     val likedVideos: List<LikedVideoInfo>? = emptyList(),
     val contentPreferences: ContentPreferencesBackup? = null,
     val settings: SettingsBackup? = null,
@@ -96,6 +98,7 @@ private const val MASTER_ENGINE_ENTRY = "engine_brain.json"
 private const val MASTER_MUSIC_BRAIN_ENTRY = "music_brain.json"
 private const val MASTER_RECAP_ENTRY = "recap_stats.json"
 private const val MASTER_FAVOURITE_ARTISTS_ENTRY = "favourite_artists.json"
+private const val MASTER_ARTWORK_CHOICES_ENTRY = "artwork_choices.json"
 
 internal const val NO_LIKES = "no_likes"
 
@@ -137,6 +140,16 @@ class BackupRepository(
     private val likedVideosRepo = LikedVideosRepository.getInstance(context)
     private val database = AppDatabase.profile(context)
     private val metrolistImporter by lazy { MetrolistImporter(context, database) }
+    private val libreTubeImporter by lazy {
+        LibreTubeImporter(
+            context = context,
+            database = database,
+            viewHistory = viewHistory,
+            subscriptions = subscriptionRepo,
+            channelAvatar = ::fetchChannelAvatar,
+            learnFromHistory = ::bootstrapNeuroFromImportedHistory,
+        )
+    }
     private val takeoutImporter by lazy {
         YouTubeTakeoutImporter(
             context = context,
@@ -273,6 +286,7 @@ class BackupRepository(
             videos = database.videoDao().getAllVideos(),
             subscriptionGroups = database.subscriptionGroupDao().getAllGroupsOnce(),
             notes = database.noteDao().getAll(),
+            savedComments = database.savedCommentDao().getAll(),
             likedVideos = likedVideosRepo.getAllLikedVideos().first(),
             contentPreferences = getContentPreferencesBackup(),
             settings = getMergedSettingsBackup(),
@@ -286,6 +300,7 @@ class BackupRepository(
         musicBrain: ByteArray?,
         recap: ByteArray?,
         favouriteArtists: ByteArray?,
+        artworkChoices: ByteArray?,
     ) {
         ZipOutputStream(out).use { zip ->
             zip.putNextEntry(ZipEntry(MASTER_APP_DATA_ENTRY))
@@ -309,6 +324,11 @@ class BackupRepository(
             if (favouriteArtists != null) {
                 zip.putNextEntry(ZipEntry(MASTER_FAVOURITE_ARTISTS_ENTRY))
                 zip.write(favouriteArtists)
+                zip.closeEntry()
+            }
+            if (artworkChoices != null) {
+                zip.putNextEntry(ZipEntry(MASTER_ARTWORK_CHOICES_ENTRY))
+                zip.write(artworkChoices)
                 zip.closeEntry()
             }
         }
@@ -802,16 +822,9 @@ class BackupRepository(
         }
     }
 
-    /** First column of a Takeout playlist CSV row, when it looks like a video id. */
-    private fun parseTakeoutVideoId(line: String): String? =
-        line
-            .split(",")
-            .firstOrNull()
-            ?.trim()
-            ?.takeIf { id -> id.isNotEmpty() && id.all { it.isLetterOrDigit() || it == '_' || it == '-' } }
-
     /**
-     * Import a YouTube playlist from a YouTube Takeout CSV file (e.g. "Watch later-videos.csv").
+     * Import a YouTube playlist from a YouTube Takeout CSV file (e.g. "Watch later-videos.csv"), or from
+     * a text file with a YouTube link on each line.
      *
      * Actual Takeout CSV schema (2-column, no metadata header):
      *   Video ID,Playlist Video Creation Timestamp
@@ -844,6 +857,7 @@ class BackupRepository(
                 val playlistName =
                     displayName
                         .removeSuffix(".csv")
+                        .removeSuffix(".txt")
                         .withoutEnglishVideosSuffix()
                         .trim()
                         .ifEmpty { "Imported Playlist" }
@@ -852,14 +866,7 @@ class BackupRepository(
 
                 context.contentResolver.openInputStream(uri)?.use { inputStream ->
                     inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
-                        var headerSkipped = false
-                        reader.forEachLine { raw ->
-                            val line = raw.trim()
-                            if (line.isEmpty()) return@forEachLine
-                            val wasHeader = !headerSkipped && line.startsWith("Video ID", ignoreCase = true)
-                            headerSkipped = true
-                            if (!wasHeader) parseTakeoutVideoId(line)?.let { videoIds.add(it) }
-                        }
+                        reader.forEachLine { videoIds += playlistVideoIds(it) }
                     }
                 } ?: return@withContext Result.failure(Exception("Could not read file"))
 
@@ -885,10 +892,10 @@ class BackupRepository(
                                 id = playlistId,
                                 name = finalName,
                                 description =
-                                    if (isWatchLater) {
-                                        "Your watch later list"
-                                    } else {
-                                        "Imported from YouTube Takeout"
+                                    when {
+                                        isWatchLater -> "Your watch later list"
+                                        displayName.endsWith(".txt", ignoreCase = true) -> ""
+                                        else -> "Imported from YouTube Takeout"
                                     },
                                 thumbnailUrl = firstThumb,
                                 isPrivate = isWatchLater,
@@ -936,97 +943,17 @@ class BackupRepository(
             }
         }
 
-    /**
-     * Import subscriptions from a LibreTube backup file (JSON).
-     *
-     * LibreTube native backup format:
-     *   { "format": "Piped", "version": 1, "subscriptions": [{channelId, name, avatar}, ...], ... }
-     *
-     * Avatars are usually included in the backup; fetching is only done when a stored URL is absent.
-     */
     suspend fun importLibreTube(
         uri: Uri,
         onProgress: ((current: Int, total: Int) -> Unit)? = null,
-    ): Result<Int> =
-        withContext(Dispatchers.IO) {
-            try {
-                val subscriptionsToImport = mutableListOf<ChannelSubscription>()
-                val semaphore = Semaphore(5)
+    ): Result<Int> = libreTubeImporter.importSubscriptions(uri, onProgress)
 
-                context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                    val jsonString = inputStream.bufferedReader().use { it.readText() }
-                    val jsonObject = org.json.JSONObject(jsonString)
+    suspend fun importLibreTubePlaylists(
+        uri: Uri,
+        onProgress: ((current: Int, total: Int) -> Unit)? = null,
+    ): Result<Int> = libreTubeImporter.importPlaylists(uri, onProgress)
 
-                    if (jsonObject.has("subscriptions")) {
-                        val array = jsonObject.getJSONArray("subscriptions")
-                        for (i in 0 until array.length()) {
-                            val item = array.getJSONObject(i)
-
-                            // LibreTube native: { channelId, name, avatar }
-                            val channelId = item.optString("channelId")
-                            val name = item.optString("name", "")
-                            val avatar = item.optString("avatar", "")
-
-                            if (channelId.isNotEmpty()) {
-                                subscriptionsToImport.add(
-                                    ChannelSubscription(
-                                        channelId = channelId,
-                                        channelName = name,
-                                        channelThumbnail = avatar,
-                                        subscribedAt = System.currentTimeMillis(),
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                val total = subscriptionsToImport.size
-                val completed = AtomicInteger(0)
-                onProgress?.invoke(0, total)
-
-                val finalSubs = mutableListOf<ChannelSubscription>()
-                supervisorScope {
-                    subscriptionsToImport.chunked(25).forEach { batch ->
-                        finalSubs +=
-                            batch
-                                .map { sub ->
-                                    async(Dispatchers.IO) {
-                                        semaphore.withPermit {
-                                            val result =
-                                                if (sub.channelThumbnail.isEmpty()) {
-                                                    try {
-                                                        sub.copy(channelThumbnail = fetchChannelAvatar(sub.channelId))
-                                                    } catch (e: Exception) {
-                                                        sub
-                                                    }
-                                                } else {
-                                                    sub
-                                                }
-                                            onProgress?.invoke(completed.incrementAndGet(), total)
-                                            result
-                                        }
-                                    }
-                                }.awaitAll()
-                    }
-                }
-
-                subscriptionRepo.subscribeAll(finalSubs)
-
-                // V9.2: Seed recommendation engine from imported subscriptions
-                val ltChannelNames = finalSubs.map { it.channelName }.filter { it.isNotEmpty() }
-                if (ltChannelNames.isNotEmpty()) {
-                    try {
-                        FlowNeuroEngine.bootstrapFromSubscriptions(context, ltChannelNames)
-                    } catch (e: Exception) {
-                    }
-                }
-
-                Result.success(finalSubs.size)
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-        }
+    suspend fun importLibreTubeWatchHistory(uri: Uri): Result<Int> = libreTubeImporter.importHistory(uri)
 
     suspend fun importMetrolist(
         uri: Uri,
@@ -1161,212 +1088,6 @@ class BackupRepository(
             }
         }
 
-    // ── LibreTube playlist import (JSON backup) ──
-
-    suspend fun importLibreTubePlaylists(
-        uri: Uri,
-        onProgress: ((current: Int, total: Int) -> Unit)? = null,
-    ): Result<Int> =
-        withContext(Dispatchers.IO) {
-            try {
-                val jsonString =
-                    context.contentResolver.openInputStream(uri)?.use {
-                        it.bufferedReader().readText()
-                    } ?: return@withContext Result.failure(Exception("Could not read file"))
-
-                val root = org.json.JSONObject(jsonString)
-                var importedCount = 0
-
-                if (root.has("localPlaylists")) {
-                    val localPlaylists = root.getJSONArray("localPlaylists")
-                    val total = localPlaylists.length()
-                    for (i in 0 until total) {
-                        onProgress?.invoke(i, total)
-                        val entry = localPlaylists.getJSONObject(i)
-                        val playlistObj = entry.optJSONObject("playlist") ?: continue
-                        val name = playlistObj.optString("name", "Imported Playlist")
-                        val videosArray = entry.optJSONArray("videos") ?: continue
-
-                        if (videosArray.length() == 0) continue
-
-                        val videoIds = mutableListOf<String>()
-                        val titleMap = mutableMapOf<String, String>()
-                        val thumbMap = mutableMapOf<String, String>()
-                        val durationMap = mutableMapOf<String, Int>()
-
-                        for (j in 0 until videosArray.length()) {
-                            val v = videosArray.getJSONObject(j)
-                            val videoId = v.optString("videoId")
-                            if (videoId.isNotBlank()) {
-                                videoIds.add(videoId)
-                                v.optString("title").takeIf { it.isNotBlank() }?.let { titleMap[videoId] = it }
-                                v.optString("thumbnailUrl").takeIf { it.isNotBlank() }?.let { thumbMap[videoId] = it }
-                                val dur = v.optInt("duration", 0)
-                                if (dur > 0) durationMap[videoId] = dur
-                            }
-                        }
-
-                        if (videoIds.isEmpty()) continue
-
-                        val playlistId = "libretube_local_${i}_${System.currentTimeMillis()}"
-                        val firstThumb =
-                            thumbMap[videoIds.first()]
-                                ?: ThumbnailUrlResolver.buildHighQualityYoutubeThumbnail(videoIds.first())
-
-                        database.withTransaction {
-                            database.playlistDao().insertPlaylist(
-                                PlaylistEntity(
-                                    id = playlistId,
-                                    name = name,
-                                    description = "Imported from LibreTube",
-                                    thumbnailUrl = firstThumb,
-                                    isPrivate = false,
-                                    createdAt = System.currentTimeMillis(),
-                                    isMusic = false,
-                                    isUserCreated = true,
-                                ),
-                            )
-                            videoIds.forEachIndexed { index, videoId ->
-                                database.videoDao().insertVideoOrIgnore(
-                                    VideoEntity(
-                                        id = videoId,
-                                        title = titleMap[videoId] ?: "",
-                                        channelName = "",
-                                        channelId = "",
-                                        thumbnailUrl =
-                                            thumbMap[videoId]
-                                                ?: ThumbnailUrlResolver.buildHighQualityYoutubeThumbnail(videoId),
-                                        duration = durationMap[videoId] ?: 0,
-                                        viewCount = 0L,
-                                        uploadDate = "",
-                                        description = "",
-                                        channelThumbnailUrl = "",
-                                        isMusic = false,
-                                    ),
-                                )
-                                database.playlistDao().insertPlaylistVideoCrossRef(
-                                    PlaylistVideoCrossRef(
-                                        playlistId = playlistId,
-                                        videoId = videoId,
-                                        position = index.toLong(),
-                                    ),
-                                )
-                            }
-                        }
-                        importedCount += videoIds.size
-                    }
-                }
-
-                // ── playlists (Piped format) ──
-                if (root.has("playlists")) {
-                    val pipedPlaylists = root.getJSONArray("playlists")
-                    for (i in 0 until pipedPlaylists.length()) {
-                        val entry = pipedPlaylists.getJSONObject(i)
-                        val name = entry.optString("name", "Imported Playlist")
-                        val videosArray = entry.optJSONArray("videos") ?: continue
-
-                        val videoIds = mutableListOf<String>()
-                        for (j in 0 until videosArray.length()) {
-                            val url = videosArray.getString(j)
-                            val videoId = extractYouTubeVideoId(url)
-                            if (videoId != null) videoIds.add(videoId)
-                        }
-
-                        if (videoIds.isEmpty()) continue
-
-                        val playlistId = "libretube_piped_${i}_${System.currentTimeMillis()}"
-                        val firstThumb = ThumbnailUrlResolver.buildHighQualityYoutubeThumbnail(videoIds.first())
-
-                        database.withTransaction {
-                            database.playlistDao().insertPlaylist(
-                                PlaylistEntity(
-                                    id = playlistId,
-                                    name = name,
-                                    description = "Imported from LibreTube",
-                                    thumbnailUrl = firstThumb,
-                                    isPrivate = false,
-                                    createdAt = System.currentTimeMillis(),
-                                    isMusic = false,
-                                    isUserCreated = true,
-                                ),
-                            )
-                            videoIds.forEachIndexed { index, videoId ->
-                                database.videoDao().insertVideoOrIgnore(
-                                    VideoEntity(
-                                        id = videoId,
-                                        title = "",
-                                        channelName = "",
-                                        channelId = "",
-                                        thumbnailUrl = ThumbnailUrlResolver.buildHighQualityYoutubeThumbnail(videoId),
-                                        duration = 0,
-                                        viewCount = 0L,
-                                        uploadDate = "",
-                                        description = "",
-                                        channelThumbnailUrl = "",
-                                        isMusic = false,
-                                    ),
-                                )
-                                database.playlistDao().insertPlaylistVideoCrossRef(
-                                    PlaylistVideoCrossRef(
-                                        playlistId = playlistId,
-                                        videoId = videoId,
-                                        position = index.toLong(),
-                                    ),
-                                )
-                            }
-                        }
-                        importedCount += videoIds.size
-                    }
-                }
-
-                if (importedCount == 0) return@withContext Result.failure(Exception("no_content"))
-                Result.success(importedCount)
-            } catch (e: Exception) {
-                Result.failure(e)
-            }
-        }
-
-    // Helper: extract YouTube video ID from various URL forms
-
-    private fun extractYouTubeVideoId(url: String): String? =
-        when {
-            url.contains("youtube.com/watch") -> {
-                val queryStart = url.indexOf('?')
-                if (queryStart == -1) {
-                    null
-                } else {
-                    url
-                        .substring(queryStart + 1)
-                        .split('&')
-                        .firstOrNull { it.startsWith("v=") }
-                        ?.substring(2)
-                        ?.takeIf { it.isNotBlank() }
-                }
-            }
-
-            url.contains("youtu.be/") -> {
-                url
-                    .substringAfter("youtu.be/")
-                    .substringBefore("?")
-                    .substringBefore("/")
-                    .takeIf { it.isNotBlank() }
-            }
-
-            else -> {
-                null
-            }
-        }
-
-    private fun extractImportedChannelId(url: String?): String {
-        val normalized = url.orEmpty()
-        return when {
-            normalized.contains("/channel/") -> normalized.substringAfter("/channel/")
-            normalized.contains("/@") -> normalized.substringAfter("/@")
-            normalized.contains("/user/") -> normalized.substringAfter("/user/")
-            else -> ""
-        }.substringBefore("/").substringBefore("?")
-    }
-
     private fun copyNewPipeDatabaseToTempFile(
         uri: Uri,
         tempDb: java.io.File,
@@ -1408,6 +1129,7 @@ class BackupRepository(
         musicBrain: ByteArray? = null,
         recap: ByteArray? = null,
         favouriteArtists: ByteArray? = null,
+        artworkChoices: ByteArray? = null,
         seed: Set<SlicePart>? = null,
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
@@ -1417,7 +1139,7 @@ class BackupRepository(
                 val brainBytes = if (seed == null || SlicePart.RECOMMENDATIONS in seed) exportBrainBytes() else null
 
                 context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                    writeMasterZip(out, backupData, brainBytes, musicBrain, recap, favouriteArtists)
+                    writeMasterZip(out, backupData, brainBytes, musicBrain, recap, favouriteArtists, artworkChoices)
                 } ?: return@withContext Result.failure(Exception("Could not open output stream"))
 
                 Result.success(Unit)
@@ -1453,13 +1175,14 @@ class BackupRepository(
                         videos = null,
                         subscriptionGroups = null,
                         notes = null,
+                        savedComments = null,
                         likedVideos = if (RollbackPart.LIKES in parts) likedVideosRepo.getAllLikedVideos().first() else null,
                         contentPreferences = null,
                         settings = if (RollbackPart.SETTINGS in parts) getMergedSettingsBackup() else null,
                     )
                 val brainBytes = if (RollbackPart.VIDEO_BRAIN in parts) exportBrainBytes() else null
                 context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                    writeMasterZip(out, backupData, brainBytes, musicBrain, recap = null, favouriteArtists = null)
+                    writeMasterZip(out, backupData, brainBytes, musicBrain, recap = null, favouriteArtists = null, artworkChoices = null)
                 } ?: return@withContext Result.failure(Exception("Could not open output stream"))
                 Result.success(Unit)
             } catch (e: Exception) {
@@ -1472,6 +1195,7 @@ class BackupRepository(
         onMusicBrain: (suspend (ByteArray) -> Unit)? = null,
         onRecap: (suspend (ByteArray) -> Unit)? = null,
         onFavouriteArtists: (suspend (ByteArray) -> Unit)? = null,
+        onArtworkChoices: (suspend (ByteArray) -> Unit)? = null,
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
             try {
@@ -1481,6 +1205,7 @@ class BackupRepository(
                 var musicBrainBytes: ByteArray? = null
                 var recapBytes: ByteArray? = null
                 var favouriteArtistBytes: ByteArray? = null
+                var artworkChoiceBytes: ByteArray? = null
                 var contentPreferences: ContentPreferencesBackup? = null
 
                 context.contentResolver.openInputStream(uri)?.use { raw ->
@@ -1509,6 +1234,10 @@ class BackupRepository(
                                 MASTER_FAVOURITE_ARTISTS_ENTRY -> {
                                     favouriteArtistBytes = zip.readBytes()
                                 }
+
+                                MASTER_ARTWORK_CHOICES_ENTRY -> {
+                                    artworkChoiceBytes = zip.readBytes()
+                                }
                             }
                             zip.closeEntry()
                             entry = zip.nextEntry
@@ -1533,6 +1262,7 @@ class BackupRepository(
                 musicBrainBytes?.let { bytes -> onMusicBrain?.invoke(bytes) }
                 recapBytes?.let { bytes -> onRecap?.invoke(bytes) }
                 favouriteArtistBytes?.let { bytes -> onFavouriteArtists?.invoke(bytes) }
+                artworkChoiceBytes?.let { bytes -> onArtworkChoices?.invoke(bytes) }
 
                 contentPreferences?.let { preferences ->
                     FlowNeuroEngine.restoreContentPreferences(
@@ -1581,6 +1311,11 @@ class BackupRepository(
             backupData.notes?.let { notes ->
                 if (notes.isNotEmpty()) {
                     database.noteDao().upsertAll(notes)
+                }
+            }
+            backupData.savedComments?.let { comments ->
+                if (comments.isNotEmpty()) {
+                    database.savedCommentDao().upsertAll(comments)
                 }
             }
         }
@@ -1687,6 +1422,7 @@ class BackupRepository(
         musicBrain: ByteArray? = null,
         recap: ByteArray? = null,
         favouriteArtists: ByteArray? = null,
+        artworkChoices: ByteArray? = null,
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
             try {
@@ -1694,7 +1430,7 @@ class BackupRepository(
                 val brainBytes = exportBrainBytes()
 
                 writeToFolder(folderUri, "flow_master_backup.zip", "application/zip") { out ->
-                    writeMasterZip(out, backupData, brainBytes, musicBrain, recap, favouriteArtists)
+                    writeMasterZip(out, backupData, brainBytes, musicBrain, recap, favouriteArtists, artworkChoices)
                 }
             } catch (e: Exception) {
                 Result.failure(e)

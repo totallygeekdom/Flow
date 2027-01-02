@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.aedev.flow.data.account.AccountActions
 import io.github.aedev.flow.data.backup.BackupCoordinator
 import io.github.aedev.flow.data.engagement.FeedInvalidationBus
 import io.github.aedev.flow.data.innertube.SubscriptionRefreshStage
@@ -12,8 +13,10 @@ import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.SubscriptionRepository
 import io.github.aedev.flow.data.local.dao.SubscriptionGroupDao
 import io.github.aedev.flow.data.local.dao.WatchHistoryDao
+import io.github.aedev.flow.data.local.recentPlaybackFailures
 import io.github.aedev.flow.data.model.toUiModel
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
+import io.github.aedev.flow.data.subscriptions.ChannelUploadsClient
 import io.github.aedev.flow.data.subscriptions.SubscriptionFeedRepository
 import io.github.aedev.flow.data.subscriptions.SubscriptionRefreshPlan
 import io.github.aedev.flow.data.subscriptions.SubscriptionWatchedVideos
@@ -42,6 +45,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.withIndex
 import kotlinx.coroutines.launch
+import java.util.Optional
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import kotlinx.coroutines.channels.Channel as EventChannel
@@ -59,7 +63,11 @@ class SubscriptionsViewModel
         private val neuroEngine: FlowNeuroEngine,
         private val backupCoordinator: BackupCoordinator,
         private val watchHistoryDao: WatchHistoryDao,
+        channelUploads: ChannelUploadsClient,
+        accountActions: Optional<AccountActions> = Optional.empty(),
     ) : ViewModel() {
+        private val accountActions: AccountActions? = accountActions.orElse(null)
+
         companion object {
             private const val TAG = "SubsViewModel"
 
@@ -70,6 +78,7 @@ class SubscriptionsViewModel
         val uiState: StateFlow<SubscriptionsUiState> = _uiState.asStateFlow()
 
         private val feed = SubscriptionFeedPresenter(viewModelScope, _uiState) { neuroEngine.feedExclusions() }
+        internal val groupBacklog = SubscriptionGroupBacklog(viewModelScope, channelUploads, feed, uiState)
         private val refreshesRunning = AtomicInteger()
         private var hasStarted = false
 
@@ -185,10 +194,18 @@ class SubscriptionsViewModel
                     playerPreferences.subscriptionHiddenGroups,
                     playerPreferences.subscriptionGroupsOutOfAll,
                     playerPreferences.subscriptionAllChip,
-                    ::Triple,
+                    playerPreferences.subscriptionGroupsEnabled,
+                    ::SubscriptionGroupSettings,
                 ).distinctUntilChanged()
-                    .collect { (hidden, outOfAll, allChip) ->
-                        _uiState.update { it.copy(hiddenGroups = hidden, groupsOutOfAll = outOfAll, showAllChip = allChip) }
+                    .collect { settings ->
+                        _uiState.update {
+                            it.copy(
+                                hiddenGroups = settings.hidden,
+                                groupsOutOfAll = settings.outOfAll,
+                                showAllChip = settings.allChip,
+                                groupsEnabled = settings.enabled,
+                            )
+                        }
                         refreshVisibleFeed()
                     }
             }
@@ -245,9 +262,10 @@ class SubscriptionsViewModel
             viewModelScope.launch(PerformanceDispatcher.diskIO) {
                 combine(
                     playerPreferences.unplayableVideoIds,
+                    playerPreferences.failedPlaybackMarks,
                     playerPreferences.hideUnplayableVideosFromSubscriptions,
-                ) { ids, hideUnplayable ->
-                    if (hideUnplayable) ids else emptySet()
+                ) { ids, failed, hideUnplayable ->
+                    if (hideUnplayable) ids + recentPlaybackFailures(failed, System.currentTimeMillis()) else emptySet()
                 }.distinctUntilChanged()
                     .collect { ids ->
                         feed.unplayableVideoIds = ids
@@ -398,6 +416,7 @@ class SubscriptionsViewModel
                 scope = viewModelScope,
                 playerPreferences = playerPreferences,
                 recentVideos = { _uiState.value.recentVideos },
+                startedStreams = { subscriptionFeedRepository.streamsPastTheirStart(MAX_STREAM_WATCH_CANDIDATES) },
             ) { enrichedById ->
                 feed.applyLookups(enrichedById)
                 subscriptionFeedRepository.updateEnrichedMetadata(enrichedById.values)
@@ -406,8 +425,11 @@ class SubscriptionsViewModel
 
         fun updateVisibleVideoIds(videoIds: Set<String>) = durationEnricher.updateVisibleVideoIds(videoIds)
 
+        fun checkStreams() = durationEnricher.checkStreams()
+
         /** Shows [groupName]'s channels and tops up the ones gone stale; nothing is fetched while they are fresh. */
         fun selectGroup(groupName: String?) {
+            groupBacklog.reset()
             _uiState.update { it.copy(selectedGroupName = groupName) }
             viewModelScope.launch(PerformanceDispatcher.diskIO) {
                 playerPreferences.setSelectedSubscriptionGroup(groupName)
@@ -481,6 +503,7 @@ class SubscriptionsViewModel
 
         /** A pull: shows the uploads waiting behind New videos when it is up (#2574), otherwise refreshes. */
         fun pullToRefresh() {
+            groupBacklog.reset()
             if (_uiState.value.hasHeldVideos) feed.showHeld() else refreshFeed()
         }
 
@@ -516,6 +539,7 @@ class SubscriptionsViewModel
         fun unsubscribe(channelId: String) {
             viewModelScope.launch(PerformanceDispatcher.diskIO) {
                 subscriptionRepository.unsubscribe(channelId)
+                accountActions?.onSubscriptionChanged(channelId, subscribed = false)
             }
         }
 
@@ -571,6 +595,7 @@ class SubscriptionsViewModel
         fun subscribeChannel(channel: ChannelSubscription) {
             viewModelScope.launch(PerformanceDispatcher.diskIO) {
                 subscriptionRepository.subscribe(channel)
+                accountActions?.onSubscriptionChanged(channel.channelId, subscribed = true)
             }
         }
     }

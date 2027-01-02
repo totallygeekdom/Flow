@@ -4,7 +4,7 @@ import FlowCore
 extension SettingsPage {
     static let subscriptions = SettingsPage(
         id: "subscriptions", title: "Subscriptions", symbol: "play.square.stack",
-        settings: [SubscriptionsSettings.showVideos, SubscriptionsSettings.showShorts, SubscriptionsSettings.shortsShelf, SubscriptionsSettings.showLive, SubscriptionsSettings.showUpcoming, SubscriptionsSettings.collaborations, SubscriptionsSettings.postsChip, SubscriptionsSettings.allChip, SubscriptionsSettings.ungrouped, SubscriptionsSettings.groupBadges, SubscriptionsSettings.countImported, SubscriptionsSettings.channelNotes, SubscriptionsSettings.refreshWhenOpened, SubscriptionsSettings.checkedCount, SubscriptionsSettings.searchAll]
+        settings: [SubscriptionsSettings.showVideos, SubscriptionsSettings.showShorts, SubscriptionsSettings.shortsShelf, SubscriptionsSettings.showLive, SubscriptionsSettings.showUpcoming, SubscriptionsSettings.collaborations, SubscriptionsSettings.postsChip, SubscriptionsSettings.groups, SubscriptionsSettings.allChip, SubscriptionsSettings.ungrouped, SubscriptionsSettings.groupBadges, SubscriptionsSettings.countImported, SubscriptionsSettings.channelNotes, SubscriptionsSettings.refreshWhenOpened, SubscriptionsSettings.checkedCount, SubscriptionsSettings.searchAll]
     ) { SubscriptionsSettings() }
 }
 
@@ -18,6 +18,7 @@ struct SubscriptionsSettings: View {
     static let showUpcoming = SettingInfo("Upcoming videos", "Show premieres and scheduled streams")
     static let collaborations = SettingInfo("Collaborations", "Videos made with channels you follow")
     static let postsChip = SettingInfo("Posts chip", "Show the Posts chip above the feed")
+    static let groups = SettingInfo("Channel groups", "Off hides groups from Subscriptions and shows every channel")
     static let allChip = SettingInfo("All chip", "Off opens the feed on your first group")
     static let ungrouped = SettingInfo("Ungrouped group", "A chip for channels in no group")
     static let groupBadges = SettingInfo("Show group on channel avatars", "Label avatars with their subscription group")
@@ -34,6 +35,7 @@ struct SubscriptionsSettings: View {
     @AppStorage("subsShowUpcoming") private var showUpcoming = true
     @AppStorage("subsCollaborations") private var collaborations = true
     @AppStorage("subsPostsChip") private var postsChip = true
+    @AppStorage("subsGroupsEnabled") private var groups = true
     @AppStorage("subsAllChip") private var allChip = true
     @AppStorage("subsUngrouped") private var ungrouped = false
     @AppStorage("showChannelGroupBadges") private var groupBadges = false
@@ -62,6 +64,7 @@ struct SubscriptionsSettings: View {
             }
             Section("Chips") {
                 SettingToggle(Self.postsChip, isOn: $postsChip)
+                SettingToggle(Self.groups, isOn: $groups)
                 SettingToggle(Self.allChip, isOn: Binding(get: { allChip || !hasGroup }, set: { allChip = $0 }))
                     .disabled(!hasGroup)
                 SettingToggle(Self.ungrouped, isOn: $ungrouped)

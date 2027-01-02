@@ -58,6 +58,7 @@ import io.github.aedev.flow.ui.screens.player.state.queueDockPlacement
 import io.github.aedev.flow.ui.screens.player.state.rememberPlayerCommentsUiState
 import io.github.aedev.flow.ui.utils.LocalWindowIsLandscape
 import io.github.aedev.flow.ui.utils.LocalWindowSizeClass
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** A readable cap for the dock, which would otherwise stretch across a tablet's whole width. */
@@ -89,6 +90,7 @@ internal fun EnhancedVideoPlayerScreen(
     onVideoClick: (Video) -> Unit,
     onChannelClick: (String) -> Unit,
     onPlaylistClick: (String) -> Unit,
+    canSaveComments: Boolean = true,
 ) {
     val context = LocalContext.current
     val windowSizeClass = LocalWindowSizeClass.current
@@ -185,6 +187,12 @@ internal fun EnhancedVideoPlayerScreen(
                                 scope = scope,
                                 snackbarHostState = snackbarHostState,
                                 onChannelClick = onChannelClick,
+                                onCommentsClick = {
+                                    screenState.open(PlayerSheet.Comments())
+                                    if (!showRelatedVideos && !uiState.isLive) {
+                                        scope.launch { prefs.preferences.setSidePaneComments(true) }
+                                    }
+                                },
                             )
                         }
                     }
@@ -206,6 +214,7 @@ internal fun EnhancedVideoPlayerScreen(
                             onPlaylistClick = onPlaylistClick,
                             onChannelClick = onChannelClick,
                             modifier = Modifier.fillMaxSize(),
+                            canSaveComments = canSaveComments,
                             queueCard =
                                 if (dockPlacement == QueueDockPlacement.IN_PANE) {
                                     {

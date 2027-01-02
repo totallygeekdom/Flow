@@ -1,5 +1,7 @@
 package io.github.aedev.flow.shared
 
+import io.github.aedev.flow.data.stats.DeviceDayTime
+import io.github.aedev.flow.sync.canonical.CanonicalWatchTime
 import io.github.aedev.flow.shared.compat.Context
 import io.github.aedev.flow.shared.compat.File
 import io.github.aedev.flow.sync.apply.CollectionLedger
@@ -22,7 +24,7 @@ private const val SUBSCRIBED = "subscribed_channels"
 /**
  * Merges the Mac's library with another device's, with Android's own change tracker and merge rules.
  * Records are Android's canonical JSON, one per line, by collection name: watch_history, playlists,
- * likes and subscribed_channels. [directory] keeps what was last synced, which is how a removal on
+ * likes and subscribed_channels, plus watch_time, which goes to the recap. [directory] keeps what was last synced, which is how a removal on
  * this Mac is told apart from something it never had.
  *
  * The order is: [export] to send; [merge] what arrived; write the merged records into the library,
@@ -36,16 +38,37 @@ class SharedLibrarySync(directory: String) {
     private val identity = DeviceIdentity(File(directory).apply { mkdirs() })
     private val tracker = SyncChangeTracker(data, store, identity)
 
-    /** [local] with each record's last change here, plus a tombstone for everything removed since the last sync. */
+    /** What this Mac is called in the group, which goes with its watch time. */
+    var deviceName = "Mac"
+
+    /**
+     * [local] with each record's last change here, plus a tombstone for everything removed since the last sync,
+     * and this Mac's watch time once the recap is running.
+     */
     suspend fun export(local: Map<String, List<String>>): Map<String, List<String>> {
         data.records = local
         val node = identity.hlcNode()
-        return mapOf(
+        val collections = mutableMapOf(
             SyncCollection.WATCH_HISTORY to SyncSerialization.encodeWatchHistory(tracker.watchHistory(node)).lines,
             SyncCollection.PLAYLISTS to SyncSerialization.encodePlaylists(tracker.playlists(node)).lines,
             SyncCollection.LIKES to SyncSerialization.encodeLikes(tracker.likes(node)).lines,
             SyncCollection.SUBSCRIBED_CHANNELS to SyncSerialization.encodeSubscribedChannels(subscribedChannels(node)).lines,
         )
+        FlowRecap.linked?.let { time ->
+            val hlc = Hlc(identity.editTime(), 0, node).encode()
+            val days = time.ownDays(deviceName, hlc).map {
+                CanonicalWatchTime(it.id, it.ledger, it.date, it.device, it.videoMs, it.musicMs, it.hlc)
+            }
+            collections[SyncCollection.WATCH_TIME] = SyncSerialization.encodeWatchTime(days).lines
+        }
+        return collections
+    }
+
+    /** Keeps other devices' watch time in [incoming]; it goes to the recap, not into the library. */
+    suspend fun receiveWatchTime(incoming: Map<String, List<String>>) {
+        val lines = incoming[SyncCollection.WATCH_TIME] ?: return
+        val days = SyncSerialization.decodeWatchTime(lines)
+        FlowRecap.linked?.receive(days.map { DeviceDayTime(it.ledger, it.date, it.device, it.videoMs, it.musicMs, it.hlc) })
     }
 
     /** For each collection in [incoming] that the Mac syncs, what the library should now hold. */
@@ -56,6 +79,7 @@ class SharedLibrarySync(directory: String) {
         val mine = export(local)
         val merged = LinkedHashMap<String, List<String>>()
         for ((collection, theirs) in incoming) {
+            if (collection == SyncCollection.WATCH_TIME) continue
             val ours = mine[collection] ?: continue
             merged[collection] =
                 with(SyncSerialization) {

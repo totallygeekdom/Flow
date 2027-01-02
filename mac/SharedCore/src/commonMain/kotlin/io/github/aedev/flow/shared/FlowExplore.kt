@@ -22,7 +22,18 @@ enum class SharedExploreCategory(internal val destination: ExploreDestination) {
     SPORTS(ExploreDestination.SPORTS),
     LEARNING(ExploreDestination.LEARNING),
     FASHION(ExploreDestination.FASHION),
+    PODCASTS(ExploreDestination.PODCASTS),
+    SHOPPING(ExploreDestination.SHOPPING),
+    ORIGINALS(ExploreDestination.ORIGINALS),
+    COURSES(ExploreDestination.COURSES),
+    ;
+
+    /** YouTube doesn't offer this page in every country, so trying again changes nothing. */
+    val isRegional: Boolean get() = destination.isRegional
 }
+
+/** One of a category's own tabs (News has several); [params] loads it. */
+class SharedExploreTab(val title: String, val params: String?, val selected: Boolean)
 
 /**
  * One Explore page. A landing page fills [shelves]; Gaming, a shelf's "see all" and the Music
@@ -33,6 +44,7 @@ class SharedExplorePage(
     val shelves: List<SharedShelf>,
     val videos: List<SharedVideo>,
     val continuation: String?,
+    val tabs: List<SharedExploreTab> = emptyList(),
 )
 
 /** A row of videos on a landing page; [moreParams] opens its "see all" grid. */
@@ -42,7 +54,7 @@ class SharedShelf(val title: String, val videos: List<SharedVideo>, val morePara
 object FlowExplore {
     /** A category's first page, shaped the way that category is on Android. */
     @Throws(Throwable::class, CancellationException::class)
-    suspend fun page(category: SharedExploreCategory): SharedExplorePage {
+    suspend fun page(category: SharedExploreCategory, params: String? = null): SharedExplorePage {
         val destination = category.destination
         return when (destination.kind) {
             ExploreSectionKind.CHART -> {
@@ -51,12 +63,18 @@ object FlowExplore {
             }
             ExploreSectionKind.GRID -> grid(destination.browseId, destination.params.orEmpty())
             ExploreSectionKind.SHELVES -> {
-                val page = YouTube.exploreDestination(destination.browseId).lastOrNull()
+                val page = YouTube.exploreDestination(destination.browseId, params ?: destination.params).lastOrNull()
                 SharedExplorePage(
                     title = page?.title,
                     shelves = page?.shelves.orEmpty().mapNotNull(::sharedShelf),
                     videos = emptyList(),
                     continuation = null,
+                    tabs =
+                        if (destination.hasSubTabs) {
+                            page?.tabs.orEmpty().map { SharedExploreTab(it.title, it.params, it.selected) }
+                        } else {
+                            emptyList()
+                        },
                 )
             }
         }

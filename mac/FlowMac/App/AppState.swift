@@ -28,6 +28,8 @@ final class AppState {
     let search = SearchModel()
     /// The pages pushed on top of the current section (videos, channels).
     var path = PagePath()
+    /// The video or Short whose comments should open on Saved once it is on screen.
+    var savedCommentsRequest: String?
     /// Theater mode hides the sidebar and video details so the player fills the window.
     var isTheaterMode = false
     /// The video alone on the whole screen, Android's full screen. The window's green button is

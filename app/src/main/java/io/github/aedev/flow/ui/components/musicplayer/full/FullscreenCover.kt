@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -46,6 +47,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import coil3.compose.AsyncImage
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.local.ImmersiveArtworkLook
 import io.github.aedev.flow.data.local.MusicPlayerBackgroundStyle
 import io.github.aedev.flow.ui.components.musicplayer.common.ImmersiveArt
 import io.github.aedev.flow.ui.components.musicplayer.common.PlayerBackdropColors
@@ -66,14 +68,16 @@ internal fun fullscreenCoverStays(
 ): Boolean = expanded && !videoShowing && !inPip
 
 /**
- * Whether the full-screen cover can show through to the player's own background: an Immersive player with the
- * art across the top and dark controls draws what the cover would, its motion loop included, so nothing moves.
+ * Whether the full-screen cover can show through to the player's own background: an Immersive player with dark
+ * controls draws what the cover would, its motion loop included, so nothing moves (#2439). Only Fill in a landscape
+ * window differs, as it grows from beside the details to the whole screen.
  */
 internal fun coverSharesBackground(
     style: MusicPlayerBackgroundStyle,
+    look: ImmersiveArtworkLook,
     artworkAtStart: Boolean,
     lightPlayer: Boolean,
-): Boolean = style == MusicPlayerBackgroundStyle.IMMERSIVE && !artworkAtStart && !lightPlayer
+): Boolean = style == MusicPlayerBackgroundStyle.IMMERSIVE && !lightPlayer && (!artworkAtStart || look != ImmersiveArtworkLook.FILL)
 
 /**
  * How far the full-screen cover has opened, from 0 for the player to 1 for the cover. It stays on screen while
@@ -120,11 +124,16 @@ internal fun FullscreenCover(
     cover: CoverTransition,
     // False while the player's own Immersive background shows through, see [coverSharesBackground].
     ownBackground: Boolean,
+    // The window is landscape, so every look but Fill keeps the art at its start side as the player does.
+    artworkAtStart: Boolean,
     thumbnailUrl: String?,
     backdrop: PlayerBackdropColors,
     animatedArtwork: (@Composable () -> Unit)?,
     immersiveArt: ImmersiveArt,
     controlScheme: ColorScheme,
+    lyricLine: Boolean,
+    lyricLineColor: Color,
+    titleColor: Color,
     uiState: MusicPlayerUiState,
     viewModel: MusicPlayerViewModel,
     positionState: State<Long>,
@@ -145,6 +154,7 @@ internal fun FullscreenCover(
     val lines by rememberLyricLineLines(viewModel)
     val positionKey by rememberLyricLinePositionKey(positionState)
     val track = uiState.currentTrack
+    val artStaysAtStart = artworkAtStart && immersiveArt.look != ImmersiveArtworkLook.FILL
 
     val density = LocalDensity.current
     val dismissDistance = with(density) { DismissDistance.toPx() }
@@ -196,10 +206,16 @@ internal fun FullscreenCover(
                     thumbnailUrl = thumbnailUrl,
                     style = MusicPlayerBackgroundStyle.IMMERSIVE,
                     backdrop = backdrop,
+                    artworkAtStart = artStaysAtStart,
                     animatedArtwork = animatedArtwork,
+                    motionRunning = cover.settled && uiState.isPlaying && !underSheet,
                     immersiveArt = immersiveArt,
                 )
             }
+        }
+        // Beside the player the shade lies on the details side only, and the text here runs under the art too.
+        if (artStaysAtStart && immersiveArt.shade) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = cover.fraction.coerceIn(0f, 1f) }.coverTextShade())
         }
         // Insets that ignore the hidden bars, so nothing jumps when they hide after the cover opens.
         Column(
@@ -215,12 +231,13 @@ internal fun FullscreenCover(
                     },
             verticalArrangement = Arrangement.Bottom,
         ) {
-            lines?.let { shown ->
+            lines?.takeIf { lyricLine }?.let { shown ->
                 PlayerLyricLine(
                     lyrics = shown,
                     isPlaying = uiState.isPlaying,
                     positionKey = positionKey,
                     active = !underSheet,
+                    color = lyricLineColor,
                     modifier =
                         Modifier.padding(horizontal = PlayerHorizontalPadding).clickable(
                             interactionSource = null,
@@ -236,6 +253,7 @@ internal fun FullscreenCover(
                 subtitle = track?.artist,
                 titleMaxLines = 1,
                 titleStyle = MaterialTheme.typography.titleMedium,
+                titleColor = titleColor,
                 modifier = Modifier.padding(top = 8.dp, start = SongRowInset, end = SongRowInset),
                 thumbnail = {
                     AsyncImage(
@@ -251,6 +269,7 @@ internal fun FullscreenCover(
                     positionProvider = { positionState.value },
                     duration = uiState.duration,
                     onSeekTo = { viewModel.seekTo(it) },
+                    onSeekStart = viewModel::armSeek,
                     isPlaying = uiState.isPlaying && !underSheet,
                     modifier = Modifier.padding(horizontal = PlayerHorizontalPadding),
                 )
@@ -259,9 +278,9 @@ internal fun FullscreenCover(
     }
 }
 
-/** Hides the status and navigation bars while the cover is full screen; a swipe from the edge shows them for a moment. */
+/** Hides the status and navigation bars while it is composed; a swipe from the edge shows them for a moment. */
 @Composable
-private fun HiddenSystemBarsEffect() {
+internal fun HiddenSystemBarsEffect() {
     val window = LocalActivity.current?.window ?: return
     DisposableEffect(window) {
         val controller = WindowCompat.getInsetsController(window, window.decorView)

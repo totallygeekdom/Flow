@@ -1,7 +1,10 @@
 import SwiftUI
 import FlowCore
 
-struct HistoryPage: Hashable {}
+struct HistoryPage: Hashable {
+    /// Opens on the Unfinished chip, as Home's Continue watching does.
+    var unfinished = false
+}
 struct SavedShortsPage: Hashable {}
 
 /// A playlist of yours in the Library. Saved Shorts opens as a grid of Shorts, as on Android.
@@ -106,13 +109,18 @@ struct HistoryRow: View {
 /// Shorts in a row of their own, and Undo after removing one.
 struct HistoryView: View {
     private enum Kind: String, CaseIterable {
-        case all = "All", videos = "Videos", shorts = "Shorts"
+        case all = "All", unfinished = "Unfinished", videos = "Videos", shorts = "Shorts"
     }
 
     @Environment(LibraryModel.self) private var library
     @AppStorage("shortsContentEnabled") private var shortsEnabled = true
+    @AppStorage("hideWatchedVideosFromHome") private var hideWatched = false
     @State private var query = ""
-    @State private var kind = Kind.all
+    @State private var kind: Kind
+
+    init(unfinished: Bool = false) {
+        _kind = State(initialValue: unfinished ? .unfinished : .all)
+    }
     @State private var oldestFirst = false
     @State private var year: Int?
     @State private var removed: HistoryEntry?
@@ -126,6 +134,8 @@ struct HistoryView: View {
             let isShort = entry.video.isShort == true
             if isShort && !shortsEnabled { return false }
             if kind == .videos && isShort || kind == .shorts && !isShort { return false }
+            if kind == .unfinished && (isShort || !WatchRules.isUnfinished(
+                fraction: entry.progress, duration: entry.video.duration, hideWatched: hideWatched)) { return false }
             if let channel = entry.video.channelId, blocked.contains(channel) { return false }
             if let year, Calendar.current.component(.year, from: entry.watchedAt) != year { return false }
             return text.isEmpty || entry.video.title.localizedCaseInsensitiveContains(text)
@@ -168,11 +178,15 @@ struct HistoryView: View {
             LazyVStack(alignment: .leading, spacing: 8, pinnedViews: [.sectionHeaders]) {
                 filters
                 if shown.isEmpty {
+                    let done = kind == .unfinished && !library.data.history.isEmpty && year == nil
+                        && query.trimmingCharacters(in: .whitespaces).isEmpty
                     ContentUnavailableView(
-                        library.data.history.isEmpty ? "No Watch History" : "No matching history",
+                        library.data.history.isEmpty ? "No Watch History"
+                            : done ? "Nothing left half-watched" : "No matching history",
                         systemImage: "clock",
                         description: Text(library.data.history.isEmpty ? "Videos you watch will appear here"
-                                                                       : "Try a different search or filter"))
+                            : done ? "Videos you stop partway through will appear here"
+                            : "Try a different search or filter"))
                 }
                 ForEach(days(shown)) { group in
                     Section {

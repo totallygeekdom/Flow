@@ -10,12 +10,12 @@ struct PlaylistsPage: Hashable {}
 enum LibrarySection: String, CaseIterable, Identifiable {
     case history = "HISTORY", playlists = "PLAYLISTS", watchLater = "WATCH_LATER", liked = "LIKED_VIDEOS",
          downloads = "DOWNLOADS", savedShorts = "SAVED_SHORTS",
-         localMedia = "LOCAL_MEDIA", notes = "NOTES", settings = "SETTINGS"
+         localMedia = "LOCAL_MEDIA", notes = "NOTES", savedComments = "SAVED_COMMENTS", settings = "SETTINGS"
 
     var id: String { rawValue }
 
     static let content: [LibrarySection] = [.history, .playlists, .watchLater, .liked, .downloads, .savedShorts]
-    static let settingsAndData: [LibrarySection] = [.localMedia, .notes, .settings]
+    static let settingsAndData: [LibrarySection] = [.localMedia, .notes, .savedComments, .settings]
 
     var title: String {
         switch self {
@@ -27,6 +27,7 @@ enum LibrarySection: String, CaseIterable, Identifiable {
         case .savedShorts: "Saved Shorts"
         case .localMedia: "Local media"
         case .notes: "Notes"
+        case .savedComments: "Saved comments"
         case .settings: "Settings"
         }
     }
@@ -41,6 +42,7 @@ enum LibrarySection: String, CaseIterable, Identifiable {
         case .savedShorts: "play.square.stack"
         case .localMedia: "play.rectangle.on.rectangle"
         case .notes: "note.text"
+        case .savedComments: "text.bubble"
         case .settings: "gearshape"
         }
     }
@@ -142,6 +144,7 @@ struct LibraryView: View {
             case .savedShorts: PageLink(SavedShortsPage(), content: label)
             case .localMedia: PageLink(LocalMediaPage(), content: label)
             case .notes: PageLink(NotesPage(), content: label)
+            case .savedComments: PageLink(SavedCommentsPage(), content: label)
             case .settings: SettingsButton(label: label)
             }
         }
@@ -161,6 +164,8 @@ struct LibraryView: View {
         case .localMedia: "Play videos on this Mac"
         case .notes: library.data.notes.isEmpty ? "Your notes on channels and videos"
             : count(library.data.notes.count, "note")
+        case .savedComments: library.data.savedComments.isEmpty ? "Comments you kept with the thumb"
+            : count(library.data.savedComments.count, "saved comment")
         case .settings: "Playback, downloads, appearance and data"
         }
     }
@@ -221,7 +226,7 @@ struct LibraryView: View {
                     }
                 }
             }
-        case .localMedia, .notes, .settings:
+        case .localMedia, .notes, .savedComments, .settings:
             EmptyView()
         }
     }
@@ -325,6 +330,7 @@ struct PlaylistsView: View {
     @Environment(PlayerController.self) private var playerController
     @State private var ownership = Ownership.all
     @State private var deleting: UserPlaylist?
+    @State private var merging = false
 
     var body: some View {
         @Bindable var library = library
@@ -411,9 +417,13 @@ struct PlaylistsView: View {
                 library.announce("Exported \(count) playlist\(count == 1 ? "" : "s")")
             }
             ToolbarIconButton("New playlist", systemImage: "plus") { library.nameRequest = PlaylistNameRequest() }
+            ToolbarIconButton("Merge playlists", systemImage: "arrow.triangle.merge") { merging = true }
+                .disabled(library.data.userPlaylists.filter { $0.name != LibraryData.savedShortsName }.count
+                    + library.data.savedPlaylists.count < 2)
             ToolbarIconButton(compact ? "Show as grid" : "Show as list",
                        systemImage: compact ? "square.grid.2x2" : "list.bullet") { compact.toggle() }
         }
+        .sheet(isPresented: $merging) { MergePlaylistsSheet() }
         .confirmationDialog("Delete \"\(deleting?.name ?? "")\"?",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                             presenting: deleting) { playlist in

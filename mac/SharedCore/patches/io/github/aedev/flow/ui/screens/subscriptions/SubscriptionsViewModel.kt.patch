@@ -23,3 +23,18 @@ import io.github.aedev.flow.data.recommendation.FeedExclusions
 ======= UP TO
         fun selectChannel(channelId: String?) {
 >>>>>>>
+<<<<<<< FIND
+        channelUploads: ChannelUploadsClient,
+=======
+
+>>>>>>>
+<<<<<<< FIND
+        internal val groupBacklog = SubscriptionGroupBacklog(viewModelScope, channelUploads, feed, uiState)
+=======
+
+>>>>>>>
+<<<<<<< FIND
+groupBacklog.reset()
+=======
+
+>>>>>>>

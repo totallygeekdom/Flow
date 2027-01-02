@@ -2,7 +2,6 @@ package io.github.aedev.flow.ui.screens.playlists
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +44,7 @@ import io.github.aedev.flow.ui.components.library.PlaylistHeaderPane
 import io.github.aedev.flow.ui.components.library.PlaylistSearchBar
 import io.github.aedev.flow.ui.components.library.PlaylistSortChip
 import io.github.aedev.flow.ui.components.library.PlaylistSortOrder
+import io.github.aedev.flow.ui.components.shared.AccountRefreshBox
 import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowGoneState
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
@@ -54,13 +54,17 @@ import io.github.aedev.flow.ui.components.shared.FlowSidePanes
 import io.github.aedev.flow.ui.components.shared.quickactions.sharedQuickActionsViewModel
 import io.github.aedev.flow.ui.components.shared.rememberFlowPaneState
 import io.github.aedev.flow.ui.components.shared.rememberShareLinksWithoutText
+import io.github.aedev.flow.ui.utils.rememberPickerLauncher
 import io.github.aedev.flow.utils.PLAYLIST_FILE_MIME_TYPE
+import io.github.aedev.flow.utils.WATCH_VIDEOS_LIMIT
+import io.github.aedev.flow.utils.copyLinkToClipboard
 import io.github.aedev.flow.utils.filterBySearch
 import io.github.aedev.flow.utils.holdsPendingOrder
 import io.github.aedev.flow.utils.movedByKey
 import io.github.aedev.flow.utils.movedTo
 import io.github.aedev.flow.utils.sharePlaylist
 import io.github.aedev.flow.utils.sharePlaylistFile
+import io.github.aedev.flow.utils.watchVideosUrl
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -99,7 +103,7 @@ fun PlaylistDetailScreen(
         }
     val scope = rememberCoroutineScope()
     val exportLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PLAYLIST_FILE_MIME_TYPE)) { target ->
+        rememberPickerLauncher(ActivityResultContracts.CreateDocument(PLAYLIST_FILE_MIME_TYPE)) { target ->
             target?.let(viewModel::exportTo)
         }
     val listState = rememberLazyListState()
@@ -112,9 +116,10 @@ fun PlaylistDetailScreen(
         val more = if (sortOrder == PlaylistSortOrder.MANUAL) viewModel.queueSource(displayVideos.size) else null
         onPlayPlaylist(displayVideos, startIndex, shuffle, uiState.playlistName, more)
     }
-    val canReorder = isUserCreated && sortOrder == PlaylistSortOrder.MANUAL && !isSearching
+    val isEditable = isUserCreated || uiState.isAccountOwn
+    val canReorder = isEditable && sortOrder == PlaylistSortOrder.MANUAL && !isSearching
     // A saved YouTube playlist mirrors the original; its next sync would bring removed videos back.
-    val canModify = uiState.isLocalPlaylist && !uiState.isSaved
+    val canModify = isEditable
     val exitSelection = {
         selectionMode = false
         selectedIds = emptySet()
@@ -225,6 +230,13 @@ fun PlaylistDetailScreen(
             onDelete = { dialog = PlaylistDialog.Delete },
             onMoveLibrary = viewModel::moveToOtherLibrary,
             onDownloadNew = viewModel::downloadNew,
+            onCopyYouTubeLink = {
+                val ids = youTubeVideoIds(displayVideos)
+                watchVideosUrl(ids)?.let { copyLinkToClipboard(context, it, R.string.link_copied) }
+                if (ids.distinct().size > WATCH_VIDEOS_LIMIT) {
+                    quickActions.announce(context.getString(R.string.playlist_youtube_link_first, WATCH_VIDEOS_LIMIT))
+                }
+            },
         )
 
     Scaffold(
@@ -256,7 +268,7 @@ fun PlaylistDetailScreen(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        AccountRefreshBox(uiState.accountLists, Modifier.fillMaxSize().padding(padding), onRefresh = viewModel.refreshOwn(uiState)) {
             when {
                 uiState.isLoading -> {
                     FlowLoadingIndicator()
@@ -361,7 +373,7 @@ fun PlaylistDetailScreen(
     )
 }
 
-private fun PlaylistUiMessage.resolve(context: Context): String =
+internal fun PlaylistUiMessage.resolve(context: Context): String =
     when {
         pluralRes != 0 -> context.resources.getQuantityString(pluralRes, count, *args.toTypedArray())
         args.isEmpty() -> context.getString(stringRes)

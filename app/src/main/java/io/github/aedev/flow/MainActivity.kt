@@ -14,14 +14,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.aedev.flow.applock.AppLock
 import io.github.aedev.flow.applock.hideFromRecentsWhenAsked
+import io.github.aedev.flow.data.account.AccountIdentity
 import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
 import io.github.aedev.flow.data.local.AppFontPreferences
 import io.github.aedev.flow.data.local.LocalDataManager
@@ -35,6 +39,8 @@ import io.github.aedev.flow.discord.DiscordPresenceRuntime
 import io.github.aedev.flow.platform.AppIconController
 import io.github.aedev.flow.platform.AppUiRoot
 import io.github.aedev.flow.platform.PlayerKeyboardShortcutHelp
+import io.github.aedev.flow.platform.shortcuts.ProfileShortcuts
+import io.github.aedev.flow.platform.shortcuts.followProfileShortcuts
 import io.github.aedev.flow.player.BackgroundPlaybackPolicy
 import io.github.aedev.flow.player.EnhancedPlayerManager
 import io.github.aedev.flow.player.GlobalPlayerState
@@ -45,13 +51,19 @@ import io.github.aedev.flow.player.PipQueueNavigation
 import io.github.aedev.flow.sync2.service.LinkedSyncWorker
 import io.github.aedev.flow.ui.IncomingIntents
 import io.github.aedev.flow.ui.IncomingLinks
+import io.github.aedev.flow.ui.components.profiles.AccountPrompts
+import io.github.aedev.flow.ui.components.profiles.ProfileSwitchViewModel
 import io.github.aedev.flow.ui.components.shared.HardwareKeyboardState
 import io.github.aedev.flow.ui.components.shared.LocalHardwareKeyboard
+import io.github.aedev.flow.ui.components.shared.LocalOwnChannelId
 import io.github.aedev.flow.ui.components.shared.LocalTextTranslator
+import io.github.aedev.flow.ui.components.videoplayer.sheet.LiveChatAccount
+import io.github.aedev.flow.ui.components.videoplayer.sheet.LocalLiveChatAccount
 import io.github.aedev.flow.ui.startup.FlowRoot
 import io.github.aedev.flow.ui.startup.SplashController
 import io.github.aedev.flow.ui.startup.ThemeSettings
 import io.github.aedev.flow.ui.startup.themeSettings
+import io.github.aedev.flow.ui.utils.AppMotionScale
 import io.github.aedev.flow.utils.AppLanguageManager
 import io.github.aedev.flow.utils.FlowCrashHandler
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +71,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import java.util.Optional
 import javax.inject.Inject
 
 private const val PORTRAIT_REEL_ASPECT_RATIO = 9f / 16f
@@ -97,6 +111,9 @@ class MainActivity : ComponentActivity() {
     lateinit var appLock: AppLock
 
     @Inject
+    lateinit var motionScale: AppMotionScale
+
+    @Inject
     lateinit var playlistTransfer: dagger.Lazy<PlaylistTransfer>
 
     @Inject
@@ -107,6 +124,20 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var widgetContentSync: dagger.Lazy<io.github.aedev.flow.widget.core.refresh.WidgetContentSync>
+
+    @Inject
+    lateinit var accountIdentity: Optional<AccountIdentity>
+
+    @Inject
+    lateinit var accountPrompts: Optional<AccountPrompts>
+
+    @Inject
+    lateinit var liveChatAccount: Optional<LiveChatAccount>
+
+    @Inject
+    lateinit var profileShortcuts: dagger.Lazy<ProfileShortcuts>
+
+    private val profileSwitch: ProfileSwitchViewModel by viewModels()
 
     @Inject
     lateinit var nowPlayingWidgetPublisher: dagger.Lazy<io.github.aedev.flow.widget.nowplaying.NowPlayingWidgetPublisher>
@@ -191,6 +222,7 @@ class MainActivity : ComponentActivity() {
                 links.openVideo(it)
             }
         }
+        followProfileShortcuts(profileShortcuts, appLock) { profileSwitch.switchTo(it) }
         hideFromRecentsWhenAsked(appLock)
 
         // Snapshot lives in the process, not the activity: onUserLeaveHint/onStop read it
@@ -219,8 +251,16 @@ class MainActivity : ComponentActivity() {
         val storedTheme = MutableStateFlow<ThemeSettings?>(null)
         lifecycleScope.launch { dataManager.themeSettings(appFontPreferences).collect { storedTheme.value = it } }
 
+        motionScale.install(this)
+        val ownChannelId = accountIdentity.orElse(null)?.ownChannelId ?: flowOf(null)
         setContent {
-            CompositionLocalProvider(LocalHardwareKeyboard provides hardwareKeyboard, LocalTextTranslator provides textTranslator) {
+            val ownChannel by ownChannelId.collectAsStateWithLifecycle(initialValue = null)
+            CompositionLocalProvider(
+                LocalLiveChatAccount provides liveChatAccount.orElse(null),
+                LocalHardwareKeyboard provides hardwareKeyboard,
+                LocalTextTranslator provides textTranslator,
+                LocalOwnChannelId provides ownChannel,
+            ) {
                 FlowRoot(
                     storedTheme = storedTheme,
                     links = links,
@@ -232,6 +272,7 @@ class MainActivity : ComponentActivity() {
                     appIconController = appIconController,
                     appLock = appLock,
                     onUiRoot = { cachedAppUiRoot = it },
+                    accountPrompts = accountPrompts.orElse(null),
                 )
             }
         }

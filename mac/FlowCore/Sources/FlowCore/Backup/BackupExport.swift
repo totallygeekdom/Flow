@@ -56,6 +56,7 @@ public struct BackupExport {
             "videos": videos,
             "subscriptionGroups": groupRecords(),
             "notes": library.notes.map(noteRecord),
+            "savedComments": try JSONSerialization.jsonObject(with: JSONEncoder().encode(library.savedComments)),
             // Newest first. The Mac doesn't keep when you liked a video, so a second apart keeps the order.
             "likedVideos": library.liked.enumerated().map { likedRecord($0.element, at: now - Int64($0.offset) * 1000) },
             "contentPreferences": contentPreferences() ?? NSNull(),

@@ -55,6 +55,9 @@ private struct ExploreCategoryPage: View {
 
     @State private var content: ExploreContent?
     @State private var errorMessage: String?
+    /// The category's own tabs, kept while another of them loads.
+    @State private var tabs: [ExploreTab] = []
+    @State private var tab: ExploreTab?
 
     var body: some View {
         Group {
@@ -80,25 +83,54 @@ private struct ExploreCategoryPage: View {
                 } description: {
                     Text(errorMessage)
                 } actions: {
-                    Button("Try Again") { Task { await load() } }.emptyStateButton()
+                    if errorMessage != unavailable {
+                        Button("Try Again") { Task { await load() } }.emptyStateButton()
+                    }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task { await load() }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if tabs.count > 1 { tabBar }
+        }
+        .task(id: tab) { await load() }
+    }
+
+    private var unavailable: String { "\(category.title) isn't available in your country" }
+
+    private var tabBar: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(tabs, id: \.self) { item in
+                    FlowChip(item.title, isSelected: item.title == (tab ?? tabs.first(where: \.isSelected))?.title) {
+                        guard item != tab else { return }
+                        content = nil
+                        errorMessage = nil
+                        tab = item
+                    }
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+        }
+        .scrollIndicators(.never)
     }
 
     private func load() async {
         errorMessage = nil
         do {
-            let page = try await SharedExplore.page(category)
+            let page = try await SharedExplore.page(category, params: tab?.params)
+            if Task.isCancelled { return }
+            if tabs.isEmpty { tabs = page.tabs }
             if page.shelves.isEmpty && page.videos.isEmpty {
-                errorMessage = "YouTube has nothing here right now."
+                errorMessage = category.isRegional ? unavailable : "YouTube has nothing here right now."
             } else {
                 content = page
             }
         } catch {
+            if Task.isCancelled { return }
             errorMessage = error.localizedDescription
         }
     }
