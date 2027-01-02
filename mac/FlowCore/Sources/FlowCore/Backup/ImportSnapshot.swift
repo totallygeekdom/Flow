@@ -5,6 +5,9 @@ import Foundation
 /// Each one is a folder named after the time it was made, holding:
 /// - `library.json`: the whole library as it was
 /// - `engine_brain.json`: what FlowNeuro knew, if recommendations were imported
+/// - `recap_stats.json`: the recap's numbers, if they were imported and there were any
+/// - `subscription_groups.json`: the groups, if subscriptions were imported
+/// - `search_history.json`: past searches, if another app's were imported
 /// - `settings.plist`: the settings as they were, if settings were imported
 /// - `app_data.json`: the backup's own data, untouched. It has details the Mac library
 ///   doesn't store yet (exact times, subscription groups), which device sync can use later.
@@ -25,7 +28,8 @@ public struct ImportSnapshot: Sendable {
     @discardableResult
     public static func save(
         in directory: URL, parts: Set<BackupPart>, library: LibraryData,
-        brainJSON: String?, settings: [String: Any]?, appData: Data?, date: Date = .now
+        brainJSON: String?, settings: [String: Any]?, appData: Data?,
+        recapJSON: String? = nil, groupsJSON: String? = nil, searchHistory: String? = nil, date: Date = .now
     ) throws -> ImportSnapshot {
         // Milliseconds since 1970, so sorting by name sorts by time.
         let folder = directory.appendingPathComponent(String(Int(date.timeIntervalSince1970 * 1000)), isDirectory: true)
@@ -34,6 +38,15 @@ public struct ImportSnapshot: Sendable {
             try JSONFileStore<LibraryData>(filename: "library.json", directory: folder).save(library)
             if let brainJSON {
                 try Data(brainJSON.utf8).write(to: folder.appendingPathComponent("engine_brain.json"), options: .atomic)
+            }
+            if let recapJSON {
+                try Data(recapJSON.utf8).write(to: folder.appendingPathComponent("recap_stats.json"), options: .atomic)
+            }
+            if let groupsJSON {
+                try Data(groupsJSON.utf8).write(to: folder.appendingPathComponent("subscription_groups.json"), options: .atomic)
+            }
+            if let searchHistory {
+                try Data(searchHistory.utf8).write(to: folder.appendingPathComponent("search_history.json"), options: .atomic)
             }
             if let settings {
                 try PropertyListSerialization.data(fromPropertyList: settings, format: .xml, options: 0)
@@ -71,8 +84,13 @@ public struct ImportSnapshot: Sendable {
 
     public var library: LibraryData? { JSONFileStore<LibraryData>(filename: "library.json", directory: folder).load() }
 
-    public var brainJSON: String? {
-        (try? Data(contentsOf: folder.appendingPathComponent("engine_brain.json"))).map { String(decoding: $0, as: UTF8.self) }
+    public var brainJSON: String? { text("engine_brain.json") }
+    public var recapJSON: String? { text("recap_stats.json") }
+    public var groupsJSON: String? { text("subscription_groups.json") }
+    public var searchHistory: String? { text("search_history.json") }
+
+    private func text(_ name: String) -> String? {
+        (try? Data(contentsOf: folder.appendingPathComponent(name))).map { String(decoding: $0, as: UTF8.self) }
     }
 
     public var settings: [String: Any]? {
@@ -102,7 +120,7 @@ extension LibraryData {
                 videoNotes = old.videoNotes
                 channelNotes = old.channelNotes
                 noteInfo = old.noteInfo
-            case .recommendations, .settings: break
+            case .recommendations, .recap, .settings: break
             }
         }
     }

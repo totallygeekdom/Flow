@@ -12,9 +12,9 @@ extension SettingsPage {
             PlaybackSettings.customSpeeds, PlaybackSettings.speedSlider, PlaybackSettings.holdSpeed,
             PlaybackSettings.autoPip, PlaybackSettings.autoCaptions, PlaybackSettings.subtitleLanguage,
             PlaybackSettings.subtitleStyle, PlaybackSettings.relatedVideos, PlaybackSettings.actionButtons,
-            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.commentGifs, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.normalizeVolume, PlaybackSettings.stableVolume, PlaybackSettings.skipSilence, PlaybackSettings.equalizer, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
+            PlaybackSettings.comments, PlaybackSettings.commentsPreview, PlaybackSettings.commentGifs, PlaybackSettings.commentGifsWifiOnly, PlaybackSettings.liveChat, PlaybackSettings.titleLines, PlaybackSettings.normalizeVolume, PlaybackSettings.stableVolume, PlaybackSettings.skipSilence, PlaybackSettings.equalizer, PlaybackSettings.hashtags, PlaybackSettings.relatedCollections, PlaybackSettings.audioLanguage, PlaybackSettings.disableShortsPlayer, PlaybackSettings.shortsSuggestion, PlaybackSettings.shortsMode, PlaybackSettings.shortsContinue, PlaybackSettings.shortsBackground,
             PlaybackSettings.shortsPictureInPicture,
-            PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.airPlayButton,
+            PlaybackSettings.shortsInterval, PlaybackSettings.shortsSpeed, PlaybackSettings.castButton, PlaybackSettings.airPlayButton,
             PlaybackSettings.captionsButton, PlaybackSettings.pipButton, PlaybackSettings.autoplayButton,
             PlaybackSettings.sleepTimerButton, PlaybackSettings.speedIndicator,
             PlaybackSettings.commentsButton, PlaybackSettings.sponsorBlockButton,
@@ -48,7 +48,7 @@ struct PlaybackSettings: View {
     static let relatedCollections = SettingInfo("Playlists and Shorts in Related", "Show playlists, Mixes and Shorts shelves among related videos")
     static let normalizeVolume = SettingInfo("Normalize volume", "Turn loud videos down to the same level, like youtube.com", keywords: ["loudness", "audio"])
     static let skipSilence = SettingInfo("Skip Silence", "Skip parts with no audio", keywords: ["audio"])
-    static let equalizer = SettingInfo("Equalizer", "Presets and bands", keywords: ["audio", "bass", "preamp"])
+    static let equalizer = SettingInfo("Equalizer", "Presets, bands and AutoEQ import", keywords: ["equaliser", "eq", "audio", "bass", "treble", "autoeq", "preamp", "sound", "spatial", "surround"])
     static let stableVolume = SettingInfo("Stable volume", "Even out loud and quiet parts", keywords: ["drc", "audio"])
     static let titleLines = SettingInfo("Video Title Lines", "Maximum number of lines for the title under a video")
     static let subtitleStyle = SettingInfo("Subtitle Customization", "How captions look", keywords: ["font size", "color", "captions", "bold"])
@@ -57,7 +57,10 @@ struct PlaybackSettings: View {
     static let comments = SettingInfo("Comments", "Show comments under videos")
     static let commentsPreview = SettingInfo("Comments preview", "In a narrow window, fold comments to the latest one until you open them")
     static let commentGifs = SettingInfo("Comment GIFs", "Show the GIFs and pictures in comments")
+    static let commentGifsWifiOnly = SettingInfo("GIFs on Wi-Fi only", "Click to load them on a hotspot")
     static let liveChat = SettingInfo("Live chat", "Show the chat of live streams and its replay")
+    static let disableShortsPlayer = SettingInfo("Disable Shorts Player", "Play Shorts in the regular video player")
+    static let shortsSuggestion = SettingInfo("Shorts player suggestion", "Ask before opening videos under 2 minutes as Shorts")
     static let shortsMode = SettingInfo("Shorts Playback Mode")
     static let shortsBackground = SettingInfo("Shorts Background Play",
                                               "Continue playing Shorts when app is in background")
@@ -67,7 +70,8 @@ struct PlaybackSettings: View {
                                             "Keep playing recommended Shorts when a queue ends")
     static let shortsInterval = SettingInfo("Next Short after", keywords: ["shorts", "auto scroll"])
     static let shortsSpeed = SettingInfo("Shorts speed")
-    static let airPlayButton = SettingInfo("AirPlay Button", "Show the AirPlay button on the video player. It sends only the sound of most videos.", keywords: ["cast"])
+    static let castButton = SettingInfo("Cast Button", "Show cast button on the video player overlay. It shares one button with AirPlay.", keywords: ["tv", "dlna"])
+    static let airPlayButton = SettingInfo("AirPlay Button", "Show AirPlay in the video player's cast menu. It sends only the sound of most videos.", keywords: ["cast"])
     static let captionsButton = SettingInfo("Closed Captions Button", "Show CC button on the video player overlay")
     static let pipButton = SettingInfo("Picture-in-Picture Button", "Show PiP button on the video player overlay")
     static let autoplayButton = SettingInfo("Autoplay Toggle", "Show autoplay toggle on the video player overlay")
@@ -86,16 +90,16 @@ struct PlaybackSettings: View {
     @AppStorage("openVideosFullscreen") private var openFullscreen = false
     @AppStorage("queueAutoplayEnabled") private var queueAutoplayEnabled = true
     @AppStorage("autoplayCountdownSeconds") private var countdown = 0
-    @AppStorage("pauseVideoWhenMuted") private var pauseWhenMuted = false
-    @AppStorage("resumeRewindSeconds") private var rewind = 0
-    @AppStorage("resumeRewindMinPauseSeconds") private var rewindPause = 30
+    @AppStorage("pauseVideoWhenMuted", store: .standard) private var pauseWhenMuted = false
+    @AppStorage("resumeRewindSeconds", store: .standard) private var rewind = 0
+    @AppStorage("resumeRewindMinPauseSeconds", store: .standard) private var rewindPause = 30
     @AppStorage("sleepTimerCloseAppOnExpiry") private var sleepCloses = false
     @AppStorage("rememberPlaybackSpeed") private var rememberSpeed = false
     @AppStorage("speedPerChannel") private var speedPerChannel = false
     @AppStorage("customSpeedsEnabled") private var customSpeeds = false
     @AppStorage("customSpeedPresets") private var customPresets = ""
     @AppStorage("speedSliderEnabled") private var speedSlider = false
-    @AppStorage("longPressPlaybackSpeed") private var holdSpeed = 2.0
+    @AppStorage("longPressPlaybackSpeed", store: .standard) private var holdSpeed = 2.0
     @AppStorage("autoPipEnabled") private var autoPip = true
     @AppStorage("autoEnableSubtitles") private var autoEnableSubtitles = false
     @AppStorage("preferredSubtitleLanguage") private var preferredSubtitleLanguage = "none"
@@ -108,9 +112,10 @@ struct PlaybackSettings: View {
     @AppStorage("shortsQueueContinuesIntoFeed") private var shortsContinue = true
     @AppStorage("shortsBackgroundPlay") private var shortsBackgroundPlay = false
     @AppStorage("shortsPipEnabled") private var shortsPip = false
-    @AppStorage("overlayCastEnabled") private var airPlayButton = true
-    @AppStorage("overlayCcEnabled") private var captionsButton = false
-    @AppStorage("overlayPipEnabled") private var pipButton = false
+    @AppStorage("overlayCastEnabled", store: .standard) private var castButton = true
+    @AppStorage("airPlayButtonEnabled") private var airPlayButton = true
+    @AppStorage("overlayCcEnabled", store: .standard) private var captionsButton = false
+    @AppStorage("overlayPipEnabled", store: .standard) private var pipButton = false
     @AppStorage("preferredAudioLanguage") private var preferredAudioLanguage = "original"
     @AppStorage("videoTitleMaxLines") private var titleLines = 1
     @AppStorage("videoVolumeNormalization") private var normalizeVolume = true
@@ -118,18 +123,22 @@ struct PlaybackSettings: View {
     @AppStorage("skipSilenceEnabled") private var skipSilence = false
     @State private var editingEqualizer = false
     @AppStorage("commentGifsEnabled") private var commentGifs = true
+    @AppStorage("commentGifsWifiOnly", store: .standard) private var commentGifsWifiOnly = false
+    @AppStorage("disableShortsPlayer") private var disableShortsPlayer = false
+    @AppStorage("shortsPlayerPrompt") private var shortsSuggestion = true
+    @AppStorage("shortsContentEnabled") private var shortsContent = true
     @AppStorage("hashtagsAboveTitle") private var hashtagsAboveTitle = true
     @AppStorage("showRelatedCollections") private var showRelatedCollections = true
-    @AppStorage("overlayAutoplayEnabled") private var autoplayButton = false
-    @AppStorage("overlaySleepTimerEnabled") private var sleepTimerButton = true
-    @AppStorage("overlaySpeedIndicatorEnabled") private var speedIndicator = false
-    @AppStorage("overlayCommentsEnabled") private var commentsButton = true
-    @AppStorage("overlaySponsorBlockEnabled") private var sponsorBlockButton = true
-    @AppStorage("overlayNextPrevEnabled") private var overlayNextPrevEnabled = true
-    @AppStorage("doubleTapSeekSeconds") private var doubleTapSeek = 10
-    @AppStorage("doubleTapSeekZone") private var seekZone = "NORMAL"
-    @AppStorage("seekIndicatorStyle") private var seekIndicator = "DOME"
-    @AppStorage("skipSeconds") private var skipSeconds = 10
+    @AppStorage("overlayAutoplayEnabled", store: .standard) private var autoplayButton = false
+    @AppStorage("overlaySleepTimerEnabled", store: .standard) private var sleepTimerButton = true
+    @AppStorage("overlaySpeedIndicatorEnabled", store: .standard) private var speedIndicator = false
+    @AppStorage("overlayCommentsEnabled", store: .standard) private var commentsButton = true
+    @AppStorage("overlaySponsorBlockEnabled", store: .standard) private var sponsorBlockButton = true
+    @AppStorage("overlayNextPrevEnabled", store: .standard) private var overlayNextPrevEnabled = true
+    @AppStorage("doubleTapSeekSeconds", store: .standard) private var doubleTapSeek = 10
+    @AppStorage("doubleTapSeekZone", store: .standard) private var seekZone = "NORMAL"
+    @AppStorage("seekIndicatorStyle", store: .standard) private var seekIndicator = "DOME"
+    @AppStorage("skipSeconds", store: .standard) private var skipSeconds = 10
     @State private var editingButtons = false
     @State private var editingSubtitles = false
 
@@ -231,15 +240,7 @@ struct PlaybackSettings: View {
                 SettingLabel(Self.equalizer)
             }
             .id(Self.equalizer.title)
-            .sheet(isPresented: $editingEqualizer) {
-                VStack(alignment: .trailing) {
-                    ScrollView { EqualizerView().padding() }
-                    Button("Done") { editingEqualizer = false }
-                        .keyboardShortcut(.defaultAction)
-                        .padding([.horizontal, .bottom])
-                }
-                .frame(width: 420, height: 520)
-            }
+            .sheet(isPresented: $editingEqualizer) { EqualizerSheet(twoPane: false) }
         }
 
         Section("Language and captions") {
@@ -285,6 +286,8 @@ struct PlaybackSettings: View {
                 .disabled(!commentsEnabled)
             SettingToggle(Self.commentGifs, isOn: $commentGifs)
                 .disabled(!commentsEnabled)
+            SettingToggle(Self.commentGifsWifiOnly, isOn: $commentGifsWifiOnly)
+                .disabled(!commentsEnabled || !commentGifs)
             SettingToggle(Self.liveChat, isOn: $liveChatEnabled)
         }
     }
@@ -293,6 +296,14 @@ struct PlaybackSettings: View {
         // Lets `$player.…` bind to the player, so a change applies to the video that's playing.
         @Bindable var player = player
         return Section("Shorts player") {
+            // Switching Shorts off turns their player off too, as on Android.
+            SettingToggle(Self.disableShortsPlayer, isOn: Binding(
+                get: { disableShortsPlayer || !shortsContent },
+                set: { disableShortsPlayer = $0 }
+            ))
+            .disabled(!shortsContent)
+            SettingToggle(Self.shortsSuggestion, isOn: $shortsSuggestion)
+                .disabled(!shortsContent || disableShortsPlayer)
             SettingToggle(Self.shortsContinue, isOn: $shortsContinue)
             SettingToggle(Self.shortsBackground, isOn: $shortsBackgroundPlay)
             SettingToggle(Self.shortsPictureInPicture, isOn: $shortsPip)
@@ -311,6 +322,7 @@ struct PlaybackSettings: View {
 
     private var buttonsSection: some View {
         Section("Player buttons") {
+            SettingToggle(Self.castButton, isOn: $castButton)
             SettingToggle(Self.airPlayButton, isOn: $airPlayButton)
             SettingToggle(Self.captionsButton, isOn: $captionsButton)
             SettingToggle(Self.pipButton, isOn: $pipButton)

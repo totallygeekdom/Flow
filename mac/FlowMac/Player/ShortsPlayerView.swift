@@ -7,6 +7,8 @@ struct ShortsSelection: Hashable {
     let index: Int
     /// From the Subscriptions shelf, which reads on through older subscription Shorts.
     var fromSubscriptions = false
+    /// One Short to start from, with the feed after it whatever the queue setting says.
+    var seeded = false
 }
 
 /// Where more Shorts come from when you near the end of the list. Only the Shorts feed has one.
@@ -29,7 +31,7 @@ struct ShortsPlayerView: View {
     @Environment(AppState.self) private var appState
     @AppStorage("shortsPlaybackMode") private var mode = ShortsPlaybackMode.loop.rawValue
     @AppStorage("shortsAutoScrollSeconds") private var autoScrollSeconds = 10
-    @AppStorage("skipSeconds") private var skipSeconds = 10
+    @AppStorage("skipSeconds", store: .standard) private var skipSeconds = 10
     /// Android's "Continue with recommendations": the feed takes over when a shelf runs out.
     @AppStorage("shortsQueueContinuesIntoFeed") private var continueIntoFeed = true
     @AppStorage("shortsContentEnabled") private var shortsEnabled = true
@@ -41,6 +43,17 @@ struct ShortsPlayerView: View {
     @State private var details: [String: ShortInfo] = [:]
     @State private var currentID: String?
     @State private var panel: ShortsPanel.Kind?
+    /// The whole page's, Shorts and panel together.
+    @State private var pageSize = CGSize.zero
+
+    /// The panel gives up width before the Short does: the Short stays the size its height allows,
+    /// with its buttons beside it (see `ShortPage`). Down to 260, under which comments are a
+    /// narrow strip to read; only then is the Short made smaller.
+    private var panelWidth: CGFloat {
+        let short = (pageSize.height - 32) * 9 / 16
+        // 96 is the buttons' room, and 12 the panel's margin.
+        return min(360, max(260, pageSize.width - short - 96 - 12))
+    }
     @State private var isBoosting = false
     @State private var pageID = UUID()
     /// Set once this page has had the player.
@@ -70,23 +83,31 @@ struct ShortsPlayerView: View {
                     ShortsPanel(kind: panel, short: short, info: details[short.id]) { self.panel = nil }
                         .id("\(short.id) \(panel.rawValue)")
                 }
-                .frame(width: 360)
+                .frame(width: panelWidth)
                 .padding([.vertical, .trailing], 12)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
         .animation(.snappy, value: panel)
+        // Shades what passes under, so the title reads over any picture. Across the whole page:
+        // on the Shorts alone it stopped in a hard edge at an open panel.
+        .overlay {
+            GeometryReader { space in
+                // Gone by where a panel starts.
+                LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: space.safeAreaInsets.top + 12)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .ignoresSafeArea(.container, edges: .top)
+            }
+            .allowsHitTesting(false)
+        }
         // One glow for the whole page, not one for each Short: up behind the title bar, and
         // behind the side panel so it shows around it.
         .background {
-            ZStack(alignment: .top) {
+            ZStack {
                 Color.black
-                if ambientMode {
-                    AmbientPicture().opacity(0.6)
-                    // Keeps the title readable over a bright picture.
-                    LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: 90)
-                }
+                if ambientMode { AmbientPicture().opacity(0.6) }
             }
             .ignoresSafeArea(.container, edges: .top)
         }
@@ -113,9 +134,20 @@ struct ShortsPlayerView: View {
             controller.seek(to: controller.duration * Double(tenth) / 10)
             return .handled
         }
-        .pageTitle("Shorts")
+        // The window's title follows the app's theme, black over this dark page in light mode,
+        // so the page draws its own and the window's is left empty. It mustn't be removed: it's
+        // what holds the page's buttons at the right edge.
+        .pageTitle("")
         .toolbarBackgroundVisibility(isPageHidden ? .automatic : .hidden, for: .windowToolbar)
-        .toolbarColorScheme(isPageHidden ? nil : .dark, for: .windowToolbar)
+        .pageToolbar {
+            ToolbarItem(placement: .navigation) {
+                Text("Shorts")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .padding(.leading, 6)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
         .task(id: currentID) { await playCurrent() }
         .task(id: currentID) { await recordShown() }
         // In a view of its own: reading the time here would redraw the page four times a second,
@@ -129,6 +161,12 @@ struct ShortsPlayerView: View {
         }
         .task { readOnThroughSubscriptions() }
         .onAppear { if !isUnder, !isAway { takeOver() } }
+        // Back from the search field: the keys are the Short's again.
+        .onChange(of: appState.shortsKeysRequest) {
+            guard !isUnder else { return }
+            isFocused = false
+            Task { isFocused = true }
+        }
         // Another tab took the player: stop counting as on screen until asked back.
         .onChange(of: isAway) { _, away in
             if away {
@@ -160,18 +198,18 @@ struct ShortsPlayerView: View {
     private func stopShorts() {
         if controller.pageOwner == appState.tabID, let id = controller.requestedID,
            shorts.contains(where: { $0.id == id }) {
-            controller.stop()
+            controller.leaveShorts()
         }
     }
 
-    /// The scrolling Shorts, filling the space below the title bar.
+    /// The scrolling Shorts, which rest below the title bar and pass under it.
     private var reel: some View {
         GeometryReader { outer in
-            // The title bar's height is padding here, not a safe area the scroll view has to allow
-            // for: re-placing its Short after a change of size (the comments opening), it counted
-            // that twice and stopped a title bar's height low.
-            pages
-                .padding(.top, outer.safeAreaInsets.top)
+            // The title bar's height is part of each Short's page, not a safe area or a margin the
+            // scroll view has to allow for: re-placing its Short after a change of size (the
+            // comments opening), it counted a safe area twice and stopped that much low.
+            let titleBar = outer.safeAreaInsets.top
+            pages(titleBar: titleBar)
                 .ignoresSafeArea(.container, edges: .top)
                 .overlay { playHereButton }
         }
@@ -190,8 +228,9 @@ struct ShortsPlayerView: View {
         }
     }
 
-    private var pages: some View {
+    private func pages(titleBar: CGFloat) -> some View {
         GeometryReader { geometry in
+            let size = CGSize(width: geometry.size.width, height: max(geometry.size.height - titleBar, 0))
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
@@ -201,11 +240,12 @@ struct ShortsPlayerView: View {
                                 info: details[short.id],
                                 isActive: short.id == currentID && !isAway,
                                 isBoosting: isBoosting,
-                                size: geometry.size,
+                                size: size,
                                 like: { likeOnly(video(for: short)) },
                                 boost: boost,
                                 showDescription: { panel = .description }
                             )
+                            .padding(.top, titleBar)
                             .id(short.id)
                         }
                     }
@@ -216,9 +256,8 @@ struct ShortsPlayerView: View {
                 .contentMargins(.vertical, 0, for: .scrollContent)
                 .scrollPosition(id: $currentID)
                 .scrollIndicators(.hidden)
-                // The Short you've scrolled past must not show behind the title bar.
+                // The shade above does this job; the system's needs a safe area.
                 .scrollEdgeEffectHidden(true, for: .top)
-                .clipped()
                 // Stay lined up on this Short when the window, sidebar or panel changes the size.
                 .onChange(of: geometry.size) {
                     Task { proxy.scrollTo(currentID, anchor: .top) }
@@ -246,6 +285,9 @@ struct ShortsPlayerView: View {
             ShortsRailButton("Next Short", systemImage: "chevron.down", shortcut: "↓") { move(by: 1) }
         }
         .padding(.trailing, 20)
+        // One unit as the panel moves it: a button redrawn by the click that opens the panel
+        // otherwise took its new place at once, ahead of the column it's in.
+        .geometryGroup()
     }
 
     /// The fullest copy of a Short so far: the feed gives only its id and picture.
@@ -285,7 +327,7 @@ struct ShortsPlayerView: View {
         }
         // Android reads on once six or fewer are left.
         if shorts.count - index <= 6 { Task { await loadMore() } }
-        await controller.play(video(for: short))
+        await controller.playShort(video(for: short))
         // Only once this one is up, so the next ones never hold it back.
         guard currentID == id else { return }
         for offset in 1...2 {
@@ -331,7 +373,7 @@ struct ShortsPlayerView: View {
     private func loadMore() async {
         guard !isLoadingMore else { return }
         // A source that has run out hands over to the feed.
-        if source?.continuation == nil { guard continueIntoFeed, shortsEnabled else { return } }
+        if source?.continuation == nil { guard continueIntoFeed || selection.seeded, shortsEnabled else { return } }
         isLoadingMore = true
         defer { isLoadingMore = false }
         do {
@@ -456,6 +498,7 @@ extension Array {
 struct ShortsFeedView: View {
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
+    @Environment(PlayerController.self) private var controller
     @State private var first: [Video]?
     @State private var errorMessage: String?
 
@@ -482,10 +525,10 @@ struct ShortsFeedView: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        // Android pauses the video the moment you're in Shorts, while the feed is still coming.
+        .onAppear { if appState.openedVideo == nil { controller.pause() } }
         .task { if first == nil { await load() } }
-        .pageToolbar {
-            ToolbarIconButton("Search", systemImage: "magnifyingglass") { appState.focusSearch() }
-        }
+        .modifier(ShortsSearch())
     }
 
     private func load() async {

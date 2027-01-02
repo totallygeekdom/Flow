@@ -33,7 +33,6 @@ import kotlin.coroutines.cancellation.CancellationException
 
 /** data/comments/CommentsPager.kt. */
 private const val OLDEST_PAGE_LIMIT = 25
-private const val TIMED_PAGE_LIMIT = 8
 
 /**
  * What the Mac app calls. Swift sees each function as `async throws` and gets plain
@@ -155,24 +154,6 @@ object FlowYouTube {
         val read = readComments(newestToken, OLDEST_PAGE_LIMIT, reel)
         val (pinned, rest) = read.first.partition { it.isPinned }
         return SharedOldestComments((pinned + rest.asReversed()).map(::sharedComment), capped = read.second)
-    }
-
-    /**
-     * The comments that point at a time in the video, latest first: YouTube's own Timed list, or
-     * when it gives none, the timed ones among the first pages of Newest and Top.
-     */
-    @Throws(Throwable::class, CancellationException::class)
-    suspend fun videoCommentsTimed(newestToken: String, topToken: String, reel: Boolean): List<SharedComment> {
-        // A Short's own tokens have no Timed list, so, like Android, read its pages instead.
-        var found = if (reel) emptyList() else YouTube.timedComments(newestToken, null).getOrNull().orEmpty()
-        if (found.isEmpty()) {
-            found = readComments(newestToken, TIMED_PAGE_LIMIT, reel).first +
-                readComments(topToken, TIMED_PAGE_LIMIT, reel).first
-        }
-        return found.distinctBy { it.id }
-            .filter { it.timedSeconds() != null }
-            .sortedWith(compareByDescending<Comment> { it.timedSeconds() }.thenByDescending { it.likeCount })
-            .map(::sharedComment)
     }
 
     /** Up to [limit] pages, and whether more were left unread. */
@@ -519,7 +500,12 @@ class SharedComment(
     val imageHeight: Int = 0,
     /** Where Timed places the comment, in seconds; -1 when it points nowhere in the video. */
     val timedSeconds: Long = -1,
+    /** Custom emoji that stand in for parts of [text]. */
+    val emojis: List<SharedCommentEmoji> = emptyList(),
 )
+
+/** A custom emoji's picture, in place of [length] UTF-16 units of a comment's text from [start]. */
+class SharedCommentEmoji(val start: Int, val length: Int, val url: String)
 
 class SharedPlaylistPage(
     val title: String?,
@@ -664,6 +650,10 @@ internal fun sharedComment(comment: Comment) = SharedComment(
     imageWidth = comment.image?.width ?: 0,
     imageHeight = comment.image?.height ?: 0,
     timedSeconds = comment.timedSeconds() ?: -1,
+    // A run of no length is a site's icon put in front of a link, not an emoji.
+    emojis = comment.richText?.emojis.orEmpty()
+        .filter { it.length > 0 }
+        .map { SharedCommentEmoji(it.start, it.length, it.imageUrl) },
 )
 
 /** YouTube's own time for the comment, or else the first time its text points at. */
@@ -758,4 +748,50 @@ internal fun durationSeconds(text: String?): Int {
     val parts = text?.trim()?.split(':')?.map { it.toIntOrNull() ?: return 0 } ?: return 0
     if (parts.isEmpty() || parts.size > 3) return 0
     return parts.fold(0) { total, part -> total * 60 + part }
+}
+
+/**
+ * Android's Timed order (CommentsPager.selectTimed): YouTube's own Timed list, complete at once,
+ * or when it gives none, the timed comments among Newest and Top, read a page of each at a time.
+ */
+class SharedTimedComments(newestToken: String, topToken: String, private val reel: Boolean) {
+    private var youTubeListToken: String? = newestToken
+    private val cursors = mutableListOf<String?>(newestToken, topToken)
+    private var found = emptyList<Comment>()
+
+    /** Whether another [step] would read anything. */
+    var hasMore = true
+        private set
+
+    /** Everything timed so far, latest first. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun step(): List<SharedComment> {
+        // A Short's own tokens have no Timed list, so, like Android, read its pages instead.
+        val listToken = youTubeListToken.takeUnless { reel }
+        youTubeListToken = null
+        val list = listToken?.let { YouTube.timedComments(it, null).getOrNull() }.orEmpty()
+        if (list.isNotEmpty()) {
+            found = list
+            hasMore = false
+        } else {
+            for (index in cursors.indices) {
+                val token = cursors[index] ?: continue
+                val result =
+                    if (reel) {
+                        YouTube.reelComments(token, ownVideoId = null)
+                    } else {
+                        YouTube.comments(token, ownVideoId = null)
+                    }
+                // A failure with something already read still shows it, and can be tried again.
+                val page = result.getOrNull() ?: if (found.isEmpty()) result.getOrThrow() else break
+                found = found + page.comments
+                cursors[index] = page.continuation.takeIf { page.comments.isNotEmpty() }
+            }
+            hasMore = cursors.any { it != null }
+        }
+        return found.distinctBy { it.id }
+            .filter { it.timedSeconds() != null }
+            .sortedWith(compareByDescending<Comment> { it.timedSeconds() }.thenByDescending { it.likeCount })
+            .map(::sharedComment)
+    }
 }

@@ -1,3 +1,4 @@
+import FlowCore
 import Foundation
 import Observation
 
@@ -38,12 +39,12 @@ final class AiListModel {
     }
 
     private func apply() {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         let block = defaults.bool(forKey: "aiListBlockEnabled")
         let warn = defaults.bool(forKey: "aiListWarnEnabled")
         let allowed = defaults.string(forKey: "aiListAllowed") ?? ""
-        let url = defaults.string(forKey: "aiListSourceUrl") ?? ""
-        let key = defaults.string(forKey: "aiListSourceKey") ?? ""
+        let url = UserDefaults.standard.string(forKey: "aiListSourceUrl") ?? ""
+        let key = UserDefaults.standard.string(forKey: "aiListSourceKey") ?? ""
         let ids = subscribed
         let next = "\(block) \(warn) \(allowed) \(url) \(key) \(ids.joined(separator: ","))"
         guard next != applied else { return }
@@ -67,13 +68,13 @@ final class AiListModel {
 
     /// "Show its videos": never hide or flag this channel.
     func allow(id: String, name: String, handle: String?) {
-        let json = UserDefaults.standard.string(forKey: "aiListAllowed") ?? ""
-        UserDefaults.standard.set(SharedAiList.allowing(json, id: id, name: name, handle: handle), forKey: "aiListAllowed")
+        let json = UserDefaults.profile.string(forKey: "aiListAllowed") ?? ""
+        UserDefaults.profile.set(SharedAiList.allowing(json, id: id, name: name, handle: handle), forKey: "aiListAllowed")
     }
 
     func disallow(_ id: String) {
-        let json = UserDefaults.standard.string(forKey: "aiListAllowed") ?? ""
-        UserDefaults.standard.set(SharedAiList.disallowing(json, id: id), forKey: "aiListAllowed")
+        let json = UserDefaults.profile.string(forKey: "aiListAllowed") ?? ""
+        UserDefaults.profile.set(SharedAiList.disallowing(json, id: id), forKey: "aiListAllowed")
     }
 
     func resetHidden() {

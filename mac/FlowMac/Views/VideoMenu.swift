@@ -139,7 +139,7 @@ extension VideoMenuItems where Extra == EmptyView {
 /// What Share sends: Android's message with the link, or the link alone with "Share links without text".
 enum VideoShare {
     static func text(for video: Video, link: URL) -> String {
-        if UserDefaults.standard.bool(forKey: "shareWithoutText") { return link.absoluteString }
+        if UserDefaults.profile.bool(forKey: "shareWithoutText") { return link.absoluteString }
         return "Check out this video: \(video.title)\n\(link.absoluteString)"
     }
 }

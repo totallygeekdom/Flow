@@ -65,7 +65,7 @@ struct HomePreferences: Equatable, Sendable {
     var region = "US"
 
     static var current: HomePreferences {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         func flag(_ key: String, _ fallback: Bool) -> Bool { defaults.object(forKey: key) as? Bool ?? fallback }
         return HomePreferences(
             subscriptionsOnHome: flag("homeSubscriptionsEnabled", true),
@@ -75,7 +75,7 @@ struct HomePreferences: Equatable, Sendable {
             continueWatching: flag("continueWatchingEnabled", true),
             hideWatchedShorts: flag("hideWatchedShorts", true),
             chipsEnabled: flag("homeChipsEnabled", true),
-            region: defaults.string(forKey: "trendingRegion") ?? "US"
+            region: UserDefaults.standard.string(forKey: "trendingRegion") ?? "US"
         )
     }
 }
@@ -86,9 +86,7 @@ enum SharedHome {
 
     /// The same folder SharedRecommendations keeps the Kotlin brain in.
     static func start() async throws {
-        let directory = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Flow/SharedNeuro", isDirectory: true)
+        let directory = ProfileStorage.directory.appendingPathComponent("SharedNeuro", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try await shared.start(directory: directory.path)
     }

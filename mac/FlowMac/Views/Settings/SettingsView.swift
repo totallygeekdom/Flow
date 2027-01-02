@@ -7,7 +7,7 @@ import FlowCore
 /// The pages are listed in `SettingsIndex.swift`; each one has its own file.
 struct SettingsView: View {
     /// The window reopens on the page you used last, as Apple's guidelines ask.
-    @AppStorage("settingsPage") private var pageID = SettingsPage.appearance.id
+    @AppStorage("settingsPage", store: .standard) private var pageID = SettingsPage.appearance.id
     /// This window's own page stack, holding the sub-page open on top of the sidebar page. It's
     /// the type the main window uses, so the back swipe and its sliding pages work here unchanged.
     @State private var navigation = AppState()
@@ -125,9 +125,19 @@ struct SettingsView: View {
         navigation.path.append(page.id)
     }
 
+    /// Sync sends the main profile's library, so the other profiles don't have its page.
+    @ViewBuilder private func content(of page: SettingsPage) -> some View {
+        if page.id == SettingsPage.linkedDevices.id, !ProfileStorage.running.isDefault {
+            ContentUnavailableView("Syncs with your main profile", systemImage: page.symbol,
+                                   description: Text("Switch to your main profile to link devices or sync."))
+        } else {
+            page.content()
+        }
+    }
+
     private func detail(_ page: SettingsPage) -> some View {
         ScrollViewReader { proxy in
-            page.content()
+            content(of: page)
                 .formStyle(.grouped)
                 .modifier(ReadableSettingsWidth())
                 .pageTitle(page.title)

@@ -7,7 +7,7 @@ extension SharedEngine {
     /// One search; ask it for pages. Make a new one when the query or a filter changes.
     static func searchSession(_ query: String, filter: QueryFilter, exactQuery: Bool,
                               blockedChannelIds: [String], watchedIds: [String]) -> SearchSession {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         let session = SharedSearchSession(
             query: query,
             filter: shared(filter),

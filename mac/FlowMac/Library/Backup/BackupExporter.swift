@@ -28,20 +28,25 @@ enum BackupKind: String, CaseIterable {
 @MainActor
 enum BackupExporter {
     static func data(_ kind: BackupKind, library: LibraryData) async throws -> Data {
+        let running = try await profileData(kind, library: library)
+        // A master backup holds every profile.
+        return kind == .master ? try await ProfilesModel.shared.masterBackup(running: running) : running
+    }
+
+    /// The running profile's part alone.
+    static func profileData(_ kind: BackupKind, library: LibraryData) async throws -> Data {
         let brain = try await SharedRecommendations.exportBrain()
         if kind == .engine { return Data(brain.utf8) }
 
-        let defaults = UserDefaults.standard
         var export = BackupExport(library: library)
-        export.settings = defaults.dictionaryRepresentation()
-        export.searchHistory = defaults.string(forKey: "searchHistory")
+        export.settings = ProfileStorage.allSettings()
+        export.searchHistory = UserDefaults.profile.string(forKey: "searchHistory")
         // The shared Subscriptions screen keeps groups and bells in its own files.
-        let subscriptions = FileManager.default
-            .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Flow/Subscriptions", isDirectory: true)
+        let subscriptions = ProfileStorage.directory.appendingPathComponent("Subscriptions", isDirectory: true)
         export.groupsJSON = try? Data(contentsOf: subscriptions.appendingPathComponent("subscription_groups.json"))
         export.channelChecksJSON = try? Data(contentsOf: subscriptions.appendingPathComponent("subscription_checks.json"))
         export.brainJSON = brain
+        if kind == .master { export.recapJSON = try await Recap.backupJSON() }
         return try kind == .master ? export.masterBackup() : export.appData()
     }
 }
@@ -94,17 +99,23 @@ enum AutoBackup {
     }
 
     /// Writes one backup into the folder, over the last one.
+    private(set) static var isRunning = false
+
     static func run(_ library: LibraryData) async throws {
-        let defaults = UserDefaults.standard
-        guard let bookmark = defaults.data(forKey: "autoBackupFolder"), let folder = folder(from: bookmark) else {
+        isRunning = true
+        defer { isRunning = false }
+        guard let bookmark = UserDefaults.standard.data(forKey: "autoBackupFolder"), let folder = folder(from: bookmark) else {
             throw CocoaError(.fileNoSuchFile)
         }
-        let kind = defaults.string(forKey: "autoBackupType").flatMap { BackupKind(rawValue: $0) } ?? .appData
+        await ProfilesModel.shared.load()
+        // With several profiles only a master backup holds them all, as on Android.
+        let chosen = UserDefaults.standard.string(forKey: "autoBackupType").flatMap { BackupKind(rawValue: $0) } ?? .appData
+        let kind = ProfilesModel.shared.profiles.count > 1 ? .master : chosen
         let data = try await BackupExporter.data(kind, library: library)
         let allowed = folder.startAccessingSecurityScopedResource()
         defer { if allowed { folder.stopAccessingSecurityScopedResource() } }
         try data.write(to: folder.appendingPathComponent(kind.fileName()), options: .atomic)
-        defaults.set(Date.now.timeIntervalSince1970, forKey: "autoBackupLastRun")
+        UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "autoBackupLastRun")
     }
 
     private static func notify(_ title: String) async {

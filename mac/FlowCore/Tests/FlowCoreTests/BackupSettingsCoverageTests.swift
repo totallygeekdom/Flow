@@ -42,4 +42,24 @@ final class BackupSettingsCoverageTests: XCTestCase {
         XCTAssertEqual(BackupSettings.macKeys.count, Set(BackupSettings.macKeys).count)
         XCTAssertTrue(BackupSettings.macOnly.isDisjoint(with: BackupSettings.macKeys))
     }
+
+    /// A setting the whole Mac shares must be read from `UserDefaults.standard` in every profile.
+    func testDeviceSettingsAreNeverReadFromTheProfile() throws {
+        let root = mac.appendingPathComponent("FlowMac")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+        var wrong: [String] = []
+        for case let file as URL in files where file.pathExtension == "swift" {
+            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            for line in lines {
+                for key in ProfileStorage.deviceKeys where line.contains("\"\(key)\"") {
+                    let sharedStorage = line.contains("AppStorage(\"\(key)\"") && !line.contains("store: .standard")
+                    if sharedStorage || line.contains("UserDefaults.profile") {
+                        wrong.append("\(file.lastPathComponent): \(key)")
+                    }
+                }
+            }
+        }
+        // The sync page is only shown in the default profile, where both are the same.
+        XCTAssertEqual(wrong.filter { !$0.hasPrefix("SyncSettings.swift") }.sorted(), [])
+    }
 }

@@ -9,7 +9,7 @@ import SwiftUI
 struct CollapsingVideo: View {
     @Environment(AppState.self) private var appState
     @Environment(PlayerController.self) private var controller
-    @AppStorage("miniPlayerCorner") private var corner = "bottomTrailing"
+    @AppStorage("miniPlayerCorner", store: .standard) private var corner = "bottomTrailing"
     @AppStorage("miniPlayerScale") private var scale = 0.45
 
     var body: some View {

@@ -142,6 +142,15 @@ final class PlaybackQueue {
         publish()
     }
 
+    /// Gives a video another device handed over by id its title and channel.
+    func name(_ id: String, title: String, channel: String) {
+        guard var video = known[id] else { return }
+        video.title = title
+        video.channelName = channel
+        known[id] = video
+        publish()
+    }
+
     // MARK: What Previous goes back to when there's no queue
 
     func recordOpened(_ video: CoreVideo) {

@@ -13,8 +13,8 @@ struct SecuritySettings: View {
     static let appLock = SettingInfo("App lock", "Ask for your Mac's unlock to open Flow", keywords: ["touch id", "password"])
     static let lockAfter = SettingInfo("Lock after", "How long Flow can be off the screen before it asks again")
 
-    @AppStorage("app_lock_enabled") private var enabled = false
-    @AppStorage("app_lock_delay_minutes") private var delay = 0
+    @AppStorage("app_lock_enabled", store: .standard) private var enabled = false
+    @AppStorage("app_lock_delay_minutes", store: .standard) private var delay = 0
 
     /// Turning it on or off asks for the unlock first, as on Android.
     private var guarded: Binding<Bool> {

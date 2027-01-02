@@ -38,8 +38,8 @@ struct ShortsRail: View {
             library.toggleSavedShort(short)
         }
         .disabled(unnamed)
-        ShareLink(item: link, preview: SharePreview(short.title)) { ShortsRailIcon(systemImage: "square.and.arrow.up") }
-            .buttonStyle(.plain)
+        ShareLink(item: VideoShare.text(for: short, link: link), preview: SharePreview(short.title)) { ShortsRailIcon(systemImage: "square.and.arrow.up") }
+            .buttonStyle(.playerControl)
             .foregroundStyle(.white)
             .tooltip("Share")
             .clickable()
@@ -89,7 +89,7 @@ struct ShortsRail: View {
             ShortsRailIcon(systemImage: "ellipsis")
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(.playerControl)
         .menuIndicator(.hidden)
         .fixedSize()
         .foregroundStyle(.white)
@@ -106,6 +106,7 @@ struct ShortsRailIcon: View {
 
     var body: some View {
         Image(systemName: systemImage)
+            .symbolSwap(systemImage)
             .font(.system(size: 16, weight: .semibold))
             .frame(width: 44, height: 44)
             .glassBackground(in: Circle())
@@ -133,7 +134,7 @@ struct ShortsRailButton: View {
     var body: some View {
         VStack(spacing: 2) {
             Button(action: action) { ShortsRailIcon(systemImage: systemImage) }
-                .buttonStyle(.plain)
+                .buttonStyle(.playerControl)
                 .tooltip(label, shortcut: shortcut)
                 .clickable()
             if let caption {

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import FlowCore
 
@@ -36,7 +37,7 @@ final class SearchSuggester {
         let changed = text != typed
         typed = text
         selected = nil
-        let enabled = UserDefaults.standard.object(forKey: "searchSuggestionsEnabled") as? Bool ?? true
+        let enabled = UserDefaults.profile.object(forKey: "searchSuggestionsEnabled") as? Bool ?? true
         if !enabled || text.count < 2 { found = [] }
         reload()
         fetch?.cancel()
@@ -64,7 +65,7 @@ final class SearchSuggester {
     }
 
     func remove(_ entry: SearchHistoryEntry) {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         defaults.set(SharedEngine.removingSearch(defaults.string(forKey: "searchHistory") ?? "", id: entry.id),
                      forKey: "searchHistory")
         selected = nil
@@ -72,14 +73,24 @@ final class SearchSuggester {
     }
 
     func clearHistory() {
-        UserDefaults.standard.set("", forKey: "searchHistory")
+        UserDefaults.profile.set("", forKey: "searchHistory")
         Recap.searchHistoryCleared()
         selected = nil
         reload()
     }
 
+    /// Asks first, then clears the history.
+    func confirmClear() {
+        let alert = NSAlert()
+        alert.messageText = "Clear Search History?"
+        alert.informativeText = "Permanently delete all search history."
+        alert.addButton(withTitle: "Clear").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn { clearHistory() }
+    }
+
     private func reload() {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         if defaults.object(forKey: "searchHistoryEnabled") as? Bool ?? true {
             recent = SharedEngine.searchHistory(
                 defaults.string(forKey: "searchHistory") ?? "",

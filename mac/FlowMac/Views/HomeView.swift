@@ -549,7 +549,7 @@ private struct HomeShortsRow: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(Array(shorts.enumerated()), id: \.element.id) { index, short in
-                        PageLink(ShortsSelection(shorts: shorts, index: index)) {
+                        ShortsLink(ShortsSelection(shorts: shorts, index: index)) {
                             ShortCard(video: short)
                         }
                         .buttonStyle(.plain)

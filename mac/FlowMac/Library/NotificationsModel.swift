@@ -74,7 +74,7 @@ final class NotificationsModel: NSObject, UNUserNotificationCenterDelegate {
     /// Runs the check whenever it is due, for as long as the app is open.
     func keepChecking() async {
         while !Task.isCancelled {
-            let defaults = UserDefaults.standard
+            let defaults = UserDefaults.profile
             let minutes = defaults.object(forKey: "subscriptionCheckIntervalMinutes") as? Int ?? 360
             let last = defaults.double(forKey: "lastSubscriptionCheck")
             if Date().timeIntervalSince1970 - last >= Double(minutes * 60) { await check() }
@@ -93,7 +93,7 @@ final class NotificationsModel: NSObject, UNUserNotificationCenterDelegate {
                 let today = Calendar.current.isDateInToday(date)
                 return date.formatted(date: today ? .omitted : .numeric, time: .shortened)
             }
-            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastSubscriptionCheck")
+            UserDefaults.profile.set(Date().timeIntervalSince1970, forKey: "lastSubscriptionCheck")
             for notice in result.notices { await post(notice) }
             if !result.downloads.isEmpty { onNewDownloads?(result.downloads.map(SharedEngine.video(from:))) }
         } catch {

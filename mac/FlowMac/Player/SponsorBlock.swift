@@ -1,3 +1,4 @@
+import FlowCore
 import SwiftUI
 
 struct SponsorSegment: Identifiable, Equatable {
@@ -47,7 +48,7 @@ struct SponsorCategory: Identifiable {
 
     /// Your color for this category (stored as 0xRRGGBB), or Android's.
     var chosenColor: Color {
-        let stored = UserDefaults.standard.object(forKey: colorKey) as? Int
+        let stored = UserDefaults.profile.object(forKey: colorKey) as? Int
         return Color(argb: 0xFF00_0000 | (stored ?? color))
     }
 

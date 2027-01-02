@@ -11,7 +11,9 @@ import os
 final class AppState {
     /// Tells tabs apart, for which of them has the player.
     let tabID = UUID()
-    var selectedSection: SidebarItem? = .home
+    var selectedSection: SidebarItem? = SidebarItem.start(
+        preferred: UserDefaults.profile.integer(forKey: "sidebarDefaultTab"),
+        visible: SidebarItem.visible(in: .profile))
     var searchText = ""
     /// Goes up to put the cursor in the sidebar's search field, showing the sidebar first.
     private(set) var searchFocusRequest = 0
@@ -21,6 +23,8 @@ final class AppState {
     var sharedLink: Video?
     /// Counts clicks on Home while already on its first page, so Home can scroll up or refresh.
     var homeReselects = 0
+    /// The full equalizer, opened from the player's settings.
+    var showsEqualizer = false
     let search = SearchModel()
     /// The pages pushed on top of the current section (videos, channels).
     var path = PagePath()
@@ -28,94 +32,61 @@ final class AppState {
     var isTheaterMode = false
     /// The video alone on the whole screen, Android's full screen. The window's green button is
     /// not this: it makes the app full screen and leaves the page as it is.
-    private(set) var isVideoFullscreen = false {
-        didSet {
-            let (on, by) = (isVideoFullscreen, fullScreenAskedBy)
-            MainActor.assumeIsolated { fullScreenChrome.set(on, askedBy: by, window: videoWindow) }
-        }
+    private(set) var isVideoFullscreen = false
+    @ObservationIgnored private let playerScreen = PlayerScreen()
+    /// The full screen window covers the screen, so the page gives its picture and controls up.
+    /// Set only between arriving and leaving, so neither shows an empty box.
+    var videoIsInPlayerScreen = false
+
+    @MainActor
+    func showPlayerScreen() { playerScreen.bringForward() }
+
+    /// What to do once the full screen window has gone, for things it would be in the way of.
+    @ObservationIgnored private var afterFullScreen: (() -> Void)?
+
+    @MainActor
+    func leaveFullScreen(then action: @escaping () -> Void) {
+        afterFullScreen = action
+        setVideoFullscreen(false)
     }
-    @ObservationIgnored private let fullScreenChrome = FullScreenChrome()
-    /// Whether going full screen for the video also took the window there, to be undone after.
-    @ObservationIgnored private var tookWindowFullscreen = false
+    /// The pointer is on the full screen exit button or title, which keeps them up.
+    /// Goes up when the Shorts page should take the keyboard back.
+    var shortsKeysRequest = 0
+    @ObservationIgnored var pointerOnFullScreenTitle = false
+    /// Whether the full screen player's controls are up, for the title beside the window buttons.
+    var fullScreenControlsShown = true
     /// This tab's window: a pop-up or the listening window may have the keyboard.
     @ObservationIgnored weak var videoWindow: NSWindow?
-    /// Watches for a window that was asked to go full screen and hasn't begun to.
-    @ObservationIgnored private var enteringFullScreen: NSObjectProtocol?
-    @ObservationIgnored private var fullScreenAttempt = 0
-    /// Where the latest change to full screen came from, for the log.
-    @ObservationIgnored private var fullScreenAskedBy = ""
 
     /// Every way in and out of the video's full screen comes through here.
     func setVideoFullscreen(_ on: Bool, file: String = #fileID, line: Int = #line) {
         MainActor.assumeIsolated { changeVideoFullscreen(on, askedBy: "\(file):\(line)") }
     }
 
-    /// The layout changes only once the window is full screen or on its way there: macOS can
-    /// ignore the request without a word, as when the window is on a Space that isn't showing.
+    /// The video's full screen is a window of its own (`PlayerScreen`).
     @MainActor
     private func changeVideoFullscreen(_ on: Bool, askedBy: String) {
-        // A newer request replaces one still waiting.
-        stopWaitingForFullScreen()
-        fullScreenAttempt += 1
         guard on != isVideoFullscreen else { return }
-        fullScreenAskedBy = askedBy
-        let window = videoWindow ?? FullScreenChrome.appWindow()
-        let windowIsFull = window?.styleMask.contains(.fullScreen) == true
+        let log = Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen")
+        log.notice("full screen \(on), asked by \(askedBy, privacy: .public)")
         guard on else {
             isVideoFullscreen = false
-            if tookWindowFullscreen, windowIsFull { window?.toggleFullScreen(nil) }
-            tookWindowFullscreen = false
+            playerScreen.close()
             return
         }
-        guard let window else { return logFullScreen("no window to take full screen, asked by \(askedBy)") }
-        if windowIsFull {
-            tookWindowFullscreen = false
-            isVideoFullscreen = true
-            return
+        guard let window = videoWindow ?? PlayerScreen.appWindow() else {
+            return log.error("no window to take full screen from")
         }
-        let attempt = fullScreenAttempt
-        enteringFullScreen = NotificationCenter.default.addObserver(
-            forName: NSWindow.willEnterFullScreenNotification, object: window, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, attempt == self.fullScreenAttempt else { return }
-                self.stopWaitingForFullScreen()
-                self.tookWindowFullscreen = true
-                self.isVideoFullscreen = true
-            }
-        }
-        logFullScreen("asking window #\(window.windowNumber) to go full screen, asked by \(askedBy)")
         NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
-        window.toggleFullScreen(nil)
-        Task { @MainActor in
-            // The style says full screen from the start of the animation, not its end.
-            try? await Task.sleep(for: .seconds(3))
-            guard attempt == fullScreenAttempt, !window.styleMask.contains(.fullScreen) else { return }
-            logFullScreen("window #\(window.windowNumber) never went full screen")
-            stopWaitingForFullScreen()
-            fullScreenAskedBy = "the window not going full screen"
-            tookWindowFullscreen = false
+        playerScreen.tab = self
+        afterFullScreen = nil
+        isVideoFullscreen = playerScreen.open(from: window) { [weak self] in
+            guard let self else { return }
             isVideoFullscreen = false
+            let next = afterFullScreen
+            afterFullScreen = nil
+            next?()
         }
-    }
-
-    private func stopWaitingForFullScreen() {
-        if let enteringFullScreen { NotificationCenter.default.removeObserver(enteringFullScreen) }
-        enteringFullScreen = nil
-    }
-
-    private func logFullScreen(_ text: String) {
-        Logger(subsystem: "io.github.aedev.flow.mac", category: "fullscreen").notice("\(text, privacy: .public)")
-    }
-
-    /// The window left full screen by its own means (green button, menu), so the video does too.
-    func windowLeftFullscreen() {
-        stopWaitingForFullScreen()
-        fullScreenAttempt += 1
-        fullScreenAskedBy = "window leaving full screen"
-        tookWindowFullscreen = false
-        isVideoFullscreen = false
     }
 
     var canGoBack: Bool { openedVideo != nil || innerPageOnTop != nil || !path.isEmpty }
@@ -185,8 +156,9 @@ final class AppState {
     private(set) var isExpanding = false
     /// Whether the mini player is at its wide size (double-click).
     var isMiniPlayerWide = false
-    /// A two-finger swipe there moves the mini player, not the page.
-    @ObservationIgnored var isPointerOnMiniPlayer = false
+    /// Set by the mini player while it shows: true for a scroll gesture that is the player's,
+    /// to move it, and so not the page's.
+    @ObservationIgnored var miniPlayerTakesScroll: ((NSEvent) -> Bool)?
     /// Where the video is now, if this page's video can move; pass true to ask without logging.
     /// Set by `CollapseAnchor`.
     @ObservationIgnored var videoToCollapse: ((Bool) -> CGRect?)?
@@ -426,8 +398,13 @@ final class AppState {
         searchFocusRequest += 1
     }
 
+    /// "Play on": takes a video you opened while another device is driven from here.
+    /// Shared by every tab: Play on sends a video to the linked device, whichever tab asked.
+    static var playElsewhere: ((Video) -> Bool)?
+
     /// Opens a video's page.
     func open(_ video: Video) {
+        if Self.playElsewhere?(video) == true { return }
         videoKey += 1
         videoTitle = video.title
         openedVideo = video
@@ -450,6 +427,13 @@ final class AppState {
         setVideoFullscreen(false)
         isTheaterMode = false
         completeBack()
+    }
+
+    /// Takes the video's page down at once, with no mini player left behind.
+    func closeVideoPage() {
+        setVideoFullscreen(false)
+        isTheaterMode = false
+        openedVideo = nil
     }
 
     /// Leaves the current page: theater mode first, then the page itself.

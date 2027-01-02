@@ -43,6 +43,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
     private var drag: MiniPlayerResize.Start?
     private var dragFrame: NSRect?
     private var sideDrag = false
+    private var pendingFit: CGSize?
     /// The queue or transcript under the player: its height when first opened, and the least
     /// that is kept when an edge is let go.
     static let defaultDrawer: CGFloat = 420
@@ -63,10 +64,13 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
             return
         }
         guard let content else { return }
+        // Full screen leaves first: this hides the app's windows, its own among them.
+        if appState.isVideoFullscreen {
+            return appState.leaveFullScreen { [weak self] in self?.open(player: player, appState: appState) }
+        }
         isOpen = true
         pageVideoID = player.isOnVideoPage ? player.requestedID : nil
         if player.pictureInPicture?.isPictureInPictureActive == true { player.togglePictureInPicture() }
-        appState.setVideoFullscreen(false)
         // Before hiding: Auto Picture-in-Picture leaves a sound-only video alone, as on Android.
         player.setSoundOnly(true)
         hidden = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }
@@ -178,22 +182,12 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         return NSSize(width: result.width, height: result.height)
     }
 
-    /// The frame AppKit is about to give the window, moved for a side drag: AppKit keeps the top
-    /// where it was, and a window made taller from a side grows both ways.
-    private func placed(_ frame: NSRect) -> NSRect {
-        guard drag != nil, sideDrag, let dragFrame, let screen = window?.screen else { return frame }
-        var result = frame
-        result.origin.y = MiniPlayerResize.top(growing: dragFrame, to: frame.height, on: screen.visibleFrame)
-            - frame.height
-        return result
-    }
-
-    /// In case AppKit resizes without going through `setFrame`; otherwise it does nothing.
+    /// AppKit keeps the top where it was; a window made taller from a side grows both ways.
     func windowDidResize(_ notification: Notification) {
-        guard drag != nil, sideDrag, let window else { return }
-        let frame = placed(window.frame)
-        guard abs(frame.minY - window.frame.minY) > 0.5 else { return }
-        window.setFrameOrigin(frame.origin)
+        guard drag != nil, sideDrag, let window, let dragFrame, let screen = window.screen else { return }
+        let top = MiniPlayerResize.top(growing: dragFrame, to: window.frame.height, on: screen.visibleFrame)
+        guard abs(window.frame.maxY - top) > 0.5 else { return }
+        window.setFrameOrigin(NSPoint(x: window.frame.minX, y: top - window.frame.height))
     }
 
     func windowWillStartLiveResize(_ notification: Notification) {
@@ -334,8 +328,21 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
 
     /// Matches the window to its contents when something opens or closes under the player.
     func fit(_ size: CGSize) {
+        // Later: this is called from inside SwiftUI's layout pass, where AppKit can skip a
+        // window resize. Only the latest size counts.
+        let isWaiting = pendingFit != nil
+        pendingFit = size
+        guard !isWaiting else { return }
+        Task {
+            guard let size = pendingFit else { return }
+            pendingFit = nil
+            fitNow(size)
+        }
+    }
+
+    private func fitNow(_ size: CGSize) {
         // During a drag or an animation the window leads and the contents follow.
-        guard let window, settle == nil, !state.isResizing, size.height > 0,
+        guard isOpen, let window, settle == nil, !state.isResizing, size.height > 0,
               abs(window.frame.width - size.width) > 0.5 || abs(window.frame.height - size.height) > 0.5 else { return }
         setSize(size, animated: hasFitted)
         hasFitted = true
@@ -362,8 +369,7 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                  backing: .buffered, defer: false)
         window.delegate = self
-        window.place = { [weak self] in self?.placed($0) ?? $0 }
-        window.title = "Mini Player"
+        window.title = "Play in Background"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
@@ -407,14 +413,11 @@ final class ListeningWindow: NSObject, NSWindowDelegate {
         }
     }
 
+    /// Never override `setFrame` here: `animator()` runs it on a stand-in, which crashed, and
+    /// made `dynamic`, the override stopped every animated resize after its first frame.
     private final class PanelWindow: NSWindow {
         var onClose: (() -> Void)?
         var onHover: ((Bool) -> Void)?
-        var place: ((NSRect) -> NSRect)?
-        /// Size and position change together, so the window never shows in the wrong place first.
-        override func setFrame(_ frameRect: NSRect, display flag: Bool) {
-            super.setFrame(place?(frameRect) ?? frameRect, display: flag)
-        }
         override func mouseEntered(with event: NSEvent) { onHover?(true) }
         override func mouseExited(with event: NSEvent) { onHover?(false) }
     }
@@ -460,9 +463,9 @@ struct ListeningWindowView: View {
     @Environment(PlayerController.self) private var controller
     @Environment(AppState.self) private var appState
     @Environment(LibraryModel.self) private var library
-    @AppStorage("listeningWindowShowsQueue") private var showsQueue = false
-    @AppStorage("listeningWindowOnTop") private var onTop = false
-    @AppStorage("listeningWindowLastDrawer") private var lastDrawer = MiniPlayerResize.Drawer.queue.rawValue
+    @AppStorage("listeningWindowShowsQueue", store: .standard) private var showsQueue = false
+    @AppStorage("listeningWindowOnTop", store: .standard) private var onTop = false
+    @AppStorage("listeningWindowLastDrawer", store: .standard) private var lastDrawer = MiniPlayerResize.Drawer.queue.rawValue
     /// Which half this is: the controls in the title bar, or the panel.
     private let inTitlebar: Bool
 
@@ -670,11 +673,12 @@ struct ListeningWindowView: View {
         let liked = library.isLiked(video)
         return Button { library.toggleLike(video, description: controller.info?.description) } label: {
             Image(systemName: liked ? "hand.thumbsup.fill" : "hand.thumbsup")
+                .symbolSwap(liked ? "hand.thumbsup.fill" : "hand.thumbsup")
                 .font(.system(size: 15, weight: .semibold))
                 .frame(width: 36, height: 36)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.playerControl)
         .glassEffect(.regular.interactive(), in: .circle)
         .tooltip(liked ? "Remove Like" : "Like")
     }
@@ -726,7 +730,7 @@ struct ListeningWindowView: View {
                 .background(Color.primary.opacity(isOn ? 0.15 : 0), in: .capsule)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.playerControl)
         .tooltip(label)
     }
 
@@ -774,7 +778,7 @@ struct ListeningWindowView: View {
                 .contentShape(Circle())
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(.playerControl)
         .menuIndicator(.hidden)
         .glassEffect(.regular.interactive(), in: .circle)
         .fixedSize()
@@ -878,7 +882,7 @@ struct ListeningWindowView: View {
                 .frame(width: 44, height: 38)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.playerControl)
         .tooltip(label)
     }
 }
@@ -975,7 +979,7 @@ private struct ListeningQueue: View {
                     .background(Color.primary.opacity(controller.autoplay && !controller.isLooping ? 0.15 : 0.06), in: .capsule)
                     .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.playerControl)
             .disabled(controller.isLooping)
             .hoverHelp(controller.autoplay ? "Autoplay is on" : "Autoplay is off")
             .padding(.horizontal, 12)
@@ -1068,7 +1072,7 @@ private struct ListeningQueue: View {
                 Image(systemName: "ellipsis").frame(width: 24, height: 24).contentShape(Rectangle())
             }
             .menuStyle(.button)
-            .buttonStyle(.plain)
+            .buttonStyle(.playerControl)
             .menuIndicator(.hidden)
             .fixedSize()
             .tooltip("More")

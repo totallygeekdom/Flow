@@ -55,7 +55,7 @@ final class LinkOpener: NSObject {
     }
 
     private var asks: Bool {
-        switch UserDefaults.standard.string(forKey: "sharedLinkAction") ?? "ASK_WHILE_PLAYING" {
+        switch UserDefaults.profile.string(forKey: "sharedLinkAction") ?? "ASK_WHILE_PLAYING" {
         case "PLAY": false
         case "ALWAYS_ASK": true
         default: player?.nowPlaying != nil

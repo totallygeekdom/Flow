@@ -84,7 +84,7 @@ struct ContentSettings: View {
     @AppStorage("removeWatchedFromWatchLater") private var removeWatched = false
     @AppStorage("hiddenLibrarySections") private var hiddenSections = ""
 
-    @AppStorage("trendingRegion") private var region = "US"
+    @AppStorage("trendingRegion", store: .standard) private var region = "US"
     @AppStorage("refreshHomeOnReselect") private var refreshOnReselect = true
     @AppStorage("feedAutoplay") private var feedAutoplay = "OFF"
     @Environment(LibraryModel.self) private var library

@@ -10,7 +10,7 @@ enum DateContext: String {
 
     /// "RELATIVE", "EXACT" or "BOTH".
     var mode: String {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         let override = defaults.string(forKey: rawValue) ?? "DEFAULT"
         return override == "DEFAULT" ? defaults.string(forKey: "dateDisplayMode") ?? "RELATIVE" : override
     }
@@ -60,7 +60,7 @@ enum DateFormatChoice: String, CaseIterable {
     }
 
     static var chosen: DateFormatChoice {
-        UserDefaults.standard.string(forKey: "dateFormatStyle").flatMap(DateFormatChoice.init) ?? .system
+        UserDefaults.profile.string(forKey: "dateFormatStyle").flatMap(DateFormatChoice.init) ?? .system
     }
 }
 

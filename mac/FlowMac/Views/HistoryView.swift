@@ -40,7 +40,7 @@ struct SavedShortsView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 180), spacing: 14, alignment: .top)],
                           spacing: 18) {
                     ForEach(Array(shorts.enumerated()), id: \.element.id) { index, short in
-                        PageLink(ShortsSelection(shorts: shorts, index: index)) {
+                        ShortsLink(ShortsSelection(shorts: shorts, index: index)) {
                             ShortCard(video: short)
                         }
                         .buttonStyle(.plain)
@@ -252,7 +252,7 @@ struct HistoryView: View {
         return ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 14) {
                 ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                    PageLink(ShortsSelection(shorts: videos, index: index)) {
+                    ShortsLink(ShortsSelection(shorts: videos, index: index)) {
                         ShortCard(video: entry.video)
                     }
                     .buttonStyle(.plain)

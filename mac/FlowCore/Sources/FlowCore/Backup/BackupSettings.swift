@@ -97,6 +97,7 @@ public enum BackupSettings {
 
     /// Keys the Mac app saves that have nothing to import.
     static let macOnly: Set<String> = [
+        "airPlayButtonEnabled", // AirPlay is Apple's; Android's "Cast button" is the Cast to TV one
         // The AI list server is a per-device setting on Android, so backups don't carry it.
         "aiListSourceUrl", "aiListSourceKey",
         "deepFlowActive", "deepFlowActivatedAt", // whether it is on right now belongs to this device
@@ -106,6 +107,9 @@ public enum BackupSettings {
         "lastDownloadHeight",            // device-only on Android, never in its backups
         "lastDownloadCodec",             // device-only on Android, never in its backups
         "lastDownloadAudioLabel",        // device-only on Android, never in its backups
+        "syncAutomatically", // Android keeps its auto-sync switch per device, out of backups
+        "syncLastPort", "syncMustLeave", // this Mac's own sync state
+        "chatWindowOnTop",   // the popped-out chat window's pin; Android has no such window
         "exploreCategory",   // the Explore tab you were last on
         "miniPlayerCorner",  // where you last dragged the mini player
         "listeningWindowOnTop", "listeningWindowShowsQueue", // the Mac's own floating listening window
@@ -156,6 +160,14 @@ public enum BackupSettings {
         .toggle("miniPlayerShowSkipControls", "mini_player_show_skip_controls"),
         .toggle("loopVideos", "video_loop_enabled"),
         .toggle("frameStepButtons", "frame_step_buttons_enabled"),
+        .toggle("paidPromotionLabel", "paid_promotion_label"),
+        .text("sidebarOrder", "nav_tab_order"),
+        .int("sidebarDefaultTab", "default_nav_tab_index"),
+        .toggle("sidebarShows.home", "home_navigation_enabled"),
+        .toggle("sidebarShows.shorts", "shorts_navigation_enabled"),
+        .toggle("sidebarShows.explore", "categories_nav_tab_enabled"),
+        .toggle("sidebarShows.downloads", "downloads_nav_tab_enabled"),
+        .toggle("sidebarShows.localMedia", "local_media_nav_tab_enabled"),
         .toggle("queueAutoplayEnabled", "queue_autoplay_enabled"),
         .toggle("overlayNextPrevEnabled", "overlay_next_prev_enabled"),
         .toggle("videoCardActionsEnabled", "video_card_actions_enabled"),
@@ -167,6 +179,8 @@ public enum BackupSettings {
         .toggle("playlistsCompactLayout", "playlists_compact_layout"),
         .toggle("playlistCompactCards", "playlists_compact_cards"),
         .toggle("showNotificationsInTopBar", "show_notifications_in_top_bar"),
+        .toggle("showProfileInTopBar", "show_profile_in_top_bar"),
+        .toggle("settingsInProfileMenu", "settings_in_profile_menu"),
         .toggle("removeWatchedFromWatchLater", "remove_watched_from_watch_later"),
         .toggle("combineShareActions", "combine_share_actions"),
         .toggle("watchActionsIconOnly", "watch_actions_icon_only"),
@@ -195,6 +209,8 @@ public enum BackupSettings {
         .toggle("shortsQueueContinuesIntoFeed", "shorts_queue_continue_into_feed"),
         .toggle("shortsBackgroundPlay", "shorts_background_play"),
         .toggle("shortsPipEnabled", "shorts_pip_enabled"),
+        .toggle("disableShortsPlayer", "disable_shorts_player"),
+        .toggle("shortsPlayerPrompt", "show_shorts_player_prompt"),
         .toggle("hideWatchedSuggestions", "hide_watched_suggestions"),
         .choice("shortsPlaybackMode", "shorts_playback_mode", ["loop", "auto_next", "auto_interval"]),
         Rule(mac: "shortsAutoScrollSeconds", read: { settings in
@@ -260,6 +276,8 @@ public enum BackupSettings {
         .toggle("hashtagsAboveTitle", "video_hashtags_above_title"),
         .toggle("showRelatedCollections", "show_related_collections"),
         .toggle("commentGifsEnabled", "comment_gifs_enabled"),
+        .toggle("commentGifsWifiOnly", "comment_gifs_wifi_only"),
+        .toggle("timedCommentsFollow", "timed_comments_follow"),
         .toggle("fullscreenZoomToFill", "fullscreen_zoom_to_fill"),
         .choice("portraitIdleProgressBar", "portrait_idle_progress_bar", ["ON_VIDEO", "BELOW_VIDEO", "OFF"]),
         .toggle("overlayAutoplayEnabled", "overlay_autoplay_enabled"),
@@ -360,6 +378,12 @@ public enum BackupSettings {
             }
         },
         .toggle("showWatchProgress", "show_watch_progress"),
+        .choice("appIcon", "app_icon_suffix", [
+            ".IconFlowRed", ".IconFlowLight", ".IconFlowPlay", ".IconAmoled", ".IconMonochrome", ".IconGhost",
+            ".IconDynamic", ".IconMaterialSky", ".IconMaterialMint", ".IconExpressiveScallop",
+            ".IconExpressiveSegmented", ".IconExpressivePlay", ".IconExpressiveSky", ".IconExpressiveMint",
+            ".IconExpressiveCookie", ".IconExpressiveOval", ".IconExpressivePill",
+        ]),
         .choice("dateDisplayMode", "date_display_mode", ["RELATIVE", "EXACT", "BOTH"]),
         .choice("dateFormatStyle", "date_format_style",
                 ["SYSTEM", "MMM_D_YYYY", "D_MMM_YYYY", "ISO", "DMY_SLASH", "MDY_SLASH"]),
@@ -416,6 +440,7 @@ public enum BackupSettings {
         .toggle("downloadOverWifiOnly", "download_over_wifi_only"),
         .toggle("downloadSubtitleFile", "download_subtitle_file"),
         .toggle("downloadsStorageCard", "downloads_storage_card"),
+        .int("artworkCacheSizeMb", "artwork_cache_size_mb"),
         .toggle("downloadsConfirmDelete", "downloads_confirm_delete"),
         .toggle("notifDownloadsEnabled", "notif_downloads_enabled"),
         .toggle("autoDownloadPlaylistAdditions", "auto_download_playlist_additions"),

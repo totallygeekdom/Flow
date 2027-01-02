@@ -13,7 +13,7 @@ struct NetworkSettings: View {
     static let streamClient = SettingInfo("Stream client", "Flow asks this client for videos first",
                                           keywords: ["player client", "visionos", "android vr", "buffering"])
 
-    @AppStorage("stream_client") private var client = "automatic"
+    @AppStorage("stream_client", store: .standard) private var client = "automatic"
 
     var body: some View {
         Form {

@@ -1,3 +1,4 @@
+import FlowCore
 import AppKit
 import SwiftUI
 
@@ -9,13 +10,14 @@ extension SettingsPage {
             DownloadSettings.styleInfo, DownloadSettings.wifiInfo, DownloadSettings.subtitleInfo, DownloadSettings.notificationsInfo,
             DownloadSettings.additionsInfo, DownloadSettings.openedInfo, DownloadSettings.channelsInfo,
             DownloadSettings.storageInfo, DownloadSettings.confirmInfo, DownloadSettings.concurrentInfo,
-            DownloadSettings.threadsInfo, DownloadSettings.findInfo,
+            DownloadSettings.threadsInfo, DownloadSettings.findInfo, DownloadSettings.artworkInfo,
         ]
     ) { DownloadSettings() }
 }
 
 /// Settings > Downloads, with Android's options and starting values.
 struct DownloadSettings: View {
+    static let artworkInfo = SettingInfo("Artwork cache", "Thumbnails and other pictures", keywords: ["cache", "storage", "clear"])
     static let qualityInfo = SettingInfo("Download quality", "Selected first when you download")
     static let codecInfo = SettingInfo(
         "Default download codec",
@@ -39,26 +41,28 @@ struct DownloadSettings: View {
 
     @Environment(DownloadManager.self) private var downloads
     @Environment(LibraryModel.self) private var library
-    @AppStorage("autoDownloadPlaylistAdditions") private var playlistAdditions = false
-    @AppStorage("autoDownloadOpenedVideos") private var opened = "OFF"
-    @AppStorage("channelAutoDownloadEnabled") private var channelsOn = false
-    @AppStorage("channelAutoDownloadQuality") private var channelQuality = "SAME_AS_DOWNLOADS"
-    @AppStorage("channelAutoDownloadShorts") private var channelShorts = false
-    @AppStorage("channelAutoDownloadWifiOnly") private var channelWifiOnly = true
-    @State private var chosen = Set(UserDefaults.standard.stringArray(forKey: "autoDownloadChannels") ?? [])
-    @AppStorage("defaultDownloadQuality") private var quality = "720p"
-    @AppStorage("downloadAskEveryTime") private var askEveryTime = true
-    @AppStorage("downloadDialogStyle") private var menuStyle = "FULL"
-    @AppStorage(DownloadCodec.key) private var codec = "Auto"
-    @AppStorage("downloadOverWifiOnly") private var wifiOnly = false
-    @AppStorage("downloadSubtitleFile") private var subtitleFile = false
-    @AppStorage("notifDownloadsEnabled") private var notifications = true
-    @AppStorage("downloadsStorageCard") private var storageCard = true
-    @AppStorage("downloadsConfirmDelete") private var confirmDelete = true
-    @AppStorage("concurrentDownloads") private var concurrent = 3
-    @AppStorage("downloadThreads") private var threads = 3
-    @AppStorage(DownloadFolder.pathKey) private var chosenPath = ""
+    @AppStorage("autoDownloadPlaylistAdditions", store: .standard) private var playlistAdditions = false
+    @AppStorage("autoDownloadOpenedVideos", store: .standard) private var opened = "OFF"
+    @AppStorage("channelAutoDownloadEnabled", store: .standard) private var channelsOn = false
+    @AppStorage("channelAutoDownloadQuality", store: .standard) private var channelQuality = "SAME_AS_DOWNLOADS"
+    @AppStorage("channelAutoDownloadShorts", store: .standard) private var channelShorts = false
+    @AppStorage("channelAutoDownloadWifiOnly", store: .standard) private var channelWifiOnly = true
+    @State private var chosen = Set(UserDefaults.profile.stringArray(forKey: "autoDownloadChannels") ?? [])
+    @AppStorage("defaultDownloadQuality", store: .standard) private var quality = "720p"
+    @AppStorage("downloadAskEveryTime", store: .standard) private var askEveryTime = true
+    @AppStorage("downloadDialogStyle", store: .standard) private var menuStyle = "FULL"
+    @AppStorage(DownloadCodec.key, store: .standard) private var codec = "Auto"
+    @AppStorage("downloadOverWifiOnly", store: .standard) private var wifiOnly = false
+    @AppStorage("downloadSubtitleFile", store: .standard) private var subtitleFile = false
+    @AppStorage("notifDownloadsEnabled", store: .standard) private var notifications = true
+    @AppStorage("downloadsStorageCard", store: .standard) private var storageCard = true
+    @AppStorage("downloadsConfirmDelete", store: .standard) private var confirmDelete = true
+    @AppStorage("concurrentDownloads", store: .standard) private var concurrent = 3
+    @AppStorage("downloadThreads", store: .standard) private var threads = 3
+    @AppStorage(DownloadFolder.pathKey, store: .standard) private var chosenPath = ""
     @State private var findResult: String?
+    @AppStorage(ImageCache.key, store: .standard) private var artworkLimit = 0
+    @State private var artworkUsed = 0
 
     var body: some View {
         Form {
@@ -128,11 +132,27 @@ struct DownloadSettings: View {
                                 get: { chosen.contains(channel.id) },
                                 set: { on in
                                     if on { chosen.insert(channel.id) } else { chosen.remove(channel.id) }
-                                    UserDefaults.standard.set(chosen.sorted(), forKey: "autoDownloadChannels")
+                                    UserDefaults.profile.set(chosen.sorted(), forKey: "autoDownloadChannels")
                                 }))
                         }
                     }
                 }
+            }
+            Section("Cache") {
+                SettingPicker(Self.artworkInfo, selection: $artworkLimit) {
+                    Text("Automatic").tag(0)
+                    Text("100 MB").tag(100)
+                    Text("200 MB").tag(200)
+                    Text("500 MB").tag(500)
+                    Text("1 GB").tag(1024)
+                }
+                LabeledContent("In use", value: ByteCountFormatter.string(fromByteCount: Int64(artworkUsed), countStyle: .file))
+                Button("Clear") {
+                    ImageCache.clear()
+                    artworkUsed = ImageCache.used
+                }
+                .disabled(artworkUsed == 0)
+                .clickable()
             }
             Section("Downloads screen") {
                 SettingToggle(Self.storageInfo, isOn: $storageCard)
@@ -167,6 +187,11 @@ struct DownloadSettings: View {
                 }
                 .id(Self.threadsInfo.title)
             }
+        }
+        .onAppear { artworkUsed = ImageCache.used }
+        .onChange(of: artworkLimit) {
+            ImageCache.apply()
+            artworkUsed = ImageCache.used
         }
         .onChange(of: concurrent) { downloads.pump() }
         .onChange(of: wifiOnly) { downloads.pump() }

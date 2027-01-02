@@ -14,8 +14,8 @@ struct QualitySettings: View {
     static let shorts = SettingInfo("Shorts quality", keywords: ["resolution"])
 
     @Environment(PlayerController.self) private var player
-    @AppStorage("rememberVideoQuality") private var rememberQuality = false
-    @AppStorage("lowerQualityWhenSmall") private var lowerWhenSmall = true
+    @AppStorage("rememberVideoQuality", store: .standard) private var rememberQuality = false
+    @AppStorage("lowerQualityWhenSmall", store: .standard) private var lowerWhenSmall = true
 
     var body: some View {
         @Bindable var player = player

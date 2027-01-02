@@ -8,7 +8,7 @@ enum SharedCaptions {
     /// `translateTo` defaults to your subtitle language; `vtt` is what a download saves.
     static func tracks(from answer: SharedPlayer, translateTo: String? = nil,
                        vtt: Bool = false) -> (tracks: [CoreCaptionTrack], automatic: URL?) {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         let found = FlowCaptions.shared.tracks(
             player: answer,
             translateTo: translateTo ?? defaults.string(forKey: "preferredSubtitleLanguage") ?? "none",

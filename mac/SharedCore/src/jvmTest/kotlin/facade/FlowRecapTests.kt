@@ -31,6 +31,15 @@ class FlowRecapTests {
         assertEquals("Summary", recap.story.last())
         // One view is too little to be offered as a recap.
         assertEquals(null, FlowRecap.readyPeriod())
+
+        // What a master backup carries, and putting it back.
+        val saved = FlowRecap.backupJson()!!
+        FlowRecap.clearBackup()
+        assertEquals(emptyList(), FlowRecap.months())
+        assertEquals(null, FlowRecap.backupJson())
+        assertEquals(false, FlowRecap.restoreBackup("""{"version":1,"music":{}}"""))
+        assertEquals(true, FlowRecap.restoreBackup(saved))
+        assertEquals(1, FlowRecap.summary(month)!!.views)
         FlowRecap.flush()
     }
 }

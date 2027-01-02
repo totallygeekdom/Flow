@@ -23,8 +23,8 @@ extension PlayerController {
     /// Android's speeds, or your own when "Custom speed presets" is on.
     static var rateOptions: [Float] {
         let standard: [Float] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4]
-        guard UserDefaults.standard.bool(forKey: "customSpeedsEnabled") else { return standard }
-        let custom = speedPresets(UserDefaults.standard.string(forKey: "customSpeedPresets") ?? "")
+        guard UserDefaults.profile.bool(forKey: "customSpeedsEnabled") else { return standard }
+        let custom = speedPresets(UserDefaults.profile.string(forKey: "customSpeedPresets") ?? "")
         return custom.isEmpty ? standard : custom
     }
 
@@ -40,7 +40,7 @@ extension PlayerController {
     func chooseSpeed(_ speed: Float) {
         rate = speed
         speedBeforeOverride = nil
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         if defaults.bool(forKey: "rememberPlaybackSpeed") { defaults.set(Double(speed), forKey: "playbackSpeed") }
         if defaults.bool(forKey: "speedPerChannel"), let channel = info?.video.channelId, !channel.isEmpty {
             var speeds = defaults.dictionary(forKey: "channelPlaybackSpeeds") as? [String: Double] ?? [:]
@@ -51,7 +51,7 @@ extension PlayerController {
 
     /// As a video starts: the channel's speed, else the remembered one, else leave it.
     func applyStartSpeed(channelId: String?) {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         let speeds = defaults.dictionary(forKey: "channelPlaybackSpeeds") as? [String: Double]
         if defaults.bool(forKey: "speedPerChannel"), let channelId, let speed = speeds?[channelId] {
             if speedBeforeOverride == nil { speedBeforeOverride = rate }
@@ -99,7 +99,7 @@ extension PlayerController {
 
     /// Counts down before `next` when "Autoplay delay" is set. Returns false to move on at once.
     func startCountdown(to next: Video) -> Bool {
-        let total = min(max(UserDefaults.standard.integer(forKey: "autoplayCountdownSeconds"), 0), 30)
+        let total = min(max(UserDefaults.profile.integer(forKey: "autoplayCountdownSeconds"), 0), 30)
         guard total > 0 else { return false }
         countdownTask?.cancel()
         countdown = AutoplayCountdown(next: next, total: total, remaining: total)
@@ -143,9 +143,9 @@ extension PlayerController {
         pausedForMute = false
         guard let since = pausedAt else { return }
         pausedAt = nil
-        let defaults = UserDefaults.standard
-        let rewind = defaults.integer(forKey: "resumeRewindSeconds")
-        let minimum = defaults.object(forKey: "resumeRewindMinPauseSeconds") as? Int ?? 30
+        let defaults = UserDefaults.profile
+        let rewind = UserDefaults.standard.integer(forKey: "resumeRewindSeconds")
+        let minimum = UserDefaults.standard.object(forKey: "resumeRewindMinPauseSeconds") as? Int ?? 30
         guard rewind > 0, info?.isLive != true, Date().timeIntervalSince(since) >= Double(minimum) else { return }
         jump(to: max(currentTime - Double(rewind), 0))
     }

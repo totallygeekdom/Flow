@@ -7,11 +7,18 @@ import FlowCore
 
 /// Why the picture is the quality it is, for reading in Console after the fact.
 private let qualityLog = Logger(subsystem: "io.github.aedev.flow.mac", category: "quality")
+/// How long a video takes to show its first picture, and where the time goes.
+private let startLog = Logger(subsystem: "io.github.aedev.flow.mac", category: "start")
 
 /// The files of a downloaded video.
 struct DownloadedCopy {
     var file: URL
     var subtitle: URL?
+}
+
+/// A player action its button's symbol answers to.
+enum PlayerNudge: Hashable {
+    case back, forward, stepBack, stepForward, previous, next
 }
 
 /// Owns the one `AVPlayer` the app uses and everything about what's playing.
@@ -23,6 +30,10 @@ struct DownloadedCopy {
 @Observable
 final class PlayerController {
     let player = AVPlayer()
+    /// "Play on": told of every seek, so other devices learn the new position.
+    @ObservationIgnored var onSeek: (() -> Void)?
+    /// "Play on": takes "Play next" (true) or "Add to queue" while another device is driven from here.
+    @ObservationIgnored var playElsewhere: ((Video, Bool) -> Bool)?
 
     private(set) var info: PlayerInfo?
     /// The video last asked for, which `info` only catches up with once its streams have arrived.
@@ -57,8 +68,8 @@ final class PlayerController {
     var canStepFrames: Bool {
         info != nil && !isPlaying && !isLoading && !hasEnded && duration > 0 && info?.isLive != true
     }
-    var isLooping = UserDefaults.standard.bool(forKey: "loopVideos") {
-        didSet { UserDefaults.standard.set(isLooping, forKey: "loopVideos") }
+    var isLooping = UserDefaults.profile.bool(forKey: "loopVideos") {
+        didSet { UserDefaults.profile.set(isLooping, forKey: "loopVideos") }
     }
     var volume: Float = 1 { didSet { applyVolume(); volumeChanged() } }
     /// YouTube's loudness data for what's playing, in dB (0 or less).
@@ -66,7 +77,7 @@ final class PlayerController {
 
     /// Your volume, turned down for loud videos when "Normalize volume" is on (Android's default).
     func applyVolume() {
-        let normalize = UserDefaults.standard.object(forKey: "videoVolumeNormalization") as? Bool ?? true
+        let normalize = UserDefaults.profile.object(forKey: "videoVolumeNormalization") as? Bool ?? true
         player.volume = volume * (normalize ? Float(pow(10, loudnessGainDb / 20)) : 1)
     }
     var rate: Float = 1 { didSet { if isPlaying { player.rate = rate } } }
@@ -95,9 +106,9 @@ final class PlayerController {
     /// Goes up each time a Short reaches its end, for the Shorts playback modes.
     private(set) var shortLoopCount = 0
     /// Shorts have their own speed and quality (Android's defaults: 1x and 720p).
-    var shortsRate = Float(UserDefaults.standard.object(forKey: "shortsPlaybackSpeed") as? Double ?? 1) {
+    var shortsRate = Float(UserDefaults.profile.object(forKey: "shortsPlaybackSpeed") as? Double ?? 1) {
         didSet {
-            UserDefaults.standard.set(Double(shortsRate), forKey: "shortsPlaybackSpeed")
+            UserDefaults.profile.set(Double(shortsRate), forKey: "shortsPlaybackSpeed")
             if isPlaying, loopsCurrentVideo { player.rate = shortsRate }
         }
     }
@@ -139,14 +150,14 @@ final class PlayerController {
     }
 
     private func reloadSound(track: String?, name: String) async {
-        guard let info, let source = info.bestSource(maxHeight: heightCap, audioTrack: track, stableVolume: Self.stableVolume) else { return }
+        guard let info, let source = info.bestSource(maxHeight: heightCap, audioTrack: track, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else { return }
         let ticket = request
         let cap = heightCap
         do {
             let (item, used) = try await Self.makeItem(for: source, fallback: info, quality: cap)
             guard ticket == request else { return }
             if case .hls = used {
-                await Self.preferAudio(UserDefaults.standard.string(forKey: "preferredAudioLanguage") ?? "original", on: item)
+                await Self.preferAudio(UserDefaults.profile.string(forKey: "preferredAudioLanguage") ?? "original", on: item)
                 guard ticket == request else { return }
             }
             applyQualityCap(to: item)
@@ -188,6 +199,19 @@ final class PlayerController {
     /// Takes up the "Skip silence" setting for what's playing now.
     func skipSilenceChanged() async {
         await AudioEffects.shared.apply(to: player.currentItem)
+        await takeUpSoundEffects()
+    }
+
+    @ObservationIgnored private var isSwitchingToFiles = false
+
+    /// The equalizer and "Skip silence" can't reach a stream, so when one is turned on while a
+    /// stream is playing, carry on from the same place with the picture and sound files.
+    func takeUpSoundEffects() async {
+        guard AudioEffects.shared.needsTap, !isSwitchingToFiles, let info, !info.isLive,
+              info.video.id == requestedID, let stream = info.hlsManifestURL, streamURL == stream else { return }
+        isSwitchingToFiles = true
+        defer { isSwitchingToFiles = false }
+        await reloadSound(track: audioTrackID, name: "sound effects")
     }
 
     /// Holding on the video (or a Short) speeds it up until you let go.
@@ -197,8 +221,8 @@ final class PlayerController {
     }
 
     /// Play the first Up next video when one ends, like Flow on Android.
-    var autoplay = UserDefaults.standard.object(forKey: "autoplay") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(autoplay, forKey: "autoplay") }
+    var autoplay = UserDefaults.profile.object(forKey: "autoplay") as? Bool ?? true {
+        didSet { UserDefaults.profile.set(autoplay, forKey: "autoplay") }
     }
     /// Up next for the current video, and the token that loads its comments.
     private(set) var related: [Video] = []
@@ -228,6 +252,10 @@ final class PlayerController {
     /// Subtitles: the tracks on offer, the one showing (nil = off), and its lines.
     private(set) var captionTracks: [CaptionTrack] = []
     private(set) var selectedCaption: CaptionTrack?
+    /// Counts of the actions whose button symbols move (`symbolSwap`).
+    var nudges: [PlayerNudge: Int] = [:]
+    /// When Previous or Next was last used, for a button that appears just afterwards.
+    @ObservationIgnored var nudgedAt: [PlayerNudge: Date] = [:]
     private var captionCues: [CaptionCue] = []
     /// The lines to show right now, if subtitles are on.
     var currentCaption: String? { selectedCaption == nil ? nil : CaptionParser.text(in: captionCues, at: currentTime) }
@@ -253,8 +281,16 @@ final class PlayerController {
     var isSponsorBlockOffForVideo = false
     /// The seek bar is being dragged, so nothing is skipped until it's let go.
     var isScrubbing = false {
-        didSet { if oldValue, !isScrubbing { seek(to: currentTime) } }
+        didSet {
+            if isScrubbing, !oldValue { scrubTarget = nil }
+            // Where the bar was put, not `currentTime`, which the player may have moved since.
+            if oldValue, !isScrubbing, let scrubTarget { seek(to: scrubTarget) }
+        }
     }
+    @ObservationIgnored private var scrubTarget: Double?
+    /// A seek hasn't landed, so the player still says where it was.
+    @ObservationIgnored private var isSeeking = false
+    @ObservationIgnored private var latestSeek = 0
     /// The video's chapters, in order.
     private(set) var chapters: [Chapter] = []
     var currentChapter: Chapter? { Chapter.current(in: chapters, at: currentTime) }
@@ -274,7 +310,13 @@ final class PlayerController {
     var autoplayRequest: Video?
 
     /// What plays next (see `PlayerController+Queue`).
-    let queue = PlaybackQueue()
+    private(set) var queue = PlaybackQueue()
+    /// The video that was up when Shorts took the player, with its queue and place. Android
+    /// pauses it and hides its mini player while you're in Shorts, and it's there afterwards.
+    @ObservationIgnored private var setAside: (video: Video, queue: PlaybackQueue, seconds: Double)?
+    @ObservationIgnored private var holdsShort = false
+    /// A video coming back after Shorts, which loads paused.
+    @ObservationIgnored private var loadsPaused: String?
     /// The tab whose video or Shorts page has the player (`AppState.tabID`); nil once playback is
     /// closed. A page in any other tab leaves the player alone until asked.
     private(set) var pageOwner: UUID?
@@ -360,7 +402,7 @@ final class PlayerController {
             guard startedAutoPictureInPicture else { return }
             startedAutoPictureInPicture = false
             pictureInPicture.stopPictureInPicture()
-        } else if UserDefaults.standard.object(forKey: "autoPipEnabled") as? Bool ?? true,
+        } else if UserDefaults.profile.object(forKey: "autoPipEnabled") as? Bool ?? true,
                   isPlaying, isOnVideoPage, !isSoundOnly,
                   !pictureInPicture.isPictureInPictureActive, pictureInPicture.isPictureInPicturePossible {
             startedAutoPictureInPicture = true
@@ -374,7 +416,7 @@ final class PlayerController {
     /// Android's two Shorts settings, both off by default: a playing Short moves to the floating
     /// window when its own is out of sight, or else pauses unless background play is on.
     private func shortsWindowChanged(visible: Bool) {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         if visible {
             if startedAutoPictureInPicture {
                 startedAutoPictureInPicture = false
@@ -423,6 +465,9 @@ final class PlayerController {
     init(library: LibraryModel) {
         self.library = library
         setUpRemoteCommands()
+        AudioEffects.shared.needsTapAgain = { [weak self] in
+            Task { await self?.takeUpSoundEffects() }
+        }
         // "Skip silence" needs a finer clock than the one below.
         silenceObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.05, preferredTimescale: 600), queue: .main
@@ -435,13 +480,20 @@ final class PlayerController {
         ) { [weak self] time in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.currentTime = time.seconds.isFinite ? time.seconds : 0
-                self.furthestTime = max(self.furthestTime, self.currentTime)
+                // Letting go of the seek bar must not find the old time written back over it.
+                let isSettled = !self.isScrubbing && !self.isSeeking
+                if isSettled {
+                    self.currentTime = time.seconds.isFinite ? time.seconds : 0
+                    self.furthestTime = max(self.furthestTime, self.currentTime)
+                }
                 // A new item (the queue moving on) arrives with its picture on.
                 if self.isSoundOnly { self.applyPicture() }
-                if !self.isScrubbing { self.sponsorBlockTick() }
+                if isSettled { self.sponsorBlockTick() }
                 self.reportToRecap()
-                if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 { self.hasShownFrames = true }
+                if !self.hasShownFrames, self.player.rate != 0, self.currentTime > 0.05 {
+                    self.hasShownFrames = true
+                    self.logStart("first picture")
+                }
                 // Only on a change: every write redraws whatever reads it.
                 if let itemDuration = self.player.currentItem?.duration.seconds, itemDuration.isFinite,
                    itemDuration != self.duration {
@@ -507,7 +559,41 @@ final class PlayerController {
     // MARK: Loading
 
     /// Fetches stream URLs for `video` and starts playing it.
-    func play(_ video: Video) async {
+    func play(_ video: Video) async { await play(video, isShort: false) }
+
+    /// A Short, played by its own player: whatever video was up waits for you to leave.
+    func playShort(_ video: Video) async { await play(video, isShort: true) }
+
+    /// Stops the Short and brings back what Shorts took over from, paused where it was.
+    func leaveShorts() {
+        let waiting = setAside
+        stop()
+        guard let waiting else { return }
+        queue = waiting.queue
+        advancingTo = waiting.video.id
+        loadsPaused = waiting.video.id
+        if waiting.seconds > 0 { startAt = (waiting.video.id, waiting.seconds) }
+        Task { await play(waiting.video) }
+    }
+
+    private func play(_ video: Video, isShort: Bool) async {
+        if isShort {
+            if !holdsShort, let current = nowPlaying, current.id != video.id {
+                let loaded = info?.video.id == current.id
+                let asked = startAt?.videoId == current.id ? startAt?.seconds : nil
+                // A live stream comes back at its newest part.
+                let seconds = loaded && info?.isLive != true ? currentTime : asked ?? 0
+                setAside = (current, queue, seconds)
+                queue = PlaybackQueue()
+            }
+            holdsShort = true
+        } else if video.id != nowPlaying?.id {
+            // Some other video takes over for good.
+            holdsShort = false
+            setAside = nil
+        }
+        let startsPaused = loadsPaused == video.id
+        loadsPaused = nil
         let advancing = advancingTo
         advancingTo = nil
         if info?.video.id == video.id, player.currentItem != nil {
@@ -531,7 +617,7 @@ final class PlayerController {
         cancelCountdown()
         // Autoplay and the queue moving on don't count as you opening a video.
         let openedByYou = advancing != video.id && !loopsCurrentVideo && !isSoundOnly
-        if openedByYou, UserDefaults.standard.bool(forKey: "openVideosFullscreen") { fullscreenRequests += 1 }
+        if openedByYou, UserDefaults.profile.bool(forKey: "openVideosFullscreen") { fullscreenRequests += 1 }
         finishCurrentVideo()
         applySponsorBlockSettings()
         // A file on this Mac: nothing online is asked about it.
@@ -566,6 +652,7 @@ final class PlayerController {
         captionCues = []
         isLoading = true
         clearError()
+        startAsked = (.now, isShort, prepared[video.id] != nil)
         hasShownFrames = false
         hasEnded = false
         player.pause()
@@ -590,9 +677,10 @@ final class PlayerController {
                     ? LocalMediaStore.shared.playerInfo(for: video)
                     : playerInfo(for: video.id)
                 guard ticket == request else { return }
-                let language = UserDefaults.standard.string(forKey: "preferredAudioLanguage") ?? "original"
+                logStart("streams known")
+                let language = UserDefaults.profile.string(forKey: "preferredAudioLanguage") ?? "original"
                 audioTrackID = info.preferredAudioTrack(language: language)
-                guard let best = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume) else {
+                guard let best = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else {
                     throw InnerTubeError.noPlayableStream
                 }
                 var chosen = best
@@ -601,6 +689,7 @@ final class PlayerController {
                 streamQuality = heightCap
                 do {
                     (item, chosen) = try await Self.makeItem(for: chosen, fallback: info, quality: heightCap, settle: false)
+                    logStart("item made")
                 } catch {
                     // Picture and sound didn't join. Ask YouTube once more before settling for
                     // the single low-quality file.
@@ -612,7 +701,7 @@ final class PlayerController {
                     info = try await SharedEngine.player(videoId: video.id)
                     guard ticket == request else { return }
                     audioTrackID = info.preferredAudioTrack(language: language)
-                    guard let again = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume) else {
+                    guard let again = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else {
                         throw InnerTubeError.noPlayableStream
                     }
                     chosen = again
@@ -675,7 +764,9 @@ final class PlayerController {
             }
             if !loopsCurrentVideo { applyStartSpeed(channelId: info.video.channelId) }
             pausedAt = nil
-            if !(openedByYou && UserDefaults.standard.bool(forKey: "startVideosPaused")) { player.rate = playRate }
+            if !startsPaused, !(openedByYou && UserDefaults.profile.bool(forKey: "startVideosPaused")) { player.rate = playRate }
+            logWaiting(ticket)
+            if loopsCurrentVideo { startShortEarly(ticket) }
             updateNowPlayingInfo()
             if copy != nil { Task { await self.fillDetails(for: info.video.id) } }
             if !isLocal {
@@ -786,13 +877,13 @@ final class PlayerController {
 
     /// Android's related rules: not this video, each once, and no Shorts when they're turned off.
     private func suggestable(_ videos: [Video], to videoId: String) -> [Video] {
-        let shorts = UserDefaults.standard.object(forKey: "shortsContentEnabled") as? Bool ?? true
+        let shorts = UserDefaults.profile.object(forKey: "shortsContentEnabled") as? Bool ?? true
         var seen: Set<String> = [videoId]
         return videos.filter { (shorts || !$0.isShort) && seen.insert($0.id).inserted }
     }
 
     private func isHiddenAsWatched(_ video: Video) -> Bool {
-        UserDefaults.standard.bool(forKey: "hideWatchedSuggestions")
+        UserDefaults.profile.bool(forKey: "hideWatchedSuggestions")
             && library.visible([video], hideWatched: true).isEmpty
             && !library.data.isBlocked(video.channelId)
     }
@@ -883,6 +974,9 @@ final class PlayerController {
         queue.clear()
         queue.clearHistory()
         nowPlaying = nil
+        setAside = nil
+        holdsShort = false
+        loadsPaused = nil
         finishCurrentVideo()
         currentTime = 0
         duration = 0
@@ -932,6 +1026,81 @@ final class PlayerController {
         // Not you opening it: don't go fullscreen or hold it paused again.
         advancingTo = video.id
         await play(video)
+    }
+
+    /// When the video being started was asked for, and whether its streams were asked for ahead.
+    @ObservationIgnored private var startAsked: (at: ContinuousClock.Instant, isShort: Bool, ahead: Bool)?
+
+    private func logStart(_ step: String) {
+        guard let asked = startAsked else { return }
+        let waited = ContinuousClock.now - asked.at
+        startLog.notice("""
+            \(asked.isShort ? "Short" : "video", privacy: .public), asked ahead \(asked.ahead): \
+            \(step, privacy: .public) after \(waited.formatted(.units(allowed: [.milliseconds])), privacy: .public)
+            """)
+    }
+
+    /// Some Shorts sit black until paused and played again: what the player says it's waiting for,
+    /// each second that no picture has come.
+    private func logWaiting(_ ticket: Int) {
+        Task {
+            for second in 1...20 {
+                try? await Task.sleep(for: .seconds(1))
+                guard ticket == request, !hasShownFrames, let item = player.currentItem else { return }
+                let loaded = item.loadedTimeRanges.first?.timeRangeValue.duration.seconds ?? 0
+                startLog.notice("""
+                    no picture after \(second) s: rate \(self.player.rate), control \(self.player.timeControlStatus.rawValue), \
+                    waiting \(self.player.reasonForWaitingToPlay?.rawValue ?? "no", privacy: .public), \
+                    item \(item.status.rawValue), likely \(item.isPlaybackLikelyToKeepUp), full \(item.isPlaybackBufferFull), \
+                    loaded \(loaded) s, error \(item.error?.localizedDescription ?? "none", privacy: .public)
+                    """)
+                if second == 2 { logStream(item, ticket) }
+            }
+        }
+    }
+
+    /// Android starts a Short once a quarter of a second of it has arrived
+    /// (`SHORTS_BUFFER_FOR_PLAYBACK_MS`). AVPlayer would rather wait until it's sure of not
+    /// stalling, which by the Mac's log went on with seconds of the Short already there. It still
+    /// waits as usual if playback does catch up with the download.
+    private func startShortEarly(_ ticket: Int) {
+        Task {
+            for _ in 0..<200 {
+                guard ticket == request, !hasShownFrames, loopsCurrentVideo else { return }
+                if player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+                   let item = player.currentItem, item.status == .readyToPlay,
+                   let loaded = item.loadedTimeRanges.first?.timeRangeValue, loaded.duration.seconds >= 0.25 {
+                    logStart("started early")
+                    return player.playImmediately(atRate: playRate)
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    /// An item that stays at "unknown" with nothing loaded says nothing itself. This says what
+    /// kind it is, and whether YouTube's server answers for its address just then.
+    private func logStream(_ item: AVPlayerItem, _ ticket: Int) {
+        let url = streamURL
+        let kind = item.asset is AVComposition ? "picture and sound joined" : (item.asset as? AVURLAsset)?.url.scheme ?? "other"
+        let last = item.errorLog()?.events.last
+        startLog.notice("""
+            stuck item: \(kind, privacy: .public), tracks \(item.tracks.count), player \(self.player.status.rawValue), \
+            current \(self.player.currentItem === item), \
+            last logged error \(last?.errorStatusCode ?? 0) \(last?.errorComment ?? "none", privacy: .public)
+            """)
+        guard ticket == request, let url, url.scheme == "https", let userAgent = info?.userAgent else { return }
+        Task {
+            var probe = URLRequest(url: url, timeoutInterval: 10)
+            probe.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+            probe.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+            let asked = ContinuousClock.now
+            let answer = try? await URLSession.shared.data(for: probe)
+            let waited = (ContinuousClock.now - asked).formatted(.units(allowed: [.milliseconds]))
+            startLog.notice("""
+                stuck item's server answered \((answer?.1 as? HTTPURLResponse)?.statusCode ?? 0) after \(waited, privacy: .public)
+                """)
+        }
     }
 
     /// Stream addresses asked for ahead of time, for the Shorts next in line.
@@ -1017,7 +1186,7 @@ final class PlayerController {
     /// Loads the stream again for the new quality.
     private func qualityChanged() async {
         guard let info, info.video.id == requestedID,
-              let source = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume),
+              let source = info.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap),
               // One HLS address carries every quality, so there it's the pick that tells.
               Self.url(of: source) != streamURL || info.hlsManifestURL != nil && heightCap != streamQuality
         else { return }
@@ -1037,7 +1206,7 @@ final class PlayerController {
         SharedEngine.reportRefused(url)
         do {
             var fresh = try await SharedEngine.player(videoId: info.video.id)
-            guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume) else { return }
+            guard ticket == request, let source = fresh.bestSource(maxHeight: heightCap, audioTrack: audioTrackID, stableVolume: Self.stableVolume, preferFiles: AudioEffects.shared.needsTap) else { return }
             await Self.loadMaster(of: source, into: &fresh)
             guard ticket == request else { return }
             let cap = heightCap
@@ -1115,7 +1284,7 @@ final class PlayerController {
     }
 
     /// Android's "Stable volume", off by default.
-    static var stableVolume: Bool { UserDefaults.standard.bool(forKey: "videoStableVolume") }
+    static var stableVolume: Bool { UserDefaults.profile.bool(forKey: "videoStableVolume") }
 
     /// Fetches what an HLS stream really offers, for the quality menu and for holding a quality.
     private static func loadMaster(of source: PlaybackSource, into info: inout PlayerInfo) async {
@@ -1161,6 +1330,10 @@ final class PlayerController {
                     // Left early, or a newer video took over: nothing else is worth trying.
                     try Task.checkCancellation()
                 }
+            }
+            // Files were chosen over the stream only for the equalizer: the stream beats one low file.
+            if settle, let stream = info.hlsManifestURL {
+                return try await makeItem(for: .hls(stream), fallback: info, quality: quality)
             }
             guard settle, let muxed = info.bestMuxed else { throw failure }
             qualityLog.error("\(info.video.id, privacy: .public): playing the single \(muxed.height ?? 0)p file")
@@ -1209,6 +1382,7 @@ final class PlayerController {
     func togglePlayPause() {
         // `info` is nil while the next video loads, when the player still holds the last one.
         guard info != nil, player.currentItem != nil else { return }
+        if !hasShownFrames { logStart(player.rate == 0 ? "played by hand" : "paused by hand") }
         if hasEnded { seek(to: 0) }
         if player.rate == 0 { player.rate = playRate } else { player.pause() }
     }
@@ -1233,6 +1407,7 @@ final class PlayerController {
     }
 
     func seek(to seconds: Double) {
+        if isScrubbing { scrubTarget = seconds }
         jump(to: isScrubbing ? seconds : sponsorBlockTarget(for: seconds))
     }
 
@@ -1243,7 +1418,17 @@ final class PlayerController {
         pausedAt = nil
         cancelCountdown()
         currentTime = seconds
-        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        latestSeek += 1
+        let seek = latestSeek
+        isSeeking = true
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600),
+                    toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            // A seek that a newer one cut short finishes too, and leaves the newer one's flag alone.
+            Task { @MainActor [weak self] in
+                if self?.latestSeek == seek { self?.isSeeking = false }
+            }
+        }
+        onSeek?()
     }
 
     /// Settings > Player & playback > Seek Duration (Android's default: 10).
@@ -1252,13 +1437,20 @@ final class PlayerController {
         return stored > 0 ? stored : 10
     }
 
-    func skipForward() { skip(by: Double(Self.skipSeconds)) }
-    func skipBack() { skip(by: -Double(Self.skipSeconds)) }
+    func skipForward() {
+        nudges[.forward, default: 0] += 1
+        skip(by: Double(Self.skipSeconds))
+    }
+    func skipBack() {
+        nudges[.back, default: 0] += 1
+        skip(by: -Double(Self.skipSeconds))
+    }
 
     /// Moves a paused video by one frame, for the frame-step buttons.
     /// Android seeks exactly to one frame away. (`AVPlayerItem.step` does nothing on streams.)
     func stepFrame(forward: Bool) {
         guard canStepFrames else { return }
+        nudges[forward ? .stepForward : .stepBack, default: 0] += 1
         // Clicks that arrive before the last seek lands carry on from where it was heading.
         let position = stepGoal ?? player.currentTime().seconds
         guard position.isFinite,

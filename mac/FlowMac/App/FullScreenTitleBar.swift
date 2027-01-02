@@ -38,6 +38,15 @@ enum FullScreenTitleBar {
         while let view = views.popLast() {
             let name = view.className
             names.append(name)
+            // A bare layer rather than a view, and what still painted the strip with the views
+            // below hidden.
+            for layer in view.layer?.sublayers ?? [] where layer.name == "NSOpaqueBackstop" && !layer.isHidden {
+                log.notice("hiding the opaque backstop of \(name, privacy: .public)")
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                layer.isHidden = true
+                CATransaction.commit()
+            }
             if backgrounds.contains(name) {
                 found = true
                 if !view.isHidden {

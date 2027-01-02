@@ -15,7 +15,13 @@ struct ContentView: View {
     @State private var detailSize = CGSize.zero
     /// Settings > Appearance > Notifications button (Android's default: on).
     @AppStorage("showNotificationsInTopBar") private var showsBell = true
+    /// Settings > Appearance > Profile button (Android's default: on).
+    @AppStorage("showProfileInTopBar") private var showsProfile = true
+    @State private var addsProfile = false
+    @Environment(\.openWindow) private var openWindow
     @State private var sidebarVisibility: NavigationSplitViewVisibility = .automatic
+    /// Settings > Appearance > Sidebar (Android's tab switches and order).
+    @State private var sidebar = SidebarItem.visible(in: .profile)
 
     var body: some View {
         // `@Bindable` lets us create two-way bindings ($...) into an @Observable object.
@@ -26,7 +32,7 @@ struct ContentView: View {
             VStack(spacing: 0) {
                 SidebarSearchField()
                 // Search has no row: it's the field above. While it's open, no row is picked.
-                List(SidebarItem.allCases.filter { $0 != .search }, selection: Binding(
+                List(sidebar, selection: Binding(
                     get: { appState.selectedSection == .search ? nil : appState.selectedSection },
                     set: { if let section = $0 { appState.selectedSection = section } }
                 )) { item in
@@ -41,6 +47,11 @@ struct ContentView: View {
                 }
                 // Only scroll, or bounce, when the rows don't fit.
                 .scrollBounceBehavior(.basedOnSize)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if showsProfile {
+                        ProfileSwitcherButton(openSettings: openSettings) { addsProfile = true }
+                    }
+                }
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
@@ -80,7 +91,16 @@ struct ContentView: View {
                         .opacity(appState.hidesMiniPlayer ? 0 : 1)
                         .allowsHitTesting(!appState.hidesMiniPlayer)
                 }
+                .overlay { PlayOnBar() }
                 .overlay { PlayerNoticeBanner() }
+        }
+        .sheet(isPresented: $addsProfile) { ProfileEditor(existing: nil) }
+        .overlay { ProfileSwitchingCover() }
+        .modifier(ProfileMessage())
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: RunLoop.main)) { _ in
+            let now = SidebarItem.visible(in: .profile)
+            if now != sidebar { sidebar = now }
         }
         .onChange(of: appState.searchFocusRequest) { sidebarVisibility = .all }
         // Autoplay: swap the finished video's page for the next one, so Back
@@ -101,18 +121,11 @@ struct ContentView: View {
             appState.open(video)
         }
         .modifier(PlaylistDownloads(tab: appState))
-        .modifier(SharedPopups(tab: appState))
-        // Full screen is dark even in a light app, menus and pop-ups included. It has to be asked
-        // of SwiftUI: an appearance set on the window directly is put back within a frame or two.
-        .preferredColorScheme(appState.isVideoFullscreen ? .dark : nil)
+        // The full screen window presents them while it's up, or they'd open behind it.
+        .modifier(LibraryPrompts(tab: appState, active: !appState.isVideoFullscreen))
+        .overlay(alignment: .bottom) { ActionToastView() }
         // Two-finger swipe right and the mouse back button go back a page.
         .backGesture(appState)
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { note in
-            // This window, or another tab of it.
-            guard let window = appState.videoWindow, let left = note.object as? NSWindow,
-                  left === window || window.tabbedWindows?.contains(left) == true else { return }
-            appState.windowLeftFullscreen()
-        }
     }
 
     /// How far the top page is swiped, unless the swipe is something else's: the video's, or a
@@ -128,11 +141,10 @@ struct ContentView: View {
     private var columnVisibility: Binding<NavigationSplitViewVisibility> {
         Binding(
             // Theater mode hides the sidebar on top of whatever you chose; leaving it restores your choice.
-            get: { appState.isTheaterMode || appState.isVideoFullscreen ? .detailOnly : sidebarVisibility },
+            get: { appState.isTheaterMode ? .detailOnly : sidebarVisibility },
             set: { newValue in
-                if appState.isTheaterMode || appState.isVideoFullscreen {
+                if appState.isTheaterMode {
                     if newValue != .detailOnly {
-                        appState.setVideoFullscreen(false)
                         appState.isTheaterMode = false
                         sidebarVisibility = newValue
                     }
@@ -145,6 +157,11 @@ struct ContentView: View {
         )
     }
 
+    private func openSettings(_ page: String?) {
+        if let page { SettingsRouter.shared.requestedPage = page }
+        openWindow(id: SettingsWindow<EmptyView>.id)
+    }
+
     /// The chosen section's first page.
     private var sectionPage: some View {
         Group {
@@ -155,6 +172,8 @@ struct ContentView: View {
             case .subscriptions: SubscriptionsView()
             case .search: SearchView()
             case .library: LibraryView()
+            case .downloads: DownloadsView()
+            case .localMedia: LocalMediaView()
             case nil: Text("Select a section")
             }
         }
@@ -197,92 +216,6 @@ private struct PlaylistDownloads: ViewModifier {
 /// front tab, not once in every tab.
 ///
 /// Kept in pieces with named bindings: as one chain in `ContentView`, the compiler gave up.
-private struct SharedPopups: ViewModifier {
-    let tab: AppState
-    @Environment(LibraryModel.self) private var library
-    @Environment(DownloadManager.self) private var downloads
-    @State private var playlistName = ""
-
-    private var isFront: Bool { AppTabs.shared.front === tab }
-
-    /// The Download button's sheet, unless a video page is showing the choices itself.
-    private var downloadSheet: Binding<Video?> {
-        Binding(
-            get: {
-                guard isFront, let video = downloads.sheetVideo, video.id != downloads.panelHost else { return nil }
-                return video
-            },
-            set: { downloads.sheetVideo = $0 }
-        )
-    }
-
-    private func ifFront<Value>(_ path: ReferenceWritableKeyPath<LibraryModel, Value?>) -> Binding<Value?> {
-        Binding(
-            get: { isFront ? library[keyPath: path] : nil },
-            set: { library[keyPath: path] = $0 }
-        )
-    }
-
-    private var namePrompt: Binding<Bool> {
-        Binding(
-            get: { isFront && library.nameRequest != nil },
-            set: { if !$0 { library.nameRequest = nil } }
-        )
-    }
-
-    func body(content: Content) -> some View {
-        naming(sheets(content))
-    }
-
-    private func sheets(_ content: Content) -> some View {
-        content
-            .sheet(item: downloadSheet) { video in
-                DownloadSheet(video: video)
-            }
-            // Details, from any video's right-click menu.
-            .sheet(item: ifFront(\.detailsVideo)) { video in
-                VideoDetailsSheet(video: video)
-            }
-            .sheet(item: ifFront(\.collaboratorRequest)) { request in
-                CollaboratorSheet(request: request)
-            }
-            .sheet(item: ifFront(\.aiReportVideo)) { video in
-                AiReportSheet(video: video)
-            }
-            .sheet(item: ifFront(\.noteChannel)) { channel in
-                ChannelNoteSheet(channel: channel)
-            }
-            .newGroupPrompt(for: ifFront(\.newGroupChannel), model: library.subscriptions)
-            .overlay(alignment: .bottom) { ActionToastView() }
-    }
-
-    /// Asks for a playlist's name when something sets `library.nameRequest`.
-    private func naming(_ content: some View) -> some View {
-        content
-            .alert(
-                library.nameRequest?.renaming == nil ? "New Playlist" : "Rename Playlist",
-                isPresented: namePrompt
-            ) {
-                TextField("Name", text: $playlistName)
-                Button("Save") {
-                    let name = playlistName.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !name.isEmpty, let request = library.nameRequest {
-                        if let playlist = request.renaming {
-                            library.renamePlaylist(playlist.id, to: name)
-                        } else {
-                            let id = library.createPlaylist(named: name, adding: request.adding)
-                            if !request.addingAll.isEmpty { library.addToPlaylist(request.addingAll, to: id) }
-                        }
-                    }
-                    library.nameRequest = nil
-                }
-                Button("Cancel", role: .cancel) { library.nameRequest = nil }
-            }
-            .onChange(of: library.nameRequest?.id) {
-                playlistName = library.nameRequest?.renaming?.name ?? ""
-            }
-    }
-}
 
 /// Every kind of page that can be opened in the main window.
 private struct MainDestination: View {

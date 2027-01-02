@@ -12,6 +12,8 @@ struct VideoDetailView: View {
     @Environment(PlayerController.self) private var playerController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppState.self) private var appState
+    /// In the full screen window this is the video and its panels; the page stays where it was.
+    @Environment(\.isPlayerScreen) private var isPlayerScreen
     @Environment(LibraryModel.self) private var library
     @Environment(DownloadManager.self) private var downloads
     @AppStorage("showRelatedVideos") private var showRelated = true
@@ -21,6 +23,14 @@ struct VideoDetailView: View {
     @State private var votes: VoteCounts?
     @AppStorage("dearrowEnabled") private var dearrowEnabled = false
     @State private var deArrowTitle: (id: String, title: String?)?
+    /// Android's "Shorts player suggestion", on by default, and what turns it off.
+    @AppStorage("shortsPlayerPrompt") private var shortsPrompt = true
+    @AppStorage("disableShortsPlayer") private var shortsPlayerDisabled = false
+    @State private var suggestsShorts = false
+    @State private var suggestedShortsFor: String?
+    /// Android's "Original titles".
+    @AppStorage("originalTitles") private var originalTitles = false
+    @State private var originalTitle: (id: String, title: String?)?
     /// Android's "Comments" and "Comments preview" settings (both on by default).
     @AppStorage("commentsEnabled") private var commentsEnabled = true
     @AppStorage("commentsPreviewEnabled") private var commentsPreview = true
@@ -35,6 +45,7 @@ struct VideoDetailView: View {
     /// The side panel that's open, if any.
     @State private var panel: VideoPanel?
     @State private var descriptionOpen = false
+    @State private var pointerOnDescription = false
     /// The one-column page folds comments to their latest one until you open them.
     @State private var commentsOpen = false
     /// Android's fit, fill and zoom for a video that fills the window.
@@ -55,6 +66,8 @@ struct VideoDetailView: View {
     @State private var heldWide: Bool?
     /// For comparing only (`videoPageResize` = "hold"): the whole page's size, kept for a drag.
     @State private var heldSize: CGSize?
+    /// Ends the stepping once a slide that isn't a drag (the sidebar) has settled.
+    @State private var settling: Task<Void, Never>?
     @State private var lastSize = SizeBox()
     @State private var comments = CommentsStore()
     @State private var pageID = UUID()
@@ -78,17 +91,99 @@ struct VideoDetailView: View {
         playerController.info?.video.id == video.id ? playerController.info!.video : video
     }
 
+    // In two parts: in one chain the compiler gave up on its type.
     var body: some View {
-        GeometryReader { geometry in
-            let _ = lastSize.value = geometry.size
-            Group {
-                if appState.isVideoFullscreen {
-                    fullScreen(height: geometry.size.height)
-                } else {
-                    page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
+        if isPlayerScreen {
+            followingChatWindow(screenBody)
+        } else {
+            followingChatWindow(suggestingShorts(mainBody))
+        }
+    }
+
+    /// While the chat is in its own window there's no panel for it here, and no second connection.
+    private func followingChatWindow(_ content: some View) -> some View {
+        content
+            // Every way of asking for the panel brings the window forward instead.
+            .onChange(of: panel) { _, wanted in
+                guard wanted == .liveChat else {
+                    if wanted != nil { ChatWindow.shared.forgetPanel(tab: appState) }
+                    return
+                }
+                guard ChatWindow.shared.isOpen else { return }
+                ChatWindow.shared.bringForward()
+                panel = nil
+            }
+            .onChange(of: ChatWindow.shared.isOpen) { _, open in
+                if open {
+                    if panel == .liveChat { panel = nil }
+                } else if isPlayerScreen == appState.videoIsInPlayerScreen, let chatSource,
+                          let returned = ChatWindow.shared.reclaim(videoId: video.id, token: chatSource.token) {
+                    // The window's messages come back with it.
+                    chat.stop()
+                    chat = returned
+                }
+                startChat()
+                // Back where it was popped out from, if that page is still as it was.
+                if !open, isPlayerScreen == appState.videoIsInPlayerScreen, chatSource != nil, panel == nil,
+                   ChatWindow.shared.takePanel(tab: appState, videoId: video.id) {
+                    panel = .liveChat
                 }
             }
-            .onChange(of: (heldWide ?? (geometry.size.width >= 840)) && !appState.isVideoFullscreen, initial: true) { _, room in
+    }
+
+    /// Hands this page's chat, with what it has so far, to a window of its own.
+    private func popOutChat() {
+        ChatWindow.shared.open(taking: chat)
+        ChatWindow.shared.restorePanelLater(tab: appState, videoId: video.id)
+        chat = LiveChatModel()
+        panel = nil
+    }
+
+    /// What the full screen window needs of the page. Playing, downloads and what follows the
+    /// video being closed stay with the page, which is still there.
+    private var screenBody: some View {
+        GeometryReader { geometry in
+            // The whole window's, which doesn't change as the toolbar comes and goes.
+            fullScreen(height: geometry.size.height + geometry.safeAreaInsets.top
+                + geometry.safeAreaInsets.bottom)
+        }
+        .task(id: "\(video.id) \(playerController.errorMessage ?? "")") {
+            premiere = nil
+            guard playerController.errorMessage != nil, playerController.requestedID == video.id else { return }
+            premiere = await SharedUpcoming.premiere(videoId: video.id)
+        }
+        .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
+                               closePanel: { closeFullScreenPanel() }))
+        .onChange(of: displayTitle, initial: true) { appState.videoTitle = displayTitle }
+        .onChange(of: chatSource?.token, initial: true) { startChat() }
+        .onChange(of: openedPanel == .liveChat) { _, open in chat.setVisible(open) }
+        .onChange(of: playerController.isPlaying) {
+            chat.report(isPlaying: playerController.isPlaying, position: playerController.currentTime)
+        }
+        .background(ChatClock(chat: chat))
+        .onChange(of: video.id) { panel = nil }
+        .task(id: commentsEnabled ? commentsToken : nil) {
+            await comments.start(commentsEnabled ? commentsToken : nil)
+        }
+        .task(id: "\(video.id) \(originalTitles)") {
+            guard originalTitles, !LocalMedia.isLocal(video.id) else { return }
+            originalTitle = (video.id, await Language.originalTitle(videoId: video.id))
+        }
+        .task(id: "\(video.id) \(dearrowEnabled)") {
+            guard dearrowEnabled, !LocalMedia.isLocal(video.id) else { return }
+            deArrowTitle = (video.id, await SharedExtras.deArrowTitle(videoId: video.id))
+        }
+        .onDisappear { chat.stop() }
+    }
+
+    private var mainBody: some View {
+        GeometryReader { geometry in
+            let _ = lastSize.value = geometry.size
+            page(size: heldSize ?? geometry.size, titleBar: geometry.safeAreaInsets.top)
+            // The sidebar sliding changes the width at every frame, as a drag does, and the same
+            // text can't be laid out at each of them.
+            .onChange(of: geometry.size.width) { stepWhileSliding() }
+            .onChange(of: heldWide ?? (geometry.size.width >= 840), initial: true) { _, room in
                 hasRoomBeside = room
                 hostDownloads()
             }
@@ -122,11 +217,12 @@ struct VideoDetailView: View {
             guard playerController.errorMessage != nil, playerController.requestedID == video.id else { return }
             premiere = await SharedUpcoming.premiere(videoId: video.id)
         }
-        .background(PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
-                               closePanel: { closeFullScreenPanel() }))
-        // Back on the page, comments and the description are under the video again.
-        .onChange(of: appState.isVideoFullscreen) { _, full in
-            if !full, panel == .comments || panel == .description || panel == .queue { panel = nil }
+        // The keys are the full screen window's while it's up.
+        .background {
+            if !appState.videoIsInPlayerScreen {
+                PlayerKeys(controller: playerController, appState: appState, videoID: video.id,
+                           closePanel: { closeFullScreenPanel() })
+            }
         }
         .pageSelection()
         .onChange(of: displayTitle, initial: true) { appState.videoTitle = displayTitle }
@@ -142,11 +238,10 @@ struct VideoDetailView: View {
             if downloads.sheetVideo?.id == old { downloads.sheetVideo = nil }
             hostDownloads()
             panel = nil
+            ChatWindow.shared.forgetPanel(tab: appState)
             descriptionOpen = false
             commentsOpen = false
         }
-        // Full screen is the video and its controls, nothing else.
-        .toolbar(appState.isVideoFullscreen ? .hidden : .automatic, for: .windowToolbar)
         .task(id: commentsEnabled ? commentsToken : nil) {
             await comments.start(commentsEnabled ? commentsToken : nil)
         }
@@ -170,6 +265,10 @@ struct VideoDetailView: View {
             votes = nil
             if showVoteCounts, !LocalMedia.isLocal(video.id) { votes = await SharedExtras.votes(videoId: video.id) }
         }
+        .task(id: "\(video.id) \(originalTitles)") {
+            guard originalTitles, !LocalMedia.isLocal(video.id) else { return }
+            originalTitle = (video.id, await Language.originalTitle(videoId: video.id))
+        }
         .task(id: "\(video.id) \(dearrowEnabled)") {
             guard dearrowEnabled, !LocalMedia.isLocal(video.id) else { return }
             deArrowTitle = (video.id, await SharedExtras.deArrowTitle(videoId: video.id))
@@ -182,12 +281,34 @@ struct VideoDetailView: View {
         }
         .onDisappear {
             chat.stop()
+            ChatWindow.shared.forgetPanel(tab: appState)
             appState.setVideoFullscreen(false)
             appState.isTheaterMode = false
             leaveDownloads()
             // Keeps playing in the mini player.
             playerController.setPage(pageID, visible: false)
         }
+    }
+
+    private func suggestingShorts(_ content: some View) -> some View {
+        content
+            // Android suggests the Shorts player once for a video of 80 seconds or less that isn't
+            // part of a queue, a second after it opens. (Its wording says two minutes.)
+            .task(id: "\(video.id) \(Int(shown.duration ?? 0))") {
+                guard shortsPrompt, !shortsPlayerDisabled, shortsEnabled, suggestedShortsFor != video.id,
+                      !LocalMedia.isLocal(video.id), playerController.queue.videos.count <= 1,
+                      let duration = shown.duration, duration > 0, duration <= 80 else { return }
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                suggestedShortsFor = video.id
+                suggestsShorts = true
+            }
+            .onChange(of: video.id) { suggestsShorts = false }
+            .alert("Play Mode Suggestion", isPresented: $suggestsShorts) {
+                Button("Shorts Player") { appState.moveToShortsPlayer(shown, controller: playerController) }
+                Button("Close", role: .cancel) {}
+            } message: {
+                Text("This video is less than 2 minutes long. Would you like to switch to a specialized player?")
+            }
     }
 
     /// Takes the player for this page and plays its video.
@@ -247,14 +368,13 @@ struct VideoDetailView: View {
 
     /// Where this video's chat starts: the live chat of a stream, or the replay of a finished one.
     private var chatSource: (token: String, isReplay: Bool)? {
-        guard liveChatEnabled, let info = playerController.info, info.video.id == video.id,
-              let token = info.isLive ? playerController.liveChatToken : playerController.chatReplayToken
+        guard liveChatEnabled, let source = playerController.chatSource, source.videoId == video.id
         else { return nil }
-        return (token, !info.isLive)
+        return (source.token, source.isReplay)
     }
 
     private func startChat() {
-        guard let chatSource else { return chat.stop() }
+        guard let chatSource, !ChatWindow.shared.isOpen else { return chat.stop() }
         chat.start(videoId: video.id, token: chatSource.token, isReplay: chatSource.isReplay,
                    visible: openedPanel == .liveChat)
         chat.report(isPlaying: playerController.isPlaying, position: playerController.currentTime)
@@ -272,8 +392,10 @@ struct VideoDetailView: View {
         let hasSide = wide && (showRelated || playerController.queue.isVisible || opened != nil)
         let sideWidth = min(max(size.width * 0.3, 320), 420)
         let mainWidth = size.width - 40 - (hasSide ? sideWidth + 20 : 0)
-        // The player fills its column, but leaves the title in view.
-        let height = max(min((theater ? size.width : mainWidth) * 9 / 16, size.height - (theater ? 110 : 150)), 180)
+        // The player is the full width of its column, as Android's is: a short window scrolls to the
+        // title rather than put black bars beside the video. Theater mode, which Android doesn't
+        // have, stays within the window.
+        let height = max(theater ? min(size.width * 9 / 16, size.height - 110) : mainWidth * 9 / 16, 180)
 
         return ScrollViewReader { proxy in
             ScrollView {
@@ -286,8 +408,11 @@ struct VideoDetailView: View {
                                    playerHeight: theater ? nil : height)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if hasSide {
-                            // As on the website, the queue and panels are about as tall as the video.
-                            let panelHeight = max(min(mainWidth * 9 / 16, size.height - 150), 400)
+                            // As on the website, the queue and panels reach a little below the video,
+                            // about to the foot of the title; never past the bottom of the window.
+                            let beside = theater ? min(mainWidth * 9 / 16, size.height - 150)
+                                : min(mainWidth * 9 / 16 + 27, size.height - 40)
+                            let panelHeight = max(beside, 400)
                             VStack(spacing: 12) {
                                 sideContent(asGrid: false, panelHeight: panelHeight, listWidth: stepped(sideWidth))
                             }
@@ -309,7 +434,7 @@ struct VideoDetailView: View {
                 action: { _, away in withAnimation(.easeOut(duration: 0.2)) { scrolled = away } }
             .overlay { TitleBarBlur(height: titleBar).opacity(scrolled ? 1 : 0) }
             .background {
-                if ambientGlow, !theater { PageGlow(anchor: glow) }
+                if ambientGlow, !theater, !appState.videoIsInPlayerScreen { PageGlow(anchor: glow) }
             }
         }
         .modifier(SeeThroughTitleBar())
@@ -363,6 +488,7 @@ struct VideoDetailView: View {
     private func watchPlayer(proxy: ScrollViewProxy, side: Bool, theater: Bool) -> some View {
         let open: (VideoPanel) -> Void = { wanted in
             if wanted == .queue {
+                ChatWindow.shared.forgetPanel(tab: appState)
                 panel = nil
                 queueOpen = true
             } else {
@@ -380,6 +506,23 @@ struct VideoDetailView: View {
         )
     }
 
+    private var playingInFullScreen: some View {
+        Button { appState.showPlayerScreen() } label: {
+            VStack(spacing: 8) {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.largeTitle)
+                Text("Playing in full screen")
+                    .font(.headline)
+            }
+            .foregroundStyle(.white.opacity(0.7))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .tooltip("Show the Full Screen Player")
+        .clickable()
+    }
+
     @ViewBuilder
     private func player(openPanel: ((VideoPanel) -> Void)?, openComments: (() -> Void)?,
                         glowBehind: Bool = false) -> some View {
@@ -392,27 +535,37 @@ struct VideoDetailView: View {
 
     private func livePlayer(openPanel: ((VideoPanel) -> Void)?, openComments: (() -> Void)?,
                             glowBehind: Bool) -> some View {
-        ZStack {
-            if ambientMode, !glowBehind {
+        // The video is in the full screen window: it isn't drawn twice.
+        let away = appState.videoIsInPlayerScreen && !isPlayerScreen
+        return ZStack {
+            if ambientMode, !glowBehind, !away {
                 AmbientPicture().clipped()
             }
-            PlayerSurface(playerController: playerController, clearBackground: ambientMode,
+            // Picture in Picture stays with the page's picture, which outlives the full screen one.
+            PlayerSurface(playerController: playerController, ownsPictureInPicture: !isPlayerScreen,
+                          clearBackground: ambientMode,
                           gravity: [.resizeAspect, .resize, .resizeAspectFill][resizeMode])
-            EndPicture()
-                .modifier(AsideWhileMoving(part: .picture))
-            PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments,
-                          fills: appState.isTheaterMode || appState.isVideoFullscreen, resizeMode: $resizeMode)
-                .modifier(AsideWhileMoving(part: .controls))
-            if playerController.showsStats {
-                PlayerStatsView()
-            }
-            if playerController.isLoading {
-                ProgressView().controlSize(.large)
-            } else if let premiere, playerController.requestedID == video.id {
-                PremiereView(premiere: premiere, videoID: video.id) { Task { await playerController.retry() } }
-            } else if let message = playerController.errorMessage {
-                ContentUnavailableView("Can't Play This Video", systemImage: "exclamationmark.triangle", description: Text(message))
-                    .foregroundStyle(.white)
+                // Kept in place while away, to have the picture back the moment it returns.
+                .opacity(away ? 0 : 1)
+            if away {
+                playingInFullScreen
+            } else {
+                EndPicture()
+                    .modifier(AsideWhileMoving(part: .picture))
+                PlayerOverlay(title: shown.title, openPanel: openPanel, openComments: openComments,
+                              fills: appState.isTheaterMode || isPlayerScreen, resizeMode: $resizeMode)
+                    .modifier(AsideWhileMoving(part: .controls))
+                if playerController.showsStats {
+                    PlayerStatsView()
+                }
+                if playerController.isLoading {
+                    ProgressView().controlSize(.large)
+                } else if let premiere, playerController.requestedID == video.id {
+                    PremiereView(premiere: premiere, videoID: video.id) { Task { await playerController.retry() } }
+                } else if let message = playerController.errorMessage {
+                    ContentUnavailableView("Can't Play This Video", systemImage: "exclamationmark.triangle", description: Text(message))
+                        .foregroundStyle(.white)
+                }
             }
         }
         .background(glowBehind ? Color.clear : .black)
@@ -441,7 +594,9 @@ struct VideoDetailView: View {
                         .clipShape(shape)
                         // The player bar's glass, so both read as the same thing floating.
                         .glassBackground(in: shape)
-                        .padding(12)
+                        .padding([.horizontal, .bottom], 12)
+                        // Below the toolbar, which would take the clicks on the panel's header.
+                        .padding(.top, Self.toolbarRoom)
                         .environment(\.colorScheme, .dark)
                         .transition(.move(edge: .trailing))
                 }
@@ -463,6 +618,7 @@ struct VideoDetailView: View {
 
     /// The width a full screen panel takes from the video, its margins included.
     private static let panelRoom: CGFloat = 404
+    private static let toolbarRoom: CGFloat = 56
 
     private func togglePanel(_ wanted: VideoPanel) {
         // For a first press of Comments that showed nothing: was the click lost, or was the
@@ -476,7 +632,7 @@ struct VideoDetailView: View {
     private func fullScreenPanel(_ opened: VideoPanel, height: CGFloat) -> some View {
         switch opened {
         case .queue:
-            QueuePanel(onCollapse: { panel = nil }, columnHeight: height - 24)
+            QueuePanel(onCollapse: { panel = nil }, columnHeight: height - Self.toolbarRoom - 12)
         case .comments:
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
@@ -510,7 +666,7 @@ struct VideoDetailView: View {
 
     /// Escape closes an open full screen panel before it leaves full screen.
     private func closeFullScreenPanel() -> Bool {
-        guard appState.isVideoFullscreen, openedPanel != nil else { return false }
+        guard isPlayerScreen, openedPanel != nil else { return false }
         panel = nil
         return true
     }
@@ -560,6 +716,18 @@ struct VideoDetailView: View {
     }
 
     /// The widest step that fits, during a resize; nil, so the column's own width, otherwise.
+    private func stepWhileSliding() {
+        // A drag of the window's edge has its own start and end (`LiveResize`).
+        guard heldWide == nil else { return }
+        resizing = true
+        settling?.cancel()
+        settling = Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, heldWide == nil else { return }
+            resizing = false
+        }
+    }
+
     private func stepped(_ width: CGFloat) -> CGFloat? {
         resizing ? (width / 40).rounded(.down) * 40 : nil
     }
@@ -570,7 +738,9 @@ struct VideoDetailView: View {
         case .queue, .comments, .description: EmptyView()
         case .chapters: ChaptersPanel { panel = nil }
         case .transcript: TranscriptPanel(video: shown) { panel = nil }
-        case .liveChat: LiveChatPanel(chat: chat, isReplay: chatSource?.isReplay == true) { panel = nil }
+        case .liveChat:
+            LiveChatPanel(chat: chat, isReplay: chatSource?.isReplay == true,
+                          onClose: { panel = nil }, onPopOut: popOutChat)
         case .collaborators:
             VStack(spacing: 0) {
                 PanelHeader(title: "Collaborators") { panel = nil }
@@ -589,7 +759,9 @@ struct VideoDetailView: View {
 
     /// DeArrow's title when it has one, as on Android; what's saved keeps the video's own.
     private var displayTitle: String {
-        (dearrowEnabled && deArrowTitle?.id == video.id ? deArrowTitle?.title : nil) ?? shown.title
+        (dearrowEnabled && deArrowTitle?.id == video.id ? deArrowTitle?.title : nil)
+            ?? (originalTitles && originalTitle?.id == video.id ? originalTitle?.title : nil)
+            ?? shown.title
     }
 
     /// "1,234 views · 2 days ago", with whichever parts are known.
@@ -617,7 +789,7 @@ struct VideoDetailView: View {
             .lineLimit(1)
         }
         // DeArrow's title wins; otherwise "Original titles" decides.
-        VideoTitle(videoId: video.id, fallback: displayTitle, allowsOriginal: displayTitle == shown.title)
+        Text(displayTitle)
             .font(.title2.bold())
             .lineLimit(titleLines == 0 ? nil : titleLines)
             .selectableText()
@@ -659,8 +831,12 @@ struct VideoDetailView: View {
     }
 
     /// Views and date, then the description, which opens where it is. Chapters sit inside it.
+    /// As on YouTube's website, a click anywhere on the closed box opens it; links and buttons in
+    /// it keep their own clicks, and only "Show less" closes it.
     private var descriptionBox: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let expandable = descriptionText != nil || hasChapters || hasTranscript
+        let opens = expandable && !descriptionOpen
+        return VStack(alignment: .leading, spacing: 8) {
             if let facts {
                 Text(facts).font(.headline)
             }
@@ -681,7 +857,7 @@ struct VideoDetailView: View {
                     .clickable()
                     .hoverHelp("Read along with the captions")
             }
-            if descriptionText != nil || hasChapters || hasTranscript {
+            if expandable {
                 Button(descriptionOpen ? "Show less" : "...more") { descriptionOpen.toggle() }
                     .buttonStyle(.plain)
                     .fontWeight(.semibold)
@@ -691,15 +867,26 @@ struct VideoDetailView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .panelSurface()
+        .overlay {
+            RoundedRectangle(cornerRadius: Design.panelRadius, style: .continuous)
+                .fill(.primary.opacity(opens && pointerOnDescription ? 0.04 : 0))
+                .allowsHitTesting(false)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if opens { descriptionOpen = true } }
+        .pointerStyle(opens ? .link : nil)
+        .onHover { pointerOnDescription = $0 }
     }
 
     /// Android's card that opens the chat, which starts closed.
     private func chatCard(isReplay: Bool) -> some View {
-        Button { panel = .liveChat } label: {
+        let away = ChatWindow.shared.isOpen
+        let name = isReplay ? "Chat replay" : "Live chat"
+        return Button { panel = .liveChat } label: {
             HStack(spacing: 10) {
                 if !isReplay { Circle().fill(.red).frame(width: 8, height: 8) }
                 Image(systemName: "bubble.left.and.bubble.right")
-                Text(isReplay ? "Chat replay" : "Live chat").font(.headline)
+                Text(away ? "\(name) is in its own window" : name).font(.headline)
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(.secondary)
             }
@@ -709,7 +896,7 @@ struct VideoDetailView: View {
         }
         .buttonStyle(.plain)
         .clickable()
-        .hoverHelp(isReplay ? "Show the chat replay" : "Show the live chat")
+        .hoverHelp(away ? "Bring the chat window forward" : isReplay ? "Show the chat replay" : "Show the live chat")
     }
 
     private var chapterStrip: some View {
@@ -760,7 +947,11 @@ struct VideoDetailView: View {
                     Image(systemName: "chevron.down")
                 }
                 if let latest = comments.comments.first {
-                    Text("\(latest.author): \(latest.text)").lineLimit(2).multilineTextAlignment(.leading)
+                    (Text(verbatim: "\(latest.author): ")
+                        + LinkedText.text(AttributedString(latest.text), of: latest.text, emojis: latest.emojis))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .onAppear { LinkedText.load(latest.emojis) }
                 }
             }
             .padding(12)
@@ -800,7 +991,7 @@ struct VideoDetailView: View {
     private func commentsSection(header: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if header { commentsHeader }
-            CommentsList(store: comments)
+            CommentsList(store: comments, canFollow: true)
         }
         // Android dots the seek bar with the comments while Timed is the chosen order.
         .onChange(of: comments.isTimed ? comments.comments.compactMap(\.timedSeconds) : [], initial: true) { _, marks in
@@ -930,7 +1121,7 @@ struct VideoDetailView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(alignment: .top, spacing: 12) {
                             ForEach(Array(shorts.enumerated()), id: \.element.id) { index, short in
-                                PageLink(ShortsSelection(shorts: shorts, index: index)) {
+                                ShortsLink(ShortsSelection(shorts: shorts, index: index)) {
                                     ShortCard(video: short)
                                 }
                                 .buttonStyle(.plain)
@@ -1061,7 +1252,7 @@ private struct AfterSlide<Content: View>: View {
 }
 
 /// Tells the live chat the time, in whole seconds as on Android.
-private struct ChatClock: View {
+struct ChatClock: View {
     let chat: LiveChatModel
     @Environment(PlayerController.self) private var controller
 

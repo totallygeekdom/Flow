@@ -12,10 +12,10 @@ import FlowCore
 extension SettingsPage {
     /// The sidebar, top to bottom.
     static let groups: [(title: String?, pages: [SettingsPage])] = [
-        (nil, [.yourTaste, .topics]),
+        (nil, [.profiles, .yourTaste, .topics]),
         ("Look & feel", [.appearance]),
         ("Watching", [.playback, .quality, .language, .feeds, .subscriptions, .integrations]),
-        ("Your data", [.history, .downloads, .backup]),
+        ("Your data", [.history, .downloads, .linkedDevices, .backup]),
         ("System", [.network, .notifications, .wellbeing, .security, .diagnostics, .about]),
     ]
 

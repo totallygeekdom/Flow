@@ -177,15 +177,14 @@ enum SharedEngine {
         return commentsPage(from: try await FlowYouTube.shared.comments(token: token))
     }
 
+    static func coreComments(_ found: [SharedComment]) -> [CoreComment] {
+        commentsPage(from: SharedCommentPage(comments: found, continuation: nil, totalText: nil, sorts: [])).comments
+    }
+
     static func oldestComments(newestToken: String, reel: Bool = false) async throws -> (comments: [CoreComment], capped: Bool) {
         let result = try await FlowYouTube.shared.videoCommentsOldest(newestToken: newestToken, reel: reel)
         let page = SharedCommentPage(comments: result.comments, continuation: nil, totalText: nil, sorts: [])
         return (commentsPage(from: page).comments, result.capped)
-    }
-
-    static func timedComments(newestToken: String, topToken: String, reel: Bool = false) async throws -> [CoreComment] {
-        let found = try await FlowYouTube.shared.videoCommentsTimed(newestToken: newestToken, topToken: topToken, reel: reel)
-        return commentsPage(from: SharedCommentPage(comments: found, continuation: nil, totalText: nil, sorts: [])).comments
     }
 
     /// A channel's community posts, or the next page. Always the shared engine.
@@ -299,6 +298,9 @@ enum SharedEngine {
                     comment.imageHeight = Int(shared.imageHeight)
                 }
                 if shared.timedSeconds >= 0 { comment.timedSeconds = Int(shared.timedSeconds) }
+                comment.emojis = shared.emojis.compactMap { emoji in
+                    URL(string: emoji.url).map { CommentEmoji(start: Int(emoji.start), length: Int(emoji.length), url: $0) }
+                }
                 if shared.isPinned {
                     comment.pinnedText = shared.pinnedByText.isEmpty ? "Pinned by creator" : shared.pinnedByText
                 }
@@ -375,5 +377,23 @@ enum SharedEngine {
         )
         video.isLiveOrUpcoming = shared.isLive || shared.isUpcoming
         return video
+    }
+}
+
+/// Android's Timed list, read a step at a time. Kotlin's types stay in this folder: beside
+/// FlowCore's they make names like `Comment` ambiguous.
+@MainActor
+final class TimedCommentsReader {
+    private let reader: SharedTimedComments
+
+    init(newestToken: String, topToken: String, reel: Bool) {
+        reader = SharedTimedComments(newestToken: newestToken, topToken: topToken, reel: reel)
+    }
+
+    var hasMore: Bool { reader.hasMore }
+
+    /// All of it so far, latest first.
+    func step() async throws -> [CoreComment] {
+        SharedEngine.coreComments(try await reader.step())
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 
 /// The parts of a backup you can choose to bring in.
 public enum BackupPart: String, CaseIterable, Identifiable, Hashable, Codable, Sendable {
-    case subscriptions, history, liked, watchLater, playlists, blockedChannels, notes, recommendations, settings
+    case subscriptions, history, liked, watchLater, playlists, blockedChannels, notes, recommendations, recap, settings
 
     public var id: String { rawValue }
 
@@ -16,12 +16,13 @@ public enum BackupPart: String, CaseIterable, Identifiable, Hashable, Codable, S
         case .blockedChannels: "Blocked channels"
         case .notes: "Notes"
         case .recommendations: "Recommendations"
+        case .recap: "Flow Recap statistics"
         case .settings: "Settings"
         }
     }
 
-    /// Parts that live in the library file. The app handles the other two itself.
-    public var isInLibrary: Bool { self != .recommendations && self != .settings }
+    /// Parts that live in the library file. The app handles the others itself.
+    public var isInLibrary: Bool { self != .recommendations && self != .recap && self != .settings }
 }
 
 /// What to do with library items already on this Mac.
@@ -63,6 +64,7 @@ public struct BackupLibrary: Sendable {
         for item in app.subscriptions ?? [] {
             if item.isMusic == true { music += 1; continue }
             library.subscriptions.append(channel(item.channelId))
+            if let time = item.subscribedAt, time > 0 { library.subscribedDates[item.channelId] = AndroidRecords.date(time) }
         }
         library.subscriptions = Self.byName(Self.unique(library.subscriptions))
 
@@ -78,6 +80,7 @@ public struct BackupLibrary: Sendable {
         for item in (app.likedVideos ?? []).sorted(by: { ($0.likedAt ?? 0) > ($1.likedAt ?? 0) }) {
             if item.isMusic == true { music += 1; continue }
             library.liked.append(AndroidRecords.video(item))
+            if let time = item.likedAt, time > 0 { library.likedDates[item.videoId] = AndroidRecords.date(time) }
         }
         library.liked = Self.unique(library.liked)
 
@@ -114,7 +117,6 @@ public struct BackupLibrary: Sendable {
         note(music, "music item", "music items")
         note(localFiles, "video file on the phone", "video files on the phone")
         note(missingVideos, "playlist entry without video details", "playlist entries without video details")
-        note(app.subscriptionGroups?.count ?? 0, "subscription group", "subscription groups")
         note(app.searchHistory?.count ?? 0, "past search", "past searches")
     }
 
@@ -128,7 +130,7 @@ public struct BackupLibrary: Sendable {
         case .playlists: library.userPlaylists.count + library.savedPlaylists.count
         case .blockedChannels: library.blockedChannels.count
         case .notes: library.videoNotes.count + library.channelNotes.count
-        case .recommendations, .settings: 0
+        case .recommendations, .recap, .settings: 0
         }
     }
 
@@ -151,6 +153,9 @@ public struct BackupLibrary: Sendable {
     }
 
     private func add(_ part: BackupPart, to data: inout LibraryData) {
+        // The Mac's own times win; the backup's fill the gaps.
+        data.subscribedDates.merge(library.subscribedDates) { mine, _ in mine }
+        data.likedDates.merge(library.likedDates) { mine, _ in mine }
         switch part {
         case .subscriptions:
             data.subscriptions = Self.byName(Self.unique(data.subscriptions + library.subscriptions))
@@ -182,7 +187,7 @@ public struct BackupLibrary: Sendable {
             // A note already written here stays as it is.
             let here = Set(data.notes.map(\.id))
             data.restoreNotes(library.notes.filter { !here.contains($0.id) })
-        case .recommendations, .settings:
+        case .recommendations, .recap, .settings:
             break
         }
     }
@@ -203,7 +208,7 @@ public struct BackupLibrary: Sendable {
             data.videoNotes = [:]
             data.channelNotes = [:]
             data.noteInfo = [:]
-        case .recommendations, .settings: break
+        case .recommendations, .recap, .settings: break
         }
     }
 
@@ -218,7 +223,7 @@ public struct BackupLibrary: Sendable {
             Set(data.savedPlaylists.map(\.id) + data.userPlaylists.flatMap { list in [list.id] + list.videos.map { "\(list.id)/\($0.id)" } })
         case .blockedChannels: Set(data.blockedChannels.map(\.id))
         case .notes: Set(data.notes.map(\.id))
-        case .recommendations, .settings: []
+        case .recommendations, .recap, .settings: []
         }
     }
 
@@ -233,7 +238,7 @@ public struct BackupLibrary: Sendable {
             byId[entry.id] = kept
         }
         let sorted = byId.values.sorted { ($0.watchedAt, $0.id) > ($1.watchedAt, $1.id) }
-        return Array(sorted.prefix(LibraryData.maxHistory))
+        return sorted
     }
 
     // MARK: Helpers

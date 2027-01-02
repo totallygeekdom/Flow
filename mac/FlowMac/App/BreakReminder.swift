@@ -1,3 +1,4 @@
+import FlowCore
 import AppKit
 import UserNotifications
 
@@ -24,7 +25,7 @@ final class BreakReminder {
     }
 
     private func tick(_ step: Duration) {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.profile
         let stored = defaults.integer(forKey: "breakFrequency")
         let minutes = defaults.bool(forKey: "breakReminder") ? (stored > 0 ? stored : 30) : 0
         // Turning it on, or changing how often, counts afresh.

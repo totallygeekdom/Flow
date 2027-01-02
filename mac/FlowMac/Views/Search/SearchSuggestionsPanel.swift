@@ -17,8 +17,8 @@ struct SearchSuggestionList: View {
     /// Only the rows, without the scrolling, for the window to measure.
     var isMeasuring = false
 
-    @AppStorage("deepFlowOnSearch") private var deepFlowOnSearch = false
-    @AppStorage("deepFlowActive") private var deepFlow = false
+    @AppStorage("deepFlowOnSearch", store: .profile) private var deepFlowOnSearch = false
+    @AppStorage("deepFlowActive", store: .profile) private var deepFlow = false
     @State private var hovered: String?
 
     var body: some View {
@@ -255,9 +255,11 @@ final class SearchSuggestionWindow {
         let width = max(anchor.width, 340)
         let top = anchor.minY - 6
         let height = fittingHeight(width: width)
-        panel.setFrame(NSRect(x: anchor.minX, y: top - height, width: width, height: height), display: true)
+        // Under a field at the window's right edge, it hangs leftwards.
+        let x = min(anchor.minX, window.frame.maxX - width - 8)
+        panel.setFrame(NSRect(x: x, y: top - height, width: width, height: height), display: true)
         // Hangs from the top whatever height the window ends up with.
-        panel.setFrameTopLeftPoint(NSPoint(x: anchor.minX, y: top))
+        panel.setFrameTopLeftPoint(NSPoint(x: x, y: top))
         panel.invalidateShadow()
     }
 

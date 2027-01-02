@@ -56,6 +56,13 @@ final class LibraryModel {
     let subscriptions: SubscriptionsModel
     /// Android's AI channel filter.
     let aiList = AiListModel()
+    /// Sync listens to these: a change was saved, or a whole library was swapped in.
+    var onSaved: (() -> Void)?
+    var onReplaced: (() -> Void)?
+    /// Set while this library must not be synced with the group it was in: it was replaced, or
+    /// there was no readable library at launch. Missing records would read as removals.
+    private(set) var mustLeaveSync = false
+    private static let mustLeaveKey = "syncMustLeave"
 
     init() {
         // Quitting waits for a save that's still being written.
@@ -63,14 +70,19 @@ final class LibraryModel {
                                                object: nil, queue: .main) { [writer] _ in
             writer.sync {}
         }
-        let loaded = dataStore.load() ?? LibraryData()
+        let saved = dataStore.load()
+        let mustLeave = saved == nil || UserDefaults.profile.bool(forKey: Self.mustLeaveKey)
+        // Kept until sync has left, in case the app quits first.
+        if mustLeave { UserDefaults.profile.set(true, forKey: Self.mustLeaveKey) }
+        mustLeaveSync = mustLeave
+        let loaded = saved ?? LibraryData()
         data = loaded
         subscriptions = SubscriptionsModel(library: loaded)
         aiList.follow(loaded.subscriptions.map(\.id))
         // Loading FlowNeuro also moves over anything the old Swift engine learned.
         refreshSharedStats()
         // Settings > Feeds & content > Refresh on launch (Android's default: off).
-        if UserDefaults.standard.bool(forKey: "refreshSubscriptionsOnLaunch") {
+        if UserDefaults.profile.bool(forKey: "refreshSubscriptionsOnLaunch") {
             Task { await refreshSubscriptions() }
         }
     }
@@ -86,12 +98,14 @@ final class LibraryModel {
         let probe = Video(id: "", title: "", channelName: channel.name, channelId: channel.id)
         if data.isSubscribed(channel.id) {
             data.subscriptions.removeAll { $0.id == channel.id }
+            data.subscribedDates[channel.id] = nil
             subscriptionFeed.removeAll { $0.channelId == channel.id }
             learn(.unsubscribed, video: probe)
             home.dropChannel(channel.id)
         } else {
             // Newest first, as Android orders them; the screen has its own sort choices.
             data.subscriptions.insert(channel, at: 0)
+            data.subscribedDates[channel.id] = .now
             learn(.subscribed, video: probe)
         }
         save()
@@ -107,6 +121,7 @@ final class LibraryModel {
         let new = channels.filter { !data.isSubscribed($0.id) }
         guard !new.isEmpty else { return 0 }
         data.subscriptions.insert(contentsOf: new, at: 0)
+        for channel in new { data.subscribedDates[channel.id] = .now }
         save()
         return new.count
     }
@@ -189,7 +204,7 @@ final class LibraryModel {
         if video.isShort, progress >= WatchRules.shortCompleteFraction { progress = 1 }
         if !DeepFlow.blocksWatchHistory {
             data.updateProgress(videoId: video.id, progress: progress, position: position)
-            if UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater"), data.isWatched(video.id) {
+            if UserDefaults.profile.bool(forKey: "removeWatchedFromWatchLater"), data.isWatched(video.id) {
                 data.watchLater.removeAll { $0.id == video.id }
             }
         }
@@ -246,7 +261,7 @@ final class LibraryModel {
         let played = watchedFraction(video.id)
         if watched, played >= 0.2 { learn(.watched(progress: played), video: video) }
         data.setWatched(watched, video: video)
-        if watched && UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater") {
+        if watched && UserDefaults.profile.bool(forKey: "removeWatchedFromWatchLater") {
             data.watchLater.removeAll { $0.id == video.id }
         }
         save()
@@ -383,7 +398,7 @@ final class LibraryModel {
 
     /// The Shorts feed without blocked channels and, unless you turn it off, Shorts you finished.
     func shortsForFeed(_ shorts: [Video]) -> [Video] {
-        let hidesWatched = UserDefaults.standard.object(forKey: "hideWatchedShorts") as? Bool ?? true
+        let hidesWatched = UserDefaults.profile.object(forKey: "hideWatchedShorts") as? Bool ?? true
         let finished = hidesWatched
             ? Set(data.history.filter { $0.progress >= WatchRules.shortCompleteFraction }.map(\.id))
             : []
@@ -449,8 +464,8 @@ final class LibraryModel {
             print("Shared FlowNeuro: reset failed: \(error)")
         }
         // Android offers first-run setup again. The Mac still skips it on a copy that is in use.
-        UserDefaults.standard.removeObject(forKey: "onboardingDone")
-        UserDefaults.standard.removeObject(forKey: "onboardingStarted")
+        UserDefaults.profile.removeObject(forKey: "onboardingDone")
+        UserDefaults.profile.removeObject(forKey: "onboardingStarted")
         refreshSharedStats()
         save()
         home.refresh()
@@ -458,13 +473,108 @@ final class LibraryModel {
 
     /// Swaps in a whole library: importing a backup, or undoing that. Throws, changing nothing, if it can't be saved.
     func replaceLibrary(with newData: LibraryData) throws {
-        try writer.sync { try dataStore.save(newData) }
+        // Blocks sync before the new library can be read by it.
+        let blocked = mustLeaveSync
+        mustLeaveSync = true
+        UserDefaults.profile.set(true, forKey: Self.mustLeaveKey)
+        do {
+            try writer.sync { try dataStore.save(newData) }
+        } catch {
+            if !blocked { didLeaveSync() }
+            throw error
+        }
         data = newData
+        onReplaced?()
         subscriptions.sync(data)
         aiList.follow(data.subscriptions.map(\.id))
         updateHome()
         home.refresh()
         Task { await refreshSubscriptions() }
+    }
+
+    // MARK: Sync
+
+    /// The library as sync sends it, or nil when it must not be synced.
+    func syncRecords() -> [String: [String]]? {
+        mustLeaveSync ? nil : LibraryRecords.records(from: data)
+    }
+
+    /// Takes in what sync merged and returns what the library now holds. It is saved before this
+    /// returns: sync then counts these records as held, so one missing later reads as removed.
+    func applySynced(_ merged: [String: [String]]) throws -> [String: [String]]? {
+        guard !mustLeaveSync else { return nil }
+        var next = data
+        LibraryRecords.apply(merged, to: &next)
+        try writer.sync { try dataStore.save(next) }
+        data = next
+        subscriptions.sync(data)
+        aiList.follow(data.subscriptions.map(\.id))
+        updateHome()
+        return LibraryRecords.records(from: data)
+    }
+
+    /// Keeps a copy of the library as it was before linking, in "Before Sync" beside it.
+    func copyBeforeSync() throws {
+        let folder = dataStore.url.deletingLastPathComponent()
+        // Saving the library itself too, so there is one to find at the next launch.
+        try writer.sync {
+            try LibraryCopy.beforeSync(data, in: folder)
+            try dataStore.save(data)
+        }
+        // A new membership has no record of what was synced, so nothing can read as removed.
+        didLeaveSync()
+    }
+
+    func didLeaveSync() {
+        mustLeaveSync = false
+        UserDefaults.profile.removeObject(forKey: Self.mustLeaveKey)
+    }
+
+    // MARK: Imports from other apps
+
+    /// Adds another app's data. Throws, changing nothing, if it can't be saved.
+    ///
+    /// Not `replaceLibrary`: nothing already here is swapped out, so sync carries it as changes.
+    func add(_ imported: ImportedData) throws -> ImportSummary {
+        var next = data
+        let summary = next.add(imported)
+        try writer.sync { try dataStore.save(next) }
+        data = next
+        subscriptions.sync(data)
+        aiList.follow(data.subscriptions.map(\.id))
+        updateHome()
+        home.refresh()
+        Task { await refreshSubscriptions() }
+        onSaved?()
+        return summary
+    }
+
+    /// Videos already looked up since the app opened.
+    private var detailsAttempted: Set<String> = []
+    private var isFillingDetails = false
+
+    /// Looks up playlist videos saved without a title, and likes without a channel, as Android does
+    /// when you open the list: 50 at a time, five between pauses.
+    func fillInDetails(of videos: [Video], likes: Bool) {
+        let stubs = videos.filter { ($0.title.isEmpty || (likes && $0.channelId == nil)) && !detailsAttempted.contains($0.id) }
+            .prefix(50).map(\.id)
+        guard !stubs.isEmpty, !isFillingDetails else { return }
+        isFillingDetails = true
+        detailsAttempted.formUnion(stubs)
+        Task {
+            defer { isFillingDetails = false }
+            for start in stride(from: 0, to: stubs.count, by: 5) {
+                var found: [String: MissingVideoDetails] = [:]
+                for id in stubs[start..<min(start + 5, stubs.count)] {
+                    found[id] = await SharedVideoDetails.look(up: id)
+                }
+                if !found.isEmpty {
+                    data.fillIn(found)
+                    save()
+                }
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+        }
     }
 
     // MARK: The video menu, as Android's quick actions: each says what it did, with Undo
@@ -570,7 +680,7 @@ final class LibraryModel {
             ? teach { try await SharedRecommendations.watched(video, played: played) } : nil
         data.setWatched(watched, video: video)
         let later = data.watchLater
-        let leaves = watched && UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater")
+        let leaves = watched && UserDefaults.profile.bool(forKey: "removeWatchedFromWatchLater")
         if leaves { data.watchLater.removeAll { $0.id == video.id } }
         save()
         if watched { home.markedWatched(video.id) }
@@ -586,9 +696,9 @@ final class LibraryModel {
     }
 
     /// The order of the lists of playlists, Android's "playlist_list_order".
-    var listOrder = UserDefaults.standard.string(forKey: "playlistListOrder")
+    var listOrder = UserDefaults.profile.string(forKey: "playlistListOrder")
         .flatMap(PlaylistListOrder.init) ?? .newest {
-        didSet { UserDefaults.standard.set(listOrder.rawValue, forKey: "playlistListOrder") }
+        didSet { UserDefaults.profile.set(listOrder.rawValue, forKey: "playlistListOrder") }
     }
 
     func removeFromWatchLater(_ ids: Set<String>) {
@@ -619,7 +729,7 @@ final class LibraryModel {
 
     /// Android's "Remove watched videos" for Watch Later, off unless turned on.
     func sweepWatchLater() {
-        guard UserDefaults.standard.bool(forKey: "removeWatchedFromWatchLater") else { return }
+        guard UserDefaults.profile.bool(forKey: "removeWatchedFromWatchLater") else { return }
         let watched = Set(data.watchLater.map(\.id).filter(data.isWatched))
         guard !watched.isEmpty else { return }
         let before = data.watchLater
@@ -749,5 +859,6 @@ final class LibraryModel {
             }
         }
         updateHome()
+        onSaved?()
     }
 }

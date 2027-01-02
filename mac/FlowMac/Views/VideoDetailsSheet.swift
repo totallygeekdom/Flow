@@ -55,7 +55,7 @@ struct VideoDetailsSheet: View {
             info = await player
             next = await page
             // Settings > Return YouTube Dislike, as everywhere else dislikes show.
-            if UserDefaults.standard.object(forKey: "returnYouTubeDislike") as? Bool ?? true {
+            if UserDefaults.profile.object(forKey: "returnYouTubeDislike") as? Bool ?? true {
                 votes = await counted
             }
             isLoading = false

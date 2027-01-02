@@ -1,0 +1,21 @@
+The migration from an older schema, which the Mac never had.
+<<<<<<< FIND
+import androidx.room.migration.AutoMigrationSpec
+=======
+>>>>>>>
+<<<<<<< FIND
+import androidx.sqlite.db.SupportSQLiteDatabase
+=======
+>>>>>>>
+<<<<<<< FIND
+/**
+ * Sessions now read the objects this device holds, so their cursor starts over on that index; the
+ * server's cursor moves to its own column.
+ */
+class HoldObjects : AutoMigrationSpec {
+    override fun onPostMigrate(db: SupportSQLiteDatabase) {
+        db.execSQL("UPDATE group_record SET serverCursor = cursor, cursor = 0")
+    }
+}
+=======
+>>>>>>>

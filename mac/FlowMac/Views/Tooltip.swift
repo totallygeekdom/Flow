@@ -31,7 +31,7 @@ struct IconButton: View {
     }
 
     var body: some View {
-        Button(action: action) { Image(systemName: systemImage) }
+        Button(action: action) { Image(systemName: systemImage).symbolSwap(systemImage) }
             .tooltip(label, shortcut: shortcut)
     }
 }

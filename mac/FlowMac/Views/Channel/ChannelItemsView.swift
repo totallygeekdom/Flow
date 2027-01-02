@@ -49,7 +49,7 @@ struct ChannelItemCell: View {
         case .video(let video):
             VideoGridCell(video: video, asRow: asRow)
         case .short(let video):
-            PageLink(ShortsSelection(shorts: shorts, index: shorts.firstIndex { $0.id == video.id } ?? 0)) {
+            ShortsLink(ShortsSelection(shorts: shorts, index: shorts.firstIndex { $0.id == video.id } ?? 0)) {
                 ShortCard(video: video)
             }
             .buttonStyle(.plain)

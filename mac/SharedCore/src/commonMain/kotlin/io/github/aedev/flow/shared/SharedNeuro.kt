@@ -52,6 +52,11 @@ object SharedNeuro {
             context = ctx
         }
 
+    /** Writes what is still waiting to be saved, before a profile is copied or the app relaunches as another. */
+    @Throws(Throwable::class, CancellationException::class)
+    suspend fun awaitWrites(): Unit =
+        lock.withLock { context?.let { FlowNeuroEngine.getInstance(it).awaitWrites() } }
+
     /** [candidates]' ids, best first, as Android's Home ranks them. */
     @Throws(Throwable::class, CancellationException::class)
     suspend fun rank(candidates: List<SharedVideo>, subscribedChannelIds: List<String>): List<String> =

@@ -1,0 +1,47 @@
+On Kotlin/Native a port that can't be bound is an uncaught error inside ktor, which ends the whole app.
+With a handler on the server's own coroutines it is logged instead, and start() throws.
+<<<<<<< FIND
+import io.ktor.server.application.install
+
+=======
+import io.github.aedev.flow.shared.logEngineFailure
+import io.ktor.server.application.install
+
+>>>>>>>
+<<<<<<< FIND
+import kotlinx.coroutines.CompletableDeferred
+
+=======
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.GlobalScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+>>>>>>>
+<<<<<<< FIND
+    suspend fun start(port: Int = 0): Int {
+        val e =
+            embeddedServer(CIO, host = "0.0.0.0", port = port) {
+=======
+    @OptIn(DelicateCoroutinesApi::class)
+    suspend fun start(port: Int = 0): Int {
+        val failures = CoroutineExceptionHandler { _, error -> logEngineFailure("LAN server", error) }
+        val e =
+            GlobalScope.embeddedServer(CIO, host = "0.0.0.0", port = port, parentCoroutineContext = failures) {
+>>>>>>>
+<<<<<<< FIND
+        e.start(wait = false)
+        server = e
+=======
+        try {
+            e.start(wait = false)
+        } catch (cause: Throwable) {
+            runCatching { e.stop(0, 0) }
+            // ktor reports a failed bind as a cancellation when the server's job got there first.
+            currentCoroutineContext().ensureActive()
+            throw IllegalStateException("Couldn't listen on port $port", cause)
+        }
+        server = e
+>>>>>>>

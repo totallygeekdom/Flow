@@ -39,7 +39,7 @@ private struct DeepFlowFollower: ViewModifier {
 
 /// The menu bar's "Deep Flow" item. Android switches it by holding the Flow logo on Home.
 struct DeepFlowCommands: Commands {
-    @AppStorage("deepFlowActive") private var active = false
+    @AppStorage("deepFlowActive", store: .profile) private var active = false
 
     var body: some Commands {
         CommandGroup(after: .appSettings) {

@@ -105,11 +105,29 @@ final class PlayerLayerView: NSView {
     }
 }
 
+/// Lets a row's text open the AirPlay list too. macOS has no call for that, only its own button,
+/// so this presses the button inside it; the button itself works either way.
+final class AirPlayOpener {
+    weak var picker: AVRoutePickerView?
+
+    @MainActor func open() {
+        picker.flatMap(Self.button)?.performClick(nil)
+    }
+
+    @MainActor private static func button(in view: NSView) -> NSButton? {
+        for child in view.subviews {
+            if let found = child as? NSButton ?? button(in: child) { return found }
+        }
+        return nil
+    }
+}
+
 /// AppKit's AirPlay button, which shows the list of nearby AirPlay devices.
 struct AirPlayButton: NSViewRepresentable {
     let player: AVPlayer
     /// Called as the device list opens, to say what AirPlay can't send.
     var opened: () -> Void = {}
+    var opener: AirPlayOpener?
     /// In full screen. The device list is macOS's own, so the picker is told as well as the window.
     var dark = false
 
@@ -123,18 +141,57 @@ struct AirPlayButton: NSViewRepresentable {
         }
     }
 
-    func makeNSView(context: Context) -> AVRoutePickerView {
-        let picker = AVRoutePickerView()
+    func makeNSView(context: Context) -> RoutePickerHost {
+        let host = RoutePickerHost()
+        let picker = host.picker
         context.coordinator.opened = opened
         picker.delegate = context.coordinator
         picker.player = player
         picker.isRoutePickerButtonBordered = false
-        picker.setRoutePickerButtonColor(.white, for: .normal)
-        return picker
+        picker.setRoutePickerButtonColor(.labelColor, for: .normal)
+        opener?.picker = host.picker
+        return host
     }
 
-    func updateNSView(_ picker: AVRoutePickerView, context: Context) {
-        picker.appearance = dark ? NSAppearance(named: .darkAqua) : nil
+    func updateNSView(_ host: RoutePickerHost, context: Context) {
+        host.picker.appearance = dark ? NSAppearance(named: .darkAqua) : nil
+        opener?.picker = host.picker
         context.coordinator.opened = opened
+    }
+}
+
+/// macOS's AirPlay button at its usual size, taking clicks over all of the view around it.
+final class RoutePickerHost: NSView {
+    let picker = AVRoutePickerView()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        addSubview(picker)
+    }
+
+    required init?(coder: NSCoder) { fatalError("Not made from a nib") }
+
+    override func layout() {
+        super.layout()
+        picker.frame = NSRect(x: (bounds.width - 18) / 2, y: (bounds.height - 18) / 2, width: 18, height: 18)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        // Should the picker stop holding an ordinary button, it takes its own clicks as before.
+        guard let hit = super.hitTest(point) else { return nil }
+        return button(in: picker) == nil ? hit : self
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        button(in: picker)?.performClick(nil)
+    }
+
+    private func button(in view: NSView) -> NSButton? {
+        for child in view.subviews {
+            if let button = child as? NSButton ?? button(in: child) { return button }
+        }
+        return nil
     }
 }

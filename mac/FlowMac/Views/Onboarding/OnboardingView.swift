@@ -194,8 +194,8 @@ struct OnboardingView: View {
     }
 
     private func done() {
-        UserDefaults.standard.set(true, forKey: "onboardingDone")
-        UserDefaults.standard.removeObject(forKey: "onboardingStarted")
+        UserDefaults.profile.set(true, forKey: "onboardingDone")
+        UserDefaults.profile.removeObject(forKey: "onboardingStarted")
         finished()
     }
 }
